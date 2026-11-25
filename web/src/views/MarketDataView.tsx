@@ -126,7 +126,7 @@ function RecordMarkets() {
           {closes.map((close) => (
             <tr key={close.lsn}>
               <td>{close.market}</td>
-              <td>{stampText(close.effective_time)}</td>
+              <td title={stampText(close.effective_time) || undefined}>{close.date}</td>
               <td className="mono" title={close.values_hash}>{close.values_hash.slice(0, 12)}</td>
               <td>{close.supersedes}</td>
               <td className="n">{close.lsn}</td>
