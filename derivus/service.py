@@ -2942,7 +2942,7 @@ def telling(rows):
     now = {instrument: amended_head(moved, instrument) for instrument, _ in held.values()
            if instrument}
     names = named_trades(document, set(now) | set(now.values()))
-    writer = spine.package().vocabulary.WRITER
+    writer, moved_under = spine.package().vocabulary.WRITER, spine.package().verbs.moved_under
 
     def said(row):
         kind, body, actor = row['event_type'], bodies.get(row['lsn']), row['actor']
@@ -2999,8 +2999,9 @@ def telling(rows):
                                 body['name'], body['entity'], ' under {}'.format(
                                     body['parent']) if body.get('parent') else ''))
         if kind == 'status_transition':
-            return dict(answer, agreement=body.get('agreement'), summary='{} {}{}'.format(
-                body['status'], body.get('agreement') or body['subject'], money(body)))
+            paper = moved_under(body)
+            return dict(answer, agreement=paper, summary='{} {}{}'.format(
+                body['status'], paper or body['subject'], money(body)))
         return answer
 
     def money(body):

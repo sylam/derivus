@@ -3898,6 +3898,37 @@ def test_a_client_s_history_is_asked_by_its_agreement_or_its_entity(recorded, de
     assert strip(entity='CPTY_A', agreement=CLIENT_SET)['rows'] == client[:1]
 
 
+def test_a_client_s_history_holds_the_collateral_settled_under_its_agreement(recorded, desk):
+    """A CLIENT'S HISTORY HOLDS ITS COLLATERAL. A client's entity and agreement declared at 5 and 6,
+    collateral settled under the agreement at 7 - a held balance names its agreement as its
+    subject - and a payment naming no agreement at 8. Asked by the agreement, the strip answers the
+    declaration and the collateral's row, which opens the agreement and says it; the payment opens
+    none.
+
+    Killing mutation: a transition told the agreement its body names alone, which tells the
+    collateral's row it opens none and drops it from the client's history.
+    """
+    with_client(desk)
+    terms = netting_set(CLIENT_SET, 'CPTY_A')['Instrument']['.Deal']
+    money = {'status': 'settled', 'asset': 'USD', 'value_date': '2024-06-28'}
+    for path, body in (
+            ('/book/entities', {'entity': 'CPTY_A', 'name': 'Client A Ltd'}),
+            ('/book/agreements', {'agreement': CLIENT_SET, 'entity': 'CPTY_A', 'kind': 'ISDA 2002',
+                                  'terms': terms}),
+            ('/book/transition', dict(money, subject=CLIENT_SET, amount=-5_000.0,
+                                      kind='collateral', reference='COL-1')),
+            ('/book/transition', dict(money, subject='f' * 64, amount=100.0, kind='payment',
+                                      reference='PAY-1'))):
+        assert CLIENT.post(path, content=dump(body), headers=JSON).status_code == 200
+
+    assert [(row['lsn'], row['agreement'], row['summary'])
+            for row in strip(agreement=CLIENT_SET)['rows']] == [
+        (6, CLIENT_SET, 'declared agreement CLIENT_A (ISDA 2002) with Client A Ltd'),
+        (7, CLIENT_SET, 'settled CLIENT_A - collateral -5,000.00 USD')]
+    (paid,) = strip(since=7)['rows']
+    assert (paid['event_type'], paid['agreement']) == ('status_transition', None), paid
+
+
 def test_the_worklist_names_each_ticket_and_the_seat_it_waits_on(recorded, desk):
     """ONE ANSWER FOR WHAT WAITS ON A SEAT. A ticket under four eyes waits on the seat that may sign
     it, named as a trade - its reference, path, client and agreement, its booker, its tier, the

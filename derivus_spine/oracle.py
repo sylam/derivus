@@ -50,7 +50,7 @@ from .vocabulary import (
     ADMIN, BLOB_FIELDS, EVENT_TYPES, EVENT_VERB, RECOVERY, WRITER, WRITER_VOICE, cited_blobs,
     is_hash, is_text)
 from .verbs import (
-    FEE, HELD, PAYMENT, REPLAY_FIELDS, SETTLED, STANDING, fill_key, marks_of)
+    FEE, PAYMENT, REPLAY_FIELDS, SETTLED, STANDING, fill_key, marks_of, moved_under)
 from .verify import NOT_ASSESSED, verify_home
 
 #: The fifteen questions, in the order a report answers them. The names are the report's keys.
@@ -773,8 +773,7 @@ def cash_reconciles(log, script, keys):
             declared.add(log.open_body(frame).get('agreement'))
         elif event_type == 'status_transition':
             body = log.open_body(frame)
-            kind, subject = body.get('kind'), body.get('subject')
-            paper = subject if kind in HELD else body.get('agreement')
+            kind, subject, paper = body.get('kind'), body.get('subject'), moved_under(body)
             moved += 'amount' in body
             if paper is not None and paper not in declared:
                 failures.append(unplaced.format(frame['lsn'], kind, body.get('amount'),

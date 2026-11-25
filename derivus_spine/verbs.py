@@ -98,6 +98,12 @@ def fill_key(instrument, execution_reference):
     return content_hash({'instrument': instrument, 'execution_reference': execution_reference})
 
 
+def moved_under(body):
+    """The agreement a transition's `body` moved under: the subject of a balance held under one
+    (`HELD`), else the agreement it names, or None."""
+    return body.get('subject') if body.get('kind') in HELD else body.get('agreement')
+
+
 def check_lane(lane):
     """`lane` if it is one of `LANES`, otherwise `MalformedEvent` naming them."""
     if lane not in LANES:
