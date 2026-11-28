@@ -23,6 +23,7 @@ import itertools
 import json
 import logging
 import os
+import re
 import sys
 import threading
 from collections import defaultdict
@@ -680,12 +681,12 @@ def test_a_rate_vol_space_given_its_vertex_slices_prices_as_it_stood(tmp_path):
 
 
 def test_a_point_of_vega_on_what_is_no_vol_surface_is_refused_by_name(tmp_path):
-    """A point of vega moves a vol surface. A rate vol entering through a calibrated model's
-    parameters moves by its family's fit, which a move here re-solves for curves and credit alone,
-    and no trade a SIMM run values reads one - no deal declares `HullWhite2FactorModelParameters`
-    and a base valuation's walk takes no implied model's factor - so the refusal is held on a factor
-    of the rate class a trade does read: the spread the option discounts on, mapped Risk_IRVol,
-    refused by name.
+    """A point of vega moves a vol surface, or the option quotes a configured family fits a model's
+    parameters to. A rate vol entering through a calibrated model's parameters would move by its
+    family's fit, and no trade a SIMM run values reads one - no deal declares
+    `HullWhite2FactorModelParameters` and a base valuation's walk takes no implied model's factor -
+    so the refusal is held on a factor of the rate class a trade does read: the spread the option
+    discounts on, mapped Risk_IRVol, refused by name.
 
     Killing mutation: the refusal dropped - the run moves the spread as a surface and its compile
     raises `AttributeError`, a curve having no `augmented`.
@@ -2079,6 +2080,209 @@ def test_a_skew_vertex_moves_the_pillars_its_tent_reaches_off_the_standing_surfa
     assert sum(vega.values()) == pytest.approx(worth(atm + 0.01) - base, rel=2e-2)
 
 
+#: The index's model and the block its parameters are fitted to: 90/100/110 per cent of the forward
+#: the curve and the dividend give at 45, 136 and 273 days, the vols by expiry.
+FITTED, LADDER = 'LogVar2FJModelParameters.EQ', 'LogVar2FJModelPrices.EQ'
+RUNGS = {45: (0.2330, 0.2010, 0.1725), 136: (0.2345, 0.2030, 0.1745),
+         273: (0.2391, 0.2075, 0.1789)}
+SPOT_MODEL = {'SpotModel': 'LogVar2FJ', 'Steps_Per_Year': 252.0}
+#: The index's call at the 136-day at-the-money quote, on 100 shares: a knock-in at a barrier every
+#: path crosses on its one monitoring date, its expiry, so the vanilla its model prices.
+ATM_DAY = BASE + pd.DateOffset(days=136)
+EUROPEAN = {'Object': 'EquityBarrierOption', 'Reference': 'CALL', 'Currency': 'USD',
+            'Payoff_Currency': 'USD', 'Equity': 'EQ', 'Dividends': 'EQ',
+            'Discount_Rate': 'USD-OIS', 'Equity_Volatility': 'EQ', 'Buy_Sell': 'Buy',
+            'Option_Type': 'Call', 'Strike_Price': round(100.0 * np.exp(0.034 * 136 / 365.0), 3),
+            'Units': 100.0, 'Expiry_Date': ATM_DAY, 'Barrier_Type': 'Up_And_In',
+            'Barrier_Price': 1.0, 'Barrier_Dates': [ATM_DAY]}
+
+
+def ladder(premium=False, moved=()):
+    """The index's `LogVar2FJModelPrices` block, quoted in vols or at their Black premiums on a
+    forward and a discount at 4.40% and a dividend at 1%, each vol `moved` `(weight, days)` holds
+    a point times that weight up."""
+    up = dict((days, weight) for weight, days in moved)
+    quotes = []
+    for days, vols in RUNGS.items():
+        t = days / 365.0
+        forward = 100.0 * np.exp(0.034 * t)
+        for moneyness, vol, side in zip((0.9, 1.0, 1.1), vols, (-1.0, 1.0, 1.0)):
+            strike, vol = round(forward * moneyness, 3), vol + 0.01 * up.get(days, 0.0)
+            d1 = (np.log(forward / strike) + 0.5 * vol * vol * t) / (vol * np.sqrt(t))
+            black = side * np.exp(-0.044 * t) * (forward * scipy.stats.norm.cdf(side * d1) - (
+                strike * scipy.stats.norm.cdf(side * (d1 - vol * np.sqrt(t)))))
+            quotes.append({'Expiry_Date': BASE + pd.DateOffset(days=days), 'Strike': strike,
+                           'Option_Type': 'Call' if side > 0 else 'Put', 'Units': 1.0,
+                           'Weight': 1.0, 'Quoted_Market_Value': black if premium else vol})
+    return {'instrument': {
+        'Underlying': 'EQ', 'Underlying_Type': 'EquityPrice', 'Volatility': 'EQ',
+        'Volatility_Type': 'EquityPriceVol', 'Discount_Rate': 'USD-OIS', 'Yield': 'EQ',
+        'Yield_Type': 'DividendRate', 'Quote_Type': 'Premium' if premium else 'Implied_Volatility',
+        'Paths': 1024, 'Stationary_Spread': 'Floor', 'European_Options': quotes}}
+
+
+def fitted_model(calculation, deal, factor=None, block=None, configuration=None):
+    """The job of `deal` alone under its set, priced under LogVar2FJ off `factor` - where None the
+    LogVar2FJ module's own fit, the warm start every bootstrap here polishes - with the index's
+    `block` beside the curves' quotes, both families configured unless `configuration` says."""
+    import test_logvar2fj_json as logvar
+    document = job(calculation, prices=dict(blocks(), **{LADDER: block or ladder()}),
+                   configuration=configuration or {'InterestRate': {'Prices': 'InterestRate'},
+                                                   'LogVar2FJModelParameters': {
+                                                       'Prices': 'LogVar2FJModel'}},
+                   extra=dict(INDEX, **{FITTED: factor or logvar.WORLD_FACTOR}),
+                   deals=[deal], book={'NS': (deal['Reference'],)})
+    document['Calc']['MergeMarketData']['ExplicitMarketData']['Valuation Configuration'] = {
+        deal['Object']: SPOT_MODEL}
+    context = derivus.Context()
+    context.load_json((json.dumps(document, cls=CustomJsonEncoder), 'fitted'), compress=False)
+    return context
+
+
+@pytest.fixture(scope='module')
+def fitted_mapping(tmp_path_factory):
+    """The module's mapping with the index's model mapped Risk_EquityVol and the surface its walk
+    names, which the model does not read, null."""
+    return remapped(tmp_path_factory.mktemp('fitted'), {
+        FITTED: {'RiskType': 'Risk_EquityVol', 'Qualifier': 'EQ', 'Bucket': '11'},
+        'EquityPriceVol.EQ': None})
+
+
+@pytest.fixture(scope='module')
+def fitted_vega(fitted_mapping):
+    """`(mapping, (calculation, output))` - the index's first autocall on 256 inner paths under
+    `fitted_mapping`."""
+    return fitted_mapping, fitted_model({'Mapping': fitted_mapping, 'MCMC_Simulations': 256},
+                                        AUTOCALLS[0]).run_job()
+
+
+def test_a_fitted_models_vega_row_is_the_trade_on_its_model_refitted_at_the_moved_quotes(
+        fitted_vega, tmp_path):
+    """THE PLAIN RECIPE. An autocall on the index priced under LogVar2FJ reads the model's
+    parameters, fitted at the run's bootstrap to three expiries of the index's option quotes and
+    mapped Risk_EquityVol: a vertex moves each quote's vol a point times its expiry's weight in the
+    vertex's tent, the block is fitted again off the standing parameters, and the row is the trade
+    on the refitted parameters less on the standing ones, each priced in a pass of its own. The
+    four rows the tents reach, 1m to 1y, 6.5e-5, -9.6e-4, -9.6e-4 and -6.3e-5 on the autocall's
+    0.263, are each to the bit a base valuation of it on the parameters a bootstrap of the document
+    writes once its block is so moved and its factor is the standing one, less on those, the run's
+    value being that last one. Mapped null, the parameters write no row and the run writes the CRIF
+    less its vega rows, to the bit: a delta move holds them.
+
+    A refit moves `Cap_A`, which the compile reads and a scenario does not write, by up to 0.075,
+    and each base valuation compiles its own: the corner sits twelve stationary log-vol sds over the
+    level, which no path reaches.
+
+    Killing mutations: the tent's weight dropped, every quote a tent reaches moved the whole point -
+    the 1m row 8.1e-5; a move stating the parameters priced beside the standing market in the
+    moves' pass - the 1m row -1.1e-2; the quotes left where they stand - a refit at the standing
+    quotes values the autocall at its standing value to the bit, and no row is written.
+    """
+    mapping, (calc, output) = fitted_vega
+    vega, trades = rows(output, 'AC1', 'Risk_EquityVol'), output['Results']['Trades']
+    standing = fitted_model(VALUATION, AUTOCALLS[0])
+    standing.bootstrap()
+    factor = standing.current_cfg.params['Price Factors'][FITTED]
+
+    def worth(parameters):
+        # on the run's own kernels: a card's default ones round an accumulation another way
+        pinned = dict(VALUATION, MCMC_Simulations=256, Deterministic_Kernels='Yes')
+        return solved(fitted_model(pinned, AUTOCALLS[0], parameters, configuration={
+            'InterestRate': {'Prices': 'InterestRate'}}))['AC1']
+
+    base = worth(factor)
+    assert trades['Value'].item().hex() == base.hex()
+    assert list(vega) == ['1m', '3m', '6m', '1y'], vega
+    for label, amount in vega.items():
+        moved = fitted_model(VALUATION, AUTOCALLS[0], factor, ladder(moved=[
+            (dict(utils.vertex_weights(days / 365.0, calc.vertices)).get(label, 0.0), days)
+            for days in RUNGS]))
+        moved.bootstrap()
+        refitted = moved.current_cfg.params['Price Factors'][FITTED]
+        assert amount.hex() == (worth(refitted) - base).hex(), label
+    unmapped = fitted_model({'Mapping': remapped(tmp_path, {
+        FITTED: None, 'EquityPriceVol.EQ': None}), 'MCMC_Simulations': 256},
+        AUTOCALLS[0]).run_job()[1]['Results']
+    crif = output['Results']['CRIF']
+    identical({'CRIF': unmapped['CRIF'], 'Trades': unmapped['Trades'][['TradeID', 'Value']]},
+              {'CRIF': crif[crif['RiskType'] != 'Risk_EquityVol'].reset_index(drop=True),
+               'Trades': trades[['TradeID', 'Value']]})
+
+
+def test_the_fitted_run_sharded_equals_the_serial_run_to_the_bit(fitted_vega):
+    """Two workers on contexts of their own, each calibrating off the price factors the run started
+    from, compiling the set and refitting the moves dealt to it, write the autocall's CRIF and
+    trades report as the serial run does, to the bit, each move priced in a pass of its own beside
+    the standing market (`Batch_Size` 1), so a pass is the same whichever process prices it.
+
+    Killing mutation: a worker calibrating off the market its parent calibrated - the fit, warm
+    started off its own answer, lands an ulp away and the equity row reads 0x1.33a009d6c92e0p-7
+    against 0x1.33a009d6c9320p-7.
+    """
+    mapping = fitted_vega[0]
+    serial, sharded = (fitted_model(dict({'Mapping': mapping, 'MCMC_Simulations': 256,
+                                          'Batch_Size': 1}, **workers),
+                                    AUTOCALLS[0]).run_job()[1]['Results']
+                       for workers in ({}, {'Workers': 2}))
+    identical(sharded, serial)
+
+
+@pytest.mark.parametrize('premium', [False, True], ids=['vols', 'premiums'])
+def test_a_european_that_is_its_models_own_quote_writes_its_black_vega(premium, fitted_mapping):
+    """A EUROPEAN UNDER THE MODEL BY HAND. The call on the index at the 136-day at-the-money quote,
+    the vanilla its model prices on its walk, the block quoted in vols or at their Black premiums
+    on a forward of its own: the refit reprices that quote exactly at its vol moved by the vertex's
+    tent, so the call's vega rows sum to its Black vega for a point of vol at the quote, 24.21 on
+    100 shares, and land on 3m and 6m in the tent's proportions at 0.373 years, 0.510 and 0.490. On
+    16,384 inner paths the walk prices the model the fit's quadrature prices within the gap the two
+    leave: the rows sum to 4.8e-3 under the figure, 3m takes 0.511 of the two, and the vertices off
+    the expiry write 0.76% of the sum, the 1m one moving the 45-day quotes alone.
+
+    Killing mutations: the tent in years of 360 - 3m takes 0.490 of the two; a premium's vol moved
+    and its quote left standing - no row; the tent's weight dropped - the rows sum to 48.19.
+    """
+    calc, output = fitted_model({'Mapping': fitted_mapping, 'MCMC_Simulations': 1 << 14},
+                                EUROPEAN, block=ladder(premium)).run_job()
+    vega = rows(output, 'CALL', 'Risk_EquityVol')
+    t, vol, strike = 136 / 365.0, RUNGS[136][1], EUROPEAN['Strike_Price']
+    forward = 100.0 * np.exp(0.034 * t)
+    d1 = (np.log(forward / strike) + 0.5 * vol * vol * t) / (vol * np.sqrt(t))
+    black = 100.0 * np.exp(-0.044 * t) * forward * scipy.stats.norm.pdf(d1) * np.sqrt(t) * 0.01
+    total, tent = sum(vega.values()), dict(utils.vertex_weights(t, calc.vertices))
+    assert set(tent) == {'3m', '6m'} and set(vega) <= {'1m', '3m', '6m', '1y'}, vega
+    assert abs(total / black - 1.0) < 1e-2, (total, black)
+    assert abs(vega['3m'] / (vega['3m'] + vega['6m']) - tent['3m']) < 5e-3, (vega, tent)
+    assert sum(abs(vega.get(label, 0.0)) for label in ('1m', '1y')) < 2e-2 * total, vega
+
+
+@pytest.mark.parametrize('stated, configuration, method, refusal', [
+    ({'RiskType': 'Risk_EquityVol', 'Qualifier': 'EQ', 'Bucket': '11'},
+     {'InterestRate': {'Prices': 'InterestRate'}}, 'Bump',
+     'maps to Risk_EquityVol, and no block a configured family fits it to quotes the vols'),
+    ({'RiskType': 'Risk_Equity', 'Qualifier': 'EQ', 'Bucket': '11'}, None, 'Bump',
+     'maps to Risk_Equity, and a model\'s parameters move by a point of vega on the option quotes'),
+    ({'RiskType': 'Risk_EquityVol', 'Qualifier': 'EQ', 'Bucket': '11'}, None, 'Graph',
+     'maps to Risk_EquityVol, a point of vega on the quotes of LogVar2FJModelPrices.EQ refitted, '
+     'which Method Graph does not differentiate - run Method Bump')],
+    ids=['unfitted', 'delta', 'graph'])
+def test_a_fitted_models_move_no_refit_reads_is_refused_by_name(stated, configuration, method,
+                                                               refusal, tmp_path):
+    """A model's parameters move by a refit of the vols they are fitted to, so a vega risk type on
+    parameters no configured family fits - the block quoted and its family not configured - is
+    refused by name, as is a delta risk type on fitted ones, which no move of theirs reads; and
+    Method Graph, which differentiates no refit, refuses the vega by name.
+
+    Killing mutations: each refusal dropped - the unfitted run reaches for a configuration entry
+    that is not there, `KeyError: 'LogVar2FJModelParameters'`; the delta's move for a spot the
+    parameters do not carry, `KeyError: 'Spot'`; under Graph the run completes, a refit's secant
+    read as its derivative.
+    """
+    mapping = remapped(tmp_path, {FITTED: stated, 'EquityPriceVol.EQ': None})
+    with pytest.raises(ValueError, match=re.escape('SIMM: {} {}'.format(FITTED, refusal))):
+        fitted_model({'Mapping': mapping, 'Method': method}, AUTOCALLS[0],
+                     configuration=configuration).run_job()
+
+
 def test_a_curve_discounting_on_another_gets_a_fra_in_front():
     """`knot_prices` on a forecast curve discounting on the overnight one: its front knot, inside
     one float period, is a FRA from the base date projecting off the curve being solved - a deposit
@@ -2502,11 +2706,11 @@ def nodes(*deals):
 
 def remapped(tmp_path, factors):
     """The path of the module's mapping with each price factor of `factors` stated as its SIMM
-    coordinates there."""
+    coordinates there, one it does not name added."""
     with open(MAPPING, 'rt', encoding='utf-8') as f:
         mapping = json.load(f)
     for name, stated in factors.items():
-        mapping['Factors'][name]['SIMM'] = stated
+        mapping['Factors'].setdefault(name, {'FRTB_SA': None})['SIMM'] = stated
     with open(tmp_path / 'mapping.json', 'wt', encoding='utf-8') as f:
         json.dump(mapping, f)
     return str(tmp_path / 'mapping.json')

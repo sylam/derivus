@@ -17,7 +17,7 @@ import copy
 import time
 import logging
 from collections import namedtuple
-from itertools import groupby
+from itertools import groupby, repeat
 
 # third party stuff
 import numpy as np
@@ -1104,7 +1104,14 @@ class OptionQuoteFamily(ImpliedCalibration):
         return factors, cls.spot_priced_in(
             float(factors['Underlying'].current_value()[0]), factors.get('Priced_In')), convention
 
-    def prepare_quotes(self, sys_params, instrument, factors, spot, convention, market_price=None):
+    @classmethod
+    def used_quotes(cls, block, market_price):
+        """The `European_Options` rows of `block`, the instrument of `market_price`, each completed
+        by its declared row - every quote the fit reads."""
+        return quote_table(cls, block, market_price, 'European_Options')
+
+    def prepare_quotes(self, sys_params, instrument, factors, spot, convention, market_price=None,
+                       shifts=None):
         """Each `European_Options` row as `(option, t, r, q, forward, sign, strike, sigma,
         premium)` - the numbers every family in this hierarchy builds its objective from.
 
@@ -1113,6 +1120,10 @@ class OptionQuoteFamily(ImpliedCalibration):
         Under `Implied_Volatility` the premium is Black at the surface's vol AT THE STRIKE; under
         `Premium` the quote IS the premium and `sigma` is inverted back out of it, which is what
         seeds a fit and what its diagnostics are read in.
+
+        `shifts`, one per row in the table's order, moves each row's implied vol by its own before
+        the premium is priced, a premium re-priced by Black at its vol so moved, and `option` is
+        the row as it is then quoted.
         """
         discount, surface = factors['Discount_Rate'], factors.get('Volatility')
         carry, funding = factors.get('Yield'), factors.get('Funding_Rate')
@@ -1120,7 +1131,8 @@ class OptionQuoteFamily(ImpliedCalibration):
         quote_type = instrument['Quote_Type']
         use_forward = instrument.get('Use_Forward') == 'Yes'
         invert_moneyness = instrument.get('Invert_Moneyness') == 'Yes'
-        for option in quote_table(type(self), instrument, market_price, 'European_Options'):
+        for option, shift in zip(self.used_quotes(instrument, market_price),
+                                 shifts or repeat(0.0)):
             t, r, q, forward = self.expiry_forward(
                 spot, base_date, (option['Expiry_Date'] - base_date).days, convention,
                 discount, funding, carry)
@@ -1131,6 +1143,9 @@ class OptionQuoteFamily(ImpliedCalibration):
                     strike, spot, forward, surface, use_forward, invert_moneyness)
                 sigma = surface.current_value([[moneyness, t]])[0] if not option[
                     'Quoted_Market_Value'] else option['Quoted_Market_Value']
+                if shift:
+                    sigma += shift
+                    option = dict(option, Quoted_Market_Value=sigma)
                 sigma += surface.delta
                 premium = utils.black_european_option_price(
                     forward, strike, r, sigma, t, option['Units'], sign)
@@ -1140,7 +1155,22 @@ class OptionQuoteFamily(ImpliedCalibration):
                 sigma = utils.implied_vol(
                     option['Quoted_Market_Value'], spot * np.exp(-q * t), strike, r * t, t, 1.0,
                     (0.0 if sign > 0 else forward - strike) * np.exp(-r * t)) if t else 0.0
+                if shift:
+                    sigma += shift
+                    quoted = utils.black_european_option_price(
+                        forward, strike, r, sigma, t, 1.0, sign)
+                    premium = option['Units'] * quoted
+                    option = dict(option, Quoted_Market_Value=quoted)
             yield option, t, r, q, forward, sign, strike, sigma, premium
+
+    def requoted(self, market_price, instrument, price_factors, factor_interp, sys_params,
+                 calendars, shifts):
+        """`instrument`, the block of `market_price` as its family reads it, with each quote's
+        implied vol moved by its own of `shifts`, in the table's order (`prepare_quotes`)."""
+        factors, spot, convention = self.resolve_block(
+            market_price, instrument, price_factors, factor_interp, sys_params, calendars)
+        return dict(instrument, European_Options=[option for option, *_ in self.prepare_quotes(
+            sys_params, instrument, factors, spot, convention, market_price, shifts)])
 
     @staticmethod
     def quote_trailer(instrument):

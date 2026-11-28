@@ -4369,7 +4369,12 @@ class SIMM(NettingSetCalculation):
     vertices whose tents reach them. A vol space gains a slice at each vertex expiry it lacks, every
     node of its other two columns (`Factor3D.augmented`), so a swaption's or a caplet's vega lands
     on its own expiry, the underlying tenor summed over, and a rate vertex moves each vol of its
-    slice a percent of itself, its row ISDA's vol-weighted vega. Where the rows land - risk type,
+    slice a percent of itself, its row ISDA's vol-weighted vega. A model's parameters a configured
+    block fits to option quotes (`bootstrappers.OptionQuoteFamily`) move by the same point in the
+    tent on each vertex reaching a quote's expiry: every quote's implied vol up the point times its
+    expiry's weight there, the block fitted again by its family off the standing parameters
+    (`refitted`), and the trade priced on the refit in a pass of its own against the standing
+    market in one of its own, a delta move holding the parameters. Where the rows land - risk type,
     qualifier, bucket, labels - is the bank's `Mapping`, held to `utils.FactorRiskClass`; a trade's
     product class is the `Product_Class` it states, else read off its walk, the one class among
     Credit, Equity and Commodity its factors are of, RatesFX where they are of none, a walk of
@@ -4379,7 +4384,8 @@ class SIMM(NettingSetCalculation):
 
     `Method: Graph` moves nothing: the set is priced once on a tape and each trade differentiated
     by one backward pass, each of its moves a row as the derivative of the move at a zero shift
-    (`tangent`), the limit of the difference `Bump` reads.
+    (`tangent`), the limit of the difference `Bump` reads; a fitted model's vega, which no
+    backward pass differentiates, is refused by name.
 
     MARKET PRICES ARE A CONDITION: an interest rate or a survival curve a trade reads that no
     configured family bootstraps, and that is no child of a curve one does, refuses by name. A leg
@@ -4493,7 +4499,8 @@ class SIMM(NettingSetCalculation):
 
     def setup(self, params):
         """The run's inputs read and its book listed - what the run and each of its workers share."""
-        from .bootstrappers import SurvivalProb, bootstrap_writers, market_prices_for
+        from .bootstrappers import (FAMILIES, OptionQuoteFamily, SurvivalProb, bootstrap_writers,
+                                    market_prices_for)
 
         parameters = super(SIMM, self).setup(params)
         params = self.params
@@ -4526,7 +4533,10 @@ class SIMM(NettingSetCalculation):
                        'inflation': params['Rate_Shift'], 'cds': params['Rate_Shift'],
                        'spot': params['Spot_Shift'], 'fx': params['Spot_Shift'],
                        'commodity': params['Spot_Shift'], 'vega': params['Vol_Shift'],
-                       'weighted': params['Vol_Shift'] * 0.01}
+                       'refit': params['Vol_Shift'], 'weighted': params['Vol_Shift'] * 0.01}
+        # the families fitting a model's parameters to option quotes, the vols a point of vega moves
+        self.fitting = {family.__name__: family for family in FAMILIES
+                        if issubclass(family, OptionQuoteFamily)}
         self.universe = set(self.config.factor_universe()['resolved'])
         prices = self.config.params['Market Prices']
         # what a configured family solves, and nothing a family the configuration omits carries
@@ -4548,8 +4558,8 @@ class SIMM(NettingSetCalculation):
         """Runs SIMM on `context`, the book compiled once and its market moves the scenarios of one
         valuation of it: `(calculation, output)`, the CRIF under `output['Results']['CRIF']`.
         `Workers` above one values the book here and deals what it reaches in turn over that many
-        processes, each compiling it on a context of its own (`shard`); the CRIF is the same to
-        the bit either way."""
+        processes, each compiling it on a context of its own off the price factors the run started
+        from (`shard`); the CRIF is the same to the bit either way."""
         params = cls.parameters(context, overrides)
         calc = cls(context)
         calc.setup(params)
@@ -4558,21 +4568,25 @@ class SIMM(NettingSetCalculation):
             return calc, calc.execute(params)
         # the base alone is valued here, and a calibration's tape crosses no process
         calc.valuation['Greeks'] = 'No'
+        # a worker calibrates where this process did: a fit warm started off its own answer moves
+        market = copy.deepcopy(context.params['Price Factors'])
         with calc.prepared():
             base = calc.base()
             work, queue = calc.reach(base), mp.Queue()
             values = dict(pair for answer in gathered([mp.Process(
                 target=partial(shielded, cls.shard, job, queue), args=(
-                    context, calc.params, work[job::count], job, queue))
+                    context, calc.params, work[job::count], job, queue, market))
                 for job in range(min(count, len(work)))], queue)
                 for pair in answer['Values'].items())
             return calc, calc.report(base, values)
 
     @classmethod
-    def shard(cls, context, params, work, job, queue):
-        """A worker's share of what a run reaches, valued on a context of its own calibrated and
-        compiled once over its moves, an artifact crossing no process: `{(trade, move): change}`
-        (`values`), or under Graph `{(trade, move): derivative}` (`derivatives`)."""
+    def shard(cls, context, params, work, job, queue, market):
+        """A worker's share of what a run reaches, valued on a context of its own holding `market`,
+        the price factors the run started from, calibrated and compiled once over its moves, an
+        artifact crossing no process: `{(trade, move): change}` (`values`), or under Graph
+        `{(trade, move): derivative}` (`derivatives`)."""
+        context.params['Price Factors'] = market
         calc = cls(context)
         calc.setup(params)
         with calc.prepared():
@@ -4655,7 +4669,8 @@ class SIMM(NettingSetCalculation):
     def coordinates(self, factor, trade):
         """`factor`'s SIMM coordinates off the mapping, None where it carries no risk factor, held
         to the engine's risk class of its type, a cross-class type taking its risk type's, and a
-        vega risk type to a vol surface."""
+        vega risk type to a vol surface or to a model's parameters a configured block fits to
+        option quotes (`fitted`), which take no other."""
         if factor not in self.mapping['Factors']:
             raise ValueError('SIMM: trade {} reads {}, and the mapping states nothing for it - '
                              'state its SIMM coordinates, or null where ISDA names no risk factor '
@@ -4673,13 +4688,31 @@ class SIMM(NettingSetCalculation):
         if risk_class not in (kind[0], 'CrossClass'):
             raise ValueError('SIMM: {} is a factor of the {} class and maps to {}, a risk type of '
                              'the {} class'.format(factor, risk_class, stated['RiskType'], kind[0]))
-        if kind[1] in self.VEGAS and factor_type not in (
+        fitted = self.fitted(factor)
+        if fitted is not None and kind[1] != 'vega':
+            raise ValueError('SIMM: {} maps to {}, and a model\'s parameters move by a point of '
+                             'vega on the option quotes they are fitted to - map it to an FX, '
+                             'equity or commodity vega, or null'.format(factor, stated['RiskType']))
+        if fitted is not None and fitted[1] is None:
+            raise ValueError('SIMM: {} maps to {}, and no block a configured family fits it to '
+                             'quotes the vols a point of vega moves - quote them and configure '
+                             'its family, or map it null'.format(factor, stated['RiskType']))
+        if kind[1] in self.VEGAS and fitted is None and factor_type not in (
                 utils.TwoDimensionalFactors + utils.ThreeDimensionalFactors):
-            raise ValueError('SIMM: {} maps to {}, and a point of vega moves a vol surface - a '
-                             'model\'s parameters move by their family\'s fit, which a move here '
-                             're-solves for curves and credit alone'.format(
-                                 factor, stated['RiskType']))
+            raise ValueError('SIMM: {} maps to {}, and a point of vega moves a vol surface or '
+                             'the option quotes a configured family fits a model\'s parameters '
+                             'to'.format(factor, stated['RiskType']))
         return dict({'Qualifier': '', 'Bucket': '', 'Label1': '', 'Label2': ''}, **stated)
+
+    def fitted(self, factor):
+        """`(family, block)` where `factor` is a model's parameters a family fits to option quotes:
+        that family, and the `Market Prices` block a configured one fits them to, None where none
+        does; None where `factor` is no such model's."""
+        from .bootstrappers import bootstrap_writers
+
+        family = self.fitting.get(utils.check_rate_name(factor)[0])
+        return None if family is None else (family, next(iter(bootstrap_writers(
+            self.config.params['Market Prices'], {factor}) & self.claimed), None))
 
     def product_class(self, walk, node):
         """A trade's product class: the `Product_Class` it states, one of the methodology's four
@@ -4755,7 +4788,8 @@ class SIMM(NettingSetCalculation):
     def bumps(self, index, walk):
         """Every move ISDA defines a sensitivity of trade `index` by, in a fixed order: each
         benchmark quote of every curve and survival block its `walk` stands on, then each other
-        mapped factor, the price factors of a commodity in one."""
+        mapped factor, the price factors of a commodity in one and a model's parameters a vertex
+        at a time."""
         from . import bootstrappers
         from .bootstrappers import bootstrap_precedents, bootstrap_writers, quote_nodes
 
@@ -4764,18 +4798,22 @@ class SIMM(NettingSetCalculation):
         curves = bootstrappers.InterestRate
         families = {family.market_factor_type: family for family in (
             curves, bootstrappers.SurvivalProb)}
-        # an inflation curve moves on all its breakevens at once, one row, so its block lists none
-        admitted = set(families) | {bootstrappers.InflationRate.market_factor_type}
+        fitting = {family.market_factor_type for family in self.fitting.values()}
+        # an inflation curve moves on all its breakevens at once, one row, so its block lists none;
+        # a fitted model moves by its vols alone, so what its fit stands on is no move of its own
+        admitted = set(families) | {bootstrappers.InflationRate.market_factor_type} | fitting
         writers = bootstrap_writers(prices, walk)
         others = sorted(name for name in writers if utils.check_rate_name(name)[0] not in admitted)
         if others:
             raise ValueError('SIMM: trade {} reads what {} writes, and a move here re-solves the '
-                             'curve and credit families alone'.format(reference, ', '.join(others)))
+                             'curve, credit and inflation families and refits a model to option '
+                             'quotes alone'.format(reference, ', '.join(others)))
         moves, base_date = [], self.config.params['System Parameters']['Base_Date']
         entries = self.config.params['Bootstrapper Configuration']
         blocks = {name: block['instrument'] for family in families.values()
                   for name, block in family.blocks(entries.get(family.__name__), prices).items()}
-        for block in sorted(name for name in bootstrap_precedents(self.config.params, writers)
+        for block in sorted(name for name in bootstrap_precedents(self.config.params, {
+                name for name in writers if utils.check_rate_name(name)[0] not in fitting})
                             if utils.check_rate_name(name)[0] in families):
             rate = utils.check_rate_name(block)
             family = families[rate[0]]
@@ -4832,6 +4870,17 @@ class SIMM(NettingSetCalculation):
                 # the price factors a mapping states under one qualifier are one commodity
                 moves.append(self.Bump(factor, stated, [('', 1.0)], (kind,) + tuple(sorted(
                     name for name in walk if self.coordinates(name, reference) == stated))))
+            elif kind == 'vega' and rate[0] in self.fitting:
+                family, block = self.fitted(factor)
+                if self.graph:
+                    raise ValueError('SIMM: {} maps to {}, a point of vega on the quotes of {} '
+                                     'refitted, which Method Graph does not differentiate - run '
+                                     'Method Bump'.format(factor, stated['RiskType'], block))
+                _, instrument = self.configured(family, block)
+                # a vertex whose tent reaches no quote moves nothing a refit could read
+                moves.extend(self.Bump(factor, stated, [(label, 1.0)], ('refit', factor, label))
+                             for label, _ in self.vertices
+                             if any(self.tent(family, block, instrument, label)))
             elif kind in self.VEGAS:
                 surface = factors[factor].get('Surface_Type', 'Explicit')
                 if surface not in self.VOL_PILLARS:
@@ -4844,9 +4893,9 @@ class SIMM(NettingSetCalculation):
 
     def move(self, move, tangent=False):
         """The price factors `move` writes over the standing ones, a vol surface's over the one the
-        set is compiled on (`surfaces`); with `tangent`, what it writes to first order in its
-        shift, a curve quote's ride alone, the survival curves solved on it chained on their tape
-        (`calibrate`)."""
+        set is compiled on (`surfaces`), a model's parameters refitted (`refitted`); with
+        `tangent`, what it writes to first order in its shift, a curve quote's ride alone, the
+        survival curves solved on it chained on their tape (`calibrate`)."""
         factors, kind, name = self.config.params['Price Factors'], move[0], move[1]
         base = self.config.params['System Parameters']['Base_Currency']
         spot = 1.0 + self.params['Spot_Shift'] / 100.0
@@ -4854,6 +4903,8 @@ class SIMM(NettingSetCalculation):
             return self.requoted(name, move[2], tangent)
         if kind == 'cds':
             return self.resolved({name}, {}, move[2])
+        if kind == 'refit':
+            return self.refitted(name, move[2])
         if kind == 'parallel':
             curve = factors[name]['Curve']
             return {name: dict(factors[name], Curve=utils.Curve(
@@ -4988,6 +5039,31 @@ class SIMM(NettingSetCalculation):
                      config.params['System Parameters']['Base_Date'], config.holidays)
         return {name: found[name]}
 
+    def tent(self, family, block, instrument, label):
+        """Per quote of the block `block` a model is fitted to, its `instrument` as `family` reads
+        it, the vol a point at vertex `label` moves it by: the point times the weight of its expiry,
+        in years of 365 days, in the vertex's tent."""
+        base_date = self.config.params['System Parameters']['Base_Date']
+        return [self.params['Vol_Shift'] * 0.01 * dict(utils.vertex_weights(
+            (quote['Expiry_Date'] - base_date).days / 365.0, self.vertices)).get(label, 0.0)
+            for quote in family.used_quotes(instrument, block)]
+
+    def refitted(self, factor, label):
+        """The model's parameters `factor` names fitted again by their family on the standing price
+        factors, warm started off the standing parameters, to the configured block's quotes each
+        moved by its vol at vertex `label` (`tent`) - nothing on the config written."""
+        config = self.config
+        family, block = self.fitted(factor)
+        solver, instrument = self.configured(family, block)
+        system, interp = (config.params[key] for key in ('System Parameters',
+                                                         'Price Factor Interpolation'))
+        found = dict(config.params['Price Factors'])
+        moved = solver.requoted(block, instrument, found, interp, system, config.holidays,
+                                self.tent(family, block, instrument, label))
+        solver.bootstrap(system, config.params['Price Models'], found, interp,
+                         {block: {'instrument': moved}}, config.holidays)
+        return {factor: found[factor]}
+
     def base(self, moves=()):
         """`[(value, skipped)]` per trade off the book compiled with each surface a vega move
         reaches given its vertex pillars (`surfaces`), over the markets `moves` write as its
@@ -5015,23 +5091,27 @@ class SIMM(NettingSetCalculation):
         """`{(index, move): change}` - each `(move, indices)` of `work` a scenario, its market the
         move's, priced in passes (`ScenarioValuation.passes`) beside the standing market, and each
         trade of `indices` read off its value there less on the standing market in the same pass,
-        so the two share its arithmetic; a move states no factor a scenario axis does not carry. A
-        trade valued to nothing finite is refused by name; under Graph `{(index, move):
-        derivative}` off each trade of `work` (`derivatives`)."""
+        so the two share its arithmetic; a move stating a model's parameters, a static factor
+        taking one value a pass, is priced in a pass of its own against the standing market in a
+        pass of its own. A trade valued to nothing finite is refused by name; under Graph
+        `{(index, move): derivative}` off each trade of `work` (`derivatives`)."""
         if self.graph:
             return self.derivatives(work)
         scenarios, found = [self.scenarios[move] for move, _ in work], {}
-        batched, _ = self.compiled.passes(self.shared, scenarios)
+        batched, alone = self.compiled.passes(self.shared, scenarios)
+        standing = self.value([{}])[0] if alone else None
 
         def priced(chunk):
             """Per position of `chunk`, each trade's value on its market and on the standing one."""
+            if chunk[0] in alone:
+                return [(self.value([scenarios[chunk[0]]])[0], standing)]
             valued = self.value([{}] + [scenarios[at] for at in chunk])
             return [(column, valued[0]) for column in valued[1:]]
 
         def finite(value):
             return value is not None and math.isfinite(value)
 
-        for chunk in batched:
+        for chunk in batched + [[at] for at in alone]:
             columns = priced(chunk)
             if len(chunk) > 1 and not all(finite(column[index]) and finite(base[index]) for (
                     column, base), at in zip(columns, chunk) for index in work[at][1]):

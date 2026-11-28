@@ -120,16 +120,14 @@ Next, after it:
   second-order theorem; the gradient the derivative of the number posted, gated against central
   differences of the reported margin on a ladder. Memory is B scenarios times the taped base,
   which the recompute node and the streamed strip bound. M.
-- **Vega through a fitted model, by the ride.** A trade priced under `LogVar2FJ` reads the
-  model's parameters, not the surface, so a vega move never reaches it: the parameter factor maps
-  null and the trade writes no vega row, and a mapping that tries refuses by name. A vega scenario
-  should move the block's pillar quotes under the vertex's tent and the parameters ride the fit's
-  Jacobian, `theta* + J dq`, the `Quote_Sensitivity` contraction at the stationary point under
-  `Fit_Mode: Global`, first order in the move as the curve ride is and the one well-posed answer
-  for a least-squares fit, whose refit wanders along its flat directions; the parameter factor
-  takes the scenario axis and the walking kit its scalars per path. The same shape serves the
-  Hull-White two-factor and GBM term-structure families under a scenario run through the credit
-  Monte Carlo, where a scenario surface wants their parameters moved. M to L.
+- **Vega through a fitted model, by the ride.** A fitted model's vega under `Method: Graph` is
+  refused by name: its row wants the parameters riding the fit's Jacobian, `theta* + J dq`, the
+  `Quote_Sensitivity` contraction at the stationary point under `Fit_Mode: Global`, along the
+  vertex's tent over the block's quote leaf. A scenario run wants the same ride where a refit per
+  scenario is not affordable, the parameter factor taking the scenario axis and the walking kit its
+  scalars per path, and the Hull-White two-factor and GBM term-structure families want it under a
+  scenario run through the credit Monte Carlo, where a scenario surface wants their parameters
+  moved. M to L.
 - **One vol-scenario language across time: the bump, the hedge world and judgement exposure.**
   The engine stresses volatility for three reasons — SIMM's bump (built: one date, B supplied
   markets, but its moves are the extract's own code rather than a declaration), a hedge world

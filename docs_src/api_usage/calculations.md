@@ -29,7 +29,11 @@ they part on [Calc Lifecycle](../developer/calc_lifecycle.md#valuation-modes).
   vol-weighted vega on the option's expiry, the underlying tenor summed over, a commodity's spot and forward curve a percent together, its
   Risk_Commodity row, and its smile a point per vertex, its Risk_CommodityVol rows, and an
   inflation curve a basis point on the breakevens it is defined by - its block's quotes, re-solved,
-  where one solves it, its nodes' own where none does - its Risk_Inflation row. The engine has
+  where one solves it, its nodes' own where none does - its Risk_Inflation row. A model's
+  parameters fitted to option quotes, the LogVar2FJ factor a trade priced under that model reads,
+  move by a point of vol in each vertex's tent over the quotes of the block they are fitted to, the
+  block fitted again off the standing parameters, its rows the vega risk type the mapping states
+  under `Method: Bump` alone. The engine has
   no factor type for ISDA's Risk_InflationVol or Risk_CreditVol, and a mapping naming either is
   refused. The book is compiled once as a `ScenarioValuation` whose scenarios are the moves,
   priced in passes beside the standing market, each trade read off its own structure, reading the

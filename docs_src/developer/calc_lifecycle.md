@@ -35,13 +35,17 @@ overrides merged deeply; every other default comes from the class's `fields` thr
 `Calculation.run`, their calculations sharing `NettingSetCalculation`'s setup and its `base`, which
 compiles the book once as a `ScenarioValuation` whose scenarios its valuation states
 (`update_factors`, `set_deal_structures`; a worker of `SIMM.run` compiles its own once, over its
-own moves, `SIMM.shard`), each surface a vega move reaches given its vertex pillars so the base and
-every move share one grid, and prices it on the standing market alone. Under `Method: Bump` the
+own moves, off the price factors the run started from, `SIMM.shard`, a fit warm started off its
+own answer landing an ulp away), each surface a vega move reaches given its vertex pillars so the
+base and every move share one grid, and prices it on the standing market alone. Under `Method:
+Bump` the
 moves are that valuation's scenarios (`SIMM.values`), a vega move's surface or space carried on
 the scenario axis as a curve's is, priced `Batch_Size` at a time, or as many as half the device's
 free memory holds at what a scenario took in the standing market's pass, each pass beside the
 standing market, so a trade's change is the difference of two columns of one pass
-(`ScenarioValuation.passes`). A trade a pass leaves unvalued is priced again a
+(`ScenarioValuation.passes`); a move stating a model's parameters, a static factor taking one
+value a pass, is priced in a pass of its own against the standing market in a pass of its own.
+A trade a pass leaves unvalued is priced again a
 move a pass, so the refusal names its own move. Every pass prices the whole set, the trades it does
 not reach included. A trade's product class is the `Product_Class` it states, a field of the
 admin group and one of the methodology's four, else read off its walk: the one class among Credit,
@@ -57,7 +61,8 @@ draws the same paths through every pricing and its difference is one of common r
 `::test_a_netting_set_s_crif_is_its_trades_own_to_the_bit`,
 `::test_a_monte_carlo_set_s_crif_is_its_trades_own_to_the_bit`,
 `::test_the_sharded_run_equals_the_serial_run_to_the_bit`,
-`::test_the_batched_run_sharded_equals_the_serial_run_to_the_bit`.
+`::test_the_batched_run_sharded_equals_the_serial_run_to_the_bit`,
+`::test_the_fitted_run_sharded_equals_the_serial_run_to_the_bit`.
 
 `base` compiles each trade alone under its set, so a trade whose own compile refuses its document
 by name (`utils.UnpriceableSchedule`, which `DealStructure.add_deal_to_structure` counts under
@@ -95,6 +100,7 @@ along the leaves the move writes, to first order where it is not linear; along t
 curves a quote rides, whose tape chains the survival curves solved on them; and along the quotes of
 a block the move re-solves, its family's [Jacobian](quote_sensitivities.md#the-ift-contract). A
 sharded run deals whole trades, its parent valuing the base off no tape, which crosses no process.
+A fitted model's vega, a refit no backward pass differentiates, is refused by name.
 **Held by** `tests/test_simm.py::test_the_graph_crif_is_the_limit_of_the_bump_crif`,
 `::test_a_par_swaps_graph_pv01_is_its_annuity`,
 `::test_method_omitted_is_bump_and_graph_is_one_value_away`,
@@ -152,14 +158,32 @@ or commodity vertex moves its vols a point, the methodology weighing those rows 
 from the delta weight. The grid is read by its columns, a `ForwardPriceVol`'s running delivery,
 expiry, moneyness where a rate space's run moneyness, expiry, tenor; no trade reads a
 `ForwardPriceVol`, the `CSForwardPriceModelParameters` family's fit alone does, so no walk names
-one and no row of it is written. A factor mapped to a vega risk type that is no vol surface is
-refused by name: a model's parameters move by their family's fit, which a move re-solves for
-curves and credit alone.
+one and no row of it is written. A factor mapped to a vega risk type that is neither a vol surface
+nor a model's parameters a configured family fits to option quotes is refused by name.
 **Held by** `tests/test_simm.py::test_a_rate_vega_row_is_the_vol_weighted_vega`,
 `::test_a_rate_vol_space_given_its_vertex_slices_prices_as_it_stood`,
 `::test_a_commodity_vega_row_is_a_point_on_its_vertex_pillar`,
 `::test_a_point_of_vega_on_what_is_no_vol_surface_is_refused_by_name`. **Not gated:** a
 `ForwardPriceVol`'s grid, which no trade reads.
+
+A model's parameters a configured block fits to option quotes (`bootstrappers.OptionQuoteFamily`,
+the LogVar2FJ fit, whose factor is the one model's parameters a base valuation's walk reads) move
+by the same point in each vertex's tent over the block's quote expiries, in years of 365 days
+(`SIMM.tent`): every quote's implied vol up the point times its expiry's weight, a premium
+re-priced by Black at its vol so moved (`OptionQuoteFamily.prepare_quotes`), and the block fitted
+again by its family on the standing price factors, warm started off the standing parameters
+(`SIMM.refitted`), one move a vertex whose tent reaches a quote, the rows summing to the parallel
+point to first order. Each refit is priced in a pass of its own against the standing market in one
+of its own, and a refit at the standing quotes values a trade at its standing value to the bit, so
+a zero move writes zero. A delta move holds the parameters, and what the fit stands on moves
+through no refit. A refit moves `Cap_A`, which the compile reads and a scenario does not write, by
+up to 0.075 on the test's ladder, where the corner sits twelve stationary log-vol sds over the level
+and no path reaches it. The parameters mapped to another risk type, or to a vega no configured
+block fits, and a fitted vega under `Method: Graph` are refused by name. **Held by**
+`tests/test_simm.py::test_a_fitted_models_vega_row_is_the_trade_on_its_model_refitted_at_the_moved_quotes`,
+`::test_a_european_that_is_its_models_own_quote_writes_its_black_vega`,
+`::test_a_fitted_models_move_no_refit_reads_is_refused_by_name`. **Not gated:** a quote stating no
+vol, read off the surface, and `Volatility_Delta`, which the vol moves before.
 
 A percent of a commodity is a percent of every value each price factor the mapping states under
 its qualifier holds (`schema.partition_factor`), its spot (`CommodityPrice`) and every delivery of
