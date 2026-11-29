@@ -542,6 +542,18 @@ no compensator, no parameter the greeks cannot reach. `Alpha` and `Beta` are fit
 coordinates that stay admissible at every iterate, and the factor asserts admissibility at load.
 `Residual_Law: Gaussian` is a limit and test mode whose `Alpha` and `Beta` report zero rows, so the
 sensitivity set does not depend on the mode. **Held by** `test_logvar2fj_json.py::test_the_gbm_limit_reproduces_the_gbm_arm`.
+The fit prices the law its block declares in both estimators: the walk draws the kit's own residual
+(`pricing.LogVar2FJKit.residual`) and the quadrature drops the mixer under `Gaussian`. What a law
+reads is said once (`LVFit.reads`), and under `Gaussian` nothing reads `Alpha` or `Beta`: no stage
+fits them, no prior row, shape floor or conditioning-share penalty holds them, a warm start leaves
+them unread (a Gaussian factor may omit them), no guard, report line or reserve line reads them
+(its `Beta` entry is zero) and the factor is written without them, the price factor filling its
+own. So the family's forward-smile reader at a Gaussian factor reads the smile that factor prices,
+the NIG law's limit as `Alpha` grows, and a Gaussian block writes the same factor whatever
+admissible value it states of the pair; a pair setting outside its declared range is refused by
+name whatever the law reads (`utils.LogVar2FJ.typed`). **Held by**
+`test_logvar2fj_json.py::test_the_gaussian_law_is_the_nig_laws_limit_as_alpha_grows`,
+`::test_a_gaussian_block_writes_the_same_factor_whatever_admissible_pair_settings_it_states`.
 
 **ξ is re-solved at every outer iterate**, segment by segment against each ATM premium (triangular:
 an option to T never reads ξ beyond T), so every candidate reprices the ATM term structure exactly
@@ -560,9 +572,10 @@ forward window end and bucket knot, so the fit reads at a maturity what a pricer
 **`Vanilla_Pricer: Quadrature`, the default, is a surrogate**: Gauss-Hermite [@golub1969] over a
 lognormal clock matched on its moments and the exact mixer, with no seed and no sampling noise. θ\*
 fitted under it is used by pricers that walk; the gap is on the Bootstrapping page. Forward-start
-rows walk either way. Quadrature refuses a `Cap_A` level and a second residual bucket, its moments
-needing an uncapped exponential and one mixer. `Cap_A` null is the family's convention, omitted or
-stated: the fit runs uncapped and writes the corner `LVFit.cap_level` reads off the fitted stationary law, which
+rows walk either way. Quadrature refuses a `Cap_A` level and a second calendar bucket, its moments
+needing an uncapped exponential, one leverage share and, under NIG, one mixer. **Held by**
+`test_logvar2fj_json.py::test_a_second_calendar_bucket_under_quadrature_refuses_saying_why_under_either_law`.
+`Cap_A` null is the family's convention, omitted or stated: the fit runs uncapped and writes the corner `LVFit.cap_level` reads off the fitted stationary law, which
 a level is raised to. **Held by** `test_logvar2fj_json.py::test_a_null_cap_fits_as_omitted_and_writes_the_corner`.
 The walk's draws are fixed for the fit, so `Paths` is the noise floor under θ\*, not a confidence
 interval.
@@ -573,10 +586,10 @@ tensors too small for a card; a walk runs on the job's device, its draws made on
 crosses the boundary. **Held by**
 `test_logvar2fj_json.py::test_the_quote_switch_writes_the_same_factor_and_publishes_its_leaves`.
 
-**A previous factor is the warm start**: every parameter and the ξ strip seed at it and the fit is
-the joint polish alone, the staged search existing to find a basin a written factor names.
-`Fit_Mode: Bootstrap` stays cold, having no joint stage; a factor carrying a retired key or the other
-`Residual_Law` refuses by name. **Held by** `test_logvar2fj_json.py::test_a_previous_factor_makes_the_fit_the_polish_alone`,
+**A previous factor is the warm start**: every parameter its law reads and the ξ strip seed at it
+and the fit is the joint polish alone, the staged search existing to find a basin a written factor
+names. `Fit_Mode: Bootstrap` stays cold, having no joint stage; a factor carrying a retired key or
+the other `Residual_Law` refuses by name. **Held by** `test_logvar2fj_json.py::test_a_previous_factor_makes_the_fit_the_polish_alone`,
 `test_logvar2fj_json.py::test_a_warm_start_off_the_other_residual_law_refuses_by_name`.
 
 ### What is fitted, and from what {#logvar2fj-sources}
@@ -588,7 +601,7 @@ slow pair excepted:
 | Written field | Set by | What a history contributes |
 | --- | --- | --- |
 | `Xi_Curve` | the ATM quote at each expiry, exactly, by the inner solve at every outer iterate | nothing |
-| `Alpha`, `Beta` | the quotes to `Stage_Horizons`' first entry (0.25y), beside two soft rows on `log α` and `β/α` | the rows' target where its standard error is at or under the class spread and its clock share is clean, else the class default (`LVPriors.residual_hierarchy`) |
+| `Alpha`, `Beta` | the quotes to `Stage_Horizons`' first entry (0.25y), beside two soft rows on `log α` and `β/α`; under `Residual_Law: Gaussian` nothing, the pair unwritten and the factor filling its own | the rows' target where its standard error is at or under the class spread and its clock share is clean, else the class default (`LVPriors.residual_hierarchy`) |
 | `Rho_S`, `Sigma_S` | the quotes to its second entry (1y) and the forward rows, beside two soft rows on `ρ_s` and `ρ_s σ_s` | the rows' target where the block declares none (`LVPriors.leverage_prior`) |
 | `Rho_L`, `Sigma_L` | the quotes past a year where a wing reaches `Slow_Horizon`; otherwise pinned at `Slow_Factor_Prior`, else the class default signed by the fitted `ρ_s` | a soft row where the ladder fits the pair; never the pin (`LVPriors.slow_prior`) |
 | `Kappa_L`, `Kappa_S`, `C_Min`, `Steps_Per_Year`, `Residual_Law`, `Stickiness_Band` | the block's declarations, copied | nothing |

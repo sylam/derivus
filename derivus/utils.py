@@ -3839,7 +3839,7 @@ class LogVar2FJ:
                 host(np.log(np.tile(w_mixer, clock_nodes))))
 
     @classmethod
-    def quadrature(cls, kernel, params, curve, ends, nodes):
+    def quadrature(cls, kernel, params, curve, ends, nodes, gaussian=False):
         """``(drift, variance, weight, mixer)`` at every quadrature node of every block end in ``ends``
         - the conditional Black the caller prices, and the weights it averages with.
 
@@ -3860,7 +3860,9 @@ class LogVar2FJ:
         ``delta^2/G + gamma^2 G`` - thousands on a daily clock - never leaves the exponent.
 
         ``Alpha`` and ``Beta`` are read at the FIRST bucket: a mixer summed over two of them is not
-        inverse Gaussian, which is the one thing this pricer refuses.
+        inverse Gaussian, which is the one thing this pricer refuses. Under ``gaussian`` there is no
+        mixer and neither is read: the clock IS the residual's variance at every mixer node, the
+        drift its own compensator, and each clock node's weight is spread evenly along that axis.
         """
         e_a, var_a, e_b, cross = cls.quad_moments(kernel, curve, int(ends[-1]))
         at = torch.as_tensor(np.asarray(ends) - 1, device=e_a.device)
@@ -3880,12 +3882,16 @@ class LogVar2FJ:
                         torch.zeros_like(roll))
         share = (q * q / (1.0 - q * q * tilt)).clamp(0.0, cls.QUAD_RHO)
         rho, scale = torch.sign(q) * sqrt_or_zero(share), 1.0 + share * tilt
-        alpha, beta = (cls.wide(params[name][0]) for name in ('Alpha', 'Beta'))
         A = e_a * torch.exp(spread * clock - 0.5 * spread * spread)
         B = (e_b / e_a) * A
         nu = sqrt_or_zero(B / scale)
         lever = rho * (nu * clock - sqrt_or_zero(e_b / scale) * 0.5 * spread * torch.exp(
             -0.125 * spread * spread))
+        if gaussian:
+            weight = (weight / width[1]).expand_as(A)
+            return (-0.5 * B + lever - 0.5 * A, (1.0 - share) * nu * nu + A,
+                    weight, (weight * A).sum(0, keepdim=True))
+        alpha, beta = (cls.wide(params[name][0]) for name in ('Alpha', 'Beta'))
         delta, mu, gamma = cls.nig_budget(A, alpha, beta)
         # the mixer's own lognormal map and the IG density's log weight at it, whose whole shape in
         # that coordinate is `-delta gamma cosh(step) - step/2`: everything else - the normaliser, the

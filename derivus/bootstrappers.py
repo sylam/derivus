@@ -1375,16 +1375,17 @@ class LVPriors:
             'it' if wings else 'the residual is not identified by this ladder at all, so its rows '
                                'are the whole of what states it', edge, '; '.join(told))]
 
-    def soft_priors(self, rho_s, identified):
+    def soft_priors(self, rho_s, identified, mixed=True):
         """Every prior as a soft row `(lever, target, scale, in logs)`, one SE costing one quote vol
         point, its target clipped into `prior_box`, with the report lines and the residual targets a
-        cold fit is seeded at; `identified` says whether the ladder fits the slow pair."""
+        cold fit is seeded at; `identified` says whether the ladder fits the slow pair, and `mixed`
+        whether the law reads the residual pair, whose two rows exist only then."""
         rows = [('Rho_S', self.rho, self.rho_sd, False, True),
                 (self.LEVERAGE, self.product, self.product_sd, False, True)]
         if self.history is not None:
             rows += [(name, float(self.history[name]), float(self.history[name + '_SE']), False,
                       identified) for name in utils.LogVar2FJ.SLOW_HISTORY[1][:2]]
-        hierarchy, lines = self.residual_hierarchy()
+        hierarchy, lines = self.residual_hierarchy() if mixed else ([], [])
         rows += [row + (True,) for row in hierarchy]
         soft, seeds = [], []
         for name, target, error, logs, fitted in rows:
@@ -1457,6 +1458,10 @@ class LVFit(utils.Residual):
     #: What the walk is handed per step: the two levers the state and the clock read.
     step_names = pricing.LogVar2FJKit.step_names
 
+    #: A block's residual `(mean shift, mixer)` off its summed clock: the kit's own law, read off
+    #: `gaussian` and `invert` as the kit reads them; the fit prices the spot as quoted.
+    residual_draw, invert = pricing.LogVar2FJKit.residual, False
+
     #: The levers an expiry's wing quotes free, in order, in `Bootstrap` mode; the rest are TIED to
     #: the bucket before.
     FREE_ORDER = ('Beta', 'Sigma_S', 'Rho_S', 'Alpha')
@@ -1487,6 +1492,12 @@ class LVFit(utils.Residual):
         self.stationarity = float(read['Stationarity_Tol'])
         self.tolerance, self.max_iter = float(read['Tolerance']), int(read['Max_Iterations'])
         self.step_tolerance = float(read['Step_Tolerance'])
+        #: the law both estimators price the residual under, and the levers it leaves unread -
+        #: `Gaussian`, with no mixer, reads no Alpha or Beta - which `reads` answers for every
+        #: coordinate, warm start, soft row, guard, report line and written curve
+        self.law = read['Residual_Law']
+        self.gaussian = self.law == 'Gaussian'
+        self.unread = self.RAW if self.gaussian else ()
         self.pillar_tol, self.smoothness = float(read['Pillar_Tolerance']), float(
             read['Bucket_Smoothness'])
         self.is_vol = read['Quote_Type'] == 'Implied_Volatility'
@@ -1556,6 +1567,10 @@ class LVFit(utils.Residual):
         #: the last stage's box, the gradient `J^T r` it stopped on and the stage that hit its cap
         self.edges, self.slope, self.capped = None, None, None
 
+    def reads(self, *names):
+        """Does the residual law read every one of the levers `names`?"""
+        return not set(names) & set(self.unread)
+
     def table(self, name):
         """One optional Table as rows, the completed block's declared blank `'null'` being none."""
         rows = self.instrument[name]
@@ -1622,10 +1637,9 @@ class LVFit(utils.Residual):
             a = b
         alpha = torch.stack([params['Alpha'][i] for i in starts])
         beta = torch.stack([params['Beta'][i] for i in starts])
-        delta, mu, gamma = utils.LogVar2FJ.nig_budget(torch.stack(clocks, -1), alpha, beta)
-        G = utils.LogVar2FJ.ig_quantile(uG[:, :len(starts)], delta / gamma, delta * delta)
+        shift, G = self.residual_draw(torch.stack(clocks, -1), alpha, beta, uG[:, :len(starts)])
         clock = G.cumsum(-1)
-        return LVPriced((torch.stack(M, -1) + mu + beta * G).cumsum(-1), clock, None, clock)
+        return LVPriced((torch.stack(M, -1) + shift).cumsum(-1), clock, None, clock)
 
     def kernel(self, scalars, levers):
         """The quadrature's parameter-only matrices for one sweep, or None where the walk prices the
@@ -1644,7 +1658,7 @@ class LVFit(utils.Residual):
             kernel if kernel is not None else self.kernel(scalars, levers),
             dict(scalars, **{name: levers[name][self.step_bucket[:n]]
                              for name in utils.LogVar2FJ.BUCKET_NAMES}),
-            curve, [int(x) for x in self.upto if x <= n], self.nodes))
+            curve, [int(x) for x in self.upto if x <= n], self.nodes, self.gaussian))
 
     def walked(self, priced):
         """The per-path blocks the forward-start rows read: the walk's own sums, whatever priced the
@@ -1909,18 +1923,20 @@ class LVFit(utils.Residual):
                      levers[name] if name in utils.LogVar2FJ.BUCKET_NAMES else scalars[name])
             terms.append(scale * ((torch.log(value) - np.log(target)) if logs
                                   else (value - target)).reshape(-1))
-        if self.priors and self.shape_floor > 0.0:
+        mixed = self.reads(*self.RAW)
+        if self.priors and self.shape_floor > 0.0 and mixed:
             terms.append(self.shape_penalty * torch.relu(
                 1.0 - self.residual_shape(levers, cum) / self.shape_floor).reshape(1))
         terms.append(self.soft_penalty * torch.relu(
             self.c_min + self.c_margin
             - (1.0 - levers['Rho_S'] ** 2 - scalars['Rho_L'] ** 2)))
-        terms.append(self.soft_penalty * torch.relu(
-            utils.LogVar2FJ.COND_MIN + self.c_margin
-            - (1.0 - (levers['Beta'] / levers['Alpha']) ** 2)))
+        if mixed:
+            terms.append(self.soft_penalty * torch.relu(
+                utils.LogVar2FJ.COND_MIN + self.c_margin
+                - (1.0 - (levers['Beta'] / levers['Alpha']) ** 2)))
         if smooth:
             terms += [self.smoothness * levers[name][:smooth + 1].diff()
-                      for name in utils.LogVar2FJ.BUCKET_NAMES]
+                      for name in utils.LogVar2FJ.BUCKET_NAMES if self.reads(name)]
         return torch.cat([term.reshape(-1) for term in terms])
 
     def jacobian(self, x, coords, judged, forwards, **kw):
@@ -1954,7 +1970,13 @@ class LVFit(utils.Residual):
 
     def stage(self, tag, coords, judged, forwards=(), **kw):
         """One stage: `least_squares` over `coords` against its own rows, the fitted values written
-        back, its identification table and box kept, the strip settled as the next warm start."""
+        back, its identification table and box kept, the strip settled as the next warm start.
+        A lever the law leaves unread is no coordinate, and a stage left with none does not run."""
+        coords = [coord for coord in coords if self.reads(coord[0])]
+        if not coords:
+            logging.info('  stage {}: not run, Residual_Law {} reading none of its levers'.format(
+                tag, self.law))
+            return
         edges = [self.bounds_of(coord, coords) for coord in coords]
         x0 = np.clip([self.value_of(coord) for coord in coords], *map(np.array, zip(*edges)))
 
@@ -2108,7 +2130,7 @@ class LVFit(utils.Residual):
         """Puts the prior rows `LVPriors` answers in force, a cold fit's residual pair seeded at its
         rows' targets."""
         self.prior_rows, self.prior_lines, seeds = self.prior.soft_priors(
-            self.bounds_of(('Rho_S', 0), ()), self.identified_slow())
+            self.bounds_of(('Rho_S', 0), ()), self.identified_slow(), self.reads(*self.RAW))
         if self.priors and not self.polish_only:
             for name, inside in seeds:
                 if name == 'Alpha':
@@ -2124,17 +2146,18 @@ class LVFit(utils.Residual):
 
     def bootstrap_stages(self):
         """`Bootstrap` mode: the slow pair or its pin, then bucket `k` fitted to expiry `k`'s wings
-        given the buckets before it, freeing as many of `FREE_ORDER` as it has wing quotes."""
+        given the buckets before it, freeing as many of the `FREE_ORDER` levers the law reads as it
+        has wing quotes."""
         long = [q for q in self.quotes if q.T > self.stage_horizons[1]]
         if self.identified_slow():
             self.stage('4 (rho_l, sigma_l)', [('Rho_L', None), ('Sigma_L', None)], long)
         else:
             self.pin_slow()
+        order = tuple(name for name in self.FREE_ORDER if self.reads(name))
         for k, expiry in enumerate(self.wings):
             rung = self.wings[expiry]
-            free = self.FREE_ORDER[:min(len(rung), len(self.FREE_ORDER))]
-            self.ties.update({(name, k): 'carry'
-                              for name in self.FREE_ORDER[len(free):] if k})
+            free = order[:min(len(rung), len(order))]
+            self.ties.update({(name, k): 'carry' for name in order[len(free):] if k})
             self.free[k] = free
             self.stage('bootstrap bucket {:g}y ({} wing quote{}, free {})'.format(
                 expiry, len(rung), '' if len(rung) == 1 else 's', '/'.join(free)),
@@ -2260,7 +2283,7 @@ class LVFit(utils.Residual):
         """Every guard theta* sits on, as one sentence, or `''`: a box edge, the conditioning or
         `C_Min` margin, or a prior row on a coordinate the quotes do not identify."""
         held, bound = [], np.sqrt(1.0 - utils.LogVar2FJ.COND_MIN)
-        for name in ('Sigma_S', 'Alpha', 'Sigma_L'):
+        for name in (x for x in ('Sigma_S', 'Alpha', 'Sigma_L') if self.reads(x)):
             values = [self.state[name]] if name == 'Sigma_L' else self.state[name]
             low, high = self.box[name]
             for i, edges in enumerate(zip(*utils.on_box(values, low, high))):
@@ -2268,7 +2291,8 @@ class LVFit(utils.Residual):
                     held.append('{} on its {:g} box'.format(
                         self.label((name, None if name == 'Sigma_L' else i)),
                         low if edges[0] else high))
-        skew = np.abs(np.array(self.state['Beta'])) / np.array(self.state['Alpha'])
+        skew = (np.abs(np.array(self.state['Beta'])) / np.array(self.state['Alpha'])
+                if self.reads(*self.RAW) else np.zeros(0))
         for i in np.flatnonzero(skew >= bound - self.c_margin):
             held.append('|beta|/alpha {:.3f} at {:g}y within {:g} of {:.4f}'.format(
                 skew[i], self.buckets[i], self.c_margin, bound))
@@ -2298,7 +2322,7 @@ class LVFit(utils.Residual):
                                              for t, v in zip(knots, values)]),
                 **{name: utils.Curve([], [[float(t), float(v)] for t, v
                                           in zip(self.buckets, self.state[name])])
-                   for name in utils.LogVar2FJ.BUCKET_NAMES}}
+                   for name in utils.LogVar2FJ.BUCKET_NAMES if self.reads(name)}}
 
     def connect(self):
         """Every fitted parameter still connected to the quotes, keyed as `_build_factor_state`
@@ -2306,7 +2330,8 @@ class LVFit(utils.Residual):
         _, values = self.l_knots(self.levels)
         return dict({name: self.scalars[name].reshape(1) for name in utils.LogVar2FJ.PARAM_NAMES},
                     Xi_Curve=torch.exp(values),
-                    **{name: self.levers[name] for name in utils.LogVar2FJ.BUCKET_NAMES})
+                    **{name: self.levers[name] for name in utils.LogVar2FJ.BUCKET_NAMES
+                       if self.reads(name)})
 
     def forward_smile(self, cum):
         """`{(T1, Delta): {strike: (model vol, target vol)}}` for every forward-start target."""
@@ -2325,11 +2350,12 @@ class LVFit(utils.Residual):
     def skew_gradient(self):
         """The reserve line's model half per forward tenor: `d(Delta_skew)/dBeta` and
         `d(Delta_skew)/dRho_S` in the last bucket, in vol points per unit of the model's own
-        number, at theta* off the forward rows' graph; the banked strip is put back."""
+        number, at theta* off the forward rows' graph, zero for a lever the law leaves
+        unread; the banked strip is put back."""
         if not (self.targets or self.reported):
             return {}
-        bucket = self.buckets.size - 1
-        coords = [('Beta', bucket), ('Rho_S', bucket)]
+        bucket, names = self.buckets.size - 1, ('Beta', 'Rho_S')
+        coords = [(name, bucket) for name in names if self.reads(name)]
         leaf = torch.tensor([self.value_of(coord) for coord in coords], dtype=self.prec,
                             device=self.device, requires_grad=True)
         banked, warm, rows = self.levels, self.warm, {}
@@ -2348,8 +2374,9 @@ class LVFit(utils.Residual):
                          for k in (self.psi_strikes[0], self.psi_strikes[2]))
             spot = self.smile(cum, *self.spot_rung[tenor], self.psi_strikes)
             skew = ((low - high) - (spot[0] - spot[2])) / span
-            rows[(T1, tenor)] = [100.0 * float(g) / s for g, s in zip(
-                torch.autograd.grad(skew, leaf, retain_graph=True)[0], scale)]
+            moved = {name: 100.0 * float(g) / s for (name, _), g, s in zip(
+                coords, torch.autograd.grad(skew, leaf, retain_graph=True)[0], scale)}
+            rows[(T1, tenor)] = [moved.get(name, 0.0) for name in names]
         self.levels, self.warm = banked, warm
         return rows
 
@@ -2429,7 +2456,7 @@ class LVReport:
                          '({:+.2f} vol points)'.format(
                 lo, hi, np.sqrt(max(x, 0.0)), np.sqrt(fitted),
                 100.0 * (np.sqrt(fitted) - np.sqrt(max(x, 0.0)))))
-        for name in utils.LogVar2FJ.BUCKET_NAMES:
+        for name in (x for x in utils.LogVar2FJ.BUCKET_NAMES if fit.reads(x)):
             logging.info('  {}: {}'.format(name, ', '.join(
                 '{:g}y {:+.4f}{}'.format(t, v, '' if not fit.free else ' ({})'.format(
                     'free' if name in fit.free.get(b, ()) else
@@ -2459,28 +2486,30 @@ class LVReport:
                 '{:+.3f} vol points RMS, worst {:+.3f}'.format(*found)))
 
         c = 1.0 - np.array(fit.state['Rho_S']) ** 2 - fit.state['Rho_L'] ** 2
-        cond = 1.0 - (np.array(fit.state['Beta']) / np.array(fit.state['Alpha'])) ** 2
-        logging.info(
-            '  residual (alpha, beta) {}; leverage products rho_s*sigma_s {}, rho_l*sigma_l '
-            '{:+.3f}; c {}, conditioning share gamma^2/alpha^2 {}, c_eff {}'.format(
+        leverage = 'leverage products rho_s*sigma_s {}, rho_l*sigma_l {:+.3f}; c {}'.format(
+            '/'.join('{:+.3f}'.format(x * y) for x, y
+                     in zip(fit.state['Rho_S'], fit.state['Sigma_S'])),
+            fit.state['Rho_L'] * fit.state['Sigma_L'], '/'.join('{:.3f}'.format(x) for x in c))
+        if not fit.reads(*fit.RAW):
+            logging.info('  {}; no residual pair, Residual_Law {}'.format(leverage, fit.law))
+        else:
+            cond = 1.0 - (np.array(fit.state['Beta']) / np.array(fit.state['Alpha'])) ** 2
+            logging.info('  residual (alpha, beta) {}; {}, conditioning share gamma^2/alpha^2 {}, '
+                         'c_eff {}'.format(
                 '/'.join('({:.3f}, {:+.3f})'.format(a, b) for a, b
-                         in zip(fit.state['Alpha'], fit.state['Beta'])),
-                '/'.join('{:+.3f}'.format(x * y) for x, y
-                         in zip(fit.state['Rho_S'], fit.state['Sigma_S'])),
-                fit.state['Rho_L'] * fit.state['Sigma_L'],
-                '/'.join('{:.3f}'.format(x) for x in c),
+                         in zip(fit.state['Alpha'], fit.state['Beta'])), leverage,
                 '/'.join('{:.3f}'.format(x) for x in cond),
                 '/'.join('{:.3f}'.format(x * y) for x, y in zip(c, cond))))
-        # `c_eff` is the share of a return's variance that stays in the Gaussian a stride reads, so
-        # the OSS advantage scales with its 3/2 power against the reference 0.22 it is sized on
-        logging.info(
-            '  efficiency factor (sqrt(c_eff)/0.22)^3 {}; residual shape alpha*delta_A {}, against '
-            'the {:g} floor (1 strongly non-Gaussian, 15 nearly Gaussian){}'.format(
-                '/'.join('{:.2f}'.format((np.sqrt(x * y) / 0.22) ** 3)
-                         for x, y in zip(c, cond)),
-                ', '.join('{:.4g}y {:.4g}'.format(T, x) for T, x in self.shape_readings()),
-                fit.shape_floor, '' if fit.priors and fit.shape_floor > 0.0 else
-                ' - NOT IN FORCE'))
+            # `c_eff` is the share of a return's variance that stays in the Gaussian a stride
+            # reads, so the OSS advantage scales with its 3/2 power against the reference 0.22
+            logging.info(
+                '  efficiency factor (sqrt(c_eff)/0.22)^3 {}; residual shape alpha*delta_A {}, '
+                'against the {:g} floor (1 strongly non-Gaussian, 15 nearly Gaussian){}'.format(
+                    '/'.join('{:.2f}'.format((np.sqrt(x * y) / 0.22) ** 3)
+                             for x, y in zip(c, cond)),
+                    ', '.join('{:.4g}y {:.4g}'.format(T, x) for T, x in self.shape_readings()),
+                    fit.shape_floor, '' if fit.priors and fit.shape_floor > 0.0 else
+                    ' - NOT IN FORCE'))
         weights = [row[2] for row in fit.prior_rows[:2]] or [
             prior.leverage_weight, prior.leverage_weight / prior.sigma_reference]
         logging.info(
@@ -2494,7 +2523,7 @@ class LVReport:
             logging.warning('  {}: {} - the box or the floor is holding theta*, not the data; the '
                             'factor carries the flag'.format(fit.market_price, guard))
         alpha = prior.alpha_prior()
-        if alpha is not None:
+        if alpha is not None and fit.reads(*fit.RAW):
             ratio = alpha / (fit.state['Alpha'][0] or float('nan'))
             logging.info(
                 '  alpha^P {:.3f} against alpha^Q {:.3f}, ratio {:.2f}{} - Esscher invariance is '
@@ -2857,7 +2886,8 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
                                'bucket, its sd and the pair; Floor takes the fit as it stands and says so'),
                  F('Residual_Law', 'Text', default='NIG', values=['NIG', 'Gaussian'],
                    description='The law of the part of a return leverage does not explain: NIG is the '
-                               'model, Gaussian drops the mixer as a limit and test mode'),
+                               'model, Gaussian drops the mixer, and the fit Alpha and Beta, as a '
+                               'limit and test mode'),
                  F('Wing_Side', 'Text', default='Put', values=['Put', 'Both'],
                    description='Which wing Wing_Weight lifts: Put, which is what an index desk hedges, or '
                                'Both, which is how an FX smile is dealt'),
@@ -2893,7 +2923,8 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
                  F('Residual_Shape_Floor', 'Float', default=0.30,
                    description='Soft floor on the residual\'s shape alpha*delta_A at the '
                                'shortest calibrated expiry, 1 strongly non-Gaussian and 15 '
-                               'nearly Gaussian; 0 is off'),
+                               'nearly Gaussian; 0 is off, as is the floor under Residual_Law '
+                               'Gaussian'),
                  F('Stickiness_Band', 'Float', default=0.5,
                    description='The band, in vol points, a deal\'s forward-skew reserve is taken over '
                                'where the forward smile was not quoted'),
@@ -3232,13 +3263,15 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
         fit.buckets = self.param_buckets(fit, wings)
         if fit.quadrature and fit.buckets.size > 1:
             raise ValueError(
-                '{}: Vanilla_Pricer Quadrature prices the residual on ONE inverse-Gaussian mixer '
-                'over the whole clock to a maturity, and this block carries {} residual buckets '
-                '({}) - a sum of mixers at different Alpha and Beta is not inverse Gaussian and '
-                'has no quantile to integrate against. Declare one Param_Buckets row, or price '
-                'the vanillas on the Walk'.format(
-                    fit.market_price, fit.buckets.size,
-                    ', '.join('{:g}y'.format(t) for t in fit.buckets)))
+                '{}: Vanilla_Pricer Quadrature ties the leverage share to the clock by ONE ratio '
+                'of means, exact where Rho_S holds one value{}, and this block carries {} '
+                'calendar buckets ({}). Declare one Param_Buckets row, or price the vanillas on '
+                'the Walk'.format(
+                    fit.market_price, '' if not fit.reads(*fit.RAW) else (
+                        ', and prices the residual on ONE inverse-Gaussian mixer over the whole '
+                        'clock to a maturity - a sum of mixers at different Alpha and Beta is not '
+                        'inverse Gaussian and has no quantile to integrate against'),
+                    fit.buckets.size, ', '.join('{:g}y'.format(t) for t in fit.buckets)))
         fit.free = {}
 
         quotes = self.emphasis(fit, quotes, set(atm))
@@ -3550,7 +3583,6 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
         """
         read = fit.instrument
         n = fit.buckets.size
-        fit.law = read['Residual_Law']
         fit.prior = LVPriors(fit.market_price, read, fit.history, fit.asset_class, fit.typed,
                              fit.box, fit.priors, [quote.weight for quote in fit.quotes],
                              tuple(fit.wings))
@@ -3578,9 +3610,11 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
                     'drop the previous factor'.format(fit.market_price, law, fit.law))
             fit.state.update({name: float(previous[name]) for name in utils.LogVar2FJ.PARAM_NAMES
                               if not name.startswith('Kappa')})
+            # a lever the law leaves unread stays at its seed: a Gaussian factor may omit it
             fit.state.update({name: utils.TermStructure(
                 previous[name].array[:, 0], fit.vector(previous[name].array[:, 1])).at(
-                fit.vector(fit.buckets)).tolist() for name in utils.LogVar2FJ.BUCKET_NAMES})
+                fit.vector(fit.buckets)).tolist() for name in utils.LogVar2FJ.BUCKET_NAMES
+                if fit.reads(name)})
             levels = list(torch.log(utils.TermStructure(
                 previous['Xi_Curve'].array[:, 0],
                 fit.vector(previous['Xi_Curve'].array[:, 1])).at(

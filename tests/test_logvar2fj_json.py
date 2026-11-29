@@ -1074,25 +1074,30 @@ def _model_ladder(**declared):
     return sections
 
 
+def _smile_read(sections):
+    """`{(T1, Delta): {strike: vol}}` - the family's own forward-smile reader at the factor
+    `sections` carries, priced at that factor's parameters with no stage run."""
+    cx = rf.Context()
+    cx.load_json((_dumps(_job(_base(), (), **sections)), 'forward_read.json'))
+    params = cx.current_cfg.params
+    family = bootstrappers.construct_bootstrapper(
+        'LogVar2FJModelParameters',
+        params['Bootstrapper Configuration']['LogVar2FJModelParameters'])
+    return family.forward_smiles(
+        params['System Parameters'], params['Price Models'], params['Price Factors'],
+        params['Price Factor Interpolation'],
+        bootstrappers.market_prices_for(
+            'LogVar2FJModelParameters', params['Market Prices']), cx.current_cfg.holidays)[BLOCK]
+
+
 def _forward_rows(source, tenors=WORLD_TENORS):
     """`WORLD_FACTOR`'s own forward smiles at `tenors`, as `Forward_Smiles` rows.
 
     The family's own reader at a WRITTEN factor - no fit runs - which is the seat a reference
     model's rows take later: the same table and the same fields, a vol per window and strike.
     """
-    cx = rf.Context()
-    cx.load_json((_dumps(_job(_base(), (), **dict(
-        _model_ladder(Forward_Tenors=tenors, Forward_Smile_Source=source),
-        **{'Price Factors': {FACTOR: WORLD_FACTOR}}))), 'forward_read.json'))
-    params = cx.current_cfg.params
-    family = bootstrappers.construct_bootstrapper(
-        'LogVar2FJModelParameters',
-        params['Bootstrapper Configuration']['LogVar2FJModelParameters'])
-    smile = family.forward_smiles(
-        params['System Parameters'], params['Price Models'], params['Price Factors'],
-        params['Price Factor Interpolation'],
-        bootstrappers.market_prices_for(
-            'LogVar2FJModelParameters', params['Market Prices']), cx.current_cfg.holidays)[BLOCK]
+    smile = _smile_read(dict(_model_ladder(Forward_Tenors=tenors, Forward_Smile_Source=source),
+                             **{'Price Factors': {FACTOR: WORLD_FACTOR}}))
     return [{'T1': T1, 'Delta': tenor, 'Strike': k, 'Target_Vol': smile[(T1, tenor)][k]}
             for T1, tenor in sorted(smile) for k in sorted(smile[(T1, tenor)])]
 
@@ -1163,6 +1168,104 @@ def test_the_forward_block_identifies_the_residual_pair_the_vanillas_leave_at_it
     assert '6 joint polish, vanillas only' in report, 'the with/without table was not taken'
     rmse = [_report_floats(text, 'RMSE', 'vol points unweighted')[0] for text in (off_report, report)]
     assert rmse[1] <= 1.1 * rmse[0], rmse
+
+
+#: A Gaussian factor off the GBM limit: leverage and vol-of-vol live on both factors
+LIVE_GAUSSIAN = dict(GBM_LIMIT, Sigma_L=1.0, Rho_L=-0.4, Rho_S=_curve([[0.0, -0.6]]),
+                     Sigma_S=_curve([[0.0, 2.4]]))
+
+
+def _gaussian_limit_read(law, pricer, factor):
+    """The world ladder's forward smile at `factor` under `law` and `pricer`, in window order."""
+    smile = _smile_read(dict(_ladder(Residual_Law=law, Vanilla_Pricer=pricer, Paths=1024,
+                                     Forward_Tenors=WORLD_TENORS),
+                             **{'Price Factors': {FACTOR: factor}}))
+    return [smile[window][k] for window in sorted(smile) for k in sorted(smile[window])]
+
+
+def test_the_gaussian_law_is_the_nig_laws_limit_as_alpha_grows():
+    """The Gaussian residual is the NIG one's limit at Beta 0 as Alpha grows, so the family's reader
+    at a Gaussian factor with live levers is held against the same factor read under NIG, an oracle
+    the Gaussian branches do not share, under each vanilla estimator - the quadrature solving the xi
+    strip, the walk pricing every forward row. The worst forward-vol gap reads 1.1e-4 at Alpha 600
+    and 5.7e-5 at 1200 by quadrature, 9.8e-5 and 5.1e-5 by the walk, falling as the mixer's spread
+    over the fixed draws does; held at 5e-4 and a fall to 0.6 of it. So the walk-minus-quadrature
+    gap is the same under either law, and the factor omitting the pair, as a Gaussian factor may,
+    reads the same to the bit.
+
+    Killing mutation: the quadrature's Gaussian node dropping the leverage functional - the xi strip
+    reprices every ATM without it and the forward smile moves 8 vol points.
+    """
+    nig = lambda alpha: dict(LIVE_GAUSSIAN, Residual_Law='NIG', Alpha=_curve([[0.0, alpha]]),
+                             Beta=_curve([[0.0, 0.0]]))
+    gap = lambda a, b: max(abs(x - y) for x, y in zip(a, b))
+    gauss, limit = {}, {}
+    for pricer in ('Quadrature', 'Walk'):
+        gauss[pricer] = _gaussian_limit_read('Gaussian', pricer, LIVE_GAUSSIAN)
+        near, nearer = (_gaussian_limit_read('NIG', pricer, nig(alpha))
+                        for alpha in (600.0, 1200.0))
+        gaps = gap(gauss[pricer], near), gap(gauss[pricer], nearer)
+        assert len(gauss[pricer]) == 9 and gaps[0] <= 5e-4 and gaps[1] <= 0.6 * gaps[0], (
+            pricer, gaps)
+        limit[pricer] = nearer
+    between = [[w - q for w, q in zip(law['Walk'], law['Quadrature'])] for law in (gauss, limit)]
+    assert gap(*between) <= 2.0 * 5e-4, between
+    bare = {name: value for name, value in LIVE_GAUSSIAN.items() if name not in ('Alpha', 'Beta')}
+    assert [vol.hex() for vol in _gaussian_limit_read('Gaussian', 'Quadrature', bare)] == [
+        vol.hex() for vol in gauss['Quadrature']]
+
+
+#: Settings a Gaussian block may state that its law does not read: the residual's priors and box
+UNREAD = {'Residual_Skew_Share_Defaults': _class_table(-0.76),
+          'Alpha_Prior_Defaults': 'EquityPrice:0.5; FxRate:44; CommodityPrice:44; FuturesPrice:44',
+          'Alpha_Bounds': '-2.0,300.0'}
+
+
+def test_a_gaussian_block_writes_the_same_factor_whatever_admissible_pair_settings_it_states():
+    """A Gaussian residual reads no Alpha or Beta, so a Gaussian block stating another admissible
+    skew-share prior, Alpha prior and Alpha box writes the same factor - every float, `On_Guard`
+    and `Skew_Gradient` - and the same report, seconds aside, to the bit: no coordinate, warm
+    start, prior row, penalty, guard, reserve line or report line reads the pair. Admissible: a
+    setting outside its declared range is refused by name whatever the law reads. The Alpha
+    prior of 0.5 is the edge of the residual's map, where the pair's own coordinate is not finite.
+    The factor carries no Alpha or Beta, stage 2 does not run, and each later stage carries four
+    rows fewer than the same block under NIG: the two residual prior rows, the shape floor and
+    the conditioning-share penalty.
+
+    Killing mutations: the conditioning-share penalty kept under the Gaussian law - a constant
+    row that moves the residual every stage reports; the reserve line differentiating Beta
+    whatever the law - `Skew_Gradient` reads NaN where the plain block reads 0.
+    """
+    ladder = dict(rungs=2, Max_Iterations=40, Stationary_Spread='Floor')
+    read = [_fit(_ladder(Residual_Law='Gaussian', **dict(ladder, **declared)), 'unread')
+            for declared in ({}, UNREAD)]
+    masked = [re.sub(r'\d+\.\ds\b', 's', report) for _, report in read]
+    assert _floats_of(read[0][0]) == _floats_of(read[1][0]) and masked[0] == masked[1], masked
+    for name in ('On_Guard', 'Skew_Gradient'):
+        assert read[0][0][name] == read[1][0][name], name
+    assert 'Alpha' not in read[0][0] and 'Beta' not in read[0][0], list(read[0][0])
+    assert '  stage 2 (alpha, beta): not run, Residual_Law Gaussian' in masked[0], masked[0]
+    nig = _fit(_ladder(**ladder), 'unread_nig')[1]
+    rows = [{tag: int(n) for tag, n in re.findall(r'  stage (.+?): (\d+) rows', text)}
+            for text in (masked[0], nig)]
+    assert {tag: rows[1][tag] - n for tag, n in rows[0].items()} == {
+        '3 (rho_s, sigma_s)': 4, '6 joint polish': 4}, rows
+
+
+def test_a_second_calendar_bucket_under_quadrature_refuses_saying_why_under_either_law():
+    """The quadrature ties the leverage share to the clock by one ratio of means, exact where
+    `Rho_S` holds one value, and under NIG prices the residual on one inverse-Gaussian mixer, so a
+    second calendar bucket refuses under either law, naming what that law's quadrature needs: a
+    Gaussian block, with no mixer, is told of the leverage share alone.
+
+    Killing mutation: the refusal naming the mixer to a Gaussian block, which has none.
+    """
+    buckets = dict(rungs=2, Param_Buckets=[{'Tenor': 0.1}])
+    said = {law: _refused(_ladder(Residual_Law=law, **buckets), 'buckets_' + law)
+            for law in ('NIG', 'Gaussian')}
+    assert all('ONE ratio of means, exact where Rho_S holds one value' in message
+               and '2 calendar buckets (0y, 0.1y)' in message for message in said.values()), said
+    assert 'mixer' in said['NIG'] and 'mixer' not in said['Gaussian'], said
 
 
 # ------------------------------------------------------------------------------------------
