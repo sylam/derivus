@@ -654,6 +654,54 @@ def test_the_stationary_guard_refuses_the_same_surface_by_name():
     assert 'Set Stationary_Spread to Floor' in message, message[:400]
 
 
+#: What a stage's line says when the evaluation budget, not a rule, ended it
+STAGE_CAP = 'CAPPED at Max_Iterations'
+#: A stage's line as `(stage, evaluations, the rule that ended it)`
+STAGE_LINE = r'  stage (.+?): \d+ rows, (\d+) evaluations, residual \S+, ([^,]+), '
+
+
+def _stage_rules(sections, name):
+    """`(written factor, [(stage, evaluations, rule)])` off one fit of the flat ladder."""
+    factor, report = _fit(_ladder(flat=True, Stationary_Spread='Floor', **sections), name)
+    return factor, re.findall(STAGE_LINE, report)
+
+
+def test_each_stage_names_the_rule_that_ended_it(flat_fit):
+    """A stage's log line names the rule that ended it in the block's own words, each held here by
+    its own cause on the flat two-rung ladder: `Tolerance` 0.1 alone stops every stage on
+    Tolerance, `Step_Tolerance` 0.1 alone every stage on Step_Tolerance, both at once and the
+    polish meets the two on one evaluation and names both, and `Max_Iterations` 2 caps all three
+    at two evaluations. At `Max_Iterations` 26 stage 2 meets Tolerance on its 26th evaluation
+    and says so, and stage 3 stops on scipy's own gradient test.
+
+    `Quote_Sensitivity` refuses a fit whose last stage the budget stopped, its theta* being no
+    stationary point, and only that: capped at 2 it is refused naming the polish, and at 22, where
+    the polish meets Tolerance on its 22nd evaluation - an evaluation count would read the cap -
+    the factor is written.
+
+    Killing mutations: the gradient test's and Tolerance's labels swapped - every stage of the
+    `Tolerance` 0.1 fit reads a flat gradient; both tolerances read as Tolerance alone.
+    """
+    for field, rule in (('Tolerance', 'stopped on Tolerance'),
+                        ('Step_Tolerance', 'stopped on Step_Tolerance')):
+        loose = _stage_rules(dict(FLAT, Max_Iterations=30, **{field: 0.1}), field)[1]
+        assert len(loose) == 3 and {named for *_, named in loose} == {rule}, loose
+    both = _stage_rules(dict(FLAT, Max_Iterations=30, Tolerance=0.1, Step_Tolerance=0.1),
+                        'both')[1]
+    assert both[-1] == ('6 joint polish', '2', 'stopped on Tolerance and Step_Tolerance'), both
+    capped = [line[1:] for line in re.findall(STAGE_LINE, flat_fit[1])]
+    assert capped == [(str(FLAT['Max_Iterations']), STAGE_CAP)] * 3, flat_fit[1]
+    edge = _stage_rules(dict(FLAT, Max_Iterations=26), 'edge')[1]
+    assert edge[:2] == [('2 (alpha, beta)', '26', 'stopped on Tolerance'),
+                        ('3 (rho_s, sigma_s)', '8', 'stopped at a flat gradient')], edge
+    refused = _refused(_ladder(flat=True, Stationary_Spread='Floor', Quote_Sensitivity='Yes',
+                               **FLAT), 'capped_quotes')
+    assert 'stage 6 joint polish stopped CAPPED at Max_Iterations=2' in refused, refused[:400]
+    factor, last = _stage_rules(dict(FLAT, Max_Iterations=22, Quote_Sensitivity='Yes'),
+                                'edge_quotes')
+    assert factor is not None and last[-1] == ('6 joint polish', '22', 'stopped on Tolerance'), last
+
+
 # ------------------------------------------------------------------------------------------
 # 6  `Model_Priors: Off` IS THE VANILLA-ONLY OBJECTIVE
 # ------------------------------------------------------------------------------------------

@@ -1468,6 +1468,12 @@ class LVFit(utils.Residual):
     #: The multiple of one quote row past which a prior row's coordinate counts as not identified.
     PRIOR_RATIO = 100.0
 
+    #: The rule that ended a stage, by `least_squares`' own status: the evaluation cap, scipy's own
+    #: gradient test (`gtol`, which the block does not declare) and the block's two tolerances.
+    STOPS = {0: 'CAPPED at Max_Iterations', 1: 'stopped at a flat gradient',
+             2: 'stopped on Tolerance', 3: 'stopped on Step_Tolerance',
+             4: 'stopped on Tolerance and Step_Tolerance'}
+
     def __init__(self, family, market_price, instrument, factors, previous):
         self.family, self.market_price = family, market_price
         self.prec, self.device = family.prec, family.device
@@ -1977,11 +1983,10 @@ class LVFit(utils.Residual):
         self.tables.append((tag, [self.label(coord) for coord in coords], result.jac[:rows],
                             result.jac[rows:rows + priors]))
         self.edges, self.slope = np.array(edges, dtype=float).T, result.grad
-        self.capped = tag if result.nfev >= self.max_iter else None
-        logging.info('  stage {}: {} rows, {} evaluations, residual {:.4e}{}, {:.1f}s'.format(
+        self.capped = tag if result.status == 0 else None
+        logging.info('  stage {}: {} rows, {} evaluations, residual {:.4e}, {}, {:.1f}s'.format(
             tag, result.fun.size, result.nfev, float(np.sqrt((result.fun ** 2).sum())),
-            '' if result.nfev < self.max_iter else ' CAPPED at Max_Iterations',
-            time.time() - started))
+            self.STOPS[result.status], time.time() - started))
         self.settle(coords)
         self.fitted, self.judged, self.final = coords, judged, kw
 

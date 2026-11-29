@@ -609,10 +609,14 @@ bounds [@branch1999]) with `x_scale='jac'` and the exact vmapped Jacobian (`LVFi
 by `LVFit.bounds_of`: the block's `*_Bounds`, `Alpha` and `Beta` in the unconstrained coordinates
 `utils.LogVar2FJ.ab` maps inside the residual's admissible set, and `Rho_S` within
 ±√(1 − ρ_ℓ² − `C_Min`), one-sided under `Model_Priors: Off`. A stage stops at `Tolerance` (scipy's
-`ftol`, 1e-8), `Step_Tolerance` (`xtol`, 1e-12) or `Max_Iterations` evaluations (`max_nfev`, 150).
-A stage that spends its budget is logged `CAPPED at Max_Iterations` and the fit goes on; under
-`Quote_Sensitivity: Yes` it refuses, θ\* being no stationary point. The search starts once, from
-the priors' seed or a previous factor; nothing restarts it from elsewhere.
+`ftol`, 1e-8), `Step_Tolerance` (`xtol`, 1e-12), scipy's own gradient test (`gtol`, 1e-8, which the
+block does not declare) or `Max_Iterations` evaluations (`max_nfev`, 150), and its log line names
+the rule by scipy's status (`LVFit.STOPS`). A stage that spends its budget is logged `CAPPED at
+Max_Iterations` and the fit goes on; under `Quote_Sensitivity: Yes` a last stage so stopped
+refuses, θ\* being no stationary point, and one meeting a rule on its last allowed evaluation
+does not. **Held by** `test_logvar2fj_json.py::test_each_stage_names_the_rule_that_ended_it`,
+each rule driven by its own field. The search starts once, from the priors' seed or a previous
+factor; nothing restarts it from elsewhere.
 
 **What counts as identified.** `LVFit.prior_ratios` reads, per fitted coordinate, the norm of its
 prior rows' column over one quote row's (the data column's norm over the root of its row count):

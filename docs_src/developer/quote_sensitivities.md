@@ -236,10 +236,11 @@ coordinates exceeds `Stationarity_Tol`. The norm is in the objective's units, he
 
 The analytic chain reaches the default; the Monte Carlo residual is pre-squared, so its objective is a
 quartic, flat enough near its minimum that scipy stops orders above it. LogVar2FJ also refuses
-under `Fit_Mode: Bootstrap` (θ\* stationary for no single objective) and after a stage capped at
-`Max_Iterations`. **Held by**
+under `Fit_Mode: Bootstrap` (θ\* stationary for no single objective) and after a last stage capped
+at `Max_Iterations`. **Held by**
 `tests/test_warm_starts.py::test_the_warm_hull_white_fit_reprices_a_moved_ladder_without_the_search`
-(stationary under the default, cold and warm); no test holds the refusal.
+(stationary under the default, cold and warm), and the capped refusal by
+`tests/test_logvar2fj_json.py::test_each_stage_names_the_rule_that_ended_it`.
 
 ### Rank deficiency, the pseudo-inverse and the box {#rank-deficiency}
 
