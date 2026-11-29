@@ -268,14 +268,12 @@ def test_netting_sets_side_by_side_read_as_each_one_alone():
 
 def carried(profile, day):
     """A set's profile alone read on `day` as a job carries it: its own value, the straight line
-    between its dates, nothing after its last and its first before its first."""
+    between its dates and nothing after its last."""
     if day in profile.index:
         return profile[day]
     if day > profile.index[-1]:
         return 0.0
     later = profile.index.searchsorted(day)
-    if not later:
-        return profile.iloc[0]
     early, late = profile.index[later - 1], profile.index[later]
     return profile[early] + (profile[late] - profile[early]) * ((day - early) / (late - early))
 
@@ -290,17 +288,13 @@ def test_a_collateralised_set_reads_in_a_job_what_it_reads_alone():
     reports each payment day and the day after, and on every date it reports its profile is the
     three sets' alone, each read so, to 1e-6. The ten-day CSA held inside the plain set reads the
     same profile. A job closing out forward and excluding the day's payments, its plain set paying
-    nothing on day 380, inside the CSA's last window and past its dates, reads the same way, and so
-    does one on a monthly grid without the base date, where the day after it and the CSA's first
-    liquidation day come before either set's first date and each set reads its first there.
+    nothing on day 380, inside the CSA's last window and past its dates, reads the same way.
 
     Killing mutations: the set writing zeros where the line belongs, which reads the day-50 row
     198,304.89 against 202,300.96, both CSAs gone from it; the job's rows read as the set's own,
     every one a margin call, which moves the ten-day CSA's balance under its minimum transfer and
     the same row by 128; the look-forward indices searched on the job's grid, which reach past the
-    set's rows so it is carried at its gross, 7,833.45 today against 2,826.17; a day before a
-    deal's first date read off its last, which reads the monthly job's first day at -753,747
-    against 2,011.70.
+    set's rows so it is carried at its gross, 7,833.45 today against 2,826.17.
     """
     plain = netting_set('P1', [forward('FWD2', 10.0, 2), cashflow('CF50', 50, 0.0),
                                cashflow('CF85', 85, 1e5), cashflow('CF180', 180, 1e5)])
@@ -326,7 +320,6 @@ def test_a_collateralised_set_reads_in_a_job_what_it_reads_alone():
                  netting_set('C1', [forward('FWD1', 1_000.0, 1)], liquidation=10, threshold=2_000.0,
                              opening=5_000.0)],
                 options={'NettingCollateralSet': {'Forward_Looking_Closeout': True, 'Exclude_Paid_Today': True}})
-    reads_alone([netting_set('P1', [forward('FWD2', 10.0, 2)]), csa], grid='1m(1m)')
 
 
 def test_a_deal_settled_before_the_base_date_is_skipped_by_name_under_a_scenario_grid(tmp_path, caplog):

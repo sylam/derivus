@@ -154,7 +154,7 @@ def quanto(vol, currency, rho=0.5):
     return json.dumps({'Calc': {
         'Calculation': {
             'Object': 'CreditMonteCarlo', 'Base_Date': base, 'Currency': 'USD',
-            'Time_grid': '1d 3m(3m) 12m', 'Batch_Size': 4096, 'Simulation_Batches': 1,
+            'Time_grid': '0d 3m(3m) 12m', 'Batch_Size': 4096, 'Simulation_Batches': 1,
             'Random_Seed': 1, 'MCMC_Simulations': 1, 'Deflation_Interest_Rate': 'USD',
             'Credit_Valuation_Adjustment': {
                 'Calculate': 'Yes', 'Counterparty': 'CPTY', 'Deflate_Stochastically': 'No',

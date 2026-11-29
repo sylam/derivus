@@ -1171,6 +1171,10 @@ class CreditMonteCarlo(Calculation):
                 description='Multiplier on the delta charge before the liquidity add-on')])
     ]
 
+    #: The key a run reads its grid off: `Time_grid`, which `runner_keys` copies from `Time_Grid`
+    #: where the block states none of its own.
+    grid_key = 'Time_grid'
+
     def __init__(self, config, **kwargs):
         super(CreditMonteCarlo, self).__init__(config, **kwargs)
         self.reset_dates = None
@@ -1258,12 +1262,27 @@ class CreditMonteCarlo(Calculation):
 
     @classmethod
     def refusals(cls, params):
-        """`Calculation.refusals`, and an FVA block under `Calculate: Yes` stating a funding curve
-        and no `Risk_Free_Curve`, a spread over nothing."""
+        """`Calculation.refusals`; a grid with no item on the base date, the row the run starts
+        from; and an FVA block under `Calculate: Yes` stating a funding curve and no
+        `Risk_Free_Curve`, a spread over nothing."""
         funding = params.get('Funding_Valuation_Adjustment') or {}
         stated = [key for key in ('Funding_Cost_Interest_Curve', 'Funding_Benefit_Interest_Curve')
                   if funding.get(key)]
         refused = super().refusals(params)
+        block = declared_defaults(cls, params)
+        grid = str(block.get(cls.grid_key, block['Time_Grid']))
+        try:
+            # the parsed items, so `0D` and a `.Grid` read as `0d` does: an item dates the base
+            # date where its period is zero in every unit
+            later = all(any(item[0].kwds.values()) for item in utils.grid_items(grid))
+        except ValueError:
+            # a blank grid is its declaration's to name, and text that does not parse its run's
+            later = False
+        if later:
+            # named as the document spells it, `Time_Grid` where the key read is its copy
+            key = 'Time_Grid' if grid == str(params.get('Time_Grid')) else cls.grid_key
+            refused.append("{} '{}' does not carry the base date, the row the run starts from, so "
+                           'write 0d first'.format(key, grid))
         if funding.get('Calculate') == 'Yes' and stated and not funding.get('Risk_Free_Curve'):
             refused.append('Funding_Valuation_Adjustment states {}, so Risk_Free_Curve is '
                            'required'.format(' and '.join(stated)))
@@ -3493,6 +3512,8 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                                   'book held to the terminal, a lower bound')])])
     ]
 
+    grid_key = 'Time_Grid'
+
     @classmethod
     def run(cls, context, overrides=None, prec=torch.float32):
         """Runs the hedge on `context` on the device `utils.calculation_device` picks, at `prec`,
@@ -3503,7 +3524,7 @@ class HedgeMonteCarlo(CreditMonteCarlo):
 
     @classmethod
     def refusals(cls, params):
-        """`Calculation.refusals`, and what `Hedging_Problem` states judged at every depth by
+        """`CreditMonteCarlo.refusals`, and what `Hedging_Problem` states judged at every depth by
         `schema.stated_messages`: a key no declaration names, a blank or a value outside a menu."""
         return super().refusals(params) + schema.stated_messages(
             'Hedging_Problem', schema.declared_fields(cls)['Hedging_Problem'].sub_fields,

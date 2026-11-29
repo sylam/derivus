@@ -10,7 +10,7 @@ THE FIXTURE-DEGENERACY CHECKLIST for the world, per axis:
 
   r, q          varied - EUR 3%->4%, USD 4.5%->5.5%, dividend 1.5%. Both curves slope, so an
                 interval carry cannot be read off a raw zero rate.
-  time rows     varied - four autocall fixings, and the credit grid `1d 3m(3m) 2y` reports
+  time rows     varied - four autocall fixings, and the credit grid `0d 3m(3m) 2y` reports
                 thirteen scenario dates, twelve of them past the first.
   side          varied - `Buy` and `Sell` mirror in the GBM limit.
   option type   the autocall carries a `Put` at 70% of strike under its coupon ladder, and every
@@ -783,9 +783,8 @@ def test_a_fit_walking_sobol_draws_is_scrambled_by_its_quasi_seed_alone():
 # ------------------------------------------------------------------------------------------
 # 1 (CVA) and 9  THE CREDIT GATES
 # ------------------------------------------------------------------------------------------
-#: 1d start, then out past the deal: `GBMAssetPriceTSModelImplied` builds its per-step vol as
-#: sqrt(V(t_k) - V(t_{k-1})), so a t0 row makes the first step zero-length.
-GRID = '1d 3m(3m) 2y'
+#: the base date, then out past the deal
+GRID = '0d 3m(3m) 2y'
 OUTER_GBM = {'EquityPrice': 'GBMAssetPriceTSModelImplied', 'FxRate': 'GBMAssetPriceModel'}
 OUTER_LV = {'EquityPrice': 'LogVar2FJImpliedSpotModel', 'FxRate': 'GBMAssetPriceModel'}
 #: both names on the walking outer, so all FOUR of each name's sub-factor rows have a counterpart
@@ -830,12 +829,13 @@ def test_the_gbm_limit_holds_through_the_cva():
     this configuration - the GBM outer with the LogVar2FJ pricer - so the gate is on the pair the
     book uses and not on a research one.
 
-    ITS RESOLUTION, measured on the CPU: `cva` 0.0012647 and its float32 ulp 1.2e-10, which catches
-    a residual-clock error of 1e-4 relative and NOT one of 1e-6 - where the mark half above catches
-    1e-6 at 1.6e-6 relative. A harder CVA gate wants the exposure profile row by row.
+    ITS RESOLUTION, measured on the CPU: `cva` 0.0012618 and its float32 ulp 1.2e-10, which catches
+    a residual-clock error of 1e-4 relative at 650 ulps and one of 1e-6 at five - where the mark
+    half above catches 1e-6 at 1.6e-6 relative. A harder CVA gate wants the exposure profile row by
+    row.
 
-    Killing mutation: the walk's idiosyncratic variance share a percent high - 0.0012573 against
-    0.0012647.
+    Killing mutation: the walk's idiosyncratic variance share a percent high - 0.0012543 against
+    0.0012618.
     """
     both = [float(_run(_job(_credit(), _netted(_autocall()), **_outer(OUTER_GBM, spot_model)),
                        'cva_' + spot_model)['Results']['cva'])
@@ -845,20 +845,20 @@ def test_the_gbm_limit_holds_through_the_cva():
 
 
 def _pair_reading(models, sections=None):
-    """The realised log-return correlation of the two simulated names, and its PATH-level error.
+    """The mean over paths of each path's realised log-return correlation of the two simulated
+    names, and the error of that mean.
 
-    Consecutive returns on one path share a log-variance state that reverts over months, so the
-    iid formula on `paths x intervals` reads an error an order of magnitude too small. The paths
-    are independent: the sd of the per-path correlation over the root of their number is the one
-    a difference of this size is measured in.
+    The paths are independent, so the sd of the per-path correlations over the root of their
+    number is that mean's own error. Consecutive returns on one path share a log-variance state, so
+    an iid error on `paths x intervals` would read far too small, and a correlation pooled over
+    every path's returns is led by the high-variance paths, noisier than any per-path error says.
     """
     out = _run(_job(_credit(scenarios='All'), _netted(_autocall()),
                     **_outer(models, factor=LIVE_NIG, **(sections or {}))), 'corr')
     a, b = (np.diff(np.log(out['Results']['scenarios'][key].values), axis=1)
             for key in ('EquityPrice.INDEX_A', 'FxRate.EUR'))
     each = np.array([np.corrcoef(x, y)[0, 1] for x, y in zip(a, b)])
-    return (float(np.corrcoef(a.ravel(), b.ravel())[0, 1]),
-            float(each.std(ddof=1) / np.sqrt(len(each))))
+    return float(each.mean()), float(each.std(ddof=1) / np.sqrt(len(each)))
 
 
 def test_a_logvar2fj_equity_realises_the_rows_its_four_sub_factors_declare():
@@ -874,25 +874,26 @@ def test_a_logvar2fj_equity_realises_the_rows_its_four_sub_factors_declare():
 
     TWO ARMS, differing in the sibling's process alone. With the sibling on GBM only the RETURN row
     has a counterpart and the other three are inert: the return also carries the leverage and the
-    mixer's own spread, so 0.30 realises **0.1520** here - 51% of it, and the reading the one-row
-    process gave (0.1379, 2.6 se away on its own sampling error), because a row with no counterpart
-    is not a row. With the sibling walking too all four rows are live and 0.30 realises **0.2040**,
-    68%, the two arms 6.6 path-level standard errors apart.
+    mixer's own spread, so 0.30 realises **0.1380** here - 46% of it, because a row with no
+    counterpart is not a row. With the sibling walking too all four rows are live and 0.30 realises
+    **0.2223**, 74%, the two arms 10.7 path-level standard errors apart. Each is the mean over 48
+    seeds of the per-path reading, whose seed-to-seed sd is 1.16 and 1.17 times the error one run
+    states.
 
     The same experiment at a declared 0.60 over a two-year DAILY grid reads 0.0282 one row, 0.4833
     four rows, 0.7323 at variance rows 0.80 and a mixer row of 1.0, each within 0.003 of a truth
     simulated outside the engine on the same clock. This world's shares are higher than those daily
     ones because its intervals are a quarter, over which the days' mixers convolve.
 
-    Killing mutation: the sub-factor rows' correlations dropped - the four-row arm reads the one-row
-    arm's 0.15.
+    Killing mutation: the sub-factor rows' correlations dropped - the four-row arm reads 0.0718, its
+    return rows alone.
     """
     four, se = _pair_reading(OUTER_PAIR, {'Price Factors': {
         'LogVar2FJModelParameters.EUR': dict(GBM_LIMIT, **LIVE_NIG)}})
     one, one_se = _pair_reading(OUTER_LV)
     assert one > 0.0 and four > 0.0, ('the invented key was read', one, four)
-    assert abs(one - 0.1520) <= 3.0 * one_se, (one, one_se)
-    assert abs(four - 0.2040) <= 3.0 * se, (four, se)
+    assert abs(one - 0.1380) <= 3.0 * one_se, (one, one_se)
+    assert abs(four - 0.2223) <= 3.0 * se, (four, se)
     assert four - one > 3.0 * np.hypot(se, one_se), (four, one, se, one_se)
 
 
@@ -960,11 +961,11 @@ def test_the_cva_gradient_reaches_the_outer_walk_through_the_carried_state():
     outer walk reads, so the CVA's derivative runs through that state into the walk. The document
     decides nothing on any print - the exposure is the European itself - so the AAD of the CVA in
     `Sigma_L` is the limit of its common-random-numbers central difference. HOLDS 1e-4 relative at
-    a rung of 0.3% of the leaf: -0.6251138 against -0.6251132, 1.0e-6, in 8 s on the CPU.
+    a rung of 0.3% of the leaf: -0.6155797 against -0.6155791, 9.9e-7, in 7 s on the CPU.
 
     Killing mutations: the kit reading the carried series off `shared`, which the replay
-    differentiates as a constant (-0.4417225, 29% off); the outer publishing its state detached
-    (-0.3507597, 44% off).
+    differentiates as a constant (-0.4403760, 28% off); the outer publishing its state detached
+    (-0.3496475, 43% off).
     """
     name = FACTOR + '.Sigma_L'
     grad = _carried_cva(1.0, 'Yes')['grad_cva']['Gradient']

@@ -586,6 +586,14 @@ it does not read to its end; a one-item grid keeps its step. **Held by**
 `tests/test_loud_refusals.py::test_a_grid_or_a_period_not_read_to_its_end_is_refused` and
 `tests/test_loud_refusals.py::test_a_one_item_grid_keeps_its_step`.
 
+A grid carries the base date, the row every xVA integral starts on and every reading of today is
+taken at: `CreditMonteCarlo.refusals` refuses by name, in `cx.validate()` and before a run compiles,
+a grid none of whose parsed items has a zero period, so `0d`, `0D` and a `.Grid` opening on
+`{".DateOffset": "0d"}` all carry it; a blank grid is left to its declaration's own message. It
+reads the key each run reads (`grid_key`): a credit run's `Time_grid`, which `runner_keys` copies
+off `Time_Grid`, and a hedge run's `Time_Grid`. **Held by**
+`tests/test_loud_refusals.py::test_a_grid_that_does_not_carry_the_base_date_is_refused_by_name`.
+
 The report rows (`report_index`), on which the xVA reductions run, are every date a top-level
 structure reports (`DealStructure.finalize_struct`): a plain one's MTM dates to its last
 revaluation, a collateralised set's own dates whose settlement and liquidation dates are its own too

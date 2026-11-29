@@ -228,12 +228,11 @@ def test_a_constant_index_prices_only_where_its_curves_read_forward(caplog):
     """A price index with no model is constant. The trialled linker on one, under a credit Monte
     Carlo whose USD curve is a Hull-White at zero vol: under `NoModel: RiskNeutral`, beside a static
     inflation curve sloped from 1% to 5% over ten years, every row is the constant print in force
-    there grown along the curve's t0 forward from the row, by hand off the publication calendar, on
-    a grid opening on the base date and on one opening a month later; beside the trial's flat curve
-    under a Hull-White at zero vol it prices the same way. Under the default `Constant`, beside a
-    fixed list, it is skipped by name and counted, the modelled curve or not and under
-    `Exclude_Deals_With_Missing_Market_Data: No` too, the switch being the compile's; alone, the run
-    valued nothing and says so, naming it and why.
+    there grown along the curve's t0 forward from the row, by hand off the publication calendar;
+    beside the trial's flat curve under a Hull-White at zero vol it prices the same way. Under the
+    default `Constant`, beside a fixed list, it is skipped by name and counted, the modelled curve
+    or not and under `Exclude_Deals_With_Missing_Market_Data: No` too, the switch being the
+    compile's; alone, the run valued nothing and says so, naming it and why.
 
     The profile is NOT the base valuation rolled forward: the growth from the base date to a row is
     never realised on a constant print - on the trial linker two years on, 4.69% under it.
@@ -246,11 +245,9 @@ def test_a_constant_index_prices_only_where_its_curves_read_forward(caplog):
     sloped, job = linker(items)[0], linker(items)[0]
     sloped['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors']['InflationRate.INFL'][
         'Curve'] = utils.Curve([], [[0.0, 0.01], [10.0, 0.05]])
-    for grid in ('0d 1m(1m)', '1m 1m(1m)'):
-        for at, row in still(copy.deepcopy(sloped), None, grid, nomodel='RiskNeutral')['Results'][
-                'mtm'].iterrows():
-            assert row.mean() == pytest.approx(rolled(items, at, 0.0, lambda years: np.interp(
-                years, (0.0, 10.0), (0.01, 0.05))), rel=1e-12, abs=1e-9), (grid, at)
+    for at, row in still(sloped, None, nomodel='RiskNeutral')['Results']['mtm'].iterrows():
+        assert row.mean() == pytest.approx(rolled(items, at, 0.0, lambda years: np.interp(
+            years, (0.0, 10.0), (0.01, 0.05))), rel=1e-12, abs=1e-9), at
     modelled = still(copy.deepcopy(job), None, nomodel='RiskNeutral', curves=('USD', 'INFL'))
     for at, row in modelled['Results']['mtm'].iterrows():
         assert row.mean() == pytest.approx(rolled(items, at, 0.0), rel=1e-12, abs=1e-9), at

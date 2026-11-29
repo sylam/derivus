@@ -81,7 +81,10 @@ For `CreditMonteCarlo` and `HedgeMonteCarlo`:
 
 `Time_Grid` is a text grid (grammar in [General Types](general_types.md#time-grids)). Each item
 dates `Base_Date + period`; an item `period(step)` repeats every `step` up to the next item's date,
-the last item up to the book's last date. Dates are calendar dates, not business-day adjusted.
+the last item up to the book's last date. Dates are calendar dates, not business-day adjusted. The
+grid carries the base date, its first item `0d`: the exposure profile and every xVA integral start
+there, so a grid that does not is refused by name, `cx.validate()` reporting it under
+`calculation`.
 
 | Grid | Dates |
 |---|---|

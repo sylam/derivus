@@ -12,6 +12,7 @@ import io
 import json
 import logging
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -356,7 +357,8 @@ def test_a_grid_or_a_period_not_read_to_its_end_is_refused(tmp_path):
 
 
 def test_a_one_item_grid_keeps_its_step(tmp_path):
-    """Row: `2w(2w)` was read as `2w`, its step dropped, where a longer grid kept every step.
+    """Row: `2w(2w)` was read as `2w`, its step dropped, where a longer grid kept every step. The
+    one item `0d(2w)` reports the rows `0d 2w(2w)` reports.
 
     Killing mutation: `utils.grid_items` unwrapping a one-item grid to its period."""
     def rows(grid):
@@ -366,7 +368,44 @@ def test_a_one_item_grid_keeps_its_step(tmp_path):
         context.load_json(authored(tmp_path, 'grid.json', document))
         return list(context.run_job()[1]['Results']['mtm'].index)
 
-    assert rows('2w(2w)') == rows('0d 2w(2w)')[1:]
+    assert rows('0d(2w)') == rows('0d 2w(2w)')
+
+
+def test_a_grid_that_does_not_carry_the_base_date_is_refused_by_name(tmp_path):
+    """Row: a credit grid opening after the base date ran, the run starting its xVA integrals and
+    reading today's curves on its first row, which is not today.
+
+    The rule reads the parsed grid, so `0D` and a `.Grid` opening on `0d` carry the base date as
+    `0d` does, and the key each run reads: a credit run's `Time_grid` over its `Time_Grid`, a hedge
+    run's `Time_Grid` alone. A refusal names the key the document spells, in `validate` and before
+    the run compiles anything; a blank grid is named by its declaration, beside the block's others.
+
+    Killing mutations: the refusal dropped; the rule read off the text, `0d` alone, which refuses
+    `0D` and the `.Grid`; the hedge run reading `Time_grid`, which refuses a grid it does not read;
+    the rule read on a grid that does not parse, its error the block's only message.
+    """
+    def refused(name, **grid):
+        document = fixture(name)
+        document['Calc']['Calculation'].update(grid)
+        context = derivus.Context()
+        context.load_json(authored(tmp_path, 'grid.json', document))
+        return context, context.validate()['calculation']
+
+    weekly = {'.Grid': [{'.DateOffset': '0d'}, {'.DateOffset': '2w', '.Offset': '2w'}]}
+    for grid in ('0d 2w(2w)', '0D 2W(2W)', weekly):
+        assert refused('commodity_aps_world.json', Time_Grid=grid)[1] == [], grid
+    assert refused('policy_test_simulate_only.json', Time_grid='2w(2w)')[1] == []
+    assert refused('commodity_aps_world.json', Time_Grid='', Currency='')[1] == [
+        'Currency is required', 'Time_Grid is not stated']
+    for name, key in (('commodity_aps_world.json', 'Time_Grid'),
+                      ('commodity_aps_world.json', 'Time_grid'),
+                      ('policy_test_simulate_only.json', 'Time_Grid')):
+        context, messages = refused(name, **{key: '2w(2w)'})
+        said = ("{} '2w(2w)' does not carry the base date, the row the run starts from, so write "
+                '0d first'.format(key))
+        assert messages == [said], (name, key, messages)
+        with pytest.raises(ValueError, match=re.escape(said)):
+            context.run_job()
 
 
 BASE = pd.Timestamp('2026-01-15')

@@ -38,8 +38,8 @@ A grid is written either as `.Grid` or as text, the form a `Calculation`'s `Time
 Items are separated by single spaces. Each item `p` dates `base + p`; an item `p(s)` also repeats
 every `s` from that date up to the next item's date, the last item up to the end the calculation
 sets (see [Calculations](calculations.md#grids)). The grid above dates today, two days, then weekly
-from one week to three months, monthly to two years, and quarterly after that. The same grid as
-`.Grid`:
+from one week to three months, monthly to two years, and quarterly after that. A calculation's
+grid carries today, its `0d` item in any unit or case, or is refused. The same grid as `.Grid`:
 
 ```json
 {".Grid": [{".DateOffset": "0d"}, {".DateOffset": "2d"},

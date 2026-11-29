@@ -11,19 +11,19 @@ term, and an engine that dropped it reports `0.0` against a CRN ladder that does
 this document at 65536 paths, with the hook at `calculation.py`'s CVA Gradient block suppressed and
 restored:
 
-    gamma   0.0          ->  +4.2418932e-04   ladder +4.2608660e-04, 0.45%, flatness 3.09%
-    vanna  +4.9641660e-03 -> -1.2843500e-02   ladder -1.3044104e-02, 1.56%, flatness 5.18%
+    gamma   0.0          ->  +4.2143289e-04   ladder +4.2314827e-04, 0.41%, flatness 1.26%
+    vanna  +5.0017281e-03 -> -1.2698600e-02   ladder -1.3304036e-02, 4.77%, flatness 3.10%
 
-and `cva` 0.2474386841 with `grad_cva`'s spot entry 0.017783891 on BOTH runs, to every digit either
+and `cva` 0.2483524680 with `grad_cva`'s spot entry 0.017811174 on BOTH runs, to every digit either
 prints - the admission equality, taken independently of the gate that asserts it.
 
 The vanna reading is why a diagonal-only gate is not enough: the pathwise cross entry is a
-plausible-looking number of the WRONG SIGN at 39% of the magnitude. (An independent JAX prototype
+plausible-looking number of the WRONG SIGN at 38% of the magnitude. (An independent JAX prototype
 under GBM reads the same shape at its own geometry - the diagonal dies, the cross survives looking
 healthy.)
 
-SEED STABILITY over five seeds at 65536 paths: gamma spread 0.41%, vanna 0.69%; at 16384 they are
-2.60% and 6.00%, which is what sizes the path count.
+SEED STABILITY over five seeds at 65536 paths, as range over median: gamma 1.15%, vanna 2.55%; at
+16384 they are 1.35% and 4.13%, which is what sizes the path count.
 
 The atom refusal (`exposure_kink_term` refusing a row whose density climbs as `1/h` across the
 bandwidth ladder) is reached by no document here: the collateralised net it was written for is
@@ -33,8 +33,8 @@ THE FIXTURE-DEGENERACY CHECKLIST, per axis:
 
   r, q          varied - r = 4%, q = 1%. Equal rates would kill the forward's carry and put the
                 crossing point at the strike.
-  time rows     varied - five reporting rows, and the exposure CROSSES ZERO on rows 1-4 (23.3% /
-                32.7% / 37.7% / 41.4% of paths negative). A book whose V never crosses has no kink,
+  time rows     varied - five reporting rows, and the exposure CROSSES ZERO on rows 1-4 (23.7% /
+                32.9% / 37.8% / 41.4% of paths negative). A book whose V never crosses has no kink,
                 which is the deep-ITM control below.
   vol surface   varied - the exposure reads `GBMAssetPriceTSModelParameters.EQ`'s term structure,
                 0.20 / 0.28 / 0.32 piecewise linear, so the vanna entry is a sum over knots a flat
@@ -47,19 +47,19 @@ THE FIXTURE-DEGENERACY CHECKLIST, per axis:
   direction /   degenerate because a forward has no barrier and no option type - which is why the
   option type   decision-product gate adds an autocall, and it REFUSES rather than reporting.
 
-TWO GRID CHOICES ARE LOAD-BEARING.
+THE GRID IS LOAD-BEARING TWICE.
 
-  The grid STARTS AT 1d. `GBMAssetPriceTSModelImplied` builds its per-step vol as
-  `sqrt(V(t_k) - V(t_{k-1}))`, so a t0 row makes the first step zero-length and `sqrt` at exactly
-  zero has an infinite derivative: value and first order come back finite, the DOUBLE backward
-  returns NaN on every `GBMAssetPriceTSModelParameters.EQ.Vol` entry. A property of the diffusion,
-  not of this term.
+  It STARTS AT THE BASE DATE, as every credit grid must, so its first step has no length.
+  `GBMAssetPriceTSModelImplied` takes that step's vol `sqrt(V(t_0) - V(0))` through
+  `utils.sqrt_or_zero`, whose derivative at zero is zero where `sqrt`'s is infinite and the DOUBLE
+  backward NaN on every `GBMAssetPriceTSModelParameters.EQ.Vol` entry: the admission gate reads
+  every entry finite.
 
-  The grid CLIPS at 12m, which pins the document to the readings above. Left open it runs one row
+  It CLIPS at 12m, which pins the document to the readings above. Left open it runs one row
   PAST maturity, where the exposure is identically zero across paths - and the run comes back whole
-  (0.11% and 0.08% off the clipped readings, for the extra trapezoid pair). `exposure_kink_term`
+  (0.11% and 0.07% off the clipped readings, for the extra trapezoid pair). `exposure_kink_term`
   writes that row's kernel to zero, which is right rather than a rescue: the row's `V_θ` is zero
-  too, so `K·V_θV_θᵀ` is zero whatever `K` is. An earlier build REFUSED that row as an atom.
+  too, so `K·V_θV_θᵀ` is zero whatever `K` is.
 """
 import datetime
 import json
@@ -100,15 +100,15 @@ SPOT = _PF['EquityPrice.EQ']['Spot']
 R_USD = _PF['InterestRate.USD']['Curve']['.Curve']['data'][0][1]
 Q_EQ = _PF['DividendRate.EQ']['Curve']['.Curve']['data'][0][1]
 # the deal is struck 5% BELOW spot, which is what keeps the t0 row well away from the kink while
-# leaving 23%-41% of paths across it further out: an at-the-forward strike would pin row 0 at zero
+# leaving 24%-41% of paths across it further out: an at-the-forward strike would pin row 0 at zero
 FORWARD_PRICE = 95.0
 DEEP_ITM_PRICE = 10.0
 # the simulated vol TERM STRUCTURE - the curve the exposure diffuses on, and the one bumped for vanna
 VOL = [0.20, 0.28, 0.32]
 VOL_TENOR = [0.0, 1.0, 3.0]
-# 0.41% gamma spread across five seeds here; 2.60% at 16384, which is not enough for the ladders
+# five seeds read the vanna entry 2.55% apart here and 4.13% at 16384, not enough for the ladders
 PATHS = 1 << 16
-GRID = '1d 3m(3m) 12m'
+GRID = '0d 3m(3m) 12m'
 
 
 def _stamp(days):
@@ -209,9 +209,10 @@ def _second_order(results):
 
 def _kink_widths(messages):
     """The Silverman width `pricing.kink_kernel` sized per reporting row, off its DEBUG line - one
-    run's rows in order, a multi-batch run's batch after batch."""
-    return [float(m.split('eps=')[1].split()[0])
-            for m in messages if m.startswith('KINK exposure ')]
+    run's rows in order, a multi-batch run's batch after batch - leaving out a row whose width
+    collapsed: today's, one value on every path."""
+    return [float(m.split('eps=')[1].split()[0]) for m in messages
+            if m.startswith('KINK exposure ') and m.endswith('collapsed=0')]
 
 
 def _spot_patch(spot):
@@ -231,13 +232,17 @@ def test_asking_for_the_hessian_moves_nothing_the_run_already_reported(tmp_path)
     The correction is worth an exact zero forward, so it is gated on value alone. This term is worth
     an exact zero forward AND its gradient is `K·u·V_θ` with `u = V - V.detach()` an exact IEEE
     zero, so first order accumulates `+0.0` bit-for-bit and `grad_cva` must come back `array_equal`
-    as well - not merely close. Only `grad_cva_hessian` differs, by existing.
+    as well - not merely close. Only `grad_cva_hessian` differs, by existing, every entry finite.
 
-    Killing mutation: `exposure_kink_term` taking `u = V`, a term with a first derivative.
+    Killing mutations: `exposure_kink_term` taking `u = V`, a term with a first derivative; the
+    GBM term structure's first step of no length taking its vol by `torch.sqrt`, NaN on the Vol
+    entries.
     """
     off = _run(_job(hessian='No'), tmp_path, 'admit_off')
     on = _run(_job(hessian='Yes'), tmp_path, 'admit_on')
 
+    assert np.isfinite(np.asarray(on['grad_cva_hessian'].values, dtype=float)).all(), (
+        'the Hessian has an entry that is not finite')
     assert off['cva'] == on['cva'], (off['cva'], on['cva'])
     assert np.array_equal(off['mtm'].values, on['mtm'].values), 'the exposure profile moved'
     assert off['grad_cva'].index.equals(on['grad_cva'].index), 'the gradient index moved'
@@ -333,12 +338,12 @@ def test_a_total_gradient_is_the_gradients_asked_apart_summed(tmp_path):
 def test_the_gamma_and_vanna_entries_land_on_crn_ladders_of_the_reported_delta(tmp_path):
     """THE STRUCTURAL KILL. A linear payoff has `∂²V/∂S₀² = 0` on every path, so an engine
     differentiating the frozen-decision graph twice reports EXACTLY 0.0 for gamma. The CRN ladder
-    of the same document's `grad_cva` spot entry reads 4.1578 / 4.2416 / 4.2895 / 4.2609 / 4.2587
-    e-04 across a 25x range of bumps, flat to 3.09%; with the term AAD reads +4.2418932e-04, 0.45%.
+    of the same document's `grad_cva` spot entry reads 4.2648 / 4.2851 / 4.2482 / 4.2315 / 4.2340
+    e-04 across a 25x range of bumps, flat to 1.26%; with the term AAD reads +4.2143289e-04, 0.41%.
 
     THE CROSS ENTRY, which a diagonal-only gate cannot see: the pathwise spot-vol entry is
-    +4.9641660e-03 - the WRONG SIGN, at 39% of the size of a ladder of -1.3044104e-02, flat to
-    5.18%. The corrected entry lands inside it (1.56%) and TWICE it does not (96.9%), so the
+    +5.0017281e-03 - the WRONG SIGN, at 38% of the size of a ladder of -1.3304036e-02, flat to
+    3.10%. The corrected entry lands inside it (4.77%) and TWICE it does not (90.9%), so the
     doubling is pinned without a second engine run.
 
     The ladders are of the GRADIENT, not of the value - a second-order gate that differenced the CVA
@@ -371,9 +376,9 @@ def test_a_book_that_never_crosses_zero_has_no_kink_to_correct(tmp_path):
     pass on a term that manufactures curvature wherever it is switched on.
 
     Struck at 10 against a spot of 100 the forward is in the money on every path of every row
-    (minimum exposure 27.32), so `relu` is the identity, the CVA is LINEAR in spot and its true
+    (minimum exposure 25.34), so `relu` is the identity, the CVA is LINEAR in spot and its true
     gamma is exactly zero - every rung of a CRN ladder of its delta reads exactly 0.0. The kernel
-    underflows and the entry reads 4.12e-29, against the live document's 4.24e-04.
+    underflows and the entry reads 3.32e-26, against the live document's 4.21e-04.
 
     Killing mutation: the kernel centred on the row's mean rather than on the kink.
     """
@@ -394,12 +399,12 @@ def test_a_counterparty_curve_ending_at_a_year_hazards_on_past_it(tmp_path):
     `CDS_Tenors` adding knots to five years - where the one-year curve froze survival after it. The
     two spellings agree to the float32 the run takes, a unit in the last place, so 1e-6 is asked.
 
-    Killing mutation: the survival factor read flat past its last knot, 0.2706 against 2.5563.
+    Killing mutation: the survival factor read flat past its last knot, 0.2707 against 2.5559.
     """
     def cva(curve, offset=0, cds_tenors=None):
         forward = dict(_forward('FWD5', FORWARD_PRICE), Maturity_Date={'.Timestamp': _stamp(5 * 365)})
         job = _job(children=[forward], gradient='No', paths=1 << 12)
-        job['Calc']['Calculation'].update(Time_grid='1d 3m(3m)', Tenor_Offset=offset)
+        job['Calc']['Calculation'].update(Time_grid='0d 3m(3m)', Tenor_Offset=offset)
         if cds_tenors:
             job['Calc']['Calculation']['Credit_Valuation_Adjustment']['CDS_Tenors'] = cds_tenors
         job['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors']['SurvivalProb.CPTY'][
@@ -453,8 +458,9 @@ def test_a_decision_product_refuses_the_hessian_and_keeps_its_gradient(tmp_path)
     Under a Hessian a collateralised set registers an `MTABoundarySet` whatever it holds and
     whatever `Boundary_AAD_Margin_Calls` says, so the linear forward alone under a zero-threshold
     CSA is refused by the same refusal naming NS1 - upstream of the kink term, which is why the
-    atom refusal's remedy cannot name a margin period. First order there: `cva` 0.0631180 at 1024
-    paths.
+    atom refusal's remedy cannot name a margin period. First order there: `cva` 0.0390125 at 1024
+    paths, nearly all of it the maturity row's: the set's first row, the one it holds no collateral
+    on, is today's, so it is charged over a day and not across a first interval of months.
 
     Killing mutations: the CVA Hessian's refusal over registered boundary corrections dropped; a
     Hessian leaving the margin calls to `Boundary_AAD_Margin_Calls`.
@@ -494,18 +500,21 @@ def test_a_decision_product_refuses_the_hessian_and_keeps_its_gradient(tmp_path)
 def test_the_kernel_width_is_the_runs_path_count_and_not_one_batchs(tmp_path, caplog):
     """THE SILVERMAN WIDTH BELONGS TO THE RUN, NOT TO A BATCH.
 
-    Every batch re-estimates these same five reporting rows and their gradients are ACCUMULATED, so
+    Every batch re-estimates these same reporting rows and their gradients are ACCUMULATED, so
     the density's effective sample is `Simulation_Batches x Batch_Size`. Sizing from `Batch_Size`
     alone is too wide by `Simulation_Batches ** 0.2` - 14.87% at two batches - and the term's
-    O(eps^2) bias rides it: this document's 65536 paths split two ways read the vanna entry 2.99%
-    off its own CRN ladder where one batch reads 1.61%, and four ways 5.24% against 3.64% here.
+    O(eps^2) bias rides it: this document's 65536 paths split two ways read the vanna entry 3.58%
+    off its own CRN ladder sized off the batch and 2.69% sized off the run, and four ways 5.93%
+    against 4.18%; one batch reads 4.55%.
+
+    Today's row is one value on every path, so its width collapses in both runs and is left out.
 
     THE WIDTH IS THE ASSERTION, because it is what the mutation moves. Off `kink_kernel`'s own
-    DEBUG line the two-batch run's rows sit 0.26 / 0.75 / 0.19 / 0.79 / 1.95% from the one-batch
-    run's, which is the per-batch spread estimated off half the paths; reading the batch's own
-    count again multiplies every one of them by 1.1487. The corrected entries FOLLOW rather than
-    gate - gamma 0.08% and vanna 0.30%, against 0.27% and 1.14% uncorrected - because a 2% move is
-    inside this document's own seed spread either way.
+    DEBUG line the two-batch run's rows sit 0.06 / 0.52 / 1.29 / 1.01% from the one-batch run's,
+    which is the per-batch spread estimated off half the paths; reading the batch's own count again
+    multiplies every one of them by 1.1487. The corrected entries FOLLOW rather than gate - gamma
+    1.57% and vanna 1.94%, against 1.30% and 1.01% uncorrected - because a split draws other paths,
+    and five seeds read the two entries 1.15% and 2.55% apart.
 
     Killing mutation: `exposure_kink_term` sizing its width off the batch's own paths.
     """
