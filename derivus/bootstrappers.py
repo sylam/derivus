@@ -2020,8 +2020,8 @@ class LVFit(utils.Residual):
         return ['{:g}y {:g}'.format(quote.T, quote.strike) for quote in self.quotes]
 
     def cap_level(self):
-        """The corner the written factor carries: `L(0)` plus twelve stationary log-vol sds at the
-        widest bucket where `Cap_A` is null, a declared level raised to that."""
+        """The corner the written factor carries: `log xi(0)` plus twelve stationary log-vol sds at
+        the widest bucket where `Cap_A` is null, a declared level raised to that."""
         level = self.levels[0]
         rule = float(level.detach() if torch.is_tensor(level) else level) + 12.0 * max(self.spreads())
         a = utils.LogVar2FJ.declared(self.instrument['Cap_A'])
@@ -2180,10 +2180,9 @@ class LVFit(utils.Residual):
             convexity = self.band(1.05, 1.25)
             message = (
                 '{}: the idiosyncratic share c = 1 - Rho_S^2 - Rho_L^2 is ON its floor C_Min={:g} '
-                'in {} of {} bucket{} ({}), so the box - not the data - is what stopped Rho_S, and '
-                'this surface wants MORE leverage than one shock plus a co-jump can carry: it '
-                'wants a ONE-SHOCK model. The 110-120% convexity residual that goes '
-                'with the floor is {}'.format(
+                'in {} of {} bucket{} ({}), so the box - not the data - is what stopped Rho_S: the '
+                'floor leaves the two factors no more leverage, and this surface wants a ONE-SHOCK '
+                'model. The 110-120% convexity residual that goes with the floor is {}'.format(
                     self.market_price, self.c_min, edge.size, c.size, '' if c.size == 1 else 's',
                     ', '.join('{:g}y c {:.3f} at Rho_S {:+.4f}'.format(
                         self.buckets[i], c[i], self.state['Rho_S'][i]) for i in edge),
@@ -2840,8 +2839,8 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
                    description='Structural fast log-variance reversion speed, per year; never fitted'),
                  F('Cap_A', 'Float', convention=True,
                    description='Structural log-variance corner min(l+s, Cap_A) written onto the '
-                               'factor, never below L(0) plus twelve stationary log-vol sds at the '
-                               'widest bucket, which is the corner null writes'),
+                               'factor, never below log xi(0) plus twelve stationary log-vol sds '
+                               'at the widest bucket, which is the corner null writes'),
                  F('C_Min', 'Float', default=utils.LogVar2FJ.C_MIN,
                    description='Floor on the idiosyncratic share c = 1 - Rho_S^2 - Rho_L^2, written onto '
                                'the factor and bounding Rho_S in the fit'),

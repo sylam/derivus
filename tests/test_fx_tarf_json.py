@@ -471,7 +471,7 @@ def _seasoned(rows, target, spot, model='None', smooth=False, sims=SEASONED_SIMS
     if model != 'None':
         market['Price Factors']['LogVar2FJModelParameters.EUR'] = LV_FACTOR
         market['Valuation Configuration'] = {'FXTARFOptionDeal': {
-            'SpotModel': model, 'Steps_Per_Year': 252.0, 'Internal_Step_Days': 1}}
+            'SpotModel': model, 'Steps_Per_Year': 252.0}}
     return job
 
 

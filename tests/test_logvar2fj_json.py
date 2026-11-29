@@ -125,8 +125,7 @@ def _priced(spot_model='LogVar2FJ', factor=None, deal='QEDI_CustomAutoCallSwap',
     """The sections a PRICED document carries: the `SpotModel` switch the `deal` type reads and the
     LogVar2FJ factor it reads it off, varied."""
     return dict({
-        'Valuation Configuration': {deal: {
-            'SpotModel': spot_model, 'Steps_Per_Year': 252.0, 'Internal_Step_Days': 1}},
+        'Valuation Configuration': {deal: {'SpotModel': spot_model, 'Steps_Per_Year': 252.0}},
         'Price Factors': dict({FACTOR: dict(GBM_LIMIT, **(factor or {}))},
                               **sections.pop('Price Factors', {}))}, **sections)
 
