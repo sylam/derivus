@@ -85,8 +85,11 @@ Gaussian, $X_j\mid\mathcal W\sim\mathcal N(M_j,\Sigma_j^2)$, carry $\beta_j\Delt
 Every OSS formula below is then the GBM one with $(\mu_j,\sqrt{v_j})\to(M_j,\Sigma_j)$; the implied
 surface is not read. Under `Invert_Spot` the walk and mixer change measure to the reciprocal axis.
 The walk's normals come from a per-segment `torch.Generator` in float32, never from the Sobol
-block; the mixers' uniforms are drawn beside the OSS uniforms. The kit serves the discrete barrier,
-accumulator, TARF and autocall; the extendable forward is GBM only.
+block, each outer path of a simulation its own and the markets of a scenario pass one draw between
+them, so a scenario column is the base valuation of its market; the mixers' uniforms are drawn
+beside the OSS uniforms.
+The kit serves the discrete barrier, accumulator, TARF and autocall; the extendable forward is GBM
+only.
 
 ### One-step survival
 

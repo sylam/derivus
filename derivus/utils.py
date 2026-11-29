@@ -1532,6 +1532,11 @@ class Calculation_State(object):
         self.simulation_batch = simulation_batch
         self.fillvalue = self.one.new_zeros((0, 1, simulation_batch))
 
+    @property
+    def drawing_batch(self):
+        """How many of the batch draw inner shocks of their own: each path of a simulation does."""
+        return self.simulation_batch
+
     def upload(self, array, dtype=None):
         """Numpy `array` on this state's device in `dtype`, the job's by default: copied once a
         calculation and keyed by its bytes, so a deal-static array costs no copy after batch one."""

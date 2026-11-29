@@ -474,8 +474,10 @@ not fitted; and the corner is a structural choice.
 **The pricer.** A deal opts in with the valuation option **SpotModel** `LogVar2FJ`: the equity
 barrier and barrier-binary options, the autocall swaps, and the FX TARF and accumulator. The kit
 walks one internal-step path per reporting row, and each remaining fixing interval reads its block
-law $(M,G)$ off it. A row with no state to inherit re-seeds at $(L^*(t_\text{row}),0)$ with the
-variance measured from that row, so it reads $\xi$ exactly; under a credit Monte Carlo whose outer
+law $(M,G)$ off it; each outer path draws the walk's shocks of its own, and the markets of a
+scenario pass share one draw, the one a base valuation of each market takes. A row with no state
+to inherit re-seeds at $(L^*(t_\text{row}),0)$ with the variance measured from that row, so it
+reads $\xi$ exactly; under a credit Monte Carlo whose outer
 is LogVar2FJ, the row starts instead from the $(\ell,s)$ the outer path carries, and its level from
 the spread that state already holds, each factor's own at the scenario node, which the outer
 publishes beside it (`utils.LogVar2FJ.state_variance` from that start). The row then reads $\xi$ as

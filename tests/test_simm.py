@@ -1480,15 +1480,18 @@ def test_every_kind_of_surface_reads_its_own_market_in_a_pass_of_several(kind):
 
 
 def test_a_scenario_stating_a_models_parameters_is_priced_alone_on_them():
-    """A MODEL'S PARAMETERS ARE STATIC. No scenario axis is carried for a model's parameters, so a
-    scenario stating them is priced in a pass of its own, written into their leaves: the LogVar2FJ
-    autocall at its GBM limit, on 256 inner paths, against its model's xi a tenth up, its dividend
-    curve 50 basis points up and its index a percent up, values on each market to the bit as a
-    base valuation of that market, the curve and the index priced together in one pass and the xi
-    alone.
+    """A MODEL'S PARAMETERS ARE STATIC, AND ITS WALK IS EACH MARKET'S. No scenario axis is carried
+    for a model's parameters, so a scenario stating them is priced in a pass of its own, written
+    into their leaves: the LogVar2FJ autocall under a live NIG factor, on 256 inner paths, against
+    its model's xi a tenth up, its dividend curve 50 basis points up and its index a percent up,
+    values on each market to the bit as a base valuation of that market, the curve and the index
+    priced together in one pass and the xi alone, both on deterministic kernels. The pass is one
+    path on its markets, so they share the walk's shocks, the ones each one's base valuation draws.
 
-    Killing mutation: the parameters a pass states never written - the autocall on the xi market
-    valued at -0.533657, the standing model's value, where it marks -0.665017.
+    Killing mutations: the parameters a pass states never written - the autocall on the xi market
+    valued at -0.718765, the standing model's value, where it marks -0.830625; the scenario state's
+    `drawing_batch` answering `simulation_batch`, a walk a column - on the dividend market -1.110722
+    where it marks -0.762073.
     """
     import test_logvar2fj_json as logvar
     deals, stated = [{'Instrument': {'.Deal': logvar._autocall()}}], logvar._W['Price Factors']
@@ -1496,17 +1499,20 @@ def test_a_scenario_stating_a_models_parameters_is_priced_alone_on_them():
     for row in dividends['Curve']['.Curve']['data']:
         row[1] += 0.005
     markets = [
-        {logvar.FACTOR: dict(logvar.GBM_LIMIT, Xi_Curve=logvar._curve([[0.0, xi], [5.0, xi]]))},
+        {logvar.FACTOR: dict(logvar.GBM_LIMIT, **logvar.LIVE_NIG,
+                             Xi_Curve=logvar._curve([[0.0, xi], [5.0, xi]]))},
         {'DividendRate.INDEX_A': dividends},
         {'EquityPrice.INDEX_A': dict(stated['EquityPrice.INDEX_A'], Spot=101.0)}]
 
     def run(calculation, market):
-        return logvar._run(logvar._job(calculation, deals, **logvar._priced(**{
-            'Price Factors': market})))['Results']['mtm'].set_index('Reference')
+        return logvar._run(logvar._job(calculation, deals, **logvar._priced(
+            factor=logvar.LIVE_NIG, **{'Price Factors': market})))['Results']['mtm'].set_index(
+            'Reference')
 
-    frame = run(dict(logvar._base(paths=256), Object='ScenarioValuation', Scenarios=markets), {})
+    pinned = logvar._base(paths=256, Deterministic_Kernels='Yes')
+    frame = run(dict(pinned, Object='ScenarioValuation', Scenarios=markets), {})
     for column, market in [('Value', {})] + list(enumerate(markets)):
-        alone = run(logvar._base(paths=256), market).loc['AC1', 'Value']
+        alone = run(pinned, market).loc['AC1', 'Value']
         assert frame.loc['AC1', column].hex() == alone.hex(), (column, frame.loc['AC1', column], alone)
 
 
@@ -2209,22 +2215,30 @@ def test_a_fitted_models_vega_row_is_the_trade_on_its_model_refitted_at_the_move
                'Trades': trades[['TradeID', 'Value']]})
 
 
-def test_the_fitted_run_sharded_equals_the_serial_run_to_the_bit(fitted_vega):
+def test_the_fitted_run_sharded_equals_the_serial_run_to_the_bit(fitted_vega, tmp_path):
     """Two workers on contexts of their own, each calibrating off the price factors the run started
     from, compiling the set and refitting the moves dealt to it, write the autocall's CRIF and
-    trades report as the serial run does, to the bit, each move priced in a pass of its own beside
-    the standing market (`Batch_Size` 1), so a pass is the same whichever process prices it.
+    trades report as the serial run does, to the bit, at the default `Batch_Size`: the delta moves
+    priced together beside the standing market in passes of other widths in each process, each
+    column on the walk a base valuation of its market draws. The surface the autocall's walk names,
+    which its model does not read, mapped as the module maps it, moves nothing: the run writes the
+    CRIF the run mapping it null writes, to the bit.
 
-    Killing mutation: a worker calibrating off the market its parent calibrated - the fit, warm
-    started off its own answer, lands an ulp away and the equity row reads 0x1.33a009d6c92e0p-7
-    against 0x1.33a009d6c9320p-7.
+    Killing mutations: a worker calibrating off the market its parent calibrated - the fit, warm
+    started off its own answer, lands an ulp away and the 1m vega row reads 0x1.0f42fe15db000p-14
+    against 0x1.0f42fe15d5000p-14; the scenario state's `drawing_batch` answering
+    `simulation_batch`, a walk a column - the equity row 0.012536 serial and 0.014594 sharded
+    against 0.008342, and the surface writing rows from 2w to 30y.
     """
-    mapping = fitted_vega[0]
-    serial, sharded = (fitted_model(dict({'Mapping': mapping, 'MCMC_Simulations': 256,
-                                          'Batch_Size': 1}, **workers),
+    mapping = remapped(tmp_path, {
+        FITTED: {'RiskType': 'Risk_EquityVol', 'Qualifier': 'EQ', 'Bucket': '11'}})
+    serial, sharded = (fitted_model(dict({'Mapping': mapping, 'MCMC_Simulations': 256}, **workers),
                                     AUTOCALLS[0]).run_job()[1]['Results']
                        for workers in ({}, {'Workers': 2}))
     identical(sharded, serial)
+    null = fitted_vega[1][1]['Results']
+    identical({'CRIF': serial['CRIF'], 'Trades': serial['Trades'][['TradeID', 'Value']]},
+              {'CRIF': null['CRIF'], 'Trades': null['Trades'][['TradeID', 'Value']]})
 
 
 @pytest.mark.parametrize('premium', [False, True], ids=['vols', 'premiums'])

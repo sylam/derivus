@@ -2935,6 +2935,11 @@ class Scenario_State(Base_Reval_State):
         self.t_Buffer.clear()
         self.boundary_sets.clear()
 
+    @property
+    def drawing_batch(self):
+        """One: a pass is one path on many markets, each drawing what its base valuation draws."""
+        return 1
+
 
 class ScenarioValuation(BaseValuation):
     """The book valued on one date against each of a batch of given markets: a base valuation

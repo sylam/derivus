@@ -154,8 +154,9 @@ class LogVar2FJKit(object):
         return None
 
     def draws(self, key, shape, deltas, antithetic):
-        """One SEGMENT's two normals over ``[batch, sims, n]`` and IN FLOAT32, from a generator
-        seeded by that segment's own key.
+        """One SEGMENT's two normals over ``shape``, ``[batch, sims, n]``, IN FLOAT32, from a
+        generator seeded by that segment's own key: a batch of paths draws one set each, the
+        markets of a scenario pass one set between them (`blocks`).
 
         REGENERATED, NEVER STORED: the checkpoint's backward re-draws them where a stored tape
         would have held them, so no tensor of the whole grid's shape exists at any point. The key
@@ -235,7 +236,13 @@ class LogVar2FJKit(object):
         return 0 if self.gaussian else sum(len(rows) for rows in self.pieces(row_t, deltas))
 
     def blocks(self, row_t, deltas, carry, shared, num_sims, antithetic, mixers=None, quanto=None):
-        """Every remaining fixing interval's block law, ``(M, Sigma)`` of shape [batch, sims] each.
+        """Every remaining fixing interval's block law, ``(M, Sigma)``, each ``[batch, sims, n]``.
+
+        THE SHOCKS ARE A PATH'S: drawn per element of the state's `drawing_batch`, each outer path
+        of a simulation its own and the markets of a scenario pass one walk between them, the walk
+        a base valuation of each market draws, so a column's value is that valuation's whatever is
+        priced beside it. In a pass ``M`` takes the batch from the carry and ``Sigma`` is
+        ``[1, sims, n]``.
 
         THE CURVE IS THE MARKET'S OBJECT. ``Xi_Curve`` is the expected forward variance and the OU
         mean level is DERIVED, ``L*(t) = log xi(t) - Var(l+s)(t)/2``, with the variance measured
@@ -272,7 +279,8 @@ class LogVar2FJKit(object):
                  - 0.5 * utils.LogVar2FJ.state_variance(
                      dict(self.params, Sigma_S=levers['Sigma_S']), utils.LogVar2FJ.wide(delta),
                      (0.0, 0.0) if state is None else state[2]).sum(0)).to(delta.dtype)
-        shape = [shared.simulation_batch, num_sims]
+        # a simulation's paths draw their own shocks; a scenario pass's markets share one draw
+        shape = [shared.drawing_batch, num_sims]
         # the quasi seed shifted clear of the segment index, which counts up from it, so a walk is
         # a function of the seed and the segment whatever is booked or drawn beside it
         base = shared.quasi_seed << 20

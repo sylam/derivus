@@ -55,8 +55,12 @@ states the factors' coordinates alone. **Held by**
 `tests/test_simm.py::test_a_trades_product_class_is_its_walks_or_its_own_statement`. A base
 valuation draws a trade's Monte Carlo paths off `Quasi_Seed` alone,
 whatever is booked or priced beside it, and the inner block stays built through the run, so a trade
-draws the same paths through every pricing and its difference is one of common random numbers.
+draws the same paths through every pricing and its difference is one of common random numbers. A
+LogVar2FJ pricer's walk is one for the pass (`Scenario_State.drawing_batch`), its shocks shared by
+the pass's markets as the inner block's rows are ([the inner block](#inner-block)), so each column
+is valued on the walk a base valuation of its market alone draws.
 **Held by** `tests/test_simm.py::test_the_set_is_compiled_once_and_a_move_writes_the_leaves_it_moves`,
+`::test_a_scenario_stating_a_models_parameters_is_priced_alone_on_them`,
 `::test_a_move_its_pricer_refuses_is_refused_by_name_never_read_off_the_last_pricing`,
 `::test_a_netting_set_s_crif_is_its_trades_own_to_the_bit`,
 `::test_a_monte_carlo_set_s_crif_is_its_trades_own_to_the_bit`,
@@ -502,7 +506,7 @@ batch find one, and the memory held, `Device_Memory` reporting the process's res
 | `t_random_numbers`: Mersenne Twister on the host [@matsumoto1998], Philox on CUDA [@salmon2011] | `Random_Seed` (credit and hedging Monte Carlo, default 5120) plus `job_id`, or per batch `batch_seed`, one SplitMix64 round [@steele2014] | every `generate` |
 | `quasi_rng`: Sobol [@sobol1967], Joe–Kuo directions [@joe2008], scrambled [@owen1998] | `Quasi_Seed` (every calculation, its convention `schema.QUASI_SEED`) from `QUASI_ANCHOR = 1024` | regime, GARCH and basis-linked spots, LogVar2FJ's extra mixers, `reset_inner` |
 | `inner_block`: those points as integers | `Quasi_Seed` and its shape | pricers' [inner paths](#inner-block) at every outer batch size |
-| a `torch.Generator` per LogVar2FJ walk segment | the scenario walk: an integer off `Random_Seed`'s generator; a pricer's walk: `Quasi_Seed`; each plus the segment | the daily shocks, redrawn in backward |
+| a `torch.Generator` per LogVar2FJ walk segment | the scenario walk: an integer off `Random_Seed`'s generator; a pricer's walk: `Quasi_Seed`; each plus the segment | the daily shocks, redrawn in backward: one set per outer path in a simulation, one set for all the markets of a scenario pass (`drawing_batch`) |
 | a fit's fixed Sobol paths | the fitted block's own `Quasi_Seed`, the same convention | the Hull-White two-factor Monte Carlo pricing of its benchmarks, a LogVar2FJ fit under `Sampling: Sobol` |
 | a risk horizon fork's own generator and quasi stream (`CMC_State.own_stream`) | `batch_seed` of its batch's `batch_seed(Random_Seed, b)` and the decision | the fork's iid inner normals and every draw its processes take, the run's streams left where they stood; held by `tests/test_action_space_and_artifact.py::test_the_risk_horizon_s_fork_draws_its_own_paths_whatever_inner_draws_states` |
 
@@ -778,8 +782,13 @@ complement is taken on the 30-bit integer, keeping each tail in the job's dtype.
 path count, prefix-stable and broadcast over the outer batch, the block makes a trade's value
 independent of what is booked beside it and an inner-MC book shardable with nothing to anchor;
 the inner error is common to the outer paths, and only `MCMC_Simulations` reduces it
-[@gordy2010].
+[@gordy2010]. The LogVar2FJ kit's walk is not: its daily shocks are a path's
+(`Calculation_State.drawing_batch`), drawn per outer path in a simulation, so its error averages
+over them, and shared by the markets of a scenario pass, which revalue one path
+(`Scenario_State.drawing_batch` is one), so a column equals the base valuation of its market.
 **Held by** `tests/test_recompute_inner_mc.py::test_a_trade_is_valued_on_its_own_draws_whatever_is_booked_before_it`,
+`tests/test_simm.py::test_a_scenario_stating_a_models_parameters_is_priced_alone_on_them`,
+`tests/test_simm.py::test_the_fitted_run_sharded_equals_the_serial_run_to_the_bit`,
 `tests/test_multi_gpu.py::test_an_inner_monte_carlo_book_is_bit_identical_in_the_worker_count`,
 `tests/test_barrier_bridge.py::test_a_strip_longer_than_a_block_chunk_prices_to_an_independent_simulation`.
 
