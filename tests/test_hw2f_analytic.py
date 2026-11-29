@@ -30,6 +30,7 @@ import torch
 
 import derivus
 import test_declared_defaults as book
+import trial_credit
 import trial_fx
 from derivus import schema, utils
 
@@ -201,36 +202,49 @@ def test_a_step_not_positive_definite_is_floored_to_positive_semi_definite(case,
     factor on the first normal by rho, so the laws would agree and the paths not. A five-year EUR
     cashflow's credit Monte Carlo profile under the repair is its twin's path for path, within 1e-4
     of the largest value (2.7e-6 and 9.3e-6), and the run says once at WARNING how many of its 20
-    steps it repaired, 20 and 16, the twin nothing.
+    steps it repaired, 20 and 16, the twin nothing. Its CVA against ISSUER_A has a finite gradient
+    on every row, the model's parameters included, and on the curves', the fx rates' and the
+    survival's rows its twin's within 1e-6 (5.8e-8 and 4.5e-8): a factor the repair holds at zero
+    is held there with a zero derivative.
 
     Killing mutations: the previous step's factor reused, 5.9e-2 and 1.2e-2, nothing diffusing at
     rho -1 (the cross-path spread at 1Y 0.00 against the twin's 21,052.13); l21 read where l11 is
-    zero, or l22's argument not floored at zero, NaN, and the run refuses.
+    zero, or l22's argument not floored at zero, NaN, and the run refuses; l11's root taken plain,
+    l21's divisor unguarded, or l22's root taken off `clamp(min=0.0)` - inf * 0 in the backward,
+    NaN on the model's rows of the gradient (Alpha_1's and Sigma_1's under the first, every one
+    under the others), the first two on the Sigma_1 world and the third on the rho world.
     """
     def profile(correlation, sigma_1):
         caplog.clear()
-        factors = {'HullWhite2FactorModelParameters.EUR': {
+        factors = dict(trial_credit.FACTORS, **{'HullWhite2FactorModelParameters.EUR': {
             'Alpha_1': 0.05, 'Alpha_2': 0.05, 'Correlation': correlation,
             'Sigma_1': utils.Curve([], sigma_1), 'Sigma_2': utils.Curve([], [[0.0, 0.005], [10.0, 0.005]]),
             'Quanto_FX_Correlation_1': 0.0, 'Quanto_FX_Correlation_2': 0.0,
-            'Quanto_FX_Volatility': utils.Curve([], [[0.0, 0.0], [10.0, 0.0]])}}
+            'Quanto_FX_Volatility': utils.Curve([], [[0.0, 0.0], [10.0, 0.0]])}})
         with caplog.at_level(logging.WARNING):
-            calc, _ = book.simulated(
+            calc, out = book.simulated(
                 [cashflow], (), factors=factors, prec=torch.float64, Generate_Cashflows='No',
+                Credit_Valuation_Adjustment={
+                    'Calculate': 'Yes', 'Counterparty': 'ISSUER_A', 'Gradient': 'Yes',
+                    'Deflate_Stochastically': 'No', 'Stochastic_Hazard_Rates': 'No'},
                 models={'InterestRate.EUR': ('HullWhite2FactorImpliedInterestRateModel',
                                              {'Lambda_1': 0.0, 'Lambda_2': 0.0})})
         [deal] = calc.netting_sets.deals()
         return np.concatenate(deal.Calc_res['Value'], axis=-1), [
-            r.getMessage() for r in caplog.records if 'positive definite' in r.getMessage()]
+            r.getMessage() for r in caplog.records if 'positive definite' in r.getMessage()], (
+            out['Results']['grad_cva']['Gradient'].astype(float))
 
     cashflow = {'Object': 'FixedCashflowDeal', 'Reference': 'CF5Y', 'Currency': 'EUR',
                 'Discount_Rate': 'EUR', 'Amount': 1e6,
                 'Payment_Date': book.WORLD_BASE + pd.DateOffset(years=5)}
     singular, twin, steps = SINGULAR[case]
-    (repaired, said), (definite, quiet) = profile(*singular), profile(*twin)
+    (repaired, said, slopes), (definite, quiet, level) = profile(*singular), profile(*twin)
     assert said == ['InterestRate.EUR: {} of 20 steps not positive definite are floored to positive '
                     'semi-definite'.format(steps)] and quiet == []
     assert np.abs(repaired - definite).max() <= 1e-4 * np.abs(definite).max()
+    assert np.isfinite(slopes.values).all(), slopes[~np.isfinite(slopes.values)]
+    market = [key for key in level.index if not key[0].startswith('HullWhite2Factor')]
+    np.testing.assert_allclose(slopes.loc[market], level.loc[market], rtol=1e-6, atol=0.0)
 
 
 # ---------------------------------------------------------------------- the four-quote document

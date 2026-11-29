@@ -1127,9 +1127,10 @@ class HullWhite2FactorImpliedInterestRateModel(StochasticProcess):
         '',
         '$$L=\\begin{pmatrix} \\sqrt{C_{11}} & 0 \\\\ \\frac{C_{12}}{\\sqrt{C_{11}}} & \\sqrt{C_{22}-\\frac{C_{12}^2}{C_{11}}} \\end{pmatrix}$$',
         '',
-        'Where an increment covariance is not positive definite, that step takes $L$ with $C_{22}-C_{12}^2/C_{11}$',
-        'floored at zero and $C_{12}/\\sqrt{C_{11}}$ zero where $C_{11}$ is, reported at WARNING with the curve and',
-        'the count of such steps.',
+        'Where an increment covariance is not positive definite, that step takes $L$ with',
+        '$C_{22}-C_{12}^2/C_{11}$ floored at zero and $C_{12}/\\sqrt{C_{11}}$ zero where $C_{11}$',
+        'is, each with a zero derivative where it is floored, reported at WARNING with the curve',
+        'and the count of such steps.',
         ])
 
     factor_types = ('InterestRate',)
@@ -1294,9 +1295,10 @@ class HullWhite2FactorImpliedInterestRateModel(StochasticProcess):
                             utils.check_tuple_name(self.factor_key), int((~definite).sum()), definite.numel())
             cov = delta_CtT.reshape(-1, 2, 2)
             c = cov[~definite]
-            l11 = c[:, 0, 0].sqrt()
-            l21 = torch.where(l11 > 0.0, c[:, 1, 0] / l11, 0.0)
-            l22 = (c[:, 1, 1] - l21 * l21).clamp(min=0.0).sqrt()
+            # a zero variance's root and the quotient over it carry a zero derivative, not inf * 0
+            l11 = utils.sqrt_or_zero(c[:, 0, 0])
+            l21 = torch.where(l11 > 0.0, c[:, 1, 0] / torch.where(l11 > 0.0, l11, 1.0), 0.0)
+            l22 = utils.sqrt_or_zero(c[:, 1, 1] - l21 * l21)
             C = torch.empty_like(cov)
             C[definite] = torch.linalg.cholesky(cov[definite])
             C[~definite] = torch.stack([l11, torch.zeros_like(l11), l21, l22], 1).view(-1, 2, 2)
