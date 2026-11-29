@@ -1487,22 +1487,32 @@ def test_a_scenario_stating_a_models_parameters_is_priced_alone_on_them():
     values on each market to the bit as a base valuation of that market, the curve and the index
     priced together in one pass and the xi alone, both on deterministic kernels. The pass is one
     path on its markets, so they share the walk's shocks, the ones each one's base valuation draws.
+    Beside it its quanto twin paid in dollars, whose walk's drift is loaded off the EURUSD surface,
+    against a fourth market moving that surface five vol points up in the curve's pass: the loading
+    is each market's own, so the twin is that market's base valuation there too.
 
     Killing mutations: the parameters a pass states never written - the autocall on the xi market
     valued at -0.718765, the standing model's value, where it marks -0.830625; the scenario state's
     `drawing_batch` answering `simulation_batch`, a walk a column - on the dividend market -1.110722
-    where it marks -0.762073.
+    where it marks -0.762073; the quanto loading read off the pass's first market - the twin on the
+    surface's market -0.595127, the standing value, where it marks -0.566883.
     """
     import test_logvar2fj_json as logvar
-    deals, stated = [{'Instrument': {'.Deal': logvar._autocall()}}], logvar._W['Price Factors']
+    deals = [{'Instrument': {'.Deal': logvar._autocall(**terms)}} for terms in (
+        {}, {'Reference': 'AQ1', 'Payoff_Type': 'Quanto', 'Payoff_Currency': 'USD'})]
+    stated = logvar._W['Price Factors']
     xi, dividends = 1.1 * logvar.XI, copy.deepcopy(stated['DividendRate.INDEX_A'])
+    surface = copy.deepcopy(stated['FXVol.EUR.USD'])
     for row in dividends['Curve']['.Curve']['data']:
         row[1] += 0.005
+    for row in surface['Surface']['.Curve']['data']:
+        row[2] += 0.05
     markets = [
         {logvar.FACTOR: dict(logvar.GBM_LIMIT, **logvar.LIVE_NIG,
                              Xi_Curve=logvar._curve([[0.0, xi], [5.0, xi]]))},
         {'DividendRate.INDEX_A': dividends},
-        {'EquityPrice.INDEX_A': dict(stated['EquityPrice.INDEX_A'], Spot=101.0)}]
+        {'EquityPrice.INDEX_A': dict(stated['EquityPrice.INDEX_A'], Spot=101.0)},
+        {'FXVol.EUR.USD': surface}]
 
     def run(calculation, market):
         return logvar._run(logvar._job(calculation, deals, **logvar._priced(
@@ -1512,8 +1522,10 @@ def test_a_scenario_stating_a_models_parameters_is_priced_alone_on_them():
     pinned = logvar._base(paths=256, Deterministic_Kernels='Yes')
     frame = run(dict(pinned, Object='ScenarioValuation', Scenarios=markets), {})
     for column, market in [('Value', {})] + list(enumerate(markets)):
-        alone = run(pinned, market).loc['AC1', 'Value']
-        assert frame.loc['AC1', column].hex() == alone.hex(), (column, frame.loc['AC1', column], alone)
+        alone = run(pinned, market)['Value']
+        for trade in ('AC1', 'AQ1'):
+            found = frame.loc[trade, column]
+            assert found.hex() == alone[trade].hex(), (column, trade, found, alone[trade])
 
 
 def test_a_later_valuation_date_values_each_market_as_a_base_valuation_on_that_date():

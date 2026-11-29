@@ -796,7 +796,8 @@ the inner error is common to the outer paths, and only `MCMC_Simulations` reduce
 [@gordy2010]. The LogVar2FJ kit's walk is not: its daily shocks are a path's
 (`Calculation_State.drawing_batch`), drawn per outer path in a simulation, so its error averages
 over them, and shared by the markets of a scenario pass, which revalue one path
-(`Scenario_State.drawing_batch` is one), so a column equals the base valuation of its market.
+(`Scenario_State.drawing_batch` is one), so a column equals the base valuation of its market, its
+quanto loading read off that market's fx surface (`pricing.quanto_step_loading`).
 **Held by** `tests/test_recompute_inner_mc.py::test_a_trade_is_valued_on_its_own_draws_whatever_is_booked_before_it`,
 `tests/test_simm.py::test_a_scenario_stating_a_models_parameters_is_priced_alone_on_them`,
 `tests/test_simm.py::test_the_fitted_run_sharded_equals_the_serial_run_to_the_bit`,

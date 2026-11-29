@@ -241,8 +241,8 @@ class LogVar2FJKit(object):
         THE SHOCKS ARE A PATH'S: drawn per element of the state's `drawing_batch`, each outer path
         of a simulation its own and the markets of a scenario pass one walk between them, the walk
         a base valuation of each market draws, so a column's value is that valuation's whatever is
-        priced beside it. In a pass ``M`` takes the batch from the carry and ``Sigma`` is
-        ``[1, sims, n]``.
+        priced beside it. In a pass ``M`` takes the batch from the carry and the quanto loading,
+        and ``Sigma`` is ``[1, sims, n]``.
 
         THE CURVE IS THE MARKET'S OBJECT. ``Xi_Curve`` is the expected forward variance and the OU
         mean level is DERIVED, ``L*(t) = log xi(t) - Var(l+s)(t)/2``, with the variance measured
@@ -264,7 +264,7 @@ class LogVar2FJKit(object):
         time from the base date, not time from this row. ``antithetic`` is REQUIRED because the
         wrong value is a shape error at every consumer, never a quiet bias; ``mixers`` is the row's
         own uniform per residual draw beside its exact complement, ``[2, draws, ...]``, drawn by the
-        pricer beside its OSS ones. ``quanto`` is this row's per-step loading
+        pricer beside its OSS ones. ``quanto`` is this row's per-step loading, ``[batch, 1, steps]``
         (`quanto_step_loading`), which the walk turns into the payoff-currency drift; None is a
         single-currency payoff and bit-identical.
 
@@ -298,7 +298,7 @@ class LogVar2FJKit(object):
                         self.segment, base + j, shape, antithetic,
                         dict(self.params, **{x: levers[x][a:b] for x in self.step_names}),
                         curve[a:b + 1], delta[a:b], l, s,
-                        None if quanto is None else quanto[a:b],
+                        None if quanto is None else quanto[..., a:b],
                         use_reentrant=False, preserve_rng_state=False)
                     m, clock, j = m + dm, clock + dA, j + 1
                 # the double the root reads, off the exact pair; `residual` is the outer walk's too
@@ -581,7 +581,9 @@ def trigger_vol_strip(deal_data, strike, levels, spot, carry_rate, fixings, cum_
 
 
 def quanto_step_loading(kit, factor_dep, rho, row_t, deltas, shared):
-    """One MTM row's per-step quanto loading ``q_k = rho * sigma_FX,k * sqrt(delta_k)``.
+    """One MTM row's per-step quanto loading ``q_k = rho * sigma_FX,k * sqrt(delta_k)``, as
+    ``[batch, 1, steps]``: each path of the surface its own, the markets of a scenario pass each
+    on its own surface.
 
     ``sigma_FX`` is the FX surface's ATM FORWARD strip on the WALK's OWN grid - read at every
     internal step's tenor from this row and differenced into forward variance by
@@ -592,7 +594,8 @@ def quanto_step_loading(kit, factor_dep, rho, row_t, deltas, shared):
     _, delta, _ = kit.grid(row_t, deltas)
     cum = np.cumsum(delta.detach().cpu().numpy())
     vols = utils.VolSurface.rate(factor_dep['FXVol'], None, cum, shared)
-    return rho * forward_vol_rate(vols, delta.new(cum), delta)[:, 0] * torch.sqrt(delta)
+    return (rho * forward_vol_rate(vols, delta.new(cum), delta)
+            * torch.sqrt(delta).unsqueeze(-1)).T.unsqueeze(1)
 
 
 def oss_uniforms(shared, n_fix, num_sims, extra=0):
@@ -5169,7 +5172,7 @@ def pv_MC_AutoCallSwap(shared, time_grid, deal_data, spot, moneyness, fx_rep):
                 rows = [quanto_step_loading(oss_model_kit(factor_dep, scalars), factor_dep,
                                             adj['rho'], t, dt, shared)
                         for t, dt in zip(row_times, sample_ts)]
-                quanto = torch.stack([F.pad(x, (0, max(y.shape[0] for y in rows) - x.shape[0]))
+                quanto = torch.stack([F.pad(x, (0, max(y.shape[-1] for y in rows) - x.shape[-1]))
                                       for x in rows])
             def build(t_block, sample_ts, steps, all_fixings, row_times, spot_block, interval_vols,
                       fwd_drifts, discount_rates, floating_leg, quanto, put_vols):

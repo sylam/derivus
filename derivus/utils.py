@@ -3706,7 +3706,8 @@ class LogVar2FJ:
         one spelling either way.
 
         `quanto` is the PAYOFF-CURRENCY measure's drift as a per-step loading
-        ``q_k = rho_q sigma_FX,k sqrt(delta_k)``, and the day's leverage mean gains ``-q_k sqrt(V_k)``:
+        ``q_k = rho_q sigma_FX,k sqrt(delta_k)``, [batch, 1, n] each path's or market's own fx
+        surface, and the day's leverage mean gains ``-q_k sqrt(V_k)``:
         the drift is read off the state's OWN budget rather than an implied ATM vol, so it follows the
         variance path. `rho_q` is the book's marked equity/fx correlation read as a TOTAL-RETURN
         correlation and applied to the return's OWN sd ``sqrt(V_k)``: the framework's correlation sits
