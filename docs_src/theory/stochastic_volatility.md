@@ -481,8 +481,14 @@ reads $\xi$ exactly; under a credit Monte Carlo whose outer
 is LogVar2FJ, the row starts instead from the $(\ell,s)$ the outer path carries, and its level from
 the spread that state already holds, each factor's own at the scenario node, which the outer
 publishes beside it (`utils.LogVar2FJ.state_variance` from that start). The row then reads $\xi$ as
-the outer does, and its conditional law is the outer's own: $E_0[D(0,t)V_t]=V_0$. **Held by**
-`tests/test_logvar2fj_json.py::test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law`.
+the outer does, and its conditional law is the outer's own: $E_0[D(0,t)V_t]=V_0$ in a run whose
+unmodelled curves roll forward (`NoModel: RiskNeutral`,
+[Definitions](definitions.md#simulation-of-price-factors-with-no-model)). **Held by**
+`tests/test_logvar2fj_json.py::test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law`,
+at a 1m and a 1y row. Under the default `Constant` a static curve is held in tenor, so the row's
+carry and discount over $[t,T]$ read the zero rate $z(T-t)$ and not the base curve's forward
+$f(t,T)$: on a sloped curve the forward at the row is short by $(f(t,T)-z(T-t))(T-t)$, 0.10% a year
+in on a curve rising from 3% to 4% over five years, which a 3m at-the-money call reads as -0.5%.
 
 **The scenario generator.** `LogVar2FJImpliedSpotModel` walks the same days between scenario
 nodes, off the same calibrated **LogVar2FJModelParameters** factor, so a CVA sensitivity reaches the
@@ -525,7 +531,7 @@ holds in every calculation that prices the deal.
 | Calculation | What the model does there | Held by |
 | --- | --- | --- |
 | `BaseValuation` | the kit walks from $(L^*(t),0)$ at the base date | the deal rows above |
-| `CreditMonteCarlo`, inner pricer | the kit walks per scenario row, from $(L^*(t_\text{row}),0)$, or from the $(\ell,s)$ an outer LogVar2FJ process on the same name carries and the spread it holds | `tests/test_logvar2fj_json.py::test_the_gbm_limit_holds_through_the_cva` (a GBM term-structure outer), `::test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law` (the LogVar2FJ outer); `tests/test_cross_spot_model.py::test_a_cross_under_an_outer_reads_its_own_law_and_re_seeds` |
+| `CreditMonteCarlo`, inner pricer | the kit walks per scenario row, from $(L^*(t_\text{row}),0)$, or from the $(\ell,s)$ an outer LogVar2FJ process on the same name carries and the spread it holds | `tests/test_logvar2fj_json.py::test_the_gbm_limit_holds_through_the_cva` (a GBM term-structure outer), `::test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law` (the LogVar2FJ outer, `NoModel: RiskNeutral`); `tests/test_cross_spot_model.py::test_a_cross_under_an_outer_reads_its_own_law_and_re_seeds` |
 | `CreditMonteCarlo`, outer process | `LogVar2FJImpliedSpotModel` simulates an `EquityPrice` or an `FxRate` on four correlated rows a name | `tests/test_logvar2fj_json.py::test_a_logvar2fj_equity_realises_the_rows_its_four_sub_factors_declare`, `tests/test_option_settlement_json.py::test_under_simulation_a_foreign_cashflow_deflates_to_its_value_today_on_every_row` |
 | `ScenarioValuation` | the parameters are static: no scenario axis is carried for them, and a scenario stating the factor is priced in a pass of its own | `tests/test_simm.py::test_a_scenario_stating_a_models_parameters_is_priced_alone_on_them` |
 | `SIMM` | the mapping states the parameter factor: null writes no row, and a vega risk type moves the vols of the block the factor is fitted to a point in each vertex's tent and fits it again off the standing parameters, the trade priced on the refit in a pass of its own; another risk type, a factor no configured block fits and `Method: Graph` refuse by name | `tests/test_simm.py::test_a_fitted_models_vega_row_is_the_trade_on_its_model_refitted_at_the_moved_quotes`, `::test_a_european_that_is_its_models_own_quote_writes_its_black_vega`, `::test_a_fitted_models_move_no_refit_reads_is_refused_by_name` |

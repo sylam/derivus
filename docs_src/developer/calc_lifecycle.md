@@ -738,10 +738,13 @@ constant, so a CVA sensitivity runs through a carried row into the outer walk (*
 `LogVar2FJKit.carried` reads the seed, else the state and the spread at the row's node, else
 re-seeds at `(L*(t_row), 0)`, leaving other documents unaffected. A carried row's level starts its
 Jensen term from that spread (`utils.LogVar2FJ.state_variance`), so the row reads ξ as the outer does
-(**Held by**
-`tests/test_logvar2fj_json.py::test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law`);
-a fork's seed is read at rest, as the forked walk builds its own level from rest at the seed
-(**Not gated**).
+and `E_0[D(0,t) V_t] = V_0` holds at the row in a run whose unmodelled curves roll forward
+(`NoModel: RiskNeutral`) (**Held by**
+`tests/test_logvar2fj_json.py::test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law`,
+a 1m and a 1y row); a fork's seed is read at rest, as the forked walk builds its own level from rest
+at the seed (**Not gated**). Under `Constant` a sloped static curve is held in tenor, so the row's
+forward is short by `(f(t,T) - z(T-t))(T-t)` and an option reads that through its elasticity
+([theory](../theory/stochastic_volatility.md#one-walk-three-readers)).
 
 ### The LogVar2FJ outer {#logvar2fj-outer}
 
