@@ -2444,7 +2444,7 @@ def pv_discrete_barrier_option(shared, time_grid, deal_data, spot, b, tau, fx_re
         # branches stay on THIS pricer's grid and currency; report_index is None on a grid nobody
         # reports off, where there is no reporting row to register against. The deal's whole value
         # is settled at expiry, so a branch settles what THAT branch is worth there
-        shared.boundary_sets.append(utils.LatchedBoundarySet(
+        shared.boundary_sets.append(utils.BoundarySet(
             gaps=b_gaps, fired=b_crossed, obs_before=np.array(b_obs_before),
             untriggered=torch.cat(b_alive, dim=0), triggered=torch.cat(b_dead, dim=0),
             own_row=b_own, cash_events=b_cash or None,
@@ -2714,7 +2714,7 @@ def pv_partial_barrier_option(shared, time_grid, deal_data, nominal, spot, b, ta
     booked there, a row past the expiry watching nothing and paying on the level the expiry fixed.
 
     BOUNDARY AAD (``shared.boundary_aad``): the touch test is a LATCH only where the bridge has no
-    variance to work with, and only then can a ``LatchedBoundarySet`` register. With the bridge live
+    variance to work with, and only then can a ``BoundarySet`` register. With the bridge live
     ``barrier_touched`` is continuous in the spot and ordinary AAD already carries the flux, so
     registering would count one decision twice (measured: the CVA delta reads 0.44% from a CRN
     ladder flat to 1.02% with nothing registered). A row is dead after an earlier touch, pays a
@@ -2878,7 +2878,7 @@ def pv_partial_barrier_option(shared, time_grid, deal_data, nominal, spot, b, ta
             # the deal's whole remaining value is settled at expiry - a knock-out's terminal
             # rebate row lands there too - so a branch settles what THAT branch is worth there,
             # while every EARLIER rebate row is a decision's own payment through `cash_events`
-            shared.boundary_sets.append(utils.LatchedBoundarySet(
+            shared.boundary_sets.append(utils.BoundarySet(
                 gaps=b_gaps, fired=b_fired, obs_before=np.array(b_obs_before),
                 untriggered=untriggered, triggered=dead, own_row=own_row,
                 cash_events=b_cash or None,
@@ -3470,7 +3470,7 @@ def pv_MC_Accumulator(shared, time_grid, deal_data, spot, fx_rep):
     # grid - where there is no reporting row for a counterfactual to land on
     if boundary_aad and b_gaps and time_grid.report_index is not None:
         untriggered = buy_sell * torch.cat(alive_blocks, dim=0).detach()
-        latch = utils.LatchedBoundarySet(
+        latch = utils.BoundarySet(
             gaps=b_gaps, fired=b_crossed, obs_before=np.array(b_obs_before),
             untriggered=untriggered, triggered=torch.zeros_like(untriggered),
             pending=b_pending, cash_events=b_cash or None,
@@ -3517,9 +3517,9 @@ def pv_MC_ExtendableForward(shared, time_grid, deal_data, spot, fx_rep):
 
     SCOPE: GBM off the implied surface, the smile frozen at K2 moneyness for transition variances.
     A stochastic-variance spot model would make the continuation state two-dimensional and is
-    deliberately not approximated. Reconstructed outer-grid decisions register a `LatchedBoundarySet`: the alive
-    branch is the facts-only world, the dead branch the survived-weighted pending head, both from
-    the same `value = fixed + state * live` row arithmetic the forward reports.
+    deliberately not approximated. Reconstructed outer-grid decisions register a `BoundarySet`:
+    the alive branch is the facts-only world, the dead branch the survived-weighted pending head,
+    both from the same `value = fixed + state * live` row arithmetic the forward reports.
 
     THE SETTLED LEDGER IS DECLARED PER FIXING. `settles` states an identity - the row pays out
     everything the deal is still worth - that a STREAM does not satisfy, so `cash_events` states the
@@ -3962,7 +3962,7 @@ def pv_MC_ExtendableForward(shared, time_grid, deal_data, spot, fx_rep):
     # the reconstructed decisions' whole reach: the alive branch is the facts-only world, the dead
     # branch the survived-weighted pending head on `triggered`
     if boundary_aad and b_latch and time_grid.report_index is not None:
-        latch = utils.LatchedBoundarySet(
+        latch = utils.BoundarySet(
             gaps=[g for _, g, _ in b_latch], fired=[f for _, _, f in b_latch],
             obs_before=np.searchsorted(reg_days, mtm_days, side='right'),
             untriggered=torch.stack(b_alive_rows),
@@ -4500,7 +4500,7 @@ def pv_MC_Tarf(shared, time_grid, deal_data, spot, fx_rep):
         # once the deal is dead and the strip is behind it, `pending` is what a row that redeemed
         # INSIDE its own strip still banked, and `untriggered` the loop on a weight never zeroed
         untriggered = buy_sell * torch.cat(alive, dim=0).detach()
-        latch = utils.LatchedBoundarySet(
+        latch = utils.BoundarySet(
             gaps=b_gaps, fired=b_fired, obs_before=np.array(b_obs_before),
             untriggered=untriggered, triggered=torch.zeros_like(untriggered),
             pending=b_pending if any(entry is not None for entry in b_pending) else None,
@@ -4521,7 +4521,7 @@ def pv_MC_Tarf(shared, time_grid, deal_data, spot, fx_rep):
                     float(mtm.detach().abs().max()))
         for gap, jumps, cash in b_knocks:
             # a knock-in latches nothing - its reach is the rows observing it and its payment
-            shared.boundary_sets.append(utils.LatchedBoundarySet.observed(
+            shared.boundary_sets.append(utils.BoundarySet.observed(
                 gap, jumps, cash, mtm.detach(), to_mtm, time_grid.report_index))
 
     return mtm
@@ -4568,7 +4568,7 @@ def pv_MC_AutoCallSwap(shared, time_grid, deal_data, spot, moneyness, fx_rep):
 
     BOUNDARY AAD: the trigger's gap is decided on the window's own average INSIDE the simulation,
     so under the node it is an OUTPUT whose cotangent carries the correction. Each decision
-    registers ONE ``LatchedBoundarySet`` entry, on its coupon's own row, carrying its whole reach:
+    registers ONE ``BoundarySet`` entry, on its coupon's own row, carrying its whole reach:
     the carried latch killing every later row, an own-row override on every row observing it - a
     LAGGED coupon's, decided off the one printed fixing - and the cash a collateralised exposure
     reads through ``C_ts_te``, every settled row declaring its WHOLE cash: on a decision's own row
@@ -5247,7 +5247,7 @@ def pv_MC_AutoCallSwap(shared, time_grid, deal_data, spot, moneyness, fx_rep):
         # fixing (never zero, refused by name) whose own decision registers on the same row
         gaps, flags, own_rows = zip(*b_latch)
         untriggered = (nominal * torch.cat(b_alive, dim=0)).detach()
-        latch = utils.LatchedBoundarySet(
+        latch = utils.BoundarySet(
             gaps=list(gaps), fired=list(flags), obs_before=np.array(b_obs),
             untriggered=untriggered, triggered=torch.zeros_like(untriggered),
             own_row=[[(r, nominal * a, nominal * b) for r, a, b in fork]
@@ -5265,7 +5265,7 @@ def pv_MC_AutoCallSwap(shared, time_grid, deal_data, spot, moneyness, fx_rep):
                     declared_ledger_residual(b_cash, prefix), float(mtm.detach().abs().max()))
         for gap, jumps, cash in b_puts:
             # a breach latches nothing - its reach is the rows observing it and its payment
-            shared.boundary_sets.append(utils.LatchedBoundarySet.observed(
+            shared.boundary_sets.append(utils.BoundarySet.observed(
                 gap, jumps, cash, mtm.detach(), to_mtm, time_grid.report_index))
 
     return mtm

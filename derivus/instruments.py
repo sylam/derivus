@@ -4029,7 +4029,7 @@ class SwaptionDeal(Deal):
         first post-expiry row would put the flux at a boundary nothing was decided on. Both branches
         are the two sides of the mask the pricer just evaluated, so nothing is re-priced.
 
-        Registered as a single-decision LatchedBoundarySet, the shape a discrete barrier uses:
+        Registered as a single-decision BoundarySet, the shape a discrete barrier uses:
         `triggered` holds the swap, `untriggered` lets the option lapse. The decision is a property
         of the SCENARIO, resolved for every row alike, so `obs_before` needs no row labels. Each
         payment of the swap, `swap_cash`, is the decision's own: made if it fired, nothing if not.
@@ -4048,7 +4048,7 @@ class SwaptionDeal(Deal):
             row = np.searchsorted(deal_data.Time_dep.deal_time_grid, index)
             paid = (pricing.report_fx(fx_rep, row) * cash + torch.zeros_like(gap)).detach()
             cash_events.append((int(index), 0, paid, torch.zeros_like(paid), paid * exercised))
-        shared.boundary_sets.append(utils.LatchedBoundarySet(
+        shared.boundary_sets.append(utils.BoundarySet(
             gaps=[gap], fired=[exercised.detach()],
             obs_before=np.ones(triggered.shape[0], dtype=np.int64),
             triggered=triggered,

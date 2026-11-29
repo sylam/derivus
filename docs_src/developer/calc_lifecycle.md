@@ -9,7 +9,7 @@ page follows that walk in code order; entry points and output are on
 | --- | --- |
 | `__init__.py` | `Context.run_job` and the `run_*` functions, each one line onto a calculation's `run` |
 | `calculation.py` | the six calculations and how each runs, the diary, their states, `batch_seed`, `DealStructure` |
-| `utils.py` | `Calculation_State`, `TimeGrid`, `TensorSchedule`, the curve reads, the `BoundarySet` family |
+| `utils.py` | `Calculation_State`, `TimeGrid`, `TensorSchedule`, the curve reads, `BoundarySet` and `MTABoundarySet` |
 | `pricing.py` | `interpolate`, `oss_stream`, `InnerMCRecompute`, `LogVar2FJKit`, the boundary and kink terms |
 
 **Held by** names the test a broken rule turns red; **Not gated**, that none does.
@@ -935,10 +935,10 @@ objective (CVA, FVA, the base value).
     collateralised net sits at the `relu` kink. **Held by**
     `tests/test_boundary_pricer_events.py::test_a_netting_set_is_scored_on_the_portfolio_not_on_itself`.
 
-The classes differ in reach, so no mode flag: `LatchedBoundarySet` reaches every later row (the
+The two classes differ in reach, so no mode flag: `BoundarySet` reaches every later row (the
 latching pricers, the swaption); `MTABoundarySet` is a collateral transfer and every later balance,
 registered where the document asks. A scenario's decision on a print that latches nothing, the
-autocall's observed put and the TARF's observed knock-in, is `LatchedBoundarySet.observed`: one
+autocall's observed put and the TARF's observed knock-in, is `BoundarySet.observed`: one
 counterfactual a print, forking every row observing it and declaring the row it settles on whole
 (**Held by** `tests/test_boundary_tarf_events.py::test_an_observed_knock_in_is_one_counterfactual_scored_across_its_jump`,
 `tests/test_autocall_json.py::test_a_collateralised_cva_delta_carries_every_row_a_decision_settles`).

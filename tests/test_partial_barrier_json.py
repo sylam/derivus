@@ -477,7 +477,7 @@ def test_the_window_touch_decision_registers_only_where_it_is_a_latch():
     With an interval variance `barrier_touched` returns a Brownian-bridge PROBABILITY continuous in
     the spot, so ordinary AAD already carries the flux (dCVA/dspot 0.44% off a CRN ladder flat to
     1.02%, nothing registered); without one it returns a 0/1 indicator with zero derivative almost
-    everywhere - a latch, the only form needing a `LatchedBoundarySet`.
+    everywhere - a latch, the only form needing a `BoundarySet`.
 
     The seam that says which happened, nothing patched: a CVA Hessian is refused BY NAME on a book
     that registered a boundary correction, strictly before the exposure kink term is built. Both

@@ -276,9 +276,19 @@ class BoundarySet:
     with a kink (a collateralised net sits at the relu by construction) scores the sum of two
     partial counterfactuals differently from the counterfactual of the sum.
 
-    The estimator's contract: `objective_jumps(score)` yields, per decision, the gap (graph
-    retained, signed so gap > 0 means the trigger FIRED) and the objective's response. This base is
-    the plumbing that consumes it: the gross-to-net chain and `portfolio_delta`.
+    A LATCHING decision reaches every later row: a discretely monitored barrier latches "has
+    crossed" at each observation date, a physically settled swaption "was exercised" once, at
+    expiry; a decision on a print that latches nothing forks the rows observing it and its payment
+    (`observed`). The counterfactual is cheap because flipping a decision does not change the
+    SIMULATION, only the state read off it: `untriggered` and `triggered` are the two sides of the
+    selection the pricer already evaluates, so nothing is re-simulated, re-priced or re-drawn.
+
+    `objective_jumps(score)` yields, per decision, the gap and the objective's response, the
+    gross-to-net chain and `portfolio_delta` carrying a branch's change to the portfolio. `gaps`
+    retain their graph - log(spot/barrier) at each barrier observation, the underlying swap value
+    at a swaption's expiry - and are signed so gap > 0 means the trigger FIRED, matching a jump of
+    J(fired) - J(did not). Everything else is DETACHED: it seeds a counterfactual whose result is a
+    coefficient, not a differentiated quantity.
 
     Branch values are registered on the PRICER's own grid and currency, and `to_mtm` is the deal's
     own map onto the MTM grid - `fx_rep` then INTERPOLATION, never a tail pad, since another deal's
@@ -287,6 +297,34 @@ class BoundarySet:
     gaps: list  # per decision, tensors, graph retained
     report_index: object  # MTM grid -> report grid, for the additive route only
     to_mtm: object  # pricer-grid profile -> MTM-grid rows, detached
+    fired: list  # per decision, detached bool (B,)
+    obs_before: object  # (T,) int: decisions strictly before each row, PRICER grid
+    untriggered: object  # (T, B) detached, PRICER grid: value while it has not fired
+    triggered: object  # (T, B) detached, PRICER grid: value once it has
+    # The rows a decision forks that `obs_before` does not reach: None, or per decision a LIST of
+    # `(pricer_row, value_if_fired, value_if_not)`, detached, read only where no earlier decision
+    # fired. A LAGGED settlement forks every row of its block; one decision is ONE counterfactual.
+    own_row: list = None
+    # Settled-cash-in-transit a DEAD row still carries: None, or one entry per PRICER row - None or
+    # `(first_decision, (m, B) tensor)` whose slice t is the row-present value of decision
+    # `first_decision + t`'s fixed-but-unsettled payoff. Detached.
+    pending: list = None
+    # Per PAYMENT, `(mtm_row, decision, if_fired, if_not, booked)`: what the deal pays at that row
+    # in the two states of the decision that GATES it, and the ledger as booked - detached
+    # reporting-currency (B,) amounts, `decision` an index into `gaps` (-1 for cash no decision can
+    # touch). A trigger's own payment declares `(amount, 0)` at its own decision; a STREAM's fixing
+    # declares `(0, amount)` at the last decision that can kill it. Many payments may share a row,
+    # and a decision may gate many. The collateral chain reads them through C_ts_te AGAINST THE
+    # LEDGER `cash_settle` BUILT, so only settled cash may be declared - a payment the pricer priced
+    # but never booked replays a ledger the reported world has not got. The additive route ignores
+    # them.
+    cash_events: list = None
+    # Per WHOLE-VALUE SETTLEMENT, `(mtm_row, booked)`: a row that pays out everything the deal is
+    # still worth, and the amount booked there - detached reporting-currency (B,). THE ROW'S MTM IS
+    # THE SETTLEMENT, which is what lets a branch declare `booked + branch[row]`; a row that settles
+    # one cashflow of a STREAM cannot use this - there `branch[row]` is the change in what remains,
+    # not in what was paid, and the two differ by the whole of the deal's future.
+    settles: list = None
 
     # The netting set this registration sits beneath stamps its own gross-to-net chain here; None
     # (the class default, and what an ADDITIVE set leaves alone) means the counterfactual is the
@@ -295,9 +333,9 @@ class BoundarySet:
     # What the chain returns at a zero delta - this set's own level, the baseline a change is
     # measured from. Cached on first use: it costs one balance scan per registration.
     net_at_zero = None
-    # Who registered it, stamped by `BoundarySet.stamp` off the structure walk. A slot rather than
-    # a field because the subclasses declare non-default fields of their own, which cannot follow a
-    # defaulted one. Read by the second-derivative refusal, which names the deals it refuses over.
+    # Who registered it, stamped by `stamp` off the structure walk: a pricer knows nothing of the
+    # tree, so no constructor field. Read by the second-derivative refusal, which names the deals
+    # it refuses over.
     deal = None
     # A yield is one decision, solved over every element of its gap; `MTABoundarySet` stacks its own
     one_sided = False
@@ -348,53 +386,6 @@ class BoundarySet:
         if self.net_at_zero is None:
             self.net_at_zero = self.net_from_gross(torch.zeros_like(delta))
         return self.net_from_gross(delta, cash) - self.net_at_zero
-
-
-@dataclass
-class LatchedBoundarySet(BoundarySet):
-    """One deal's LATCHING decisions taken on simulated state, and what a counterfactual needs.
-
-    Two pricers register this shape: a discretely monitored barrier latches "has crossed" at each
-    observation date; a physically settled swaption latches "was exercised" once, at expiry, and
-    carries it over every later row.
-
-    The counterfactual is cheap because flipping the decision does not change the SIMULATION, only
-    the state read off it: `untriggered` and `triggered` are the two sides of the selection the
-    pricer already evaluates, so nothing is re-simulated, re-priced or re-drawn.
-
-    `gaps` retain their graph - log(spot/barrier) at each barrier observation, the underlying swap
-    value at a swaption's expiry - and are signed so gap > 0 means the trigger FIRED, matching a
-    jump of J(fired) - J(did not). Everything else is DETACHED: it seeds a counterfactual whose
-    result is a coefficient, not a differentiated quantity.
-    """
-    fired: list  # per decision, detached bool (B,)
-    obs_before: object  # (T,) int: decisions strictly before each row, PRICER grid
-    untriggered: object  # (T, B) detached, PRICER grid: value while it has not fired
-    triggered: object  # (T, B) detached, PRICER grid: value once it has
-    # The rows a decision forks that `obs_before` does not reach: None, or per decision a LIST of
-    # `(pricer_row, value_if_fired, value_if_not)`, detached, read only where no earlier decision
-    # fired. A LAGGED settlement forks every row of its block; one decision is ONE counterfactual.
-    own_row: list = None
-    # Settled-cash-in-transit a DEAD row still carries: None, or one entry per PRICER row - None or
-    # `(first_decision, (m, B) tensor)` whose slice t is the row-present value of decision
-    # `first_decision + t`'s fixed-but-unsettled payoff. Detached.
-    pending: list = None
-    # Per PAYMENT, `(mtm_row, decision, if_fired, if_not, booked)`: what the deal pays at that row
-    # in the two states of the decision that GATES it, and the ledger as booked - detached
-    # reporting-currency (B,) amounts, `decision` an index into `gaps` (-1 for cash no decision can
-    # touch). A trigger's own payment declares `(amount, 0)` at its own decision; a STREAM's fixing
-    # declares `(0, amount)` at the last decision that can kill it. Many payments may share a row,
-    # and a decision may gate many. The collateral chain reads them through C_ts_te AGAINST THE
-    # LEDGER `cash_settle` BUILT, so only settled cash may be declared - a payment the pricer priced
-    # but never booked replays a ledger the reported world has not got. The additive route ignores
-    # them.
-    cash_events: list = None
-    # Per WHOLE-VALUE SETTLEMENT, `(mtm_row, booked)`: a row that pays out everything the deal is
-    # still worth, and the amount booked there - detached reporting-currency (B,). THE ROW'S MTM IS
-    # THE SETTLEMENT, which is what lets a branch declare `booked + branch[row]`; a row that settles
-    # one cashflow of a STREAM cannot use this - there `branch[row]` is the change in what remains,
-    # not in what was paid, and the two differ by the whole of the deal's future.
-    settles: list = None
 
     def booked(self):
         """The latch state as booked, the `select` argument: after each decision, the OR of every
