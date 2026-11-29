@@ -539,7 +539,10 @@ the shape a variance-swap strip is quoted in [@demeterfi1999], so every ATM repr
 **The residual is NIG on the variance clock, its drift forced**
 ([theory](../theory/stochastic_volatility.md#the-residual); [@barndorffnielsen1998]): no intensity,
 no compensator, no parameter the greeks cannot reach. `Alpha` and `Beta` are fitted in unconstrained
-coordinates that stay admissible at every iterate, and the factor asserts admissibility at load.
+coordinates that stay admissible at every iterate, and the factor asserts admissibility at load. A
+written pair is read back into those coordinates at any `Alpha`, the softplus inverse taken where
+`expm1` stays finite (`utils.LogVar2FJ.ab_inv`). **Held by**
+`test_logvar2fj_json.py::test_a_warm_start_at_a_large_alpha_writes_it_back`.
 `Residual_Law: Gaussian` is a limit and test mode whose `Alpha` and `Beta` report zero rows, so the
 sensitivity set does not depend on the mode. **Held by** `test_logvar2fj_json.py::test_the_gbm_limit_reproduces_the_gbm_arm`.
 The fit prices the law its block declares in both estimators: the walk draws the kit's own residual

@@ -1425,6 +1425,25 @@ def test_a_warm_start_off_the_other_residual_law_refuses_by_name():
     assert 'neither seeds the other' in message, message[:400]
 
 
+def test_a_warm_start_at_a_large_alpha_writes_it_back():
+    """A warm start reads `Alpha` into the fit's unconstrained coordinate through the softplus
+    inverse, whose `log(expm1(span))` overflows past a span of 709.78: off an NIG factor at Alpha
+    1000, the box widened to carry it, the one-evaluation polish writes Alpha back at 1000 to 1e-12
+    relative and reprices every ATM pillar.
+
+    Killing mutation: the inverse taken as `log(expm1(span))` at any span - the coordinate is
+    infinite and the fit refused, every ATM pillar NaN.
+    """
+    factor = dict(LIVE_GAUSSIAN, Residual_Law='NIG', Alpha=_curve([[0.0, 1000.0]]),
+                  Beta=_curve([[0.0, 0.0]]))
+    written, report = _fit(dict(_ladder(Max_Iterations=1, Stationary_Spread='Floor',
+                                        Alpha_Bounds='-2.0,20000.0'),
+                                **{'Price Factors': {FACTOR: factor}}), 'large_alpha')
+    assert abs(_lever(written, 'Alpha') / 1000.0 - 1.0) <= 1e-12, written['Alpha'].array
+    misses = _report_floats(report, 'ATM misses')
+    assert len(misses) == 5 and max(abs(x) for x in misses) <= 1e-10, misses
+
+
 # ------------------------------------------------------------------------------------------
 # 14  THE DISCRETE BARRIER ON THE WALK
 #

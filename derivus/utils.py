@@ -3469,6 +3469,9 @@ class LogVar2FJ:
     #: because the factor's refusals quote the map the fit lands inside.
     AB_EPS = 1.0e-6
 
+    #: The widest argument `np.expm1` returns finite in double, `log` of the largest double.
+    EXPM1_SPAN = float(np.log(np.finfo(np.float64).max))
+
     #: What a retired field is replaced by. An authored key the family no longer declares would be
     #: carried silently past `declared_defaults`, so the block or the section refuses by NAME instead.
     RETIRED = {
@@ -3955,9 +3958,12 @@ class LogVar2FJ:
 
     @classmethod
     def ab_inv(cls, alpha, beta):
-        """The unconstrained pair from `(alpha, beta)` - the seed and the warm start, in floats."""
+        """The unconstrained pair from `(alpha, beta)` - the seed and the warm start, in floats. The
+        softplus inverse `log(expm1(span))` is read at the widest span `expm1` carries in double,
+        plus the rest of the span: past it `exp(-span)` is far below an ulp of the span."""
         span = alpha - 0.5 - cls.AB_EPS
-        return float(np.log(np.expm1(span))), float(np.arctanh(
+        carried = min(span, cls.EXPM1_SPAN)
+        return float(np.log(np.expm1(carried)) + (span - carried)), float(np.arctanh(
             np.clip((beta + 0.5) / span, -1.0 + 1e-12, 1.0 - 1e-12)))
 
     @classmethod
