@@ -886,8 +886,9 @@ class GBMAssetPriceTSModelImplied(StochasticProcess):
         vol_tenor = self.implied.param['Vol'].array[:, 0]
         self.V = torch.unsqueeze(integrate_piecewise_linear(
             calc_vol, shared, time_grid.time_grid_years, vol_tenor, implied_tensor['Vol']), dim=1)
-        # per-step incremental vol, anchored at V(0)=0 so the first step evolves from today (t=0)
-        self.delta_vol = torch.sqrt(self.V - nnf.pad(self.V[:-1], (0, 0, 1, 0)))
+        # per-step incremental vol, anchored at V(0)=0: the base date's own row is a step of no
+        # length, where `sqrt`'s infinite derivative would make a second derivative NaN
+        self.delta_vol = utils.sqrt_or_zero(self.V - nnf.pad(self.V[:-1], (0, 0, 1, 0)))
         self.spot = tensor
         self.step_carry(ref_date, time_grid, shared)
         # a zero correlation publishes no leaf (`GBMAssetPriceTSModelParameters.current_value`)
@@ -1930,9 +1931,7 @@ class CSForwardPriceModel(StochasticProcess):
             var_adj = hw_calc_B(2.0 * implied_tensor['Alpha'], tensor.new(dt.cumsum(axis=0)))
             var = torch.square(implied_tensor['Sigma']) * torch.exp(
                 -2.0 * implied_tensor['Alpha'] * tensor.new(tenors)) * var_adj
-            delta_var = torch.diff(nnf.pad(var, [0, 0, 1, 0]), dim=0)
-            safe_delta = torch.where(delta_var > 0.0, delta_var, torch.ones_like(delta_var))
-            vol = torch.where(delta_var > 0.0, torch.sqrt(safe_delta), torch.zeros_like(delta_var))
+            vol = utils.sqrt_or_zero(torch.diff(nnf.pad(var, [0, 0, 1, 0]), dim=0))
             self.vol = torch.unsqueeze(vol, dim=2)
             self.drift = torch.unsqueeze(-0.5 * var, dim=2)
 
