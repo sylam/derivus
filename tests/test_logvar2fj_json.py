@@ -1281,6 +1281,64 @@ def test_a_second_calendar_bucket_under_quadrature_refuses_saying_why_under_eith
     assert 'mixer' in said['NIG'] and 'mixer' not in said['Gaussian'], said
 
 
+#: `Fit_Mode: Bootstrap` on the world's ladder, its vanillas walked: each wing expiry a bucket
+BOOTSTRAP = dict(Fit_Mode='Bootstrap', Vanilla_Pricer='Walk', Paths=1024, Max_Iterations=8,
+                 Stationary_Spread='Floor', Idiosyncratic_Share='Floor')
+
+
+def test_a_bootstrap_fit_writes_its_factor_and_its_reserve_line_under_either_law():
+    """`Fit_Mode: Bootstrap` fits bucket k to expiry k's two wings given the buckets before it,
+    freeing two levers its law reads and tying the rest to the bucket before: `Beta` and `Sigma_S`
+    under NIG, `Rho_S` and `Alpha` carried; `Sigma_S` and `Rho_S` under Gaussian. Under either law
+    it writes its factor on knots at the wing expiries, no guard held, repricing the ATM strip to
+    1e-10 relative and the fifteen quotes to the Global fit's 1.0 vol point RMSE (0.704 NIG,
+    0.536 Gaussian).
+
+    It reads no declared forward window: its reserve line is the block-end window the default
+    `6m:6m` lands on, 182 days into 182, and differentiates the last bucket's own coordinates, a
+    tied `Rho_S` too. So `Skew_Gradient` is a central bump at 1e-3 of that lever on the written
+    factor, read by the family's reader on the same window and draws: within 1e-5 relative, read
+    at 3.9e-7 and 6.1e-7 on `Rho_S` and 3.2e-8 on NIG's `Beta`, the bump's own O(h^2). A forward
+    source the block itself states still refuses by name. 35 s on the CPU.
+
+    Killing mutations: a tie overwriting the coordinate the reserve line differentiates - NIG
+    dies, `element 0 of tensors does not require grad`; a Bootstrap block reading the declared
+    window - NIG's line reads -0.0412 and -6.832 against bumps of -0.0722 and -6.232 on its own;
+    the Global-only refusal read off a reading's source - the reader is refused, told to set the
+    None the block states; that refusal deleted - a stated source is refused for its strikes.
+    """
+    h = 1e-3
+    for law in ('NIG', 'Gaussian'):
+        factor, report = _fit(_ladder(Residual_Law=law, **BOOTSTRAP), 'bootstrap_' + law)
+        assert max(abs(x) for x in _report_floats(report, 'ATM misses')) <= 1e-10, report
+        assert _report_floats(report, 'RMSE', 'vol points unweighted')[0] <= 1.0, report
+        assert str(factor['On_Guard']) == '', factor['On_Guard']
+        knots = factor['Rho_S'].array[:, 0]
+        assert knots.tolist() == factor['Xi_Curve'].array[:, 0].tolist() and knots.size == 5
+        half = float(knots[3])
+        window = _ladder(Residual_Law=law, Forward_Tenors='{!r}y:{!r}y'.format(half, half),
+                         **BOOTSTRAP)
+
+        def slope(name, by):
+            rows = factor[name].array.tolist()
+            rows[-1][1] += by
+            smile = _smile_read(dict(window, **{'Price Factors': {
+                FACTOR: dict(factor, **{name: _curve(rows)})}}))[(half, half)]
+            return (smile[0.9] - smile[1.1]) / np.log(1.1 / 0.9)
+
+        line = [float(x) for x in str(factor['Skew_Gradient']).split(',')]
+        assert law == 'NIG' or line[0] == 0.0, line
+        for name, entry in (('Beta', 0), ('Rho_S', 1)):
+            if name in factor:
+                bump = 100.0 * (slope(name, h) - slope(name, -h)) / (2.0 * h)
+                assert abs(line[entry] - bump) <= 1e-5 * abs(bump), (law, name, line, bump)
+    stated = [{'T1': 0.5, 'Delta': 0.5, 'Strike': 1.0, 'Target_Vol': 0.2}]
+    for source in ('Quotes', 'Reference'):
+        said = _refused(_ladder(Forward_Smile_Source=source, Forward_Smiles=stated, **BOOTSTRAP),
+                        'bootstrap_' + source)
+        assert 'Forward_Smile_Source {} is Global mode only'.format(source) in said, said[:400]
+
+
 # ------------------------------------------------------------------------------------------
 # 12  RISK IN QUOTE SPACE
 # ------------------------------------------------------------------------------------------

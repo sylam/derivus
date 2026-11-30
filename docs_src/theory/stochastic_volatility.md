@@ -598,8 +598,9 @@ for the residual to still be non-Gaussian is what moves $(\alpha,\beta)$.
 
 **Where the forward smile is not quoted, it is a reserve.** The fit writes on the factor
 **Skew_Gradient**, $J=(\partial\Delta_\text{skew}/\partial\beta,\ \partial\Delta_\text{skew}/\partial\rho_s)$
-in the last bucket at the declared forward window, and **Stickiness_Band** $b$ in vol points. A
-deal's **Skew_Reserve** takes the minimum-norm parameter move behind one vol point of
+in the last bucket's own coordinates at the declared forward window (under `Fit_Mode: Bootstrap`,
+which reads no declared window, the one its block ends carry), and **Stickiness_Band** $b$ in vol
+points. A deal's **Skew_Reserve** takes the minimum-norm parameter move behind one vol point of
 $\Delta_\text{skew}$,
 
 $$b\,\frac{\big|g\cdot J\big|}{J\cdot J},\qquad

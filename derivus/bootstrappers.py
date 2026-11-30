@@ -1856,7 +1856,7 @@ class LVFit(utils.Residual):
     def build(self, x, coords):
         """The full parameter set as tensors: the fitted coordinates off `x`, the rest off the
         state, `Alpha`/`Beta` mapped out of their unconstrained coordinates, then the `Bootstrap`
-        ties."""
+        ties on every coordinate `x` does not carry."""
         scalars = {name: self.tensor(value) for name, value in self.state.items()
                    if name not in utils.LogVar2FJ.BUCKET_NAMES}
         levers = {name: [self.tensor(v) for v in self.state[name]]
@@ -1873,8 +1873,11 @@ class LVFit(utils.Residual):
             alpha, beta = utils.LogVar2FJ.ab(*[raw.get((name, bucket), self.tensor(
                 self.raw_of(name, bucket))) for name in self.RAW])
             levers['Alpha'][bucket], levers['Beta'][bucket] = alpha, beta
+        # a stage never moves a tied coordinate; the reserve line differentiates the last
+        # bucket's own, tied or not
         for (name, bucket), _ in sorted(self.ties.items(), key=lambda item: item[0][1]):
-            levers[name][bucket] = levers[name][bucket - 1]
+            if (name, bucket) not in coords:
+                levers[name][bucket] = levers[name][bucket - 1]
         return scalars, {name: torch.stack(v) for name, v in levers.items()}
 
     def raw_of(self, name, bucket):
@@ -2349,9 +2352,9 @@ class LVFit(utils.Residual):
 
     def skew_gradient(self):
         """The reserve line's model half per forward tenor: `d(Delta_skew)/dBeta` and
-        `d(Delta_skew)/dRho_S` in the last bucket, in vol points per unit of the model's own
-        number, at theta* off the forward rows' graph, zero for a lever the law leaves
-        unread; the banked strip is put back."""
+        `d(Delta_skew)/dRho_S` in the last bucket's own coordinates, a `Bootstrap` tie's too, in
+        vol points per unit of the model's own number, at theta* off the forward rows' graph, zero
+        for a lever the law leaves unread; the banked strip is put back."""
         if not (self.targets or self.reported):
             return {}
         bucket, names = self.buckets.size - 1, ('Beta', 'Rho_S')
@@ -2775,9 +2778,11 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
          '$\\partial\\Delta_{skew}/\\partial\\rho_s$ in the last bucket at the DECLARED forward tenor,',
          'beside *Stickiness_Band*. With the block OFF those rows are REPORTED rather than',
          'targeted - the same *Forward_Tenors* windows moved onto the grid\'s own BLOCK ENDS, since a',
-         'window end that is not one splits a block into two mixers and moves $\\theta^*$. What',
-         'the FACTOR carries is read once more at the DECLARED window, on a grid built to carry it',
-         'exactly and off the $\\theta^*$ just written. A deal reporting *Greeks* **First** composes',
+         'window end that is not one splits a block into two mixers and moves $\\theta^*$. In',
+         '`Global` mode what the FACTOR carries is read once more at the DECLARED window, on a',
+         'grid built to carry it exactly and off the $\\theta^*$ just written; `Bootstrap` reads no',
+         'forward-smile window and its block-end rows stand, each in the last bucket\'s own',
+         'coordinate, a tied one too. A deal reporting *Greeks* **First** composes',
          '$|\\partial PV/\\partial\\Delta_{skew}|\\times$ band from them and its own two',
          'derivatives (`utils.LogVar2FJ.skew_reserve`) and reports it as **Skew_Reserve** - PER',
          'DEAL and for the portfolio, the set number being those deals contracted rather than',
@@ -3162,13 +3167,22 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
         fit.
 
         `implied_params` is the block as `blocks` reads it, and `declared` wins over it: a reading
-        of a written factor says what it wants priced without editing the document.
+        of a written factor says what it wants priced without editing the document. A forward
+        source the block itself states under `Bootstrap` refuses by name; one a reading declares
+        targets nothing and passes.
         """
         instrument = dict(implied_params['instrument'], **(declared or {}))
         factors, spot, convention = self.resolve_block(
             market_price, instrument, price_factors, factor_interp, sys_params, calendars)
         fit = LVFit(self, market_price, instrument, factors,
                     price_factors.get(self.factor_name(market_price)))
+        source = implied_params['instrument']['Forward_Smile_Source']
+        if source != 'None' and fit.mode == 'Bootstrap':
+            raise ValueError(
+                '{}: Forward_Smile_Source {} is Global mode only. In Bootstrap mode '
+                'forward smiles are CONSEQUENCES of the bucket term structure and psi is reported '
+                'rather than targeted - the report prints it. Set Forward_Smile_Source to None, or '
+                'fit Global'.format(market_price, source))
         fit.history = self.slow_history(market_price, instrument, price_models)
         return fit if self.prepare(fit, sys_params, factors, spot, convention) else None
 
@@ -3176,9 +3190,12 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
                            price_factors, factor_interp, calendars):
         """The reserve line's model half at the windows `Forward_Tenors` DECLARES, read off the
         factor just written on a grid built to carry them exactly - one forward pass, no stage run,
-        the same route `forward_smiles` takes. Empty where this ladder reaches no declared window,
-        and the fit's own block-end rows stand."""
+        the same route `forward_smiles` takes. Empty under `Bootstrap`, which reads no forward-smile
+        window, and where this ladder reaches no declared window: the fit's own block-end rows
+        stand."""
         instrument = implied_params['instrument']
+        if instrument['Fit_Mode'] == 'Bootstrap':
+            return {}
         strikes = utils.LogVar2FJ.parse_floats(instrument['Psi_Strikes'], 'Psi_Strikes', 3)
         fit = self.fit_for(
             market_price, implied_params, sys_params, price_models, price_factors, factor_interp, calendars,
@@ -3417,15 +3434,9 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
         """The forward-start rows, in the instrument `Forward_Smile_Source` names.
 
         `Quotes` and `Reference` read `Forward_Smiles`, both SOURCES and both fitted; there is no
-        third form. A table with no source, or a source in `Bootstrap` mode, refuses by name.
+        third form. A table with no source, or a source with no table, refuses by name.
         """
         rows, source = fit.table('Forward_Smiles'), fit.source
-        if source != 'None' and fit.mode == 'Bootstrap':
-            raise ValueError(
-                '{}: Forward_Smile_Source {} is Global mode only. In Bootstrap mode '
-                'forward smiles are CONSEQUENCES of the bucket term structure and psi is reported '
-                'rather than targeted - the report prints it. Set Forward_Smile_Source to None, or '
-                'fit Global'.format(fit.market_price, source))
         if rows and source == 'None':
             raise ValueError(
                 '{}: Forward_Smiles carries {} rows and Forward_Smile_Source is None, so nothing '

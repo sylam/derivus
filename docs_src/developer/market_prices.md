@@ -722,6 +722,16 @@ one splits a mixer and moves θ\*; the factor's line is read again at the declar
 `test_logvar2fj_json.py::test_the_per_deal_sweep_runs_only_on_a_written_line_and_holds_no_tape`
 (CUDA only).
 
+**Under `Fit_Mode: Bootstrap`** the ladder's wing expiries are the buckets: bucket k is fitted to
+expiry k's wings given the buckets before it, and a lever its wings do not free is tied to the
+bucket before. A forward source is `Global` only, so one the block states refuses by name
+(`LogVar2FJModelParameters.fit_for`), while the family's reader
+(`LogVar2FJModelParameters.forward_smiles`) still reads the forward smile a Bootstrap factor
+prices. The reserve line reads no declared window: the block-end rows stand, differentiated in the
+last bucket's own `Beta` and `Rho_S`, a tie never overwriting a coordinate the line moves
+(`LVFit.build`). **Held by**
+`test_logvar2fj_json.py::test_a_bootstrap_fit_writes_its_factor_and_its_reserve_line_under_either_law`.
+
 ### Quote-space risk {#logvar2fj-quote-risk}
 
 `Quote_Sensitivity: Yes` is the Gauss-Newton contraction at the stationary point through
