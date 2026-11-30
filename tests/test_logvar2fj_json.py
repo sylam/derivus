@@ -953,19 +953,27 @@ def test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law():
     assert all(abs(tower) <= 3.0 * se for tower, se in readings.values()), readings
 
 
-def _carried_cva(sigma_l, gradient):
-    """The `Results` of a credit Monte Carlo of a bought 2y at-the-money European on INDEX_A, the
-    kit's vanilla, under the LogVar2FJ outer on `WORLD_FACTOR` with `Sigma_L` at `sigma_l`: 64 outer
-    paths of 128 inner, float64, the inner pricer replayed in the backward pass."""
-    calc = dict(_credit(64), MCMC_Simulations=128, Quasi_Seed=1234, Recompute_Inner_MC='Yes')
+def _carried_cva(gradient, deal=None, calc=None, **factor):
+    """The `Results` of a credit Monte Carlo of `deal`, by default a bought 2y at-the-money European
+    on INDEX_A (the kit's vanilla), under the LogVar2FJ outer on `WORLD_FACTOR` with `factor` over
+    it: 64 outer paths of 128 inner, float64, the inner pricer replayed in the backward pass, and
+    `calc` over the calculation."""
+    calc = dict(_credit(64), MCMC_Simulations=128, Quasi_Seed=1234, Recompute_Inner_MC='Yes',
+                **(calc or {}))
     calc['Credit_Valuation_Adjustment'] = dict(calc['Credit_Valuation_Adjustment'], Gradient=gradient)
     expiry = {'.Timestamp': FIXINGS[-1]}
-    deal = _barrier(Reference='EU', Expiry_Date=expiry, Barrier_Price=1e-6, Barrier_Dates=[expiry])
-    sections = _outer(OUTER_LV, factor=dict(WORLD_FACTOR, Sigma_L=sigma_l),
-                      deal='EquityBarrierOption')
+    deal = deal or _barrier(Reference='EU', Expiry_Date=expiry, Barrier_Price=1e-6,
+                            Barrier_Dates=[expiry])
+    sections = _outer(OUTER_LV, factor=dict(WORLD_FACTOR, **factor), deal=deal['Object'])
     cx = rf.Context()
     cx.load_json((_dumps(_job(calc, _netted(deal), **sections)), 'carried_cva.json'))
     return cx.run_job(prec=torch.float64)[1]['Results']
+
+
+def _cva_leaf(results, name):
+    """The CVA's AAD in one factor parameter, summed over its leaves."""
+    grad = results['grad_cva']['Gradient']
+    return float(sum(grad.loc[i] for i in grad.index if str(i[0]) == name))
 
 
 def test_the_cva_gradient_reaches_the_outer_walk_through_the_carried_state():
@@ -979,12 +987,38 @@ def test_the_cva_gradient_reaches_the_outer_walk_through_the_carried_state():
     differentiates as a constant (-0.4403760, 28% off); the outer publishing its state detached
     (-0.3496475, 43% off).
     """
-    name = FACTOR + '.Sigma_L'
-    grad = _carried_cva(1.0, 'Yes')['grad_cva']['Gradient']
-    aad = float(sum(grad.loc[i] for i in grad.index if str(i[0]) == name))
-    up, down = (float(_carried_cva(1.0 + h, 'No')['cva']) for h in (3e-3, -3e-3))
+    aad = _cva_leaf(_carried_cva('Yes', Sigma_L=1.0), FACTOR + '.Sigma_L')
+    up, down = (float(_carried_cva('No', Sigma_L=1.0 + h)['cva']) for h in (3e-3, -3e-3))
     crn = (up - down) / 6e-3
     assert abs(aad - crn) <= 1e-4 * abs(crn), (aad, crn, up, down)
+
+
+def test_the_cva_gradient_of_an_autocall_is_its_frozen_decision_bump_off_the_correction():
+    """AC1 decides on every print, so its CVA's derivative in `Sigma_S` is the derivative with its
+    decisions frozen plus their flux across the trigger, the term the boundary correction
+    estimates. Suppressed (`Boundary_AAD_Bandwidth` 1e-12, its kernel underflowing on every gap)
+    the AAD is the frozen-decision derivative alone, through the carried state, the trigger's
+    survival and the put into the outer walk, and the limit of a central common-random-numbers
+    difference whose window holds no decision and no exposure kink. HOLDS 1e-5 relative at a rung
+    of 0.001% of the leaf on `Random_Seed` 4: +1.98510277e-04, the bump 1.1e-10 off it, 0.003%
+    3.2e-10 and 0.03% 3.5e-8, the O(h^2) of a clean window; nine seeds read 5e-11 to 1.1e-8 at
+    this rung. In 7 s on the CPU.
+
+    The rung is that narrow so another stream, a card's, is clean too: at 64 outer paths a
+    decision or an exposure kink falls inside it, or the derivative is small enough for the rung's
+    own O(h^2) to reach 1e-5 of it, on about one stream in two thousand.
+
+    Killing mutations: the outer publishing its carried state detached, or the pricer reading it
+    detached - the AAD reads +4.866e-05, 75% short; the trigger's survival detached - +2.127e-05,
+    a term the European above does not carry and passes without.
+    """
+    rung, sigma = 1e-5, WORLD_FACTOR['Sigma_S']['.Curve']['data'][0][1]
+    calc = {'Random_Seed': 4, 'Boundary_AAD_Bandwidth': 1e-12}
+    aad = _cva_leaf(_carried_cva('Yes', _autocall(), calc), FACTOR + '.Sigma_S')
+    up, down = (float(_carried_cva('No', _autocall(), calc, Sigma_S=_curve(
+        [[0.0, sigma * (1.0 + h)]]))['cva']) for h in (rung, -rung))
+    crn = (up - down) / (2.0 * rung * sigma)
+    assert abs(aad - crn) <= 1e-5 * abs(crn), (aad, crn, up, down)
 
 
 # ------------------------------------------------------------------------------------------

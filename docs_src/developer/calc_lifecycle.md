@@ -734,7 +734,10 @@ a fork's seed (`ell0_inner`, `s0_inner`); `last_state`, which the hedge readers 
 detached. The series reach the pricer as theta (`pricing.oss_model_scalars` appends
 `LogVar2FJKit.published`), never through `shared`, which `InnerMCRecompute` differentiates as a
 constant, so a CVA sensitivity runs through a carried row into the outer walk (**Held by**
-`tests/test_logvar2fj_json.py::test_the_cva_gradient_reaches_the_outer_walk_through_the_carried_state`).
+`tests/test_logvar2fj_json.py::test_the_cva_gradient_reaches_the_outer_walk_through_the_carried_state`,
+a European, and
+`::test_the_cva_gradient_of_an_autocall_is_its_frozen_decision_bump_off_the_correction`, an
+autocall whose decisions the suppressed boundary correction leaves frozen).
 `LogVar2FJKit.carried` reads the seed, else the state and the spread at the row's node, else
 re-seeds at `(L*(t_row), 0)`, leaving other documents unaffected. A carried row's level starts its
 Jensen term from that spread (`utils.LogVar2FJ.state_variance`), so the row reads ξ as the outer does
