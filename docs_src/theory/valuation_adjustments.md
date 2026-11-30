@@ -86,13 +86,14 @@ With $U_k(t)=V_k(t)X_k(t)D_k(t)/X(0)$ signed, $U^{+}=\max(U,0)$ and $U^{-}=\max(
 $$\widehat{\mathrm{FVA}}=\frac1N\sum_{k}\sum_{i=1}^{m}\Big[s^{c}_k(i)\,\frac{U^{+}_k(t_{i-1})+U^{+}_k(t_i)}{2}
 -s^{b}_k(i)\,\frac{U^{-}_k(t_{i-1})+U^{-}_k(t_i)}{2}\Big]=\mathrm{FCA}-\mathrm{FBA},$$
 
-reported as `fva`, positive for a net funding cost. The interval spreads accrue the funding curve
-over the risk-free one, read at the interval's **start**:
+reported as `fva`, positive for a net funding cost. An interval charges the spread accrued over it
+and nothing else: the funding curve's exponent over the interval less the risk-free one's, read at
+the interval's **start**; on flat curves, the spread times $\Delta_i$:
 
 | `Deflate_Stochastically` | $s^{c}_k(i)$ (`Funding_Cost_Interest_Curve` $c$ over `Risk_Free_Curve` $f$) |
 | --- | --- |
-| `No` | $\dfrac{P_c(0,t_{i-1})}{P_c(0,t_i)}-\dfrac{P_f(0,t_{i-1})}{P_f(0,t_i)}$ |
-| `Yes` | $e^{y^c_k(t_{i-1};\Delta_i)\Delta_i}-e^{y^f_k(t_{i-1};\Delta_i)\Delta_i}$ |
+| `No` | $\log\dfrac{P_c(0,t_{i-1})}{P_c(0,t_i)}-\log\dfrac{P_f(0,t_{i-1})}{P_f(0,t_i)}$ |
+| `Yes` | $\big(y^c_k(t_{i-1};\Delta_i)-y^f_k(t_{i-1};\Delta_i)\big)\Delta_i$ |
 
 $s^{b}$ is the same with `Funding_Benefit_Interest_Curve`. The risk-free curve $f$ is a funding
 term, the curve the cost and the benefit are spreads over in the currency the book is funded in,
@@ -101,7 +102,8 @@ which need not be the rand's own. Blank, it is the base currency's own curve; a 
 benefit curve is $f$, so it funds at no spread. Under `Calculate: Yes` a block naming a funding
 curve and no `Risk_Free_Curve` takes a spread over nothing, and `validate` and the run refuse it by
 name. **Held by** `tests/test_credit_json.py::test_a_book_funded_in_rand_takes_its_spreads_over_the_risk_free_curve_it_states`
-(a rand risk-free curve no deal reads, to a hand value),
+(a rand risk-free curve no deal reads, each interval's spread accrued over it, to a hand value,
+deflated on today's curve and along the path),
 `::test_a_benefit_funded_at_the_risk_free_curve_earns_nothing` (named and blank, on today's curve
 and simulated) and `::test_a_funding_curve_stated_beside_no_risk_free_curve_is_refused_by_name`.
 FVA weights the exposure by the

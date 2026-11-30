@@ -7571,8 +7571,6 @@ def test_fva_is_a_column_of_the_same_row_off_the_same_run(desk_xva, tmp_path):
     The NUMBER is funded at the curves the book's calculation states. Both sets fund at `FUND`, a
     spread over risk-free, and each carries a real adjustment whatever its own `Funding_Rate` says.
 
-    MEASURED, 1024 paths, seed 1: NS_A cva 120.85 / fva 302.82, NS_B cva 297.74.
-
     Then the mosaic on both columns: a deal booked into NS_A with only NS_A recalced moves cva AND
     fva together under one new stamp, and leaves NS_B byte for byte.
     """

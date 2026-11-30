@@ -490,7 +490,7 @@ def received(cost=R_FUND, reference=R_USD):
     exposure is P_i = V_i exp(-3% t_i); S_i = exp(-2% t_i), and d_i = t_i - t_(i-1).
 
         CVA = 0.6 sum_i (P_(i-1) + P_i) / 2 (S_(i-1) - S_i)
-        FVA = sum_i (exp(cost d_i) - exp(reference d_i)) (P_(i-1) S_(i-1) + P_i S_i) / 2
+        FVA = sum_i (cost - reference) d_i (P_(i-1) S_(i-1) + P_i S_i) / 2
     """
     rows = [(B + pd.DateOffset(months=3 * k) - B).days / 365.0 for k in range(5)] + [366 / 365.0]
     value = [1e6 * math.exp(-R_ZAR * (1.0 - t)) if t <= 1.0 else 0.0 for t in rows]
@@ -498,7 +498,7 @@ def received(cost=R_FUND, reference=R_USD):
     survival = [math.exp(-HAZARD * t) for t in rows]
     cva = 0.6 * sum((exposure[i - 1] + exposure[i]) / 2 * (survival[i - 1] - survival[i])
                     for i in range(1, 6))
-    fva = sum((math.exp(cost * (t - s)) - math.exp(reference * (t - s)))
+    fva = sum((cost - reference) * (t - s)
               * (exposure[i - 1] * survival[i - 1] + exposure[i] * survival[i]) / 2
               for i, (s, t) in enumerate(zip(rows, rows[1:]), 1))
     return cva, fva
@@ -506,9 +506,10 @@ def received(cost=R_FUND, reference=R_USD):
 
 def test_a_book_reported_in_rand_deflates_its_exposure_on_the_dollar_curve():
     """The rand cashflow reported in ZAR on its USD book, by hand (`received`): a CVA of 11,317.14
-    and an FVA of 19,051.06 funding at 5% over the dollar curve, the FVA's cube carrying each row's
-    survival. Both to 1e-10. Killing mutation: the deflation read off the report currency's own
-    curve, the rand at 7%, under which the CVA reads 11,092.60.
+    and an FVA of 18,861.70 funding at 5% over the dollar curve, the FVA's cube carrying each row's
+    survival. Both to 1e-10. Killing mutations: the deflation read off the report currency's own
+    curve, the rand at 7%, under which the CVA reads 11,092.60; each interval charging the spread
+    compounded on the risk-free growth, exp(5% d) - exp(3% d), under which the FVA reads 19,051.06.
     """
     cva, fva = received()
     results = deflated('ZAR')
@@ -516,20 +517,38 @@ def test_a_book_reported_in_rand_deflates_its_exposure_on_the_dollar_curve():
     assert float(results['fva']) == pytest.approx(fva, rel=1e-10)
 
 
-def test_a_book_funded_in_rand_takes_its_spreads_over_the_risk_free_curve_it_states():
+@pytest.mark.parametrize('stochastically', ['No', 'Yes'])
+def test_a_book_funded_in_rand_takes_its_spreads_over_the_risk_free_curve_it_states(stochastically):
     """The rand cashflow received on its USD book reported in ZAR, funding at ZAR-FUND, 10%, over
-    the risk-free curve it states, ZAR-SWAP at 8%, a rand curve no deal reads: by hand (`received`)
-    an FVA of 19,290.42 to 1e-10, the spread over the stated curve and the exposure deflated on
-    the dollar curve.
+    the risk-free curve it states, ZAR-SWAP at 8%, a rand curve no deal reads, the dollar curve a
+    Hull-White of no volatility: by hand (`received`) an FVA of 18,861.70 to 1e-10, each interval
+    charging the 2% spread accrued over it on the exposure deflated on the dollar curve, today's
+    or along the path.
 
     Killing mutations: the spread's reference read off the base currency's own curve again, under
-    which the FVA reads 67,097.07, 10% over the dollar curve's 3%; the factor walk not adding the
-    risk-free curve, under which the run finds no ZAR-SWAP.
+    which the FVA reads 66,015.97, 10% over the dollar curve's 3%; the factor walk not adding the
+    risk-free curve, under which the run finds no ZAR-SWAP; each interval charging the spread
+    compounded on the risk-free growth, exp(10% d) - exp(8% d), under which the FVA reads 19,290.42.
     """
-    results = deflated('ZAR', Funding_Valuation_Adjustment={
-        'Calculate': 'Yes', 'Counterparty': 'CPTY', 'Risk_Free_Curve': 'ZAR-SWAP',
-        'Funding_Cost_Interest_Curve': 'ZAR-FUND', 'Funding_Benefit_Interest_Curve': 'ZAR-FUND'})
+    results = deflated('ZAR', dollar=0.0, Funding_Valuation_Adjustment={
+        'Calculate': 'Yes', 'Counterparty': 'CPTY', 'Deflate_Stochastically': stochastically,
+        'Risk_Free_Curve': 'ZAR-SWAP', 'Funding_Cost_Interest_Curve': 'ZAR-FUND',
+        'Funding_Benefit_Interest_Curve': 'ZAR-FUND'})
     assert float(results['fva']) == pytest.approx(received(R_ZAR_FUND, R_SWAP)[1], rel=1e-10)
+
+
+@pytest.mark.parametrize('stochastically', ['No', 'Yes'])
+def test_a_grid_of_the_base_date_alone_charges_no_adjustment(stochastically):
+    """The rand cashflow on a grid carrying the base date alone: no interval to integrate, so the
+    CVA and the FVA are exactly zero under either deflation. Killing mutation: the interval
+    spreads shaped to a stated row count, `reshape(rows - 1, -1)`, which no row fills, under
+    which the run raises.
+    """
+    results = deflated('ZAR', dollar=0.0, Time_Grid='0d', Funding_Valuation_Adjustment={
+        'Calculate': 'Yes', 'Counterparty': 'CPTY', 'Deflate_Stochastically': stochastically,
+        'Risk_Free_Curve': 'USD', 'Funding_Cost_Interest_Curve': 'FUND',
+        'Funding_Benefit_Interest_Curve': 'FUND'})
+    assert float(results['cva']) == 0.0 and float(results['fva']) == 0.0
 
 
 @pytest.mark.parametrize('benefit', ['ZAR-SWAP', ''])

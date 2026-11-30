@@ -1964,53 +1964,31 @@ class CreditMonteCarlo(Calculation):
             if params['Funding_Valuation_Adjustment']['Calculate'] == 'Yes':
                 mtm_grid = self.time_grid.mtm_time_grid[time_index]
 
-                funding_cost, funding_benefit, riskfree = self.funding_curves(params['Funding_Valuation_Adjustment'])
                 discount = self.curve()
 
                 # note that for FVA, we already scale the exposure matrix by the survival probability
                 if params['Funding_Valuation_Adjustment']['Deflate_Stochastically'] == 'Yes':
                     needs_model(discount, 'Funding_Valuation_Adjustment.Deflate_Stochastically')
-                    delta_scen_t = np.diff(mtm_grid).reshape(-1, 1)
 
                     deflation = utils.calc_time_grid_curve_rate(
                         discount, self.time_grid.time_grid[time_index], shared_mem)
                     DF_base = torch.exp(-torch.squeeze(deflation.gather_weighted_curve(
                         shared_mem, np.diff(np.append(0, mtm_grid)).reshape(-1, 1))).cumsum(dim=0))
-
-                    discount_fund_cost = utils.calc_time_grid_curve_rate(
-                        funding_cost, self.time_grid.time_grid[time_index[:-1]], shared_mem)
-                    discount_fund_benefit = utils.calc_time_grid_curve_rate(
-                        funding_benefit, self.time_grid.time_grid[time_index[:-1]], shared_mem)
-                    discount_rf = utils.calc_time_grid_curve_rate(
-                        riskfree, self.time_grid.time_grid[time_index[:-1]], shared_mem)
-
-                    delta_fund_cost_rf = torch.squeeze(
-                        torch.exp(discount_fund_cost.gather_weighted_curve(shared_mem, delta_scen_t)) -
-                        torch.exp(discount_rf.gather_weighted_curve(shared_mem, delta_scen_t)), dim=1)
-
-                    delta_fund_benefit_rf = torch.squeeze(
-                        torch.exp(discount_fund_benefit.gather_weighted_curve(shared_mem, delta_scen_t)) -
-                        torch.exp(discount_rf.gather_weighted_curve(shared_mem, delta_scen_t)), dim=1)
+                    rows, ends, starts = (
+                        self.time_grid.time_grid[time_index[:-1]], np.diff(mtm_grid)[:, None], None)
                 else:
                     deflation = utils.calc_time_grid_curve_rate(discount, np.zeros((1, 3)), shared_mem)
                     DF_base = torch.squeeze(torch.exp(-deflation.gather_weighted_curve(
                         shared_mem, mtm_grid.reshape(1, -1))), dim=0)
+                    rows, ends, starts = np.zeros((1, 3)), mtm_grid[None, 1:], mtm_grid[None, :-1]
 
-                    zero_fund_cost = utils.calc_time_grid_curve_rate(funding_cost, np.zeros((1, 3)), shared_mem)
-                    zero_fund_benefit = utils.calc_time_grid_curve_rate(funding_benefit, np.zeros((1, 3)), shared_mem)
-                    zero_rf = utils.calc_time_grid_curve_rate(riskfree, np.zeros((1, 3)), shared_mem)
-
-                    Dt_T_fund_cost = torch.squeeze(torch.exp(
-                        -zero_fund_cost.gather_weighted_curve(shared_mem, mtm_grid.reshape(1, -1))), dim=0)
-                    Dt_T_fund_benefit = torch.squeeze(torch.exp(
-                        -zero_fund_benefit.gather_weighted_curve(shared_mem, mtm_grid.reshape(1, -1))), dim=0)
-                    Dt_T_rf = torch.squeeze(torch.exp(
-                        -zero_rf.gather_weighted_curve(shared_mem, mtm_grid.reshape(1, -1))), dim=0)
-
-                    delta_fund_cost_rf = (
-                        (Dt_T_fund_cost[:-1] / Dt_T_fund_cost[1:]) - (Dt_T_rf[:-1] / Dt_T_rf[1:]))
-                    delta_fund_benefit_rf = (
-                        (Dt_T_fund_benefit[:-1] / Dt_T_fund_benefit[1:]) - (Dt_T_rf[:-1] / Dt_T_rf[1:]))
+                # an interval charges the spread accrued over it and nothing else: each curve's
+                # exponent over the interval less the risk-free curve's
+                cost, benefit, riskfree = (
+                    utils.calc_time_grid_curve_rate(curve, rows, shared_mem).gather_weighted_curve(
+                        shared_mem, ends, starts).flatten(0, 1)
+                    for curve in self.funding_curves(params['Funding_Valuation_Adjustment']))
+                delta_fund_cost_rf, delta_fund_benefit_rf = cost - riskfree, benefit - riskfree
 
                 # tensors['mtm'] is in reporting currency - we need to convert back to base
                 pv_exposure = (tensors['mtm'] * fx_report * DF_base) / fx_report[0]
