@@ -106,6 +106,23 @@ name. **Held by** `tests/test_credit_json.py::test_a_book_funded_in_rand_takes_i
 deflated on today's curve and along the path),
 `::test_a_benefit_funded_at_the_risk_free_curve_earns_nothing` (named and blank, on today's curve
 and simulated) and `::test_a_funding_curve_stated_beside_no_risk_free_curve_is_refused_by_name`.
+
+**A collateralised set is funded at the exposure it reports.** The FVA integrates each set's value
+as the set reports it, so a collateralised set enters $U$ at its closeout exposure, over its
+`Liquidation_Period` and `Settlement_Period`, as the CVA reads it. Funding sees no closeout, the
+margin period of risk assuming the counterparty's default, so a run reading the funding FVA states
+both periods at 0: the set then reports its value less the collateral it holds on each report
+date, the balance of its own recursion on that date, a posting counted at its full worth and
+collateral held at one less `Haircut_Received`, as a closeout credits it; `Forward_Looking_Closeout`
+reads the same at 0. A positive `Settlement_Period` alone still reads the least balance and the
+cash settled over its days. A run asking for the FVA over a collateralised set stating either
+period above 0 logs one WARNING naming the set and its periods, its first worker
+before anything prices (`CreditMonteCarlo.update_factors`). **Held by**
+`tests/test_credit_json.py::test_a_set_at_a_zero_period_funds_its_value_less_the_collateral_it_holds`
+(no threshold and a received one, by hand, and no warning) and
+`::test_a_run_funding_a_set_at_its_closeout_says_so_once`; **Not gated:** one warning across
+workers, which no test runs.
+
 FVA weights the exposure by the
 counterparty's survival: while the block is on, every netting set multiplies its reported value by
 $S(0,t)$ of its own `Credit_Support_Amounts.Counterparty` (a set naming none is left at 1 with a

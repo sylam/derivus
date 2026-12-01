@@ -1289,6 +1289,23 @@ class CreditMonteCarlo(Calculation):
         return refused
 
     def update_factors(self, params, base_date, job_id, num_jobs):
+        """Build the run's grids and factor state; its first worker says, once for the run, which
+        collateralised sets the FVA funds at their closeout."""
+        if job_id == 0 and params['Funding_Valuation_Adjustment']['Calculate'] == 'Yes':
+            # the FVA integrates each set's exposure as the set reports it
+            closing = ['{} (Liquidation_Period {}, Settlement_Period {})'.format(
+                deal.field.get('Reference'), deal.field['Liquidation_Period'],
+                deal.field['Settlement_Period']) for deal in self.config.walk_deals(holding=True)
+                if isinstance(deal, instruments.NettingCollateralSet)
+                and deal.collateralised(deal.field)
+                and deal.field['Liquidation_Period'] + deal.field['Settlement_Period'] > 0]
+            if closing:
+                logging.warning(
+                    'The FVA funds each netting set as the set reports it, so for the '
+                    'collateralised sets {} it funds their closeout exposure, not what their '
+                    'collateral leaves on each date: the funding FVA is read from a run stating '
+                    'their Liquidation_Period and Settlement_Period at 0'.format(
+                        ', '.join(closing)))
         dependent_factors, stochastic_factors, implied_factors, reset_dates, settlement_currencies = \
             self.config.calculate_dependencies(params, base_date, self.input_time_grid)
 

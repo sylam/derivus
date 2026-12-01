@@ -430,12 +430,20 @@ X0, R_USD, R_ZAR, R_FUND, HAZARD = 0.055, 0.03, 0.07, 0.05, 0.02
 R_SWAP, R_ZAR_FUND = 0.08, 0.10
 
 
-def deflated(report, sigma=0.0, amount=1e6, dollar=None, judged=False, **calculation):
+def held(*deals, **terms):
+    """`deals` in a netting set against CPTY, uncollateralised but for `terms`."""
+    return {'Instrument': {'.Deal': dict({
+        'Object': 'NettingCollateralSet', 'Reference': 'NS', 'Netted': 'True',
+        'Collateralized': 'False', 'Credit_Support_Amounts': {'Counterparty': 'CPTY'}}, **terms)},
+        'Children': [{'Instrument': {'.Deal': deal}} for deal in deals]}
+
+
+def deflated(report, sigma=0.0, amount=1e6, dollar=None, judged=False, sets=None, **calculation):
     """`Results` of a float64 credit Monte Carlo, `calculation` over its block, of R`amount` paid in
-    a year, in one uncollateralised set against CPTY, reported in `report`, its CVA and its FVA
-    funding at FUND over the dollar curve both on, the rand a GBM of volatility `sigma` and the
-    dollar curve a Hull-White of volatility `dollar` where one is given; or, `judged`, what
-    `validate` says of its calculation."""
+    a year, in one uncollateralised set against CPTY, or of `sets`, reported in `report`, its CVA
+    and its FVA funding at FUND over the dollar curve both on, the rand a GBM of volatility `sigma`
+    and the dollar curve a Hull-White of volatility `dollar` where one is given; or, `judged`,
+    what `validate` says of its calculation."""
     def flat(currency, rate):
         return {'Currency': currency, 'Day_Count': 'ACT_365', 'Sub_Type': None,
                 'Curve': utils.Curve([], [[0.0, rate], [5.0, rate]])}
@@ -455,10 +463,7 @@ def deflated(report, sigma=0.0, amount=1e6, dollar=None, judged=False, **calcula
             'Funding_Valuation_Adjustment': dict(
                 adjustment, Risk_Free_Curve='USD', Funding_Cost_Interest_Curve='FUND',
                 Funding_Benefit_Interest_Curve='FUND')}, **calculation),
-        'Deals': {'Reference': 'deflated', 'Deals': {'Children': [{'Instrument': {'.Deal': {
-            'Object': 'NettingCollateralSet', 'Reference': 'NS', 'Netted': 'True',
-            'Collateralized': 'False', 'Credit_Support_Amounts': {'Counterparty': 'CPTY'}}},
-            'Children': [{'Instrument': {'.Deal': cashflow}}]}]}},
+        'Deals': {'Reference': 'deflated', 'Deals': {'Children': sets or [held(cashflow)]}},
         'MergeMarketData': {'MarketDataFile': '', 'ExplicitMarketData': {
             'System Parameters': {'Base_Currency': 'USD', 'Base_Date': B},
             'Price Factors': {
@@ -596,3 +601,100 @@ def test_an_adjustment_reported_in_rand_is_the_dollar_one_at_today_s_rate():
     rand, dollar = deflated('ZAR', sigma=0.15), deflated('USD', sigma=0.15)
     for key in ('cva', 'fva'):
         assert float(rand[key]) * X0 == pytest.approx(float(dollar[key]), rel=1e-15, abs=0.0), key
+
+
+#: A million rand received against 53,000 dollars paid in 92 days.
+FORWARD = [{'Object': 'FixedCashflowDeal', 'Reference': reference, 'Currency': currency,
+            'Discount_Rate': currency, 'Amount': amount, 'Payment_Date': B + pd.Timedelta(days=92)}
+           for reference, currency, amount in (('IN', 'ZAR', 1e6), ('OUT', 'USD', -53000.0))]
+
+
+def worth(day):
+    """The forward on `day`, the rand at X0, and nothing after its payment."""
+    left = (92 - day) / 365.0
+    return (1e6 * X0 * math.exp(-R_ZAR * left) - 53000.0 * math.exp(-R_USD * left)
+            if day <= 92 else 0.0)
+
+
+#: The forward's value today funded over the day to a set's first call.
+FIRST_DAY = (R_FUND - R_USD) / 365.0 * worth(0) / 2
+
+
+def funded(exposure):
+    """The FVA by hand of `exposure(day)`, what the book funds in dollars on each day of the daily
+    grid to the payment's morrow, at FUND over the dollar curve, U the exposure deflated at 3% and
+    weighted by the 2% survival:
+
+        FVA = sum_i 2% / 365 (U_(i-1) + U_i) / 2
+    """
+    u = [exposure(day) * math.exp(-(R_USD + HAZARD) * day / 365.0) for day in range(94)]
+    return sum((R_FUND - R_USD) / 365.0 * (s + t) / 2 for s, t in zip(u, u[1:]))
+
+
+def called(received=0.0, liquidation=10):
+    """The terms of a set called every day, the bank receiving collateral above `received` and
+    posting none, closed out over `liquidation` days."""
+    nothing = utils.CreditSupportList([[1, 0.0]])
+    return {'Collateralized': 'True', 'Agreement_Currency': 'USD', 'Balance_Currency': 'USD',
+            'Liquidation_Period': liquidation, 'Credit_Support_Amounts': {
+                'Counterparty': 'CPTY',
+                'Received_Threshold': utils.CreditSupportList([[1, received]]),
+                'Posted_Threshold': utils.CreditSupportList([[1, -1e12]]),
+                'Minimum_Received': nothing, 'Minimum_Posted': nothing}}
+
+
+def forward(terms, **calculation):
+    """`Results` of the forward in one set under `terms`, on a daily grid reported in dollars, the
+    rand at no volatility, `calculation` over its block."""
+    return deflated('USD', sets=[held(*FORWARD, **terms)], Time_Grid='0d 1d(1d)', **calculation)
+
+
+def closeout_funded(caplog):
+    """What the run said of a set the FVA funds at its closeout."""
+    return [record.getMessage() for record in caplog.records
+            if 'it funds their closeout exposure' in record.getMessage()]
+
+
+def test_a_run_funding_a_set_at_its_closeout_says_so_once(caplog):
+    """The FVA funds each netting set as the set reports it, so of a collateralised set stating a
+    Liquidation_Period or a Settlement_Period it funds the closeout exposure: over two batches
+    the run says so in one WARNING, naming the set and its periods, and a set stating the
+    settlement period alone is named as well.
+
+    Killing mutations: the warning removed; the warning said by the set as it prices, once a
+    batch; the trigger reading the liquidation period alone.
+    """
+    with caplog.at_level('WARNING'):
+        forward(called(), Simulation_Batches=2)
+        forward(dict(called(liquidation=0), Settlement_Period=2))
+    said = closeout_funded(caplog)
+    assert len(said) == 2 and 'NS (Liquidation_Period 10, Settlement_Period 0)' in said[0], said
+    assert 'NS (Liquidation_Period 0, Settlement_Period 2)' in said[1], said
+
+
+def test_a_set_at_a_zero_period_funds_its_value_less_the_collateral_it_holds(caplog):
+    """A collateralised set stating its Liquidation_Period and Settlement_Period at 0 reports its
+    value less the collateral it holds on each report date, which the FVA funds. The forward at no
+    volatility, called every day: at no threshold the set holds its whole value from its first
+    call, a day after the base date it opens on with no balance, so its FVA is the forward's value
+    today funded over that one day,
+
+        V = 1e6 X0 exp(-7% 92 / 365) - 53,000 exp(-3% 92 / 365)                         1,437.36
+        FVA = 2% / 365 V / 2                                                            0.039380
+
+    and at a received threshold of 1,000 it funds the value up to 1,000 on each call date to the
+    payment, by hand (`funded`) 5.048500; each to 1e-12. Neither run says anything of a closeout,
+    nor does the set at ten days with the FVA off, nor an uncollateralised set stating ten days.
+
+    Killing mutations: the closeout's least balance taken from the day before the report date
+    (0.2029 at no threshold); the warning's trigger reading only `Collateralized`, which names the
+    set at a zero period; reading the period alone, which names the uncollateralised set; not
+    reading whether the run funds.
+    """
+    with caplog.at_level('WARNING'):
+        assert float(forward(called(liquidation=0))['fva']) == pytest.approx(FIRST_DAY, rel=1e-12)
+        capped = funded(lambda day: worth(0) if day == 0 else min(worth(day), 1000.0))
+        assert float(forward(called(1000.0, 0))['fva']) == pytest.approx(capped, rel=1e-12)
+        forward(called(), Funding_Valuation_Adjustment={'Calculate': 'No'})
+        forward({'Liquidation_Period': 10})
+    assert closeout_funded(caplog) == []

@@ -1168,7 +1168,8 @@ class NettingCollateralSet(Deal):
                 description='Minimum transfer the bank posts, in the agreement currency')]),
         F('Funding_Rate', 'Text', default='', convention=True, factors=['InterestRate']),
         F('Liquidation_Period', 'Integer', default=0, convention=True,
-          description='Liquidation period, in calendar days'),
+          description='Liquidation period, in calendar days, of the closeout the CVA and the FVA '
+                      'alike read the set at, so a run reading the funding FVA states 0'),
         F('Settlement_Period', 'Integer', default=0, convention=True,
           description='Settlement period, in calendar days'),
         F('Post_Regulations', 'Text', default='', convention=True,
