@@ -124,28 +124,28 @@ class LogVar2FJKit(object):
     def published(cls, factor_dep, shared):
         """The outer path's revealed series ``(ell, s, spread, days)``, or (). Handed to the pricer as
         THETA: `InnerMCRecompute` differentiates a closure as a constant, and the state a row starts
-        from moves with every leaf the outer walk reads."""
+        from moves with every leaf the outer walk reads.
+
+        In an inner fork the state is a `utils.ScenarioSource`, the outer past and then the forked
+        rows, and the node series the outer's from the fork's node on, so a fork's row, none before
+        that node, reads the forked rows on them."""
         buffer = getattr(shared, 't_Scenario_Buffer', None) or {}
         for key in cls.published_keys(factor_dep):
             if buffer.get((key, 'lv_ell')) is not None:
-                return tuple(buffer[(key, x)] for x in ('lv_ell', 'lv_s', 'lv_spread', 'lv_days'))
+                series = (buffer[(key, x)] for x in ('lv_ell', 'lv_s', 'lv_spread', 'lv_days'))
+                return tuple(x.blocks[-1].tensor if isinstance(x, utils.ScenarioSource) else x
+                             for x in series)
         return ()
 
-    def carried(self, row_t, shared):
-        """This row's carried ``(ell, s)`` per outer path as ``[batch, 1]`` and the ``(Var ell, Var s)``
+    def carried(self, row_t):
+        """This row's carried ``(ell, s)`` per path as ``[batch, 1]`` and the ``(Var ell, Var s)``
         that state already holds, or None where no outer process published one - and then the row
         re-seeds at ``(L*(t_row), 0)``, at rest.
 
-        The inner fork's own seed first, then the outer path's revealed series read at the
-        scenario node this row lands on: the state is PREDICTABLE, so a row between nodes reads the
-        one it walked from, and the spread the outer built to that node.
+        The revealed series are read at the scenario node this row lands on: the state is
+        PREDICTABLE, so a row between nodes reads the one it walked from, and the spread the outer
+        built to that node.
         """
-        buffer = getattr(shared, 't_Scenario_Buffer', None) or {}
-        for key in self.state_keys:
-            seed = [buffer.get((key, x)) for x in ('ell0_inner', 's0_inner')]
-            if seed[0] is not None:
-                # the fork walks its own level from rest at the seed, and the row reads that walk's law
-                return [x.reshape(-1, 1) for x in seed] + [(0.0, 0.0)]
         if self.series:
             ell, s, spread, days = self.series
             at = self.daycount(days.detach().cpu().numpy())
@@ -273,7 +273,7 @@ class LogVar2FJKit(object):
         """
         steps, delta, t = self.grid(row_t, deltas)
         levers = {x: self.curves[x].at(t[:-1]) for x in self.step_names}
-        state = self.carried(row_t, shared)
+        state = self.carried(row_t)
         # the level the walk reverts to is the GRID's and the parameters' - double, cast once
         curve = (torch.log(utils.LogVar2FJ.wide(self.curves['Xi_Curve'].at(t)))
                  - 0.5 * utils.LogVar2FJ.state_variance(

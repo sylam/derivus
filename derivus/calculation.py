@@ -4096,11 +4096,11 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                     live_procs.append((key, proc_inner))
                 # EVERY fork seed before ANY generate: a seed reads only the OUTER state, and a
                 # process may seed a factor that generates before it in topological order
+                seeds = {}
                 for key, proc_inner in live_procs:
-                    for seed_key, seed_val in proc_inner.inner_fork_seed(
-                            key, outer_scenario_buffer, t,
-                            state_t_leaves).items():
-                        shared_mem.t_Scenario_Buffer[seed_key] = seed_val
+                    seeds.update(proc_inner.inner_fork_seed(
+                        key, outer_scenario_buffer, t, state_t_leaves))
+                shared_mem.t_Scenario_Buffer.update(seeds)
                 self._publish_print_seeds(live_procs, fork_state, 0, shared_mem)
                 for key, proc_inner in live_procs:
                     simulated = proc_inner.generate(shared_mem)
@@ -4119,10 +4119,11 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                 # columns, handed over as data rather than re-derived downstream
                 past_columns = torch.arange(
                     B_flat, device=shared_mem.one.device) // B_inner
-                # every path series this fork WROTE that the outer path also carries. Each half of
-                # the test excludes one thing: an entry the fork never rewrote, and its own seed
+                # every path series this fork WROTE that the outer path also carries: not an entry
+                # it never rewrote, nor a seed, which carries an outer series a fork reads as it is
                 for key in [k for k, v in shared_mem.t_Scenario_Buffer.items()
-                            if v is not outer_entries.get(k) and k in outer_scenario_buffer]:
+                            if v is not outer_entries.get(k) and v is not seeds.get(k)
+                            and k in outer_scenario_buffer]:
                     inner_path = shared_mem.t_Scenario_Buffer[key]                  # (T_inner, ..., B, SB)
                     past = [utils.ScenarioBlock(outer_scenario_buffer[key][:cutoff_idx],
                                                 batch_index=past_columns)] if cutoff_idx else []

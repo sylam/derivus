@@ -28,6 +28,7 @@ THE FIXTURE-DEGENERACY CHECKLIST for the world, per axis:
                 in the `SpotModel` switch; gate 9 needs a LogVar2FJ OUTER process AND a declared
                 correlation AND a scenario report, which is one run.
 """
+import ast
 import copy
 import gc
 import io
@@ -951,6 +952,119 @@ def test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law():
             towers.append((atm.mean() / atm0.mean()) / (fwd.mean() / fwd0.mean()) - 1.0)
         readings[tenor] = np.mean(towers), np.std(towers, ddof=1) / np.sqrt(seeds)
     assert all(abs(tower) <= 3.0 * se for tower, se in readings.values()), readings
+
+
+#: INDEX_A in dollars on the hedge fixture's own curve, beside its world
+HEDGE_INDEX = {
+    'EquityPrice.INDEX_A': {'Spot': 100.0, 'Currency': 'USD', 'Interest_Rate': 'USD-SOFR'},
+    'EquityPriceVol.INDEX_A.USD': _W['Price Factors']['EquityPriceVol.INDEX_A.EUR'],
+    # no dividend forward for two and a half weeks, then a steep one: a carry rolled forward from
+    # a fork's own day 0 reads none of it
+    'DividendRate.INDEX_A': {'Currency': 'USD', 'Curve': _curve(
+        [[0.0027397, 0.0], [17.5 / 365.0, 0.0], [0.25, 0.2], [5.0, 0.2]])}}
+#: xi flat three weeks, then up 8% a week: a week's fork from its own day 0 reads none of the
+#: steps. Each knot sits half a day off the grid's days, where the outer walk's clock (days over
+#: 365.25) and the kit's (the deal's ACT_365) part on a knot read on its own day
+STEPPED_XI = _curve([[0.0, 0.04]] + [[(24.5 + 7 * k) / 365.0, 0.04 * 1.08 ** (k + 1)]
+                                     for k in range(12)])
+#: the fork days pooled into each reading, a fortnight in and two months in
+HEDGE_WINDOWS = {'early': (0, 14), 'late': (56, 70)}
+
+
+def _forked(caplog, seed, strike):
+    """`{(day, landing day): (sum L_t, sum L_t1)}` over the outer paths of every fork a solve takes
+    on a weekly grid, off its `FORK` debug lines: the hedge fixture with INDEX_A on the LogVar2FJ
+    outer on `WORLD_FACTOR` over `STEPPED_XI`, the only liability a bought European on it expiring
+    three months in (an Up-and-In every path crosses at expiry, the kit's vanilla) struck at
+    `strike`, the unmodelled curves rolled forward, 32 antithetic outer paths of 32 draws a batch,
+    the kit on 8 sims a path."""
+    import test_action_space_and_artifact as solve
+    cfg = solve._cfg(seed=seed, batch=64, inner=32)
+    calc = cfg['Calc']['Calculation']
+    calc.update(Time_Grid='0d 1w(1w)', NoModel='RiskNeutral', MCMC_Simulations=8, Quasi_Seed=seed,
+                Antithetic='Yes')
+    hp = calc['Hedging_Problem']
+    hp['Randomize_Initial_State'] = 'No'
+    hp['Solver'].update(T_Min=0, DiffV2_Fit_Iters=1, Training_Action_Grid_Levels_Per_Axis=3)
+    # a European states no leg volume for the scale's formula to read
+    hp['Objective']['Utility_Scale_Explicit'] = 1.0
+    expiry = {'.Timestamp': '2026-07-10'}
+    deal = _barrier(Currency='USD', Payoff_Currency='USD', Discount_Rate='USD-SOFR',
+                    Equity_Volatility='INDEX_A.USD', Strike_Price=strike, Units=1.0,
+                    Expiry_Date=expiry, Barrier_Price=1e-6, Barrier_Dates=[expiry])
+    hp['Liabilities'] = {deal.pop('Object'): {deal.pop('Reference'): deal}}
+    market = cfg['Calc']['MergeMarketData']['ExplicitMarketData']
+    market['Price Factors'].update(HEDGE_INDEX)
+    market['Price Factors'][FACTOR] = dict(GBM_LIMIT, **dict(WORLD_FACTOR, Xi_Curve=STEPPED_XI))
+    market['Valuation Configuration'] = dict(market.get('Valuation Configuration', {}),
+                                             EquityBarrierOption={'SpotModel': 'LogVar2FJ',
+                                                                  'Steps_Per_Year': 252.0})
+    market['Model Configuration'] = {'.ModelParams': {'modelfilters': {}, 'modeldefaults': {
+        'EquityPrice': 'LogVar2FJImpliedSpotModel', 'InterestRate': '', 'FxRate': ''}}}
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        cx = rf.Context()
+        cx.load_json((_dumps(cfg), 'hedge_tower.json'))
+        cx.run_job()
+    sums = {}
+    for record in caplog.records:
+        if record.getMessage().startswith('FORK '):
+            fork = ast.literal_eval(record.getMessage().split(' ', 2)[2])
+            key = (fork['days'][0], fork['days'][-1])
+            sums[key] = sums.get(key, 0.0) + np.array([np.sum(fork['L_t']), np.sum(fork['L_t1'])])
+    return sums
+
+
+def test_a_hedge_fork_prices_the_outer_s_own_law(caplog):
+    """The tower identity inside a hedge fork of the LogVar2FJ outer: each outer path's fork at t
+    walks the outer's own conditional law to its landing h a week on, from the path's `(ell, s)`,
+    its curves read on the base calendar and its level continued from the spread the outer holds
+    at t, and the kit prices the landing from the inner path's own state there, so
+    `E[D(t, h) V_h | F_t] = V_t`.
+
+    Read per fork as the at-the-money European's `sum L_h / sum L_t` over the outer paths, over the
+    deep-in-the-money one's (strike 1e-4, the forward) on the same paths, in which the discount and
+    the outer's own martingale error cancel; per seed the mean over the forks of a window, a
+    fortnight in and two months in; and its error the spread of the eight seeds' readings, which
+    also covers the kit's error common to the paths. The world's xi steps up 8% a week from three
+    weeks in, and its dividend forward from two and a half, so a fork's window reads what its own
+    day 0 does not. HOLDS within 3 standard errors in both windows.
+
+    Killing mutations: the fork's walk building its level from rest at its own day; its curves
+    read from its own day 0; its carry's static curve rolled forward from its own day; a fork's
+    row priced from the state at the fork's node.
+    """
+    towers = {}
+    for seed in range(1, 9):
+        atm, fwd = (_forked(caplog, seed, strike) for strike in (100.0, 1e-4))
+        assert atm.keys() == fwd.keys() and len(atm) >= 10, sorted(atm)
+        for when, (first, last) in HEDGE_WINDOWS.items():
+            towers.setdefault(when, []).append(np.mean([
+                (atm[k][1] / atm[k][0]) / (fwd[k][1] / fwd[k][0]) - 1.0
+                for k in atm if first <= k[0] <= last]))
+    readings = {when: (np.mean(x), np.std(x, ddof=1) / np.sqrt(len(x)))
+                for when, x in towers.items()}
+    assert all(abs(m) <= 3.0 * se for m, se in readings.values()), readings
+
+
+def test_a_hedge_fork_of_a_logvar2fj_fx_rate_runs():
+    """The hedge fixture's training document in ZAR, the rand on the LogVar2FJ outer on
+    `WORLD_FACTOR` and neither of its curves simulated: each fork republishes its walk's state and
+    reads the outer's node series its seed carries as they stand, and the sweep reads a finite
+    `V_0`.
+
+    Killing mutation: the fork republishing the node series its seed carries as if a path, which a
+    series of no batch axis refuses.
+    """
+    import test_action_space_and_artifact as solve
+    cfg = solve._cfg(seed=7, batch=8, inner=4)
+    cfg['Calc']['Calculation']['Currency'] = 'ZAR'
+    cfg['Calc']['Calculation']['Hedging_Problem']['Randomize_Initial_State'] = 'No'
+    market = cfg['Calc']['MergeMarketData']['ExplicitMarketData']
+    market['Model Configuration'] = {'.ModelParams': {'modelfilters': {}, 'modeldefaults': {
+        'FxRate': 'LogVar2FJImpliedSpotModel', 'InterestRate': ''}}}
+    market['Price Factors']['LogVar2FJModelParameters.ZAR'] = dict(GBM_LIMIT, **WORLD_FACTOR)
+    assert np.isfinite(solve._v0(solve._run(cfg)))
 
 
 def _carried_cva(gradient, deal=None, calc=None, **factor):

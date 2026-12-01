@@ -6649,14 +6649,13 @@ class LogVar2FJImpliedSpotModel(StochasticProcess):
         # the clock, the curves read on it and the Jensen term in DOUBLE, cast ONCE into the job's
         # dtype (`HullWhite1FactorInterestRateModel.precalculate`'s pattern): the walk multiplies
         # and adds these and computes none of them
-        wide = shared.one.new_tensor(step, dtype=torch.float64)
+        self.wide = shared.one.new_tensor(step, dtype=torch.float64)
         t = shared.one.new_tensor(at, dtype=torch.float64)
-        self.deltas = wide.to(shared.one.dtype)
+        self.deltas = self.wide.to(shared.one.dtype)
         self.levers = {x: self.curves[x].at(t[:-1])
                        for x in pricing.LogVar2FJKit.step_names}
-        spread = utils.LogVar2FJ.state_variance(dict(self.params, Sigma_S=self.levers['Sigma_S']), wide)
-        self.curve = (torch.log(utils.LogVar2FJ.wide(self.curves['Xi_Curve'].at(t)))
-            - 0.5 * spread.sum(0)).to(shared.one.dtype)
+        self.log_xi = torch.log(utils.LogVar2FJ.wide(self.curves['Xi_Curve'].at(t)))
+        self.curve, spread = self.level((0.0, 0.0))
         edge = np.cumsum([0] + [len(x) for x in sub]).tolist()
         # each factor's spread at every scenario node, which a pricer starting from the state there
         # builds its level from (`pricing.LogVar2FJKit.carried`)
@@ -6671,7 +6670,7 @@ class LogVar2FJImpliedSpotModel(StochasticProcess):
                         rows.append((a, b, int(bucket[a])))
                     a = b
             self.pieces.append(rows)
-        self.loadings = self.bridge(wide, shared)
+        self.loadings = self.bridge(self.wide, shared)
         self.n_extra = 0 if self.gaussian else sum(max(len(x) - 1, 0) for x in self.pieces)
         if self.n_extra:
             logging.info('%s: a calendar bucket knot cuts %d scenario intervals, whose SECOND '
@@ -6688,6 +6687,15 @@ class LogVar2FJImpliedSpotModel(StochasticProcess):
     def row_years(self, ref_date, time_grid, shared):
         """Each scenario row's years since the row before, the clock the walk runs on."""
         return np.diff(np.insert(time_grid.time_grid_years, 0, 0.0))
+
+    def level(self, start):
+        """`(L*, spread)` on the clock: the level the slow factor reverts to at each step time,
+        `L*(u) = log xi(u) - Var(u)/2`, and each factor's spread `Var`, `[2, n+1]`, built from
+        `start`, the `(Var l, Var s)` the state holds at the grid's first node: none at rest, the
+        outer path's at a fork's node, so a fork reverts to the outer's own level."""
+        spread = utils.LogVar2FJ.state_variance(
+            dict(self.params, Sigma_S=self.levers['Sigma_S']), self.wide, start)
+        return (self.log_xi - 0.5 * spread.sum(0)).to(self.deltas.dtype), spread
 
     def bridge(self, wide, shared):
         """Each daily step's loading on its own scenario interval's OU transition, `[2, n]` in the
@@ -6779,6 +6787,9 @@ class LogVar2FJImpliedSpotModel(StochasticProcess):
         start = [shared_mem.t_Scenario_Buffer.get((self.factor_key, x + mode)) for x in ('ell0_', 's0_')]
         l, s = (torch.zeros(batch, dtype=Z.dtype, device=Z.device) + (
             x if y is None else y.reshape(list(y.shape) + [1] * (Z.ndim - 1 - y.dim()))) for x, y in zip(self.state0(), start))
+        # and continues the spread the outer built to its node, the first of its seeded node series
+        seeded = shared_mem.t_Scenario_Buffer.get((self.factor_key, 'lv_spread'))
+        curve = self.curve if mode == 'outer' or seeded is None else self.level(seeded[0])[0]
         M, var, ell, fast, drawn = [], [], [], [], 0
         for j, rows in enumerate(self.pieces):
             m, v = torch.zeros_like(l), torch.zeros_like(l)
@@ -6796,7 +6807,7 @@ class LogVar2FJImpliedSpotModel(StochasticProcess):
                         self.segment, seed + a // step, a % step, shape, mirror,
                         dict(self.params, **{x: self.levers[x][a:b]
                                              for x in pricing.LogVar2FJKit.step_names}),
-                        self.curve[a:b + 1], self.deltas[a:b], l, s,
+                        curve[a:b + 1], self.deltas[a:b], l, s,
                         self.loadings[:, a:b], free, node[:, j])
                     m, clock, a = m + dm, clock + dA, b
                 mix = None if self.gaussian else (u[j] if not piece else extra[drawn])
@@ -6818,8 +6829,10 @@ class LogVar2FJImpliedSpotModel(StochasticProcess):
         self.last_state = [x.detach() for x in state]
         for name, value in zip(('lv_ell', 'lv_s'), state):
             shared_mem.t_Scenario_Buffer[(self.factor_key, name)] = value.unsqueeze(1)
-        shared_mem.t_Scenario_Buffer[(self.factor_key, 'lv_days')] = self.days
-        shared_mem.t_Scenario_Buffer[(self.factor_key, 'lv_spread')] = self.spread
+        if mode == 'outer':
+            # the node series the state is read on; a fork reads the outer's, which it continues
+            shared_mem.t_Scenario_Buffer[(self.factor_key, 'lv_days')] = self.days
+            shared_mem.t_Scenario_Buffer[(self.factor_key, 'lv_spread')] = self.spread
         return path
 
     @classmethod
@@ -6844,10 +6857,13 @@ class LogVar2FJImpliedSpotModel(StochasticProcess):
         return [(block, REVEAL_SUFFICIENT), (price, REVEAL_CONTINUOUS)]
 
     def inner_fork_seed(self, factor_key, outer_buf, t, leaves=None):
-        """The outer path's `(ell_t, s_t)`, which the OSS kit's walk starts its row from instead of
-        re-seeding it at `(L*(t_row), 0)` - the carried state phase 3 adds."""
-        return {(factor_key, name): outer_buf[(factor_key, series)][t].reshape(-1)
-                for name, series in (('ell0_inner', 'lv_ell'), ('s0_inner', 'lv_s'))}
+        """The outer path's `(ell_t, s_t)`, which the fork's walk starts from, and the outer's node
+        series from the fork's node on, `lv_days` and `lv_spread`, as they stand: the walk continues
+        the spread there, and a pricer row in the fork reads the forked state on them."""
+        return {**{(factor_key, name): outer_buf[(factor_key, series)][t].reshape(-1)
+                   for name, series in (('ell0_inner', 'lv_ell'), ('s0_inner', 'lv_s'))},
+                **{(factor_key, name): outer_buf[(factor_key, name)][t:]
+                   for name in ('lv_days', 'lv_spread')}}
 
     def outer_reseed(self):
         """t=0 state for the next outer run's burn-in: this run's terminal pair."""
@@ -6975,13 +6991,17 @@ class LogVar2FJSpotModel(LogVar2FJImpliedSpotModel):
     def precalculate(self, ref_date, time_grid, tensor, shared, process_ofs, implied_tensor=None):
         """The parent's walk at the constant level, and the filter's step over each scenario row."""
         super().precalculate(ref_date, time_grid, tensor, shared, process_ofs, implied_tensor)
-        self.curve = torch.full_like(self.curve, float(self.param['L']))
         self.coef = [tuple(np.concatenate(LogVar2FJCalibration.ou_pair(self.param, x)).tolist())
                      + (x, float(self.param['Sigma_U']) ** 2) for x in self.years]
 
     def row_years(self, ref_date, time_grid, shared):
         """Each row's market days in years, as the fit's archive and a replay count them."""
         return utils.trading_clock(ref_date, time_grid, shared.business_day)[1] * float(self.param['Calibration_DT_Years'])
+
+    def level(self, start):
+        """The constant `L` the slow factor reverts to, whatever spread the state holds."""
+        curve, spread = super().level(start)
+        return torch.full_like(curve, float(self.param['L'])), spread
 
     def state0(self):
         return float(self.param['Ell0']), float(self.param['S0'])
@@ -7023,10 +7043,6 @@ class LogVar2FJSpotModel(LogVar2FJImpliedSpotModel):
             buf[(key, 'ell0_' + mode)] = (f[1] + l21 * z[0].double()
                                           + utils.sqrt_or_zero(f[4] - l21 * l21) * z[1].double()).to(z.dtype)
         path = super().generate(shared_mem)
-        # the day grid and the spread an equity's or an FX rate's OSS pricer reads its carried state
-        # on: no commodity pricer reads either, and a fork publishes only batch-last series
-        for name in ('lv_days', 'lv_spread'):
-            buf.pop((key, name))
         ell, fast = (x.double() for x in self.last_state)
         seed = buf.get((key, 'lv_filter0_' + ('inner' if path.dim() > 2 else 'outer')))
         prior = list(self.prior0()) if seed is None else seed.double().reshape([5, -1] + [1] * (path.dim() - 2))

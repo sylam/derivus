@@ -718,10 +718,12 @@ value as the outer bundle does, its mark plus the cash the window pays from `t` 
 it, so a payment is no move (**Held by**
 `tests/test_action_space_and_artifact.py::test_a_payment_inside_a_fork_s_window_is_no_move_of_the_liability`).
 Every series, not every factor: a
-process's own `(key, kind)` publication (`basis_mu`) is read like a factor and needs the same grid;
-the fork's seeds are excluded by the same rule. The landing is **Held by**
-`tests/test_action_space_and_artifact.py::test_the_last_decision_s_fork_lands_on_a_terminal_of_no_market_time`.
-**Not gated:** no test forks a process series.
+process's own `(key, kind)` publication (`basis_mu`, `lv_ell`) is read like a factor and needs the
+same grid; the fork's seeds are excluded, and a seed may carry an outer series as it stands, which
+the fork reads unrepublished (the LogVar2FJ outer's node series, below). The landing is **Held by**
+`tests/test_action_space_and_artifact.py::test_the_last_decision_s_fork_lands_on_a_terminal_of_no_market_time`,
+a process series and a seeded outer series by
+`tests/test_logvar2fj_json.py::test_a_hedge_fork_prices_the_outer_s_own_law`.
 
 The copies are made once a run and precalculated again at every `t`, each on its own grid, so what a
 process derives from a grid it keeps under that grid
@@ -741,26 +743,39 @@ So a fork of `GBMAssetPriceTSModelImplied`, `HullWhite1FactorInterestRateModel` 
 The drift and quanto integrals of the three take the same origin. **Not gated:** no test reads a
 fork's mean under a sloped curve.
 
-The LogVar2FJ outer publishes its state on the tape (`lv_ell`, `lv_s`), its grid days (`lv_days`),
-each factor's spread at its nodes (`lv_spread`, the variance it has built from the walk's start) and
-a fork's seed (`ell0_inner`, `s0_inner`); `last_state`, which the hedge readers take, is that state
-detached. The series reach the pricer as theta (`pricing.oss_model_scalars` appends
+The LogVar2FJ outer publishes its state on the tape (`lv_ell`, `lv_s`) and, on an outer path, its
+node series: its grid days (`lv_days`) and each factor's spread at its nodes (`lv_spread`, the
+variance it has built from the walk's start); `last_state`, which the hedge readers take, is that
+state detached. The series reach the pricer as theta (`pricing.oss_model_scalars` appends
 `LogVar2FJKit.published`), never through `shared`, which `InnerMCRecompute` differentiates as a
 constant, so a CVA sensitivity runs through a carried row into the outer walk (**Held by**
 `tests/test_logvar2fj_json.py::test_the_cva_gradient_reaches_the_outer_walk_through_the_carried_state`,
 a European, and
 `::test_the_cva_gradient_of_an_autocall_is_its_frozen_decision_bump_off_the_correction`, an
 autocall whose decisions the suppressed boundary correction leaves frozen).
-`LogVar2FJKit.carried` reads the seed, else the state and the spread at the row's node, else
-re-seeds at `(L*(t_row), 0)`, leaving other documents unaffected. A carried row's level starts its
-Jensen term from that spread (`utils.LogVar2FJ.state_variance`), so the row reads ξ as the outer does
-and `E_0[D(0,t) V_t] = V_0` holds at the row in a run whose unmodelled curves roll forward
+`LogVar2FJKit.carried` reads the state and the spread at the row's node, else re-seeds at
+`(L*(t_row), 0)`, leaving other documents unaffected. A carried row's level starts its Jensen term
+from that spread (`utils.LogVar2FJ.state_variance`), so the row reads ξ as the outer does and
+`E_0[D(0,t) V_t] = V_0` holds at the row in a run whose unmodelled curves roll forward
 (`NoModel: RiskNeutral`) (**Held by**
 `tests/test_logvar2fj_json.py::test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law`,
-a 1m and a 1y row); a fork's seed is read at rest, as the forked walk builds its own level from rest
-at the seed (**Not gated**). Under `Constant` a sloped static curve is held in tenor, so the row's
-forward is short by `(f(t,T) - z(T-t))(T-t)` and an option reads that through its elasticity
+a 1m and a 1y row). Under `Constant` a sloped static curve is held in tenor, so the row's forward is
+short by `(f(t,T) - z(T-t))(T-t)` and an option reads that through its elasticity
 ([theory](../theory/stochastic_volatility.md#one-walk-three-readers)).
+
+A hedge fork of the outer (`LogVar2FJImpliedSpotModel.inner_fork_seed`) seeds each outer path's
+`(ell_t, s_t)` and the outer's node series from the fork's node on, as they stand. The forked walk
+starts from that state, reads its curves on the base calendar (above) and builds its level from the
+spread there (`LogVar2FJImpliedSpotModel.level`), so it reverts to the outer's own level and its
+law is the outer's conditional one; it publishes its state alone. A pricer row in the fork reads the
+forked rows of the republished state on the seeded node series (`LogVar2FJKit.published`), the
+inner path's own state at each node and the outer's spread there, so
+`E[D(t,t+h) V_{t+h} | F_t] = V_t` across the fork (**Held by**
+`tests/test_logvar2fj_json.py::test_a_hedge_fork_prices_the_outer_s_own_law`, an `EquityPrice`
+on a week's fork). An `FxRate` forks on the same seeds (**Held by**
+`::test_a_hedge_fork_of_a_logvar2fj_fx_rate_runs`, that it runs). The commodity
+`LogVar2FJSpotModel` forks the same way, its level the constant `L` whatever the spread (**Held
+by** `tests/test_logvar2fj_spot.py::test_a_fork_starts_from_the_outer_path_s_state`).
 
 ### The LogVar2FJ outer {#logvar2fj-outer}
 
