@@ -1006,6 +1006,19 @@ class DiffSolver:
         fake P&L from. A dead contract's move is forced to 0; `live_i` says the contract still
         trades at t (`Bundle.marked`)."""
         inner = self.bundle.inner_mc(t, self.nxt[t] if landing is None else landing)
+        if logging.getLogger().isEnabledFor(logging.DEBUG):
+            # each outer path's liability and market state at t, and their moments over its draws
+            # at the landing, which the fork's conditional law is read off; days from the base date
+            to = self.nxt[t] if landing is None else landing
+            rows = [t] + torch.as_tensor(to).reshape(-1).tolist()
+            m1 = inner['market_t1'].detach().double()
+            logging.debug('FORK %d %r', t, {
+                'days': [self.bundle.time_grid_days_cpu[self.bundle.initial_time_index + r]
+                         for r in rows],
+                'L_t': inner['L_t'].detach().double().mean(-1).tolist(),
+                'L_t1': inner['L_t1'].detach().double().mean(-1).tolist(),
+                'market_t': inner['market_t'].detach().double().tolist(),
+                'mean': m1.mean(1).tolist(), 'var': m1.var(1, correction=0).tolist()})
         F_t = torch.stack([self.tradables_sim[ref][t] for ref in self.aspace.hedges], dim=-1)  # (B_outer, n_hedge)
         F_t1 = torch.stack([inner["F_t1"][ref] for ref in self.aspace.hedges], dim=-1)  # ([m,] B_outer, B_inner, n_hedge)
         live = self.bundle.marked(t, self.aspace.hedges)                                      # (n_hedge,)

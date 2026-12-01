@@ -810,6 +810,127 @@ def test_an_implied_fx_rate_forks_on_curves_no_model_moves():
     assert math.isfinite(_v0(_run(cfg)))
 
 
+def _rising(start, end):
+    """A vol curve rising linearly over half a year from `start` to `end`, flat after it."""
+    return {'.Curve': {'meta': [], 'data': [[0.0, start], [0.5, end]]}}
+
+
+def _sigma_squared(curve, a, b, decay=0.0):
+    """`int_a^b exp(-decay (b - u)) sigma_i(u) sigma_j(u) du` for `curve` a pair of `_rising`
+    curves, each piecewise linear and flat beyond its knots, on a grid fine past 1e-9."""
+    u = np.linspace(a, b, 20001)
+    knots = [np.asarray(c['.Curve']['data'], dtype=float) for c in curve]
+    y = np.exp(-decay * (b - u)) * np.prod([np.interp(u, k[:, 0], k[:, 1]) for k in knots], axis=0)
+    return float(np.sum(0.5 * (y[1:] + y[:-1]) * np.diff(u)))
+
+
+#: a rate curve nobody reads, at a level no other column of the fixture's reveal takes
+LONE_TENORS = np.array([0.0027397, 0.5, 1.0, 5.0, 10.0])
+LONE_CURVE = {'Currency': 'ZAR', 'Day_Count': 'ACT_365', 'Sub_Type': '',
+              'Curve': {'.Curve': {'meta': [], 'data': [[x, 500.0] for x in LONE_TENORS]}}}
+#: each process reading a vol curve of calendar time: the factor it simulates beside the fixture's
+#: world, read by nothing else, its `Price Factors`, its `Price Models` and its column's level
+CALENDAR_FORKS = {
+    'GBMAssetPriceTSModelImplied': ('FxRate.ZAR', {
+        'GBMAssetPriceTSModelParameters.ZAR': {
+            'Quanto_FX_Volatility': None, 'Quanto_FX_Correlation': 0.0, 'Vol': _rising(0.05, 0.55)},
+        'FxRate.ZAR': {'Domestic_Currency': 'USD', 'Interest_Rate': 'ZAR-SWAP.ZAR-USD-BASIS',
+                       'Spot': 1.0e4}}, {}, 1.0e4),
+    'HullWhite1FactorInterestRateModel': ('InterestRate.ZAR-SWAP', {
+        'InterestRate.ZAR-SWAP': LONE_CURVE}, {'HullWhite1FactorInterestRateModel.ZAR-SWAP': {
+            'Alpha': 0.5, 'Lambda': 0.0, 'Sigma': _rising(0.002, 0.04),
+            'Quanto_FX_Correlation': 0.0, 'Quanto_FX_Volatility': None}}, 500.0),
+    'HullWhite2FactorImpliedInterestRateModel': ('InterestRate.ZAR-SWAP', {
+        'InterestRate.ZAR-SWAP': LONE_CURVE,
+        'HullWhite2FactorModelParameters.ZAR-SWAP': {
+            'Alpha_1': 0.1, 'Alpha_2': 1.5, 'Correlation': -0.5, 'Sigma_1': _rising(0.002, 0.04),
+            'Sigma_2': _rising(0.001, 0.03), 'Quanto_FX_Correlation_1': 0.0,
+            'Quanto_FX_Correlation_2': 0.0, 'Quanto_FX_Volatility': _rising(0.0, 0.0)}}, {
+        'HullWhite2FactorImpliedInterestRateModel.ZAR-SWAP': {'Lambda_1': 0.0, 'Lambda_2': 0.0}},
+        500.0)}
+
+
+def _fork_variance(process, t, h):
+    """The variance over [t, t + h] calendar days `process` simulates on its `CALENDAR_FORKS`
+    factor read from the base date: of the log spot, or of each zero rate of `LONE_CURVE`."""
+    _, factors, models, _ = CALENDAR_FORKS[process]
+    if process == 'GBMAssetPriceTSModelImplied':
+        vol = factors['GBMAssetPriceTSModelParameters.ZAR']['Vol']
+        return _sigma_squared([vol, vol], t / 365.25, (t + h) / 365.25)
+    if process == 'HullWhite1FactorInterestRateModel':
+        block = models['HullWhite1FactorInterestRateModel.ZAR-SWAP']
+        alpha, sigma, rho = (block['Alpha'],), (block['Sigma'],), ((1.0,),)
+    else:
+        block = factors['HullWhite2FactorModelParameters.ZAR-SWAP']
+        alpha, sigma = (block['Alpha_1'], block['Alpha_2']), (block['Sigma_1'], block['Sigma_2'])
+        rho = ((1.0, block['Correlation']), (block['Correlation'], 1.0))
+    load = [-np.expm1(-a * LONE_TENORS) / a / LONE_TENORS for a in alpha]
+    return sum(rho[i][j] * load[i] * load[j] * _sigma_squared(
+        [sigma[i], sigma[j]], t / 365.0, (t + h) / 365.0, alpha[i] + alpha[j])
+        for i in range(len(alpha)) for j in range(len(alpha)))
+
+
+def _calendar_cfg(process):
+    """The training document, 8 outer paths of 64 draws a batch from the calibrated start, with
+    `process` simulating its `CALENDAR_FORKS` factor beside the fixture's world, every other rate
+    and spot static."""
+    factor, factors, models, _ = CALENDAR_FORKS[process]
+    cfg = _cfg(seed=7, batch=16, inner=64)
+    calc = cfg['Calc']['Calculation']
+    calc['Hedging_Problem']['Randomize_Initial_State'] = 'No'
+    calc['Scenario_Factors'] = [factor]
+    kind, name = factor.split('.', 1)
+    if kind == 'FxRate':
+        # the book's marks converted into rand reach the rate and the curves it carries on
+        calc['Currency'] = name
+    market = cfg['Calc']['MergeMarketData']['ExplicitMarketData']
+    market['Price Factors'].update(factors)
+    market.setdefault('Price Models', {}).update(models)
+    market['Model Configuration'] = {'.ModelParams': {
+        'modeldefaults': {'FxRate': '', 'InterestRate': ''},
+        'modelfilters': {kind: [[['ID', name], process]]}}}
+    return cfg
+
+
+def _calendar_ratios(process, messages):
+    """Per fork in the `FORK` debug `messages` and per column of the factor, the variance its
+    draws realise to the landing over `_fork_variance`, both off the fork's own days."""
+    factor, _, _, level = CALENDAR_FORKS[process]
+    ratios = []
+    for message in messages:
+        if message.startswith('FORK '):
+            fork = ast.literal_eval(message.split(' ', 2)[2])
+            x, mean, var = (np.asarray(fork[k]) for k in ('market_t', 'mean', 'var'))
+            col = np.flatnonzero((x[0] > level / np.e) & (x[0] < level * np.e))
+            spot = factor.startswith('FxRate')
+            assert len(col) == (1 if spot else len(LONE_TENORS)), (process, x[0])
+            seen = (np.log1p(var[:, col] / mean[:, col] ** 2) if spot else var[:, col]).mean(0)
+            day, landing = fork['days'][0], fork['days'][-1]
+            ratios.append(seen / _fork_variance(process, day, landing - day))
+    return np.concatenate(ratios)
+
+
+@pytest.mark.parametrize('process', sorted(CALENDAR_FORKS))
+def test_a_fork_reads_its_curves_of_time_from_its_own_date(process, caplog):
+    """A fork at day t of a process whose vol is a curve of calendar time reads it from t: over
+    its market day to the landing h, the variance its draws realise is the base curve's over
+    [t, t + h], each fork's own `FORK` debug line's - for the implied term-structure GBM the
+    integral of sigma^2, for each zero rate of the one-factor Hull-White the integral of sigma^2
+    decayed by twice the reversion times B(tau)^2 / tau^2, and of the two-factor one the four
+    cross terms of that, weighted by rho_ij. Every vol rises tenfold or more over half a year and
+    the swept decisions sit a hundred days on, where a curve read from the fork's own day 0 is a
+    fraction of it. HOLDS within 3% for each, the mean over the sweep's forks and the curve's
+    rates of the ratio of the variance seen to the closed form.
+
+    Killing mutation: the curves read from the fork's day 0 (`integrate_piecewise_linear` handed
+    no `origin`)."""
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        _run(_calendar_cfg(process))
+    ratios = _calendar_ratios(process, [r.getMessage() for r in caplog.records])
+    assert len(ratios) >= 10 and abs(ratios.mean() - 1.0) < 0.03, (len(ratios), ratios.mean())
+
+
 def _logwealth(cfg):
     """`cfg` under the LogWealth objective. The fixture's twelve-path, five-iteration fit ruins its
     held-out batch under the growth reward (V_0 0.07 to 0.17 nats against a held-out greedy utility

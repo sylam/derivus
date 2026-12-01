@@ -332,6 +332,7 @@ class ScenarioTimeGrid(object):
         self.scen_time_grid = scen_grid[:offset]
         self.time_grid_years = self.scen_time_grid / utils.DayCount.DAYS_IN_YEAR
         self.scenario_grid = global_time_grid.scenario_grid[:offset]
+        self.origin = global_time_grid.origin
 
 
 class Calculation(object):
@@ -4031,7 +4032,11 @@ class HedgeMonteCarlo(CreditMonteCarlo):
         B_outer = outer_scenario_buffer[self._primary].shape[-1]
         B_inner = shared_mem.simulation_sub_batch
         t_days = int(self.time_grid.scen_time_grid[t])
-        inner_time_grid = self.time_grid.truncate_to(base_date, t_days)
+        # THE WINDOW: inner grid truncated to t and the rows to the landing, the last row the fork
+        # reads its marks on, so the AAD tape stays bounded
+        at = np.asarray(landing) - t
+        ahead = int(at.max())
+        inner_time_grid = self.time_grid.truncate_to(base_date, t_days, ahead + 1)
 
         # terminal / past-end: no inner horizon, so nothing to price. The DP sweep uses the
         # closed-form V_T there
@@ -4042,20 +4047,7 @@ class HedgeMonteCarlo(CreditMonteCarlo):
         # so the same `t` indexes both the scenario buffer and the mtm grid.
         cutoff_idx = t
         inner_base_date = base_date + pd.Timedelta(days=t_days)
-
-        # THE WINDOW: inner grid truncated to t and the rows to the landing, the last row the fork
-        # reads its marks on, so the AAD tape stays bounded
-        dates = sorted(inner_time_grid.scenario_dates)
-        at = np.asarray(landing) - t
-        ahead = int(at.max())
         window_end_idx = min(cutoff_idx + ahead, self.time_grid.mtm_time_grid.size - 1)
-        if inner_time_grid.scen_time_grid.size > ahead + 1:
-            kept = set(dates[:ahead + 1])
-            inner_time_grid = utils.TimeGrid(
-                kept,
-                kept & set(inner_time_grid.mtm_dates),
-                kept & set(inner_time_grid.base_MTM_dates))
-            inner_time_grid.set_base_date(inner_base_date)
 
         # generation, stuffing, pricing and extraction all at `B_outer x B_inner` flat, ONE pass
         B_flat = B_outer * B_inner

@@ -728,6 +728,19 @@ process derives from a grid it keeps under that grid
 (`HullWhite2FactorImpliedInterestRateModel.read_cache`) (**Held by**
 `tests/test_model_interchangeability.py::test_a_solve_forks_a_two_factor_curve_on_each_inner_grid`).
 
+A fork's grid (`utils.TimeGrid.truncate_to`, which also cuts its window) counts its days from the
+fork's day and carries `origin`, the days that day stands after the base date; an outer grid's is 0.
+A process reads every curve of calendar time at its row's own day, its grid's time plus the origin:
+a vol curve integrated over `[origin, origin + t]` (`integrate_piecewise_linear`, in the factor's
+own day count for a rate, `accrued_origin`), the LogVar2FJ curves at the walk's days, and a static
+curve under `NoModel: RiskNeutral` rolled forward from the base date in the carry (`step_carry`).
+So a fork of `GBMAssetPriceTSModelImplied`, `HullWhite1FactorInterestRateModel` or
+`HullWhite2FactorImpliedInterestRateModel` realises the base curve's variance over its window
+(**Held by**
+`tests/test_action_space_and_artifact.py::test_a_fork_reads_its_curves_of_time_from_its_own_date`).
+The drift and quanto integrals of the three take the same origin. **Not gated:** no test reads a
+fork's mean under a sloped curve.
+
 The LogVar2FJ outer publishes its state on the tape (`lv_ell`, `lv_s`), its grid days (`lv_days`),
 each factor's spread at its nodes (`lv_spread`, the variance it has built from the walk's start) and
 a fork's seed (`ell0_inner`, `s0_inner`); `last_state`, which the hedge readers take, is that state

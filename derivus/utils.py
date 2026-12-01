@@ -1771,6 +1771,10 @@ class DealTimeDependencies(object):
 
 # calculation time grid
 class TimeGrid(object):
+    #: The days from the base date the market is quoted on to this grid's own: a fork's grid
+    #: (`truncate_to`) starts that far into the calendar a process reads its curves of time on.
+    origin = 0
+
     def __init__(self, scenario_dates, MTM_dates, base_MTM_dates):
         self.scenario_dates = scenario_dates
         self.base_MTM_dates = base_MTM_dates
@@ -1836,15 +1840,18 @@ class TimeGrid(object):
                 currency_lookup[settlement_dates] = np.arange(len(settlement_dates))
                 self.CurrencyMap.setdefault(currency, currency_lookup)
 
-    def truncate_to(self, original_base_date, t_days):
-        """A new TimeGrid covering [t_days, T] of the original, base shifted forward by t_days -
-        the truncated horizon a nested simulation starts from at an outer timestep.
-        `original_base_date` is the caller's responsibility: TimeGrid does not store its own."""
+    def truncate_to(self, original_base_date, t_days, rows=None):
+        """A new TimeGrid covering [t_days, T] of the original, or its first `rows` scenario dates,
+        base shifted forward by t_days and its `origin` with it - the truncated horizon a nested
+        simulation starts from at an outer timestep. `original_base_date` is the caller's
+        responsibility: TimeGrid does not store its own."""
         new_base_date = original_base_date + pd.Timedelta(days=int(t_days))
-        new_scenario_dates = [d for d in sorted(self.scenario_dates) if d >= new_base_date]
-        new_mtm_dates = [d for d in sorted(self.mtm_dates) if d >= new_base_date]
+        new_scenario_dates = [d for d in sorted(self.scenario_dates) if d >= new_base_date][:rows]
+        new_mtm_dates = [d for d in sorted(self.mtm_dates) if d >= new_base_date
+                         and (rows is None or d in new_scenario_dates)]
         new_base_mtm = [d for d in self.base_MTM_dates if d in new_mtm_dates]
         new_grid = TimeGrid(new_scenario_dates, new_mtm_dates, new_base_mtm)
+        new_grid.origin = self.origin + int(t_days)
         if new_scenario_dates:
             new_grid.set_base_date(new_base_date)
         else:

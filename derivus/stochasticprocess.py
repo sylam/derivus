@@ -31,18 +31,21 @@ from .schema import F, REQUIRED, declared_defaults
 from .instruments import get_fx_zero_rate_factor, get_equity_zero_rate_factor, get_dividend_rate_factor
 
 
-def piecewise_linear(t, tenor, values, shared):
+def piecewise_linear(t, tenor, values, shared, origin=0.0):
+    """The curve (`tenor`, `values`) over the pieces between the points `t`, which start `origin`
+    into the time it is quoted on: each piece's length, its value at its start and its slope."""
+    at = t + origin
     if isinstance(values, np.ndarray):
         # no tensors needed - don't even bother caching
         dt = np.diff(t)
-        interp = np.interp(t, tenor, values)
+        interp = np.interp(at, tenor, values)
         return dt, interp[:-1], np.diff(interp) / dt
     else:
-        key_code = ('piecewise_linear', values.data_ptr(), id(tenor), t.tobytes())
+        key_code = ('piecewise_linear', values.data_ptr(), id(tenor), at.tobytes())
 
     if key_code not in shared.t_PreCalc:
         dt = values.new(np.diff(t))
-        interp = utils.interpolate_tensor(t, tenor, values)
+        interp = utils.interpolate_tensor(at, tenor, values)
         grad = (interp[1:] - interp[:-1]) / dt
         shared.t_PreCalc[key_code] = (dt, interp[:-1], grad)
 
@@ -130,26 +133,35 @@ def start_of_return(index, source):
     return source[at - 1]
 
 
-def integrate_piecewise_linear(fn, shared, time_grid, tenor1, val1, tenor2=None, val2=None):
+def integrate_piecewise_linear(fn, shared, time_grid, tenor1, val1, tenor2=None, val2=None,
+                               origin=0.0):
+    """`fn` integrated over [0, t] for each `t` of `time_grid`, the curves (`tenor`, `val`)
+    piecewise linear in the time they are quoted on, which the grid starts `origin` into: a fork's
+    does (`utils.TimeGrid.origin`), and reads each curve from there."""
     def final_integration_points(only_np, int_points, interp_value):
         # return all but last point and make a tensor if necessary
         return int_points[:-1] if only_np else shared.t_PreCalc.setdefault(
             ('integration', tuple(int_points[:-1])), interp_value.new(int_points[:-1]))
 
+    def knots(tenor):
+        # a curve's own knots inside the grid, counted from the grid's start
+        inside = tenor - origin
+        return inside[(inside > 0.0) & (inside < max_time)]
+
     t = np.union1d(0.0, time_grid)
     np_only = isinstance(val1, np.ndarray)
     max_time = time_grid.max()
-    integration_points = np.union1d(t, tenor1[:tenor1.searchsorted(max_time)])
+    integration_points = np.union1d(t, knots(tenor1))
 
     if val2 is not None:
-        integration_points = np.union1d(integration_points, tenor2[:tenor2.searchsorted(max_time)])
-        _, interp_val1, m1 = piecewise_linear(integration_points, tenor1, val1, shared)
-        dt, interp_val2, m2 = piecewise_linear(integration_points, tenor2, val2, shared)
+        integration_points = np.union1d(integration_points, knots(tenor2))
+        _, interp_val1, m1 = piecewise_linear(integration_points, tenor1, val1, shared, origin)
+        dt, interp_val2, m2 = piecewise_linear(integration_points, tenor2, val2, shared, origin)
         np_only = np_only and isinstance(val2, np.ndarray)
         t_integration_points = final_integration_points(np_only, integration_points, interp_val1)
         int_fn = fn(t_integration_points, interp_val1, interp_val2, dt, m1, m2)
     else:
-        dt, interp_val, m = piecewise_linear(integration_points, tenor1, val1, shared)
+        dt, interp_val, m = piecewise_linear(integration_points, tenor1, val1, shared, origin)
         t_integration_points = final_integration_points(np_only, integration_points, interp_val)
         int_fn = fn(t_integration_points, interp_val, dt, m)
 
@@ -162,6 +174,13 @@ def integrate_piecewise_linear(fn, shared, time_grid, tenor1, val1, tenor2=None,
             return integral
         else:
             return integral[integration_points.searchsorted(time_grid)]
+
+
+def accrued_origin(factor, ref_date, time_grid):
+    """The years `factor`'s day count accrues from the base date to `ref_date`, where `time_grid`
+    starts its `origin` days on: the time `integrate_piecewise_linear` reads its curves from."""
+    days = time_grid.origin
+    return factor.get_day_count_accrual(ref_date - pd.Timedelta(days=days), days)
 
 
 # Hull white analytic integrals for 1 and 2 factor models (assuming piecewise linear vols)
@@ -531,14 +550,18 @@ class StochasticProcess(object):
 
     def step_carry(self, ref_date, time_grid, shared):
         """The steps from today over the scenario dates (`delta_scen_t`), the grid each step's curves
-        are read on, today then every step's start (`scen_grid`), and `carry_days`, each step carried
-        between its two ends' spot dates: the quote is the price for delivery on its spot date."""
+        are read on, today then every step's start (`scen_grid`), its day the base calendar's, and
+        `carry_days`, each step carried between its two ends' spot dates: the quote is the price for
+        delivery on its spot date."""
         self.delta_scen_t = np.diff(np.insert(time_grid.scen_time_grid, 0, 0)).reshape(-1, 1)
         today = time_grid.scenario_grid[:1].copy()
         today[:, utils.TIME_GRID_MTM] = 0.0
         self.scen_grid = np.vstack([today, time_grid.scenario_grid[:-1]])
         self.carry_days = utils.spot_carry(shared.spot_lag(self.factor_key, ref_date), self.delta_scen_t,
                                            self.scen_grid[:, utils.TIME_GRID_MTM].reshape(-1, 1))
+        # a static curve under `NoModel: RiskNeutral` rolls forward from the base date, which a
+        # fork's grid starts `origin` days after
+        self.scen_grid[:, utils.TIME_GRID_MTM] += time_grid.origin
 
     def carry(self, shared_mem, batch):
         """`(r - q)` integrated over each scenario step between the spot dates of its two ends, off
@@ -884,8 +907,11 @@ class GBMAssetPriceTSModelImplied(StochasticProcess):
         self.z_offset = process_ofs
         self.scenario_horizon = time_grid.scen_time_grid.size
         vol_tenor = self.implied.param['Vol'].array[:, 0]
+        # both vol curves are of time from the base date, a fork's grid starting `origin` days on
+        origin = time_grid.origin / utils.DayCount.DAYS_IN_YEAR
         self.V = torch.unsqueeze(integrate_piecewise_linear(
-            calc_vol, shared, time_grid.time_grid_years, vol_tenor, implied_tensor['Vol']), dim=1)
+            calc_vol, shared, time_grid.time_grid_years, vol_tenor, implied_tensor['Vol'],
+            origin=origin), dim=1)
         # per-step incremental vol, anchored at V(0)=0: the base date's own row is a step of no
         # length, where `sqrt`'s infinite derivative would make a second derivative NaN
         self.delta_vol = utils.sqrt_or_zero(self.V - nnf.pad(self.V[:-1], (0, 0, 1, 0)))
@@ -896,9 +922,9 @@ class GBMAssetPriceTSModelImplied(StochasticProcess):
         if self.factor_type == 'EquityPrice' and self.quanto_fx_tenor is not None \
                 and 'Quanto_FX_Correlation' in implied_tensor:
             self.C = torch.unsqueeze(integrate_piecewise_linear(
-                cal_quanto_fx_vol, shared, time_grid.time_grid_years,
-                vol_tenor, implied_tensor['Vol'], self.quanto_fx_tenor, implied_tensor['Quanto_FX_Volatility']),
-                dim=1)
+                cal_quanto_fx_vol, shared, time_grid.time_grid_years, vol_tenor,
+                implied_tensor['Vol'], self.quanto_fx_tenor, implied_tensor['Quanto_FX_Volatility'],
+                origin=origin), dim=1)
             self.rho = implied_tensor['Quanto_FX_Correlation']
         else:
             self.C = 0.0
@@ -1183,7 +1209,8 @@ class HullWhite2FactorImpliedInterestRateModel(StochasticProcess):
                 self.implied.param['Quanto_FX_Volatility'].array[:, 1], dtype=torch.float64)
 
             self.cache = {'grid': time_grid, 'time_grid_years': time_grid_years,
-                          't': tensor.new(time_grid_years.reshape(-1, 1))}
+                          't': tensor.new(time_grid_years.reshape(-1, 1)),
+                          'origin': accrued_origin(self.factor, ref_date, time_grid)}
         return self.cache['time_grid_years'], self.cache['t']
 
     def forward_cache(self, tensor, shared):
@@ -1202,6 +1229,7 @@ class HullWhite2FactorImpliedInterestRateModel(StochasticProcess):
         integrates H and I as well, ahead of J, and leaves `rho J` to `precalculate`, which builds
         it beside A(t,T): the order the simulation's gradient sums in."""
         time_grid_years, _ = self.read_cache(ref_date, time_grid, tensor, process_ofs)
+        origin = self.cache['origin']
         alpha = [hw_alpha_floor(implied_tensor['Alpha_1'][0].type(torch.float64)),
                  hw_alpha_floor(implied_tensor['Alpha_2'][0].type(torch.float64))]
         corr = implied_tensor['Correlation'].type(torch.float64)
@@ -1210,14 +1238,16 @@ class HullWhite2FactorImpliedInterestRateModel(StochasticProcess):
         vols_tenor = [self.implied.param['Sigma_1'].array[:, 0],
                       self.implied.param['Sigma_2'].array[:, 0]]
         H = [integrate_piecewise_linear(
-            hw_calc_H(alpha[i], torch.exp), shared, time_grid_years, vols_tenor[i], vols[i])
-            for i in range(2)] if simulate else None
+            hw_calc_H(alpha[i], torch.exp), shared, time_grid_years, vols_tenor[i], vols[i],
+            origin=origin) for i in range(2)] if simulate else None
         I = [[integrate_piecewise_linear(
-            hw_calc_IJK(alpha[i], torch.exp), shared, time_grid_years, vols_tenor[i], vols[i], vols_tenor[j], vols[j])
+            hw_calc_IJK(alpha[i], torch.exp), shared, time_grid_years, vols_tenor[i], vols[i],
+            vols_tenor[j], vols[j], origin=origin)
             for j in range(2)] for i in range(2)] if simulate else None
         J = [[integrate_piecewise_linear(
             hw_calc_IJK(alpha[i] + alpha[j], torch.exp), shared,
-            time_grid_years, vols_tenor[i], vols[i], vols_tenor[j], vols[j]) for j in range(2)] for i in range(2)]
+            time_grid_years, vols_tenor[i], vols[i], vols_tenor[j], vols[j], origin=origin)
+            for j in range(2)] for i in range(2)]
         self.J, self.alpha, self.rho = J, alpha, [[1.0, corr], [corr, 1.0]]
         if not simulate:
             self.increments([self.rho[i][j] * J[i][j] for i, j in itertools.product(range(2), range(2))])
@@ -1260,7 +1290,8 @@ class HullWhite2FactorImpliedInterestRateModel(StochasticProcess):
 
             K = [integrate_piecewise_linear(
                 hw_calc_IJK(alpha[i], torch.exp), shared, time_grid_years,
-                vols_tenor[i], vols[i], quantofx[:, 0], t_quanto_vol) for i in range(2)]
+                vols_tenor[i], vols[i], quantofx[:, 0], t_quanto_vol, origin=self.cache['origin'])
+                for i in range(2)]
         else:
             quantofxcorr = [0.0, 0.0]
             K = [corr.new_zeros(time_grid_years.size) for i in range(2)]
@@ -1581,18 +1612,21 @@ class HullWhite1FactorInterestRateModel(StochasticProcess):
         quantofxcorr = self.param.get('Quanto_FX_Correlation', 0.0)
 
         vols = self.param['Sigma'].array
+        # both curves are of time from the base date, a fork's grid starting `origin` days on
+        origin = accrued_origin(self.factor, ref_date, time_grid)
 
         H = integrate_piecewise_linear(
-            hw_calc_H(alpha, np.exp), shared, time_grid_years, vols[:, 0], vols[:, 1])
+            hw_calc_H(alpha, np.exp), shared, time_grid_years, vols[:, 0], vols[:, 1],
+            origin=origin)
         I = integrate_piecewise_linear(
             hw_calc_IJK(alpha, np.exp), shared, time_grid_years,
-            vols[:, 0], vols[:, 1], vols[:, 0], vols[:, 1])
+            vols[:, 0], vols[:, 1], vols[:, 0], vols[:, 1], origin=origin)
         J = integrate_piecewise_linear(
             hw_calc_IJK(2.0 * alpha, np.exp), shared, time_grid_years,
-            vols[:, 0], vols[:, 1], vols[:, 0], vols[:, 1])
+            vols[:, 0], vols[:, 1], vols[:, 0], vols[:, 1], origin=origin)
         K = integrate_piecewise_linear(
             hw_calc_IJK(alpha, np.exp), shared, time_grid_years,
-            vols[:, 0], vols[:, 1], quantofx[:, 0], quantofx[:, 1])
+            vols[:, 0], vols[:, 1], quantofx[:, 0], quantofx[:, 1], origin=origin)
 
         BtT = hw_calc_B(alpha, factor_tenor)
         AtT = np.array([(BtT / alpha) * np.exp(-alpha * t) * (
@@ -6609,7 +6643,9 @@ class LogVar2FJImpliedSpotModel(StochasticProcess):
         self.years = self.row_years(ref_date, time_grid, shared)
         sub = utils.substep_schedule(self.years * self.steps_per_year)
         step = np.concatenate([np.array(x) for x in sub]) / self.steps_per_year
-        at = np.concatenate([[0.0], np.cumsum(step)])
+        # the clock's times on the base calendar the curves are of, a fork's grid `origin` days in
+        at = time_grid.origin / utils.DayCount.DAYS_IN_YEAR + np.concatenate(
+            [[0.0], np.cumsum(step)])
         # the clock, the curves read on it and the Jensen term in DOUBLE, cast ONCE into the job's
         # dtype (`HullWhite1FactorInterestRateModel.precalculate`'s pattern): the walk multiplies
         # and adds these and computes none of them
