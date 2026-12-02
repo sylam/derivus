@@ -391,8 +391,9 @@ export type XvaSet = {
   /** The currency THIS row's run reported in - not the open book's - and null on a row filed
    * before the run kept it. */
   currency: string | null;
-  /** The funding adjustment, a column of the SAME run - one CMC per set, so it shares this row's
-   * `as_of`, replay tuple and currency. Null on a done row means that row was filed before the
+  /** The funding adjustment, a column of the SAME unit of work per set, so it shares this row's
+   * `as_of`, replay tuple and currency; a set with a margin period of risk reads it off a run at
+   * both periods 0. Null on a done row means that row was filed before the
    * column existed, not that funding cost nothing: a book whose calculation states no funding
    * curve reads 0.0. */
   fva: number | null;

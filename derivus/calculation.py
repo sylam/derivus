@@ -1298,8 +1298,7 @@ class CreditMonteCarlo(Calculation):
                 deal.field.get('Reference'), deal.field['Liquidation_Period'],
                 deal.field['Settlement_Period']) for deal in self.config.walk_deals(holding=True)
                 if isinstance(deal, instruments.NettingCollateralSet)
-                and deal.collateralised(deal.field)
-                and deal.field['Liquidation_Period'] + deal.field['Settlement_Period'] > 0]
+                and deal.margined(deal.field)]
             if closing:
                 logging.warning(
                     'The FVA funds each netting set as the set reports it, so for the '

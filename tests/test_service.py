@@ -48,7 +48,7 @@ from fastapi.testclient import TestClient
 
 import derivus
 from derivus import service, spine, structures, utils
-from derivus.config import CustomJsonEncoder
+from derivus.config import CustomJsonEncoder, as_json
 from derivus.schema import deal_at
 from test_bloomberg_session import canned_terminal
 
@@ -8038,6 +8038,125 @@ def test_a_trade_beside_its_mirror_is_worth_nothing_on_every_path(tmp_path, monk
         charged[0]}
     assert len(days) > 1 and (flat['status'], flat['peaks']) == ('done', dict.fromkeys(
         ('EE', 'PFE_95'), {'value': 0.0, 'day': days[0]}))
+
+
+def margined_book(tmp_path):
+    """A funded book of three sets, each holding a call: NS_L collateralised stating a
+    `Liquidation_Period` of 10 alone, NS_S collateralised stating a `Settlement_Period` of 2 alone,
+    and NS_U uncollateralised."""
+    sets = [netting_set(reference, counterparty, [dict(VANILLA, Reference='OPT_' + reference)])
+            for reference, counterparty in (('NS_L', 'CPTY_A'), ('NS_S', 'CPTY_B'),
+                                            ('NS_U', 'CPTY_A'))]
+    for node, period in zip(sets, ({'Liquidation_Period': 10}, {'Settlement_Period': 2})):
+        deal = node['Instrument']['.Deal']
+        del deal['Liquidation_Period'], deal['Settlement_Period']
+        deal.update(Collateralized='True', **period)
+    return xva_book(tmp_path, sets)
+
+
+def exposure_of(results):
+    """What a set's row reads off a run's exposure profile (`exposure`), off its `Results`."""
+    return service.exposure(as_json(results['exposure_profile']))
+
+
+def test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0(tmp_path, monkeypatch):
+    """A SET WITH A MARGIN PERIOD OF RISK IS FUNDED AT BOTH PERIODS 0. NS_L, collateralised over a
+    `Liquidation_Period` of 10, and NS_S, over a `Settlement_Period` of 2 alone, each read `fva` off
+    their job (`xva_document`) at both periods 0, in process to the bit, and `cva`, `peaks` and
+    `after_collateral` off the job as written; the stamp names both plans. At zero thresholds and
+    both periods 0 a set holds its whole value from its first call, so it funds its value on the
+    base date over the grid's first step alone: under a tenth of what its closeout funds. NS_U,
+    uncollateralised, is one run under a stamp naming its plan alone. Recalced again with nothing
+    moved, nothing runs and the file stands to the byte; a row the file lost is written up from
+    the store as its run wrote it.
+
+    Killing mutations: the margin period read off `Liquidation_Period` alone, where NS_S funds its
+    closeout; the second job keeping the set's periods; the row's `cva` or `peaks` read off the
+    second run; a margined set stamped by its first plan alone.
+    """
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
+    path = margined_book(tmp_path).parent / service.XVA_FILE
+    try:
+        document = service.BOOK.read()[0]
+        first = recalc()
+        rows, filed = xva_rows(), path.read_bytes()
+        assert recalc() == first and path.read_bytes() == filed, 'an unmoved set ran again'
+        lost = json.loads(filed)
+        for reference in ('NS_L', 'NS_S'):
+            del lost['sets'][reference]
+        path.write_text(json.dumps(lost, indent=2), newline='\n')
+        assert recalc() == first
+        landed = json.loads(path.read_text())['sets']
+        stamps = {reference: CLIENT.get('/results/{}'.format(row['result_id'])).json()
+                  for reference, row in rows.items()}
+    finally:
+        service.BOOK = None
+
+    for _, node in service.netting_sets(document):
+        deal = node['Instrument']['.Deal']
+        reference, counterparty = deal['Reference'], deal['Credit_Support_Amounts']['Counterparty']
+        row, written = rows[reference], service.xva_document(document, node, counterparty)
+        ran = in_process(written).run_job()[1]['Results']
+        assert row['status'] == 'done', row['error']
+        assert (row['cva'], row['peaks'], row['after_collateral']) == (
+            float(ran['cva']), *(exposure_of(ran)[key] for key in ('peaks', 'after_collateral')))
+        stamp = {key: value for key, value in stamps[reference].items()
+                 if key not in ('status', 'tables', 'stats')}
+        assert row['result_id'] == derivus.content_hash(stamp) and row['plan_hash'] == stamp[
+            'plan_hash'] == derivus.content_hash(written)
+        filed_row = json.loads(filed)['sets'][reference]
+        assert dict(landed[reference], as_of=None) == dict(filed_row, as_of=None), reference
+        if reference == 'NS_U':
+            assert set(stamp) == {'plan_hash', 'values_hash', 'engine_version', 'seed',
+                                  'quasi_seed'}, stamp
+            assert row['fva'] == float(ran['fva'])
+            continue
+        zeroed = service.xva_document(document, dict(node, Instrument={'.Deal': dict(
+            deal, Liquidation_Period=0, Settlement_Period=0)}), counterparty)
+        funded = float(in_process(zeroed).run_job()[1]['Results']['fva'])
+        assert stamp['funding_plan_hash'] == derivus.content_hash(zeroed), reference
+        assert row['fva'] == funded and 10.0 * funded < float(ran['fva']), (
+            reference, row['fva'], funded, float(ran['fva']))
+
+
+def test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0(
+        tmp_path, monkeypatch):
+    """THE INCREMENT READS A MARGINED SET AS ITS ROW DOES. The seven-month call into NS_L, over a
+    `Liquidation_Period` of 10: `fva` with and without are, to the bit, those of the pair the book
+    with NS_L restated at both periods 0 composes (`xva_pair`), run in process, each under a tenth
+    of the closeout's; `cva` and every peak with and without are the pair's as written; and
+    booked, the set's row reads the increment's `with` - `cva`, `fva` and every peak.
+
+    Killing mutations: the increment's `fva` read off the runs as written; its `cva` or its peaks
+    read off the runs at both periods 0.
+    """
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
+    margined_book(tmp_path)
+    try:
+        answer = answered(deal=SHORT_CALL, parent_reference='NS_L')
+        booked = CLIENT.post('/book/deals', content=dump(
+            {'action': 'add', 'deal': SHORT_CALL, 'parent_reference': 'NS_L'}), headers=JSON).json()
+        assert booked['written'] is True, booked
+        recalc(['NS_L'])
+        row, document = xva_rows()['NS_L'], service.BOOK.read()[0]
+    finally:
+        service.BOOK = None
+
+    written, restated = service.xva_pair(document, booked['deal_path'])[0], json.loads(
+        json.dumps(document))
+    deal_at(restated, '0')['Instrument']['.Deal']['Liquidation_Period'] = 0
+    zeroed = service.xva_pair(restated, booked['deal_path'])[0]
+    assert (len(written), len(zeroed)) == (4, 2)
+    for side, ran, funded in zip(('with', 'without'), *(
+            [in_process(job).run_job()[1]['Results'] for job in jobs]
+            for jobs in (written[:2], zeroed))):
+        assert answer['fva'][side] == float(funded['fva']) < 0.1 * float(ran['fva']), side
+        assert answer['cva'][side] == float(ran['cva']) != float(funded['cva']), side
+        peaks = exposure_of(ran)['peaks']
+        assert {column: answer[column][side] for column in peaks} == peaks, side
+    assert (row['cva'], row['fva'], row['peaks']) == (
+        answer['cva']['with'], answer['fva']['with'],
+        {column: answer[column]['with'] for column in row['peaks']}), row
 
 
 @pytest.fixture

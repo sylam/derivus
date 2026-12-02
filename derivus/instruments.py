@@ -1420,6 +1420,13 @@ class NettingCollateralSet(Deal):
         read as stated."""
         return terms['Collateralized'] == 'True'
 
+    @classmethod
+    def margined(cls, terms):
+        """Whether a calculation reads the set its `terms` state at a closeout: collateralised, a
+        `Liquidation_Period` and `Settlement_Period` above 0 between them."""
+        return cls.collateralised(terms) and (
+            terms['Liquidation_Period'] + terms['Settlement_Period'] > 0)
+
     def own_rows(self, time_grid, base_date):
         """The rows of `time_grid` a collateralised set prices on: the grid's and its own dates to
         its last, which are the job's rows were it the job's only set."""

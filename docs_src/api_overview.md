@@ -377,8 +377,11 @@ quotes the book's factors are built from, refitted once per market and kept by t
 a booking does not refit, and a block that cannot carry a quote derivative is named in
 `quote_note` and read on its factors while the rest stays in quotes. XVA is per
 netting set and a CACHED PROJECTION: a credit Monte Carlo simulates the whole set and must never
-ride a tick, so `DV_HOME/xva.json` holds the last run of each set — written atomically, one row at
-a time — and a desk asks for a FULL or PARTIAL recalc when it wants the file to move. The
+ride a tick, so `DV_HOME/xva.json` holds the last recalc of each set — written atomically, one row
+at a time — and a desk asks for a FULL or PARTIAL recalc when it wants the file to move. A
+collateralised set with a margin period of risk is run twice, as written and at both periods 0,
+and its row reads its FVA off the second, which funds what its collateral leaves rather than its
+closeout, and every other number off the first; its increment reads it the same way. The
 projection is a mosaic on purpose: each row carries its own `as_of`, a partial recalc moves only
 the rows it names, and staleness is data rather than a failure. Each row carries `held`, what its
 set's terms say the bank holds as they state it - its `Opening_Balance` in its `Balance_Currency`,
@@ -388,14 +391,16 @@ the base date, the profile's first row, where the set's value is net of the coll
 row `missing`, the price factor its run wanted with what supplies it, as `/book/dependencies`
 answers one. **Held by**
 `tests/test_service.py::test_a_set_holds_what_its_terms_state_as_they_state_it`,
-`::test_a_set_s_exposure_after_collateral_is_its_run_s_expected_exposure_on_its_first_day`.
+`::test_a_set_s_exposure_after_collateral_is_its_run_s_expected_exposure_on_its_first_day`,
+`::test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0`,
+`::test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0`.
 What ONE trade does to a set's
 XVA is the what-if's question instead - `POST /book/price` with `xva_increment: true` and a
 candidate, a `quote_id`, or the `deal_path` of a trade the book already holds, which splices
 nothing - answered under `stats.Increment` as with, without and the increment
 for the CVA, the FVA and the peak of each exposure column, each side `{value, day}` as on a row's
-`peaks`: the set's credit Monte Carlo run twice
-on the same paths, with the trade and with the trade beside its mirror, held short as the record
+`peaks`: the set's credit Monte Carlo run
+on the same paths with the trade and with the trade beside its mirror, held short as the record
 holds a short - a pair worth nothing on every path.
 Against the set's row the difference would carry the set's own Monte Carlo noise, a trade dated
 where the set's grid has no row reshaping every path the run draws.

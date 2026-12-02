@@ -80,7 +80,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import (PATHS_FILE, Context, bootstrappers, content_hash, desk_file, dv_home, instruments,
                riskfactors, solve_deal_field, spine, structures, utils)
-from .schema import (EXPOSURES, PRICES_KEY, mapping, deal_at, declared_block,
+from .schema import (EXPOSURES, PRICES_KEY, mapping, completed, deal_at, declared_block,
                      declared_defaults, declared_factors, declared_fields, declared_settlements,
                      instrument_of, job_children, live_deals, netting_sets, quote_plan,
                      quote_stamps, quote_table, remove_deal, settlement_days, sniff_indent, splice_deal,
@@ -1742,8 +1742,9 @@ def book_price(request: dict):
     what-if of it would price a second one beside the first.
 
     `xva_increment: true` asks what the candidate does to the CVA, FVA and peak exposure of the
-    netting set it goes into, as the difference of that set's credit Monte Carlo with the candidate
-    and with its mirror beside it (`xva_pair`, `IncrementJob`), the answer under `stats.Increment`.
+    netting set it goes into, as the difference of that set's credit runs (`xva_runs`) with the
+    candidate and with its mirror beside it (`xva_pair`, `IncrementJob`), the answer under
+    `stats.Increment`.
     In place of a candidate it takes a trade the book already holds, `{deal_path, reference?}`:
     the run with the trade is then the set as it prices and nothing is spliced, `reference` naming
     the deal the client read at the path as an amendment's does (`expected_reference`). A
@@ -1796,11 +1797,13 @@ def book_price(request: dict):
     run = load(jobs[0])
     contexts, stamp = [run], replay(run)
     if increment:
-        # the pair is one market and one calculation, so its second job moves the plan alone
-        contexts.append(beside(run, jobs[1]))
+        # the jobs are one market and one calculation, so each after the first moves the plan alone
+        contexts += [beside(run, job) for job in jobs[1:]]
+        plans = [context.plan_hash() for context in contexts]
         limits = limits_against(terms)
         run, stamp = IncrementJob(contexts, terms, limits), dict(
-            {'with': stamp, 'without': dict(stamp, plan_hash=contexts[1].plan_hash())},
+            {'with': dict(stamp, **funding_plan(plans[0::2])),
+             'without': dict(stamp, plan_hash=plans[1], **funding_plan(plans[1::2]))},
             **({'limits': content_hash(limits)} if limits else {}))
     return queued(Job(content_hash(stamp), run, stamp, spine.CURIOSITY, actor=request.get('actor'),
                       book=book_name(document)), cost_class(contexts[0]))
@@ -4376,13 +4379,13 @@ XVA_CVA_BLOCK = {'Calculate': 'Yes', 'Counterparty': '', 'Bank': '',
                  'Deflate_Stochastically': 'No', 'Stochastic_Hazard_Rates': 'No',
                  'Gradient': 'No'}
 
-#: The FVA block a recalc switches on, beside the CVA one and off the SAME run - the projection's
-#: second column. `Calculate` and `Counterparty` are decided per set, the funding and risk-free
-#: curves are the book calculation's own to state, and the rest is the CVA block's posture.
+#: The FVA block a recalc switches on beside the CVA one - the projection's second column.
+#: `Calculate` and `Counterparty` are decided per set, the funding and risk-free curves are the
+#: book calculation's own to state, and the rest is the CVA block's posture.
 XVA_FVA_BLOCK = {'Calculate': 'Yes', 'Counterparty': '', 'Bank': '',
                  'Deflate_Stochastically': 'No', 'Stochastic_Funding': 'No', 'Gradient': 'No'}
 
-#: What one run files on its set's row beside its status, each a null where the run said nothing.
+#: What a set's runs file on its row beside its status, each a null where they said nothing.
 XVA_COLUMNS = ('cva', 'fva', 'peaks', 'after_collateral', 'currency', 'as_of', 'result_id',
                'plan_hash', 'values_hash', 'seed', 'quasi_seed')
 
@@ -4435,18 +4438,14 @@ def set_terms(deal):
 
 def xva_document(document, node, counterparty):
     """A `CreditMonteCarlo` job over the book carrying ONE netting set's subtree, priced for BOTH
-    adjustments the projection carries.
+    adjustments the projection carries; a set's XVA reads one or two of these (`xva_runs`).
 
     The book's market data, calendars, bootstrappers and report currency travel WHOLE - the CVA
     reads the counterparty's `SurvivalProb` block off them - and four things are decided here: the
     deal tree becomes that set alone, the calculation becomes a CMC, and the CVA and FVA blocks are
     both switched on against the counterparty the SET names.
 
-    ONE RUN, TWO NUMBERS. Both adjustments reduce the same exposure cube, so they cost one CMC and
-    land on one `as_of` and one replay tuple - columns of a row rather than projections to
-    reconcile.
-
-    AND THE CUBE IS THE ONE A CVA-ONLY RUN SEES. `Funding_Valuation_Adjustment.Calculate` sets
+    THE CUBE IS THE ONE A CVA-ONLY RUN SEES. `Funding_Valuation_Adjustment.Calculate` sets
     `CMC_State.scale_survival`, so a netting set under that flag reports its MTM already multiplied
     by the counterparty's survival probability; that factor is positive and deterministic per
     bucket, so the CVA integrand divides it back out and the `cva` column reads the same either
@@ -4480,6 +4479,32 @@ def xva_document(document, node, counterparty):
     return run
 
 
+def xva_runs(document, node, terms):
+    """The jobs one netting set's XVA reads (`xva_document`), against the counterparty its `terms`
+    name (`set_terms`): the set as written, and where it has a margin period of risk
+    (`NettingCollateralSet.margined`) the set at both periods 0, whose FVA funds what its
+    collateral leaves rather than its closeout (`xva_results`)."""
+    deal = node['Instrument']['.Deal']
+    jobs = [xva_document(document, node, terms[0])]
+    # a set not stating `Collateralized` reads uncollateralised here and is refused in its run
+    if terms[1] and instruments.NettingCollateralSet.margined(completed(deal)):
+        jobs.append(xva_document(document, dict(node, Instrument=dict(node['Instrument'], **{
+            '.Deal': dict(deal, Liquidation_Period=0, Settlement_Period=0)})), terms[0]))
+    return jobs
+
+
+def xva_results(results):
+    """What one set's XVA reads off the `Results` of its runs (`xva_runs`): the first's, with the
+    FVA of the last. A gradient its calculation asks for stays the first's."""
+    return dict(results[0], fva=results[-1]['fva'])
+
+
+def funding_plan(plans):
+    """`{funding_plan_hash}`, the second of the plans of a set's runs (`xva_runs`), the one its FVA
+    is read from, for a stamp naming the first as `plan_hash` - empty where it runs one."""
+    return {'funding_plan_hash': plans[1]} if plans[1:] else {}
+
+
 def exposure(profile):
     """`{peaks, after_collateral, profile}` off a run's `exposure_profile` table in wire form: the
     largest number of `EE` and of each `PFE_` column, `{value, day}` with the day it first falls
@@ -4498,12 +4523,14 @@ def exposure(profile):
 
 
 class XvaJob:
-    """One netting set's CVA and FVA as ONE unit of queued work, and the projection row it lands as.
+    """One netting set's CVA and FVA as ONE unit of queued work - the runs `xva_runs` composes -
+    and the projection row it lands as.
 
-    TWO COLUMNS, ONE RUN. Both adjustments reduce the same exposure cube, so one CMC produces both
-    and the row carries them under one `as_of` and one replay tuple. There is no KVA column, not
-    even a null one: nothing in the engine computes a capital charge, and a null would read as "not
-    run yet" when the fact is "not implemented".
+    TWO COLUMNS, ONE UNIT. The row carries both under one `as_of` and one replay tuple, every
+    column off the run of the set as written but, for a set with a margin period of risk, its FVA
+    off the run at both periods 0 (`xva_results`). There is no KVA column, not even a null one:
+    nothing in the engine computes a capital charge, and a null would read as "not run yet" when
+    the fact is "not implemented".
 
     PER-SET GRANULARITY IS THE POINT. A whole-book recalc queues one of these per set rather than
     one run over the lot, so the queue DRAINS between sets: a quote or a base valuation submitted
@@ -4517,14 +4544,14 @@ class XvaJob:
     run that skipped a deal is a failed run (`utils.run_whole`): a dropped deal must never read as
     a smaller CVA.
 
-    It holds the set's DOCUMENT and the bytes of each file it names as its stamp hashed them, and
+    It holds the set's DOCUMENTS and the bytes of each file they name as its stamp hashed them, and
     the worker loads the one over the other onto the executor's long-lived context
-    (`ComputeExecutor.session_for`), so nothing parses on the request thread and the run prices the
+    (`ComputeExecutor.session_for`), so nothing parses on the request thread and the runs price the
     content its id names, whatever the files say by then.
     """
 
-    def __init__(self, document, reference, terms, result_id, stamp, held):
-        self.document, self.reference = document, reference
+    def __init__(self, documents, reference, terms, result_id, stamp, held):
+        self.documents, self.reference = documents, reference
         self.counterparty, self.collateralized = terms
         self.result_id, self.stamp, self.held = result_id, stamp, held
 
@@ -4532,7 +4559,8 @@ class XvaJob:
         """The set's row: who it is against, what was run, and what came back - the replay tuple
         included, so a number on the blotter can be reproduced from the row alone: `plan_hash` the
         content hash of the set's document, `values_hash` that of the digests of the market data
-        and calendar files it names, and `currency` the one the run reported in.
+        and calendar files it names, and `currency` the one the run reported in. The plan a
+        margined set's FVA is read from is on the stamp its `result_id` names (`funding_plan`).
 
         Both adjustment columns, `peaks`, `profile` (`exposure`) and `missing` (`failed`) are in
         the BASE dict as nulls, so a row is never filed missing one: a failure path states its error
@@ -4540,7 +4568,7 @@ class XvaJob:
         row = dict.fromkeys(XVA_COLUMNS + ('profile', 'missing'))
         row.update({key: self.stamp[key] for key in XVA_COLUMNS if key in self.stamp},
                    counterparty=self.counterparty, collateralized=self.collateralized,
-                   currency=structures.reporting_currency(self.document),
+                   currency=structures.reporting_currency(self.documents[0]),
                    result_id=self.result_id, as_of=as_of())
         return dict(row, **fields)
 
@@ -4579,9 +4607,11 @@ class XvaJob:
 
     def run_job(self):
         try:
-            session = EXECUTOR.session_for(self.document, self.stamp['values_hash'])
+            session = EXECUTOR.session_for(self.documents[0], self.stamp['values_hash'])
             session.held = self.held
-            _, out = utils.run_whole(lambda: load(self.document, session).run_job())
+            outs = [utils.run_whole(lambda: load(document, session).run_job())[1]
+                    for document in self.documents]
+            out = dict(outs[0], Results=xva_results([answer['Results'] for answer in outs]))
             landed = dict(self.adjustments(out['Results']),
                           **exposure(as_json(out['Results']['exposure_profile'])))
         except Exception as error:
@@ -4600,16 +4630,17 @@ def book_xva(request: dict):
     own cost class, each writing its own row on completion - so a partial recalc moves the rows it
     names and the desk's quotes keep jumping the queue while the sets drain.
 
-    Each job composes a `CreditMonteCarlo` over the book carrying THAT set's subtree, with both
-    adjustment blocks on against the counterparty the set's own `Credit_Support_Amounts` names, so
-    `cva` and `fva` share an `as_of` and a replay tuple. A reference that names no netting set
-    refuses BY NAME and queues nothing at all. WHAT IT RUNS AT is the book file's own calculation,
-    and on a desk that records the `calculation` policy's credit block over it: the official run.
+    Each job runs the `CreditMonteCarlo`s `xva_runs` composes over the book carrying THAT set's
+    subtree, with both adjustment blocks on against the counterparty the set's own
+    `Credit_Support_Amounts` names, so `cva` and `fva` share an `as_of` and a replay tuple. A
+    reference that names no netting set refuses BY NAME and queues nothing at all. WHAT IT RUNS AT
+    is the book file's own calculation, and on a desk that records the `calculation` policy's
+    credit block over it: the official run.
 
-    NOTHING IS PARSED HERE. A set's stamp is the content hash of its document, the sha256 of the
-    market data and calendar files it names, the engine version and the two seeds; the worker loads
-    it over the bytes those digests were taken of, so a file rewritten while the set waits moves
-    nothing its id names.
+    NOTHING IS PARSED HERE. A set's stamp is the content hash of each document it runs
+    (`funding_plan`), the sha256 of the market data and calendar files they name, the engine
+    version and the two seeds; the worker loads them over the bytes those digests were taken of, so
+    a file rewritten while the set waits moves nothing its id names.
 
     Answers `{queued: [{reference, result_id}]}`. Content addressing applies: the same set over an
     unmoved book and unmoved files is one run, and asking twice hands back the id of the first.
@@ -4632,11 +4663,12 @@ def book_xva(request: dict):
     for reference in references:
         node = found[reference]
         terms = set_terms(node['Instrument']['.Deal'])
-        job = xva_document(document, node, terms[0])
-        stamp = dict(plan_hash=content_hash(job), values_hash=files, engine_version=__version__,
-                     **spine.replay_seeds(job['Calc']['Calculation']))
+        jobs = xva_runs(document, node, terms)
+        plans = [content_hash(job) for job in jobs]
+        stamp = dict(plan_hash=plans[0], values_hash=files, engine_version=__version__,
+                     **spine.replay_seeds(jobs[0]['Calc']['Calculation']), **funding_plan(plans))
         result_id = content_hash(stamp)
-        run = XvaJob(job, reference, terms, result_id, stamp, reader.held)
+        run = XvaJob(jobs, reference, terms, result_id, stamp, reader.held)
         status = EXECUTOR.submit(
             Job(result_id, run, stamp, spine.CURIOSITY, actor=request.get('actor'),
                 book=book_name(document)), HEAVY)
@@ -4654,11 +4686,11 @@ def book_xva(request: dict):
 
 
 def xva_pair(document, deal_path):
-    """`([with, without], terms)`: the two credit Monte Carlo jobs an XVA increment is the
-    difference of, and the set, counterparty and report currency it is answered for.
+    """`(jobs, terms)`: the credit Monte Carlo jobs an XVA increment is the difference of, in
+    `[with, without]` pairs, and the set, counterparty and report currency it is answered for.
 
-    Both are the netting set `deal_path` sits in, composed as its recalc composes it
-    (`xva_document`): once with the candidate as written, and once with its MIRROR beside it, the
+    A pair for each run of the netting set `deal_path` sits in, composed as its recalc composes
+    them (`xva_runs`): once with the candidate as written, and once with its MIRROR beside it, the
     candidate held short by the rule the record holds a short position by (`spine.scaled` at -1).
     The pair is worth nothing on every path, so the second run carries every date and factor of
     the first and none of the trade's value, and no pricer is asked an amount of zero.
@@ -4680,24 +4712,27 @@ def xva_pair(document, deal_path):
     without = dict(document, Calc=dict(document['Calc'], Deals=deepcopy(document['Calc']['Deals'])))
     deal_at(without, deal_path.rsplit('/', 1)[0])['Children'].append(
         spine.scaled(deal_at(without, deal_path), -1))
-    counterparty = set_terms(node['Instrument']['.Deal'])[0]
-    return [xva_document(job, deal_at(job, path), counterparty) for job in (document, without)], {
-        'netting_set': node['Instrument']['.Deal'].get('Reference'), 'counterparty': counterparty,
+    terms = set_terms(node['Instrument']['.Deal'])
+    sides = [xva_runs(job, deal_at(job, path), terms) for job in (document, without)]
+    return [job for pair in zip(*sides) for job in pair], {
+        'netting_set': node['Instrument']['.Deal'].get('Reference'), 'counterparty': terms[0],
         'currency': structures.reporting_currency(document)}
 
 
 class IncrementJob:
-    """What a candidate does to its netting set's XVA, as ONE unit of queued work: the two runs
+    """What a candidate does to its netting set's XVA, as ONE unit of queued work: the pairs of runs
     `xva_pair` composes, one after the other, and their difference.
 
     SAME PATHS OR NO ANSWER. A run draws its normals in one block shaped by the factors it
     simulates and the dates it simulates on, so a date or a factor one run has and the other lacks
     hands every path a different draw and the difference is Monte Carlo noise, not the trade. The
-    two runs are compared on what they compiled to and a pair that differs fails naming both.
+    two runs of each pair are compared on what they compiled to and a pair that differs fails
+    naming both.
 
     THE ANSWER IS WITH LESS WITHOUT, in the run's report currency, under `stats.Increment`: CVA,
     FVA and the peak of the expected exposure and of each PFE column, `{value, day}`, beside
-    the paths both runs drew. Each run's own results stay under `with` and `without`.
+    the paths the first pair drew, each side read off its runs as a set's row is (`xva_results`)
+    and kept under `with` and `without`.
 
     AND WHAT IT DOES TO A CREDIT LIMIT, where the set draws on one (`limits_against`): `limits`
     carries each limit's entry (`limit_usage`) with the set's peak the run's own in place of its
@@ -4714,14 +4749,16 @@ class IncrementJob:
         drawn = [(sorted(calc.time_grid.scenario_dates), sorted(calc.time_grid.mtm_dates),
                   [utils.check_tuple_name(factor) for factor in calc.stoch_factors])
                  for calc, _ in runs]
-        if drawn[0] != drawn[1]:
-            raise ValueError(
-                'the run with the candidate beside its mirror simulates {} dates and values on {} '
-                'over {} and the run with the candidate {} and {} over {}: the two runs draw '
-                'different paths, so their difference is Monte Carlo noise and not the '
-                'trade'.format(len(drawn[1][0]), len(drawn[1][1]), drawn[1][2], len(drawn[0][0]),
-                               len(drawn[0][1]), drawn[0][2]))
-        results, stats = [out['Results'] for _, out in runs], runs[0][1]['Stats']
+        for held, mirrored in zip(drawn[0::2], drawn[1::2]):
+            if held != mirrored:
+                raise ValueError(
+                    'the run with the candidate beside its mirror simulates {} dates and values on '
+                    '{} over {} and the run with the candidate {} and {} over {}: the two runs '
+                    'draw different paths, so their difference is Monte Carlo noise and not the '
+                    'trade'.format(len(mirrored[0]), len(mirrored[1]), mirrored[2], len(held[0]),
+                                   len(held[1]), held[2]))
+        results = [xva_results([out['Results'] for _, out in runs[side::2]]) for side in (0, 1)]
+        stats = runs[0][1]['Stats']
         answer = dict(self.terms, paths={
             'seed': stats['Random_Seed'], 'dates': len(drawn[0][0]), 'factors': drawn[0][2],
             'count': stats['Batch_Size'] * stats['Simulation_Batches']})
@@ -4785,12 +4822,13 @@ def book_xva_view():
     'never run'`; a ROW whose set has since left the book carries a null `deal_path` and a `note`
     rather than being dropped. A recalc still queued or running rides under `recalc`.
 
-    THE ADJUSTMENTS ARE COLUMNS OF ONE ROW, off one CMC per set, so they share an `as_of` and a
-    replay tuple and can be added without asking whether they were priced on the same market. `fva`
-    is the funding cost less the benefit over the exposure, each the spread of the funding curve
-    the book's calculation states over the risk-free curve, so a book stating neither reads exactly
-    0.0 on every set. There is no `kva` column and no null one: nothing computes a capital charge,
-    and a null would read as "not recalculated yet".
+    THE ADJUSTMENTS ARE COLUMNS OF ONE ROW, off one unit of work per set (`XvaJob`), so they share
+    an `as_of` and a replay tuple and can be added without asking whether they were priced on the
+    same market. `fva` is the funding cost less the benefit over the exposure, each the spread of
+    the funding curve the book's calculation states over the risk-free curve, so a book stating
+    neither reads exactly 0.0 on every set, and a set with a margin period of risk reads it at both
+    periods 0 (`xva_runs`). There is no `kva` column and no null one: nothing computes a capital
+    charge, and a null would read as "not recalculated yet".
 
     STALENESS IS DATA. The rows carry different `as_of` stamps on purpose - that is what a partial
     recalc means - so the view never blocks, never runs a CMC, and never hides a number's age.

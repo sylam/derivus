@@ -71,7 +71,7 @@ structure takes it as `name`. **Held by**
 | `validate_book`, `describe_book` | `POST /validate`, `/describe` over the live book |
 | `describe_portfolios`, `declare_portfolio` | `GET`/`POST /book/portfolios`: the declared tree |
 | `price_candidate` | `POST /book/price`: the book with a candidate or a quote, or alone; nothing written |
-| `xva_increment` | `POST /book/price` with `xva_increment`: what a candidate, a quote or a trade the book holds (`deal_path`, with the `reference` read there) adds to its netting set's CVA, FVA and peak exposure, both runs on the same paths; nothing written |
+| `xva_increment` | `POST /book/price` with `xva_increment`: what a candidate, a quote or a trade the book holds (`deal_path`, with the `reference` read there) adds to its netting set's CVA, FVA and peak exposure, with and without it on the same paths; nothing written |
 | `describe_calculations`, `configure_calculation`, `run_calculation` | `GET`/`POST /calculations`, `POST /calculations/run`: the desk's named calculations |
 | `solve_deal` | `POST /book/solve`: one field solved to a target, the deal ready to book |
 | `solve_structure`, `book_quote` | `POST /book/structure`, `/book/quote`: a quote filed pending; its acceptance |
@@ -215,11 +215,13 @@ model neither reads an old CVA as live nor runs a simulation to answer a delta. 
 each row with its peaks and, asked for one set by `reference`, answers that row with its exposure
 profile; the list never says where the projection sits on the server. What one trade adds
 to its client's XVA is `xva_increment`, never a difference against a row: the row's run draws on
-another grid. Its two runs are one market under two deal trees, so the second is loaded over the
-market the first read (`service.beside`). Asked of a trade the book holds, by its `deal_path`, the
-run with the trade is the set as it prices and nothing is spliced, so the answer is the one the
-trade gave as a candidate. What a credit run of the book runs at is the book's calculation under,
-on a recording desk, the `calculation` policy `declare_official_calculation` declares
+another grid. Its runs are one market under other deal trees, so each after the first is loaded
+over the market the first read (`service.beside`); a set with a margin period of risk reads its
+FVA, in the row and the increment alike, off a run at both periods 0 (`service.xva_runs`). Asked
+of a trade the book holds, by its `deal_path`, the run with the trade is the set as it prices and
+nothing is spliced, so the answer is the one the trade gave as a candidate. What a credit run of
+the book runs at is the book's calculation under, on a recording desk, the `calculation` policy
+`declare_official_calculation` declares
 ([the official calculation](spine.md#official-calculation)); a named calculation's dials go over
 it and are the seat's own. `xva_view`'s list carries `funding`, the two curves a recalc asked now
 would fund its FVA at, and `limits`, each [credit limit](spine.md#credit-limits)
@@ -233,7 +235,9 @@ what its trade does to each limit its set draws on. Neither tool adds a call for
 `test_the_increment_tool_asks_of_a_trade_the_book_holds_by_its_path`,
 `test_service.py::test_a_held_trades_increment_is_the_one_it_answered_as_a_candidate`,
 `::test_an_increment_of_a_held_trade_refuses_by_name`,
-`test_service.py::test_the_second_job_of_an_increment_is_loaded_over_the_market_the_first_read`.
+`test_service.py::test_the_second_job_of_an_increment_is_loaded_over_the_market_the_first_read`,
+`::test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0`,
+`::test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0`.
 
 ### Solves run in the service
 

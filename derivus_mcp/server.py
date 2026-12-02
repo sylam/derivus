@@ -747,7 +747,8 @@ async def xva_increment(deal: dict | None = None, parent_reference: str | None =
     with the trade and with the trade beside its mirror, a pair worth nothing on every path, so
     the difference is the trade's and not the set's Monte Carlo noise; asked of the projection's
     last row instead, that noise can be as large as the trade. The paths remove the set's noise;
-    the trade's own Monte Carlo error falls only with more paths. Each of `cva`, `fva`, `EE` and every `PFE_` column comes back `with`, `without` and
+    the trade's own Monte Carlo error falls only with more paths. A set with a margin period of
+    risk is run so a second time at both periods 0, and `fva` is read off that pair. Each of `cva`, `fva`, `EE` and every `PFE_` column comes back `with`, `without` and
     `increment`, each side of a column its peak and the day it falls, `{value, day}`, in the
     `currency` named; `paths` says what both
     runs drew. Nothing is booked or recorded. A trade under no netting set, or one the booking
@@ -1554,7 +1555,8 @@ async def recalc_xva(netting_sets: list | None = None, actor: str | None = None,
     """Recalculate the XVA projection - every netting set, or only the ones named.
 
     THIS IS THE EXPENSIVE ONE. Each set is a credit Monte Carlo over that set's own subtree of the
-    book, minutes of device time apiece, which is exactly why the blotter reads a cached projection
+    book, and a second at both periods 0 for the FVA of a set with a margin period of risk,
+    minutes of device time apiece, which is exactly why the blotter reads a cached projection
     instead of running one per tick. Ask for it when the market or the book has genuinely moved, or
     when a desk wants today's number - and prefer naming the sets you care about
     (`netting_sets=["NS_ACME"]`) over recalculating everything.
