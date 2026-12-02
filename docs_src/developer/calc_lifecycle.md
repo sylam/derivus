@@ -734,8 +734,9 @@ A fork's grid (`utils.TimeGrid.truncate_to`, which also cuts its window) counts 
 fork's day and carries `origin`, the days that day stands after the base date; an outer grid's is 0.
 A process reads every curve of calendar time at its row's own day, its grid's time plus the origin:
 a vol curve integrated over `[origin, origin + t]` (`integrate_piecewise_linear`, in the factor's
-own day count for a rate, `accrued_origin`), the LogVar2FJ curves at the walk's days, and a static
-curve under `NoModel: RiskNeutral` rolled forward from the base date in the carry (`step_carry`).
+own day count for a rate, `accrued_origin`), the LogVar2FJ curves at the walk's times from the
+origin in the parameter factor's day count, as a rate's is in its own, and a static curve under
+`NoModel: RiskNeutral` rolled forward from the base date in the carry (`step_carry`).
 So a fork of `GBMAssetPriceTSModelImplied`, `HullWhite1FactorInterestRateModel` or
 `HullWhite2FactorImpliedInterestRateModel` realises the base curve's variance over its window
 (**Held by**
@@ -759,9 +760,9 @@ from that spread (`utils.LogVar2FJ.state_variance`), so the row reads ξ as the 
 `E_0[D(0,t) V_t] = V_0` holds at the row in a run whose unmodelled curves roll forward
 (`NoModel: RiskNeutral`) (**Held by**
 `tests/test_logvar2fj_json.py::test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law`,
-a 1m and a 1y row). Under `Constant` a sloped static curve is held in tenor, so the row's forward is
-short by `(f(t,T) - z(T-t))(T-t)` and an option reads that through its elasticity
-([theory](../theory/stochastic_volatility.md#one-walk-three-readers)).
+a row on a xi knot's day four weeks in and a 1y row). Under `Constant` a sloped static curve is held
+in tenor, so the row's forward is short by `(f(t,T) - z(T-t))(T-t)` and an option reads that
+through its elasticity ([theory](../theory/stochastic_volatility.md#one-walk-three-readers)).
 
 A hedge fork of the outer (`LogVar2FJImpliedSpotModel.inner_fork_seed`) seeds each outer path's
 `(ell_t, s_t)` and the outer's node series from the fork's node on, as they stand. The forked walk
@@ -782,6 +783,7 @@ by** `tests/test_logvar2fj_spot.py::test_a_fork_starts_from_the_outer_path_s_sta
 `LogVar2FJImpliedSpotModel` is the xVA scenario generator for an `EquityPrice` or `FxRate` under LogVar2FJ (the model: [theory](../theory/stochastic_volatility.md#one-walk-three-readers)). What a developer needs from it:
 
 - **One walk.** It is an implied process reading the calibrated `LogVar2FJModelParameters` factor through `implied_tensor`, so a CVA sensitivity reaches the one leaf the pricer reads; and its `draws` and `residual` ARE `pricing.LogVar2FJKit`'s, bound on the class, so outer, fork and pricer cannot disagree. Do not give it a draw or a root of its own.
+- **One clock.** The parameter factor's knots are years of 365 days (`LogVar2FJModelParameters.get_day_count`), and the walk counts its rows and a fork's origin in them (`LogVar2FJImpliedSpotModel.clock`). A pricer reads the curves at its deal's discount curve's year fractions and the fit quotes each knot on its `Discount_Rate` curve's, the same years where those curves count ACT_365, so a scenario date on a knot's own day reads the bucket that knot starts in the walk as in the row priced from its state (**Held by** `tests/test_logvar2fj_json.py::test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law`, its row on a knot's day). **Not gated:** a fork's origin counted in those years.
 - **Four rows per name.** `correlation_name` is `('LognormalDiffusionProcess', [(), ('S',), ('L',), ('G',)])`: the return's Gaussian given the mixer, the fast and slow log-variance shocks, and the mixer through its quantile `G = F_IG⁻¹(Φ(Z_G))`, taken in double and read back to its uniform in either tail (**Held by** `tests/test_logvar2fj_json.py::test_the_mixers_root_reads_back_its_uniform_in_either_tail`). Each variance factor steps node to node by its exact OU transition driven by its framework normal, the days inside the interval bridged between the endpoints; whole trading days plus one shorter remainder step span each interval.
 - **The day's shocks are a function of the day.** One `torch.Generator` per calendar-anchored segment of `LogVar2FJKit.CHECKPOINT_STEPS` trading days draws them; they are never stored and are redrawn in the checkpoint's recompute, so where the scenario nodes fall moves no draw. The antithetic half takes `-eta`. `Checkpoint_Outer_Walk` (a `CreditMonteCarlo` field, default `Yes`) puts the walk under the checkpoint. A segment holds its two boundary states, never its path, and the backward recomputes one segment at a time (**Held by** `tests/test_logvar2fj_json.py::test_a_checkpointed_walk_segment_holds_its_boundary_states_not_its_path` (CUDA only)).
 - **No replay.** The variance carries its own shocks, so `(ell, s)` is not a function of realised returns and `reseed_from_path` refuses by name.

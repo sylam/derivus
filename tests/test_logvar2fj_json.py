@@ -898,9 +898,10 @@ def test_a_logvar2fj_equity_realises_the_rows_its_four_sub_factors_declare():
     assert four - one > 3.0 * np.hypot(se, one_se), (four, one, se, one_se)
 
 
-#: each row a carried state is read at, `(row, the European's expiry three months on, seeds)`: a
-#: month in, and a year in, where the slope of the EUR curve moves a forward read off a held curve
-TOWER_ROWS = {'1m': ('2024-07-28', '2024-10-28', 8), '1y': ('2025-06-28', '2025-09-29', 12)}
+#: each row a carried state is read at, `(row, the European's expiry three months on, seeds)`: four
+#: weeks in, on `WORLD_FACTOR`'s first xi knot's own day, and a year in, where the slope of the EUR
+#: curve moves a forward read off a held curve
+TOWER_ROWS = {'4w': ('2024-07-26', '2024-10-28', 8), '1y': ('2025-06-28', '2025-09-29', 12)}
 
 
 def _towered(strike, seed, tenor):
@@ -923,25 +924,28 @@ def _towered(strike, seed, tenor):
 
 def test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law():
     """The tower identity on a row the kit starts from the outer path's carried `(ell, s)`: the
-    row's conditional law is the outer's own, so `E_0[D(0, t) V_t] = V_0` for a 3m European a month
-    and a year in. It holds in a run whose unmodelled curves roll forward: under the default
-    `NoModel: Constant` a static curve is held in tenor, so on the world's sloped EUR curve the
-    row's forward is short by `(f(t, T) - z(T - t))(T - t)`, which the at-the-money call reads and
-    the strike-1e-4 call it is normalised by cannot.
+    row's conditional law is the outer's own, so `E_0[D(0, t) V_t] = V_0` for a 3m European four
+    weeks in, on `WORLD_FACTOR`'s first xi knot's own day, and a year in. The walk counts its rows
+    in the parameter factor's years of 365 days, the knots', so on the knot's day it reads the
+    bucket that knot starts, as the row priced from its state does. It holds in a run whose
+    unmodelled curves roll forward: under the default `NoModel: Constant` a static curve is held in
+    tenor, so on the world's sloped EUR curve the row's forward is short by
+    `(f(t, T) - z(T - t))(T - t)`, which the at-the-money call reads and the strike-1e-4 call it is
+    normalised by cannot.
 
     Read per seed as the ATM call's `E[V_t] / V_0` over a strike-1e-4 call's on the same antithetic
     paths, in which the discount and the outer's own martingale error cancel. Its error is the
     spread of the seeds' readings, which also covers the inner pricer's error common to every outer
     path (its uniforms are the canonical inner block, broadcast over the paths) that an error over
-    the paths cannot see. HOLDS within 3 standard errors: +0.04%, se 0.03% at 1m (8 seeds of 16,384
-    paths) and -0.22%, se 0.13% at 1y (12 seeds), in 19 s on the CPU.
+    the paths cannot see. HOLDS within 3 standard errors at each row, over 8 seeds of 16,384 paths
+    four weeks in and 12 a year in.
 
     The row's level starts its Jensen term from the spread that state already holds, each factor's
     own at the node (`lv_spread`). Measured from zero at the row instead, the level forgets what
     remains of it, `E[h] = xi exp(D)` with `D < 0` at the fit's speeds.
 
-    Killing mutations: the spread started from zero under a carried state (1m: -2.36%, z -43; 1y:
-    -1.28%, z -9.8); `NoModel` left at `Constant` (1y: -0.74%, z -5.8, the 1m row holding at -0.05%).
+    Killing mutations: the walk's rows counted in years of 365.25 days (the 4w row); the spread
+    started from zero under a carried state; `NoModel` left at `Constant` (the 1y row).
     """
     readings = {}
     for tenor, (_, _, seeds) in TOWER_ROWS.items():
@@ -963,8 +967,7 @@ HEDGE_INDEX = {
     'DividendRate.INDEX_A': {'Currency': 'USD', 'Curve': _curve(
         [[0.0027397, 0.0], [17.5 / 365.0, 0.0], [0.25, 0.2], [5.0, 0.2]])}}
 #: xi flat three weeks, then up 8% a week: a week's fork from its own day 0 reads none of the
-#: steps. Each knot sits half a day off the grid's days, where the outer walk's clock (days over
-#: 365.25) and the kit's (the deal's ACT_365) part on a knot read on its own day
+#: steps. Each knot sits between the weekly grid's days
 STEPPED_XI = _curve([[0.0, 0.04]] + [[(24.5 + 7 * k) / 365.0, 0.04 * 1.08 ** (k + 1)]
                                      for k in range(12)])
 #: the fork days pooled into each reading, a fortnight in and two months in

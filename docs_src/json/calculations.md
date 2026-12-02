@@ -75,7 +75,7 @@ For `CreditMonteCarlo` and `HedgeMonteCarlo`:
 | Quasi-random stream | a scrambled Sobol sequence [@sobol1967; @owen1998; @joe2008] (`torch.quasirandom.SobolEngine`, its scramble seed `Quasi_Seed`, read from point 1024). Its consumers are the regime and mixer uniforms of `MarkovHMMSpotModel`, `GARCHSpotModel`, `BasisLinkedSpotModel` and `LogVar2FJImpliedSpotModel`, the inner normals of `HedgeMonteCarlo` under `Inner_Draws: sobol` (a `DiffV2_Risk_Horizon` fork apart, which draws iid on a generator and a quasi stream of its own seeded off `Random_Seed`, its batch and its decision), and the inner-path block of the simulated pricers at every outer batch size, which with a LogVar2FJ pricer's walk, keyed by `Quasi_Seed` and its segment, is all a `BaseValuation`, a `ScenarioValuation`, a `SIMM` or an `SACCR` draws. It is not derived from `Random_Seed` |
 | Inner paths | `MCMC_Simulations` per simulated pricing: 2,048 by default here, 16,384 under `BaseValuation`, `ScenarioValuation`, `SIMM` and `SACCR` |
 | Precision | float32 by default (`CreditMonteCarlo`, `HedgeMonteCarlo`); `BaseValuation` defaults to float64 |
-| Model time | a scenario date's year fraction is its calendar days from `Base_Date` / 365.25 |
+| Model time | a scenario date's year fraction is its calendar days from `Base_Date` / 365.25, except where a process reads a curve quoted on a day count: `HullWhite1FactorInterestRateModel`, `HullWhite2FactorImpliedInterestRateModel`, `PCAInterestRateModel` and `HWHazardRateModel` count on their factor's day count, and `LogVar2FJImpliedSpotModel` on its parameter factor's, years of 365 days; a process on a market-day clock (`utils.trading_clock`) steps on the job's business days |
 
 ### Grids {#grids}
 

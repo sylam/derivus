@@ -1210,11 +1210,11 @@ class LogVar2FJModelParameters(CurveModelParameters):
                       'reports no reserve - STRUCTURAL'),
         F('Xi_Curve', 'Curve', bind='value',
           description='Expected forward variance $\\xi(t)=E[h_t]$, piecewise constant and '
-                      'strictly positive on the segment each knot (years) starts, flat beyond '
-                      'the last'),
+                      'strictly positive on the segment each knot (years of 365 days) starts, '
+                      'flat beyond the last'),
         F('Rho_S', 'Curve', bind='value',
           description='Fast leverage $\\rho_s(t)$, piecewise constant on buckets starting at its '
-                      'knots (years)'),
+                      'knots (years of 365 days)'),
         F('Beta', 'Curve', bind='value',
           description='NIG residual skew $\\beta(t)$, piecewise constant on the same buckets'),
         F('Sigma_S', 'Curve', bind='value',
@@ -1286,6 +1286,11 @@ class LogVar2FJModelParameters(CurveModelParameters):
                 'exp(%g) across one walk segment, past single precision - declare a slower '
                 'reversion or a finer clock' % (float(self.param['Kappa_S']), float(
                     self.param['Kappa_L']), float(self.declared['Steps_Per_Year']), span))
+
+    @staticmethod
+    def get_day_count():
+        """The day count of every curve's knots: years of 365 days."""
+        return utils.DayCount.ACT365
 
     @staticmethod
     def assert_residual(buckets, alpha, beta):

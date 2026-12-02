@@ -178,9 +178,9 @@ def integrate_piecewise_linear(fn, shared, time_grid, tenor1, val1, tenor2=None,
 
 def accrued_origin(factor, ref_date, time_grid):
     """The years `factor`'s day count accrues from the base date to `ref_date`, where `time_grid`
-    starts its `origin` days on: the time `integrate_piecewise_linear` reads its curves from."""
+    starts its `origin` days on: the time a fork's process reads its calendar-time curves from."""
     days = time_grid.origin
-    return factor.get_day_count_accrual(ref_date - pd.Timedelta(days=days), days)
+    return utils.DayCount.accrual(ref_date - pd.Timedelta(days=days), days, factor.get_day_count())
 
 
 # Hull white analytic integrals for 1 and 2 factor models (assuming piecewise linear vols)
@@ -6640,12 +6640,11 @@ class LogVar2FJImpliedSpotModel(StochasticProcess):
         self.days = shared.one.new_tensor(
             time_grid.scen_time_grid.astype(np.float64), dtype=torch.float64)
 
-        self.years = self.row_years(ref_date, time_grid, shared)
+        origin, self.years = self.clock(ref_date, time_grid, shared)
         sub = utils.substep_schedule(self.years * self.steps_per_year)
         step = np.concatenate([np.array(x) for x in sub]) / self.steps_per_year
-        # the clock's times on the base calendar the curves are of, a fork's grid `origin` days in
-        at = time_grid.origin / utils.DayCount.DAYS_IN_YEAR + np.concatenate(
-            [[0.0], np.cumsum(step)])
+        # the clock's times on the base calendar the curves are of, a fork's grid `origin` years in
+        at = origin + np.concatenate([[0.0], np.cumsum(step)])
         # the clock, the curves read on it and the Jensen term in DOUBLE, cast ONCE into the job's
         # dtype (`HullWhite1FactorInterestRateModel.precalculate`'s pattern): the walk multiplies
         # and adds these and computes none of them
@@ -6684,9 +6683,13 @@ class LogVar2FJImpliedSpotModel(StochasticProcess):
                           0 if self.gaussian else sum(len(x) for x in self.pieces),
                           sorted({round(float(x) * self.steps_per_year, 6) for x in step}))
 
-    def row_years(self, ref_date, time_grid, shared):
-        """Each scenario row's years since the row before, the clock the walk runs on."""
-        return np.diff(np.insert(time_grid.time_grid_years, 0, 0.0))
+    def clock(self, ref_date, time_grid, shared):
+        """`(origin, years)`: the years from the base date to the grid's own, and each scenario
+        row's years since the row before, both on the parameter factor's day count, the one its
+        knots are in."""
+        years = utils.DayCount.accrual(
+            ref_date, time_grid.scen_time_grid, self.implied.get_day_count())
+        return accrued_origin(self.implied, ref_date, time_grid), np.diff(np.insert(years, 0, 0.0))
 
     def level(self, start):
         """`(L*, spread)` on the clock: the level the slow factor reverts to at each step time,
@@ -6994,9 +6997,11 @@ class LogVar2FJSpotModel(LogVar2FJImpliedSpotModel):
         self.coef = [tuple(np.concatenate(LogVar2FJCalibration.ou_pair(self.param, x)).tolist())
                      + (x, float(self.param['Sigma_U']) ** 2) for x in self.years]
 
-    def row_years(self, ref_date, time_grid, shared):
-        """Each row's market days in years, as the fit's archive and a replay count them."""
-        return utils.trading_clock(ref_date, time_grid, shared.business_day)[1] * float(self.param['Calibration_DT_Years'])
+    def clock(self, ref_date, time_grid, shared):
+        """`(0, years)`: no origin, the block's curves being one bucket the same at any time, and
+        each row's market days in years, as the fit's archive and a replay count them."""
+        days = utils.trading_clock(ref_date, time_grid, shared.business_day)[1]
+        return 0.0, days * float(self.param['Calibration_DT_Years'])
 
     def level(self, start):
         """The constant `L` the slow factor reverts to, whatever spread the state holds."""

@@ -485,10 +485,11 @@ the outer does, and its conditional law is the outer's own: $E_0[D(0,t)V_t]=V_0$
 unmodelled curves roll forward (`NoModel: RiskNeutral`,
 [Definitions](definitions.md#simulation-of-price-factors-with-no-model)). **Held by**
 `tests/test_logvar2fj_json.py::test_a_row_started_from_the_carried_state_prices_the_outer_s_own_law`,
-at a 1m and a 1y row. Under the default `Constant` a static curve is held in tenor, so the row's
-carry and discount over $[t,T]$ read the zero rate $z(T-t)$ and not the base curve's forward
-$f(t,T)$: on a sloped curve the forward at the row is short by $(f(t,T)-z(T-t))(T-t)$, 0.10% a year
-in on a curve rising from 3% to 4% over five years, which a 3m at-the-money call reads as -0.5%.
+at a row on a xi knot's own day four weeks in and at a 1y row. Under the default `Constant` a
+static curve is held in tenor, so the row's carry and discount over $[t,T]$ read the zero rate
+$z(T-t)$ and not the base curve's forward $f(t,T)$: on a sloped curve the forward at the row is
+short by $(f(t,T)-z(T-t))(T-t)$, 0.10% a year in on a curve rising from 3% to 4% over five years,
+which a 3m at-the-money call reads as -0.5%.
 
 **The scenario generator.** `LogVar2FJImpliedSpotModel` walks the same days between scenario
 nodes, off the same calibrated **LogVar2FJModelParameters** factor, so a CVA sensitivity reaches the
