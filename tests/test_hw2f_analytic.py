@@ -59,6 +59,22 @@ ZERO_KNOT_MODELS = {
 SLOPED = [[0.0, 0.01], [0.001, 0.01004], [0.25, 0.02], [1.0, 0.025], [5.0, 0.03]]
 
 
+def short_rate_gaps(curve, loadings):
+    """`{date: gap}`, each row's tenor-0 mean of the simulated `curve` less the short rate's on
+    `SLOPED`: f(0, t) = r(t) + t r'(t) plus the convexity of `loadings`, one `(sigma, speed)` per
+    factor, B(t) = (1 - e^{-at})/a and t at a = 0, two factors correlated -0.5."""
+    knots, gaps = np.array(SLOPED), {}
+    for date, mean in curve.xs(0.0, level=0).mean(axis=0).items():
+        t = (date - book.WORLD_BASE).days / 365.0
+        segment = min(np.searchsorted(knots[:, 0], t, side='right') - 1, len(knots) - 2)
+        run, rise = np.diff(knots[segment:segment + 2], axis=0)[0]
+        short = np.interp(t, knots[:, 0], knots[:, 1]) + t * (rise / run)
+        B = [s * (t if a == 0.0 else -np.expm1(-a * t) / a) for s, a in loadings]
+        convexity = 0.5 * sum(b * b for b in B) + (-0.5 * B[0] * B[1] if len(B) == 2 else 0.0)
+        gaps[date] = mean - short - convexity
+    return gaps
+
+
 @pytest.mark.parametrize('model', ['HullWhite1FactorInterestRateModel'] + list(ZERO_KNOT_MODELS))
 def test_a_tenor_0_knot_reads_the_stated_curve_and_every_deal_on_it_prices(model):
     """`InterestRate.EUR` states a 0 knot on a sloped curve, and both Hull-Whites and the PCA model
@@ -104,13 +120,8 @@ def test_a_tenor_0_knot_reads_the_stated_curve_and_every_deal_on_it_prices(model
         assert rows[ref][0].mean() == pytest.approx(float.fromhex(marks[ref]), rel=1e-13), ref
     if block:
         return
-    a, s, knots = 0.05, 0.01, np.array(SLOPED)
-    for date, mean in curve.xs(0.0, level=0).mean(axis=0).items():
-        t = (date - book.WORLD_BASE).days / 365.0
-        segment = min(np.searchsorted(knots[:, 0], t, side='right') - 1, len(knots) - 2)
-        slope = np.diff(knots[segment:segment + 2, 1])[0] / np.diff(knots[segment:segment + 2, 0])[0]
-        short = np.interp(t, knots[:, 0], knots[:, 1]) + t * slope
-        assert abs(mean - short - s * s / (2 * a * a) * np.expm1(-a * t) ** 2) <= 3e-7, date
+    for date, gap in short_rate_gaps(curve, ((0.01, 0.05),)).items():
+        assert abs(gap) <= 3e-7, (date, gap)
 
 
 #: The short rate's convexity at zero and near zero speed on each model, against the 0.05 / 0.5
@@ -160,15 +171,32 @@ def test_a_reversion_speed_through_zero_is_the_closed_form_short_rate(model, spe
                             Calc_Scenarios='All', Generate_Cashflows='No')
     curve = out['Results']['scenarios']['InterestRate.EUR']
     assert np.isfinite(curve.values).all()
-    knots = np.array(SLOPED)
-    for date, mean in curve.xs(0.0, level=0).mean(axis=0).items():
-        t = (date - book.WORLD_BASE).days / 365.0
-        segment = min(np.searchsorted(knots[:, 0], t, side='right') - 1, len(knots) - 2)
-        slope = np.diff(knots[segment:segment + 2, 1])[0] / np.diff(knots[segment:segment + 2, 0])[0]
-        short = np.interp(t, knots[:, 0], knots[:, 1]) + t * slope
-        B = [s * (t if a == 0.0 else -np.expm1(-a * t) / a) for s, a in loadings]
-        convexity = 0.5 * sum(b * b for b in B) + (-0.5 * B[0] * B[1] if len(B) == 2 else 0.0)
-        assert abs(mean - short - convexity) <= 1e-7, (date, mean - short - convexity)
+    for date, gap in short_rate_gaps(curve, loadings).items():
+        assert abs(gap) <= 1e-7, (date, gap)
+
+
+def test_a_dividend_rate_under_the_one_factor_model_is_its_closed_form_short_rate():
+    """`DividendRate.EQ`, which `HullWhite1FactorInterestRateModel` declares beside the interest and
+    inflation rates, under it at 1% volatility and 5% reversion on the sloped curve, read by a call
+    on EQ to a year, antithetic in float64: each row's tenor-0 mean is the short rate's closed form
+    to 3e-7, the model terms read across their day, as the interest rate's is on the tenor-0 knot.
+
+    Killing mutations: `get_day_count_accrual` deleted from `Factor1D`, the run stopping on an
+    AttributeError; `DividendRate.get_day_count` ACT_360, its rows read 365/360 of their years on.
+    """
+    hull_white = ('HullWhite1FactorInterestRateModel', {
+        'Alpha': 0.05, 'Lambda': 0.0, 'Quanto_FX_Correlation': 0.0,
+        'Quanto_FX_Volatility': utils.Curve([], [[0.0, 0.0], [10.0, 0.0]]),
+        'Sigma': utils.Curve([], [[0.0, 0.01], [10.0, 0.01]])})
+    dividends = dict(book.world()['DividendRate.EQ'], Curve=utils.Curve([], SLOPED))
+    _, out = book.simulated([dict(book.EQUITY_OPTION, Dividends='EQ')], (),
+                            factors={'DividendRate.EQ': dividends}, prec=torch.float64,
+                            models={'DividendRate.EQ': hull_white}, Antithetic='Yes',
+                            Calc_Scenarios='All', Generate_Cashflows='No')
+    curve = out['Results']['scenarios']['DividendRate.EQ']
+    assert np.isfinite(curve.values).all() and curve.shape[1] > 2
+    for date, gap in short_rate_gaps(curve, ((0.01, 0.05),)).items():
+        assert abs(gap) <= 3e-7, (date, gap)
 
 
 def test_a_pca_curve_at_zero_reversion_reads_its_limit():

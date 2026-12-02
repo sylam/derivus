@@ -159,6 +159,10 @@ class Factor1D(object):
     def get_subtype(self):
         return self.param.get('Sub_Type')
 
+    def get_day_count_accrual(self, ref_date, time_in_days):
+        """The years this factor's day count accrues over `time_in_days` days from `ref_date`."""
+        return utils.DayCount.accrual(ref_date, time_in_days, self.get_day_count())
+
     def check_interpolation(self, interpolation, tenors, rates):
         if interpolation == 'HermiteRT':
             g, c = utils.hermite_interpolation(tenors, rates * tenors)
@@ -950,9 +954,6 @@ class SurvivalProb(Factor1D):
         else:
             return ('LinearExtrapolate',)
 
-    def get_day_count_accrual(self, ref_date, time_in_days):
-        return utils.DayCount.accrual(ref_date, time_in_days, self.get_day_count())
-
     def recovery_rate(self):
         return self.param.get('Recovery_Rate')
 
@@ -998,9 +999,6 @@ class InterestRate(Factor1D):
     def get_subtype(self):
         return 'InterestRate' + (self.param['Sub_Type'] if self.param['Sub_Type'] else '')
 
-    def get_day_count_accrual(self, ref_date, time_in_days):
-        return utils.DayCount.accrual(ref_date, time_in_days, self.get_day_count())
-
 
 class InflationRate(Factor1D):
     """
@@ -1021,9 +1019,6 @@ class InflationRate(Factor1D):
 
     def get_day_count(self):
         return utils.DayCount.code(self.param['Day_Count'])
-
-    def get_day_count_accrual(self, ref_date, time_in_days):
-        return utils.DayCount.accrual(ref_date, time_in_days, self.get_day_count())
 
 
 class ForwardPrice(Factor1D):
