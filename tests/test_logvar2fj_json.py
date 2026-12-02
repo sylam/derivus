@@ -137,10 +137,10 @@ def _dumps(job):
     return json.dumps(job, cls=CustomJsonEncoder)
 
 
-def _run(job, name='lv'):
+def _run(job, name='lv', **options):
     cx = rf.Context()
     cx.load_json((_dumps(job), name + '.json'))
-    return cx.run_job()[1]
+    return cx.run_job(**options)[1]
 
 
 def _mtm(out, reference='AC1'):
@@ -966,9 +966,10 @@ HEDGE_INDEX = {
     # a fork's own day 0 reads none of it
     'DividendRate.INDEX_A': {'Currency': 'USD', 'Curve': _curve(
         [[0.0027397, 0.0], [17.5 / 365.0, 0.0], [0.25, 0.2], [5.0, 0.2]])}}
-#: xi flat three weeks, then up 8% a week: a week's fork from its own day 0 reads none of the
-#: steps. Each knot sits between the weekly grid's days
-STEPPED_XI = _curve([[0.0, 0.04]] + [[(24.5 + 7 * k) / 365.0, 0.04 * 1.08 ** (k + 1)]
+#: xi flat three weeks, then up 8% a week, each step on one of the weekly grid's days: a week's fork
+#: from its own day 0 reads none of the steps, and a fork starting or landing on a knot's day reads
+#: the bucket that knot starts in its walk as in the row priced from its state
+STEPPED_XI = _curve([[0.0, 0.04]] + [[(21 + 7 * k) / 365.0, 0.04 * 1.08 ** (k + 1)]
                                      for k in range(12)])
 #: the fork days pooled into each reading, a fortnight in and two months in
 HEDGE_WINDOWS = {'early': (0, 14), 'late': (56, 70)}
@@ -980,7 +981,7 @@ def _forked(caplog, seed, strike):
     outer on `WORLD_FACTOR` over `STEPPED_XI`, the only liability a bought European on it expiring
     three months in (an Up-and-In every path crosses at expiry, the kit's vanilla) struck at
     `strike`, the unmodelled curves rolled forward, 32 antithetic outer paths of 32 draws a batch,
-    the kit on 8 sims a path."""
+    the kit on 8 sims a path, the factor and the deal stepping 365 a year."""
     import test_action_space_and_artifact as solve
     cfg = solve._cfg(seed=seed, batch=64, inner=32)
     calc = cfg['Calc']['Calculation']
@@ -998,10 +999,11 @@ def _forked(caplog, seed, strike):
     hp['Liabilities'] = {deal.pop('Object'): {deal.pop('Reference'): deal}}
     market = cfg['Calc']['MergeMarketData']['ExplicitMarketData']
     market['Price Factors'].update(HEDGE_INDEX)
-    market['Price Factors'][FACTOR] = dict(GBM_LIMIT, **dict(WORLD_FACTOR, Xi_Curve=STEPPED_XI))
+    market['Price Factors'][FACTOR] = dict(GBM_LIMIT, **dict(WORLD_FACTOR, Xi_Curve=STEPPED_XI),
+                                           Steps_Per_Year=365.0)
     market['Valuation Configuration'] = dict(market.get('Valuation Configuration', {}),
                                              EquityBarrierOption={'SpotModel': 'LogVar2FJ',
-                                                                  'Steps_Per_Year': 252.0})
+                                                                  'Steps_Per_Year': 365.0})
     market['Model Configuration'] = {'.ModelParams': {'modelfilters': {}, 'modeldefaults': {
         'EquityPrice': 'LogVar2FJImpliedSpotModel', 'InterestRate': '', 'FxRate': ''}}}
     caplog.clear()
@@ -1029,13 +1031,18 @@ def test_a_hedge_fork_prices_the_outer_s_own_law(caplog):
     deep-in-the-money one's (strike 1e-4, the forward) on the same paths, in which the discount and
     the outer's own martingale error cancel; per seed the mean over the forks of a window, a
     fortnight in and two months in; and its error the spread of the eight seeds' readings, which
-    also covers the kit's error common to the paths. The world's xi steps up 8% a week from three
-    weeks in, and its dividend forward from two and a half, so a fork's window reads what its own
-    day 0 does not. HOLDS within 3 standard errors in both windows.
+    also covers the kit's error common to the paths. The world's xi steps up 8% a week on the
+    grid's own days from three weeks in, and its dividend forward from two and a half, so a fork's
+    window reads what its own day 0 does not, and a fork starting or landing on a knot's day reads
+    the bucket that knot starts in its walk, whose origin and rows count the parameter factor's
+    years of 365 days, as in the row priced from its state. The world steps 365 a year, so each
+    reader's steps, the walk's and the kit's, end on the knots. HOLDS within 3 standard errors in
+    both windows.
 
     Killing mutations: the fork's walk building its level from rest at its own day; its curves
-    read from its own day 0; its carry's static curve rolled forward from its own day; a fork's
-    row priced from the state at the fork's node.
+    read from its own day 0; its origin counted in years of 365.25 days, its rows in 365; its
+    carry's static curve rolled forward from its own day; a fork's row priced from the state at
+    the fork's node.
     """
     towers = {}
     for seed in range(1, 9):
@@ -1745,6 +1752,35 @@ def test_a_knock_in_every_scenario_has_crossed_is_the_european_on_its_own_walk()
     assert lv.shape == gbm.shape and gbm.values.std() > 1.0, (lv.shape, gbm.shape)
     worst = np.abs(lv.values - gbm.values).max(axis=1) / np.abs(gbm.values).max(axis=1)
     assert worst.max() <= 1e-12, dict(zip(gbm.index, worst))
+
+
+#: xi up 8% on each of ten weekly knots, every one a step end of a 77-day row stepping daily
+WEEKLY_XI = _curve([[0.0, 0.04]] + [[7 * k / 365.0, 0.04 * 1.08 ** k] for k in range(1, 11)])
+
+
+def test_a_step_starting_on_a_knot_reads_that_knot_s_bucket_in_single_precision():
+    """A kit step that starts on a calendar knot reads the bucket that knot starts in a
+    single-precision job as in a double one: the interval length the job hands the kit carries
+    its dtype's rounding into every step end, and `utils.BUCKET_TOL` is wider than that. The world
+    makes a misread visible: the GBM limit's variance is xi on every path, xi steps up 8% on each
+    of ten weekly knots, and the factor and the deal step 365 a year, so each knot is a step end of
+    the at-the-money European's 77 daily steps and a step read in the bucket before moves the mark.
+    HOLDS 1e-6 relative, the mark in float32 against float64.
+
+    Killing mutation: the bucket tolerance under single precision's resolution of a year fraction
+    (1e-9).
+    """
+    # 77 days after BASE
+    expiry = {'.Timestamp': '2024-09-13'}
+    deal = _barrier(Reference='EU', Units=1.0, Expiry_Date=expiry, Barrier_Price=1e-6,
+                    Barrier_Dates=[expiry])
+    sections = _priced(factor={'Xi_Curve': WEEKLY_XI, 'Steps_Per_Year': 365.0},
+                       deal='EquityBarrierOption')
+    sections['Valuation Configuration']['EquityBarrierOption']['Steps_Per_Year'] = 365.0
+    job = _job(_base(paths=16), [{'Instrument': {'.Deal': deal}}], **sections)
+    single, double = (_mtm(_run(job, 'knot_step', prec=prec), 'EU')
+                      for prec in (torch.float32, torch.float64))
+    assert abs(single - double) <= 1e-6 * abs(double), (single, double)
 
 
 # ------------------------------------------------------------------------------------------

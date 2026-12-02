@@ -3361,10 +3361,10 @@ def barrier_touched(prev_touched, prev_spot, s_t, barrier, variance, up):
     return prev_touched + (1.0 - prev_touched) * torch.maximum(beyond, crossed)
 
 
-#: Slack in years matching a walk time to a bucket knot. A grid's ACCUMULATED cumsum lands a
-#: boundary a few ulps low - 252 daily steps reach 1 - 3.1e-15 - and would start its bucket a step
-#: late; buckets are calendar dates and never sit within the 30 ms this allows.
-BUCKET_TOL = 1.0e-9
+#: Slack in years matching a walk time to a bucket knot. An interval length handed down in single
+#: precision lands a boundary up to 6e-8 of itself low, 5e-7 at ten years, and would start its
+#: bucket a step late; buckets are calendar dates and never sit within the half minute this allows.
+BUCKET_TOL = 1.0e-6
 
 
 class TermStructure:
@@ -3375,8 +3375,8 @@ class TermStructure:
     the walk reads once per piece. Built with no values, it is a grid: a fit keeps `index` of
     its own times and indexes each leaf with it.
 
-    The search is in double whatever the leaf is: a knot rounded to float32 moves by 5e-9, which
-    is the tolerance itself.
+    The search is in double whatever the leaf is, against knots held in double; a time built from
+    single-precision interval lengths lands within ``BUCKET_TOL`` of the knot it should start on.
     """
 
     def __init__(self, knots, values=None, device=None):

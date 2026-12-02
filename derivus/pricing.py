@@ -197,8 +197,9 @@ class LogVar2FJKit(object):
         ONE TRADING DAY PER INTERNAL STEP on the `Steps_Per_Year` clock - the day is the model -
         every fixing landing ON a grid point, so there are no stubs and the block sums are exact.
 
-        The ABSOLUTE times stay in double: they are read against calendar bucket knots within
-        `utils.BUCKET_TOL`, and a float32 cumsum over a daily five-year grid drifts three orders
+        The ABSOLUTE times are summed in double and read against calendar bucket knots within
+        `utils.BUCKET_TOL`. The interval lengths arrive in the job's dtype, whose rounding the
+        tolerance covers; a float32 cumsum over a daily five-year grid would still drift an order
         of magnitude past it.
         """
         steps = [max(int(round(float(dt) * self.steps_per_year)), 1) for dt in deltas]
