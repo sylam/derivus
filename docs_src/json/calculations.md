@@ -84,7 +84,9 @@ dates `Base_Date + period`; an item `period(step)` repeats every `step` up to th
 the last item up to the book's last date. Dates are calendar dates, not business-day adjusted. The
 grid carries the base date, its first item `0d`: the exposure profile and every xVA integral start
 there, so a grid that does not is refused by name, `cx.validate()` reporting it under
-`calculation`.
+`calculation`. `Time_Grid` is the one key a run reads its grid from: a `Base_Time_Grid` or a
+`Scenario_Time_Grid` an upstream document carries is not read, so that document states its grid
+as `Time_Grid`.
 
 | Grid | Dates |
 |---|---|
@@ -98,4 +100,5 @@ A book with no date after `Base_Date` is refused: the grid is grown from the dat
 `exposure_profile` summarises the simulated portfolio mark $V(t)$ over paths at each report date:
 `EE` $=\mathbb{E}[\max(V,0)]$, `ENE` $=\mathbb{E}[\min(V,0)]$, and one `PFE_<p>` per entry of
 `Percentile` (comma-separated, default `95`), the $p$-th percentile of $V$ itself, not of
-$\max(V,0)$, by NumPy's default linear interpolation.
+$\max(V,0)$, by NumPy's default linear interpolation. `Percentile` is the one key read: an
+upstream document's `Percentiles` is not.
