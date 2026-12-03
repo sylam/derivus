@@ -86,6 +86,7 @@ from .schema import (EXPOSURES, PRICES_KEY, mapping, completed, deal_at, declare
                      quote_stamps, quote_table, remove_deal, settlement_days, sniff_indent, splice_deal,
                      stated_messages, tables_of, tenor_fields, update_market_quote,
                      validate_instrument, value_message, walk, walk_job_deals)
+from .schema import REQUIRED, Answer, F, emit_answers
 from ._version import __version__
 from .config import Config, ModelParams, as_json, family_entries
 from .instruments import construct_instrument
@@ -3861,6 +3862,20 @@ def book_limits_declared(request: dict):
     return policy_declared(spine.declare_limits, request, spine.package().policy.LIMITS_SECTION)
 
 
+class DeclaredLimits(Answer):
+    """`GET /book/limits`: the credit limits policy in force, as declared."""
+    fields = [
+        F('limits', 'Container', default=REQUIRED,
+          description="Each legal entity's credit limit, keyed by the entity, its amount and "
+                      'currency, null where no limits policy is declared'),
+        F('blob', 'Text', default=REQUIRED,
+          description='The address the declared document is stored under in the record, null '
+                      'where none is declared'),
+        F('lsn', 'Integer', default=REQUIRED,
+          description="The record's position of the declaration in force, null where none is "
+                      'declared')]
+
+
 @app.get('/book/limits', summary='The credit limit each legal entity is held to, as declared')
 def book_limits():
     """`{limits, blob, lsn}` - the `limits` policy in force: the credit limit each legal entity's
@@ -4971,6 +4986,52 @@ NOT_COMPARABLE = ('this limit is stated in {} and the exposure against it is rep
                   'the currency the exposure is reported in')
 
 
+class CreditLimit(Answer):
+    """One credit limit line (`limit_usage`): the limit a legal entity is held to, against the
+    peak exposure of every netting set drawn on it."""
+    fields = [
+        F('entity', 'Text', default=REQUIRED,
+          description='The legal entity the limit is declared for, by the identifier the record '
+                      'knows it by'),
+        F('name', 'Text', default=REQUIRED,
+          description="The entity's declared name, null where the record holds no declaration of "
+                      'the entity'),
+        F('limit', 'Container', description='The limit as the record declares it', sub_fields=[
+            F('amount', 'Float', default=REQUIRED,
+              description="The most exposure the entity's netting sets may draw, a positive amount "
+                          "in the limit's currency"),
+            F('currency', 'Text', default=REQUIRED,
+              description='The currency the limit is stated in')]),
+        F('clients', 'Table', default=REQUIRED,
+          description='The entity and every entity declared under it, whose netting sets all '
+                      'draw on this limit'),
+        F('sets', 'Integer', default=REQUIRED,
+          description="How many of the netting sets drawing on the limit have a last run whose "
+                      'peak is counted in the usage'),
+        F('unrun', 'Integer', default=REQUIRED,
+          description='How many of the netting sets drawing on the limit are left out of the '
+                      'usage for want of a completed run'),
+        F('usage', 'Float', default=REQUIRED,
+          description="The sum of each drawing set's peak potential future exposure at the "
+                      'highest percentile its last run reports, a negative peak counting as '
+                      "nought, in the limit's currency, null where no peak is counted or the "
+                      'currencies differ'),
+        F('headroom', 'Float', default=REQUIRED,
+          description='The limit less the usage, negative where the limit is breached, null '
+                      'while any drawing set is unrun or the usage is not known'),
+        F('breached', 'Text', default=REQUIRED, values=[True, False],
+          description='True where the usage exceeds the limit, null where the usage is not known'),
+        F('not_comparable', 'Text', default=REQUIRED,
+          description="Why no usage is stated where a set's exposure is reported in another "
+                      "currency than the limit's, null where the two are comparable"),
+        F('usage_without', 'Float', convention=True,
+          description="On a credit charge, the usage without the trade asked about, in the "
+                      "limit's currency, null where it is not known"),
+        F('breached_without', 'Text', convention=True, values=[True, False],
+          description='On a credit charge, whether the usage without the trade asked about '
+                      'exceeds the limit, null where it is not known')]
+
+
 def credit_limits():
     """`[{entity, name, limit, clients}]` - each credit limit the record declares (`spine.limits`)
     by entity: the entity's name, the limit `{amount, currency}` and `clients`, the entity and
@@ -5047,6 +5108,214 @@ def limit_usage(limit, draws):
                 headroom=None if entry['unrun'] else stated['amount'] - usage)
 
 
+class XvaRow(Answer):
+    """One netting set's row of the XVA view (`projection_entry`): what the book says the set is
+    now, beside what its last run said about it."""
+    fields = [
+        F('reference', 'Text', default=REQUIRED,
+          description="The netting set's reference in the book"),
+        F('deal_path', 'Text', default=REQUIRED,
+          description='Where the set sits in the book file, as a path of positions such as 0/2, '
+                      'null on a row whose set has left the book'),
+        F('counterparty', 'Text', default=REQUIRED,
+          description="The legal entity the set's credit support terms name as its counterparty, "
+                      'whose survival curve its credit charge is priced on, blank where they name '
+                      'none'),
+        F('collateralized', 'Text', default=REQUIRED, values=[True, False],
+          description="True where the set's terms collateralise it, so a run nets its exposure "
+                      'against the collateral it holds'),
+        F('note', 'Text', default=REQUIRED,
+          description='Why the row stands with no set in the book - the set has left it and the '
+                      "row keeps its last run's numbers - null on every other row"),
+        F('held', 'Container',
+          description="What the set's terms in the book file say the bank holds as collateral, "
+                      'null where they collateralise nothing or the set has left the book',
+          sub_fields=[
+              F('currency', 'Text', default=REQUIRED,
+                description='The currency the terms keep the collateral balance in'),
+              F('balance', 'Float', default=REQUIRED,
+                description='The opening collateral balance the terms state, positive where the '
+                            'bank holds collateral and negative where it has posted, in that '
+                            'currency')]),
+        F('lacks', 'Table', default=REQUIRED,
+          description="The price factors the set's terms name that the book's market holds no "
+                      'block for, null where the set has left the book or the walk was refused'),
+        F('balance_currency', 'Text', default=REQUIRED,
+          description="The currency the set's terms keep its collateral balance in, null where "
+                      'the set is not collateralised'),
+        F('cva', 'Float', default=REQUIRED,
+          description="The credit valuation adjustment of the set's last run, the expected loss on "
+                      "the counterparty's default as a positive cost to the bank, in the row's "
+                      "currency as of the run's day, null unless the row is done"),
+        F('fva', 'Float', default=REQUIRED,
+          description="The funding valuation adjustment of the set's last run, funding cost less "
+                      "funding benefit so that a positive number is a net cost to the bank, in the "
+                      "row's currency, nought where the calculation states no funding curve"),
+        F('peaks', 'Container', default=REQUIRED,
+          description='The largest expected positive exposure (EE) and each potential future '
+                      'exposure percentile (PFE_ and the percentile) the last run reports over '
+                      "its dates, keyed by the column, each its value in the row's currency and "
+                      'the day it first falls on, null where the set has no completed run'),
+        F('after_collateral', 'Float', default=REQUIRED,
+          description="The expected positive exposure on the run's first day, the set's value to "
+                      'the bank net of the collateral it holds and nought where the bank owes the '
+                      "client, in the row's currency, null where the set has no completed run"),
+        F('currency', 'Text', default=REQUIRED,
+          description="The report currency of the row's run, which every amount on the row is "
+                      'stated in'),
+        F('as_of', 'Text', default=REQUIRED,
+          description="When the row's run was filed, on the service's clock, which is neither the "
+                      'time of this read nor the day the run priced'),
+        F('result_id', 'Text', default=REQUIRED,
+          description="The identifier the row's run is filed under in the result store"),
+        F('plan_hash', 'Text', default=REQUIRED,
+          description='The hash of the job the run priced, which a replay recompiles'),
+        F('values_hash', 'Text', default=REQUIRED,
+          description='The hash of the market values the run priced on'),
+        F('seed', 'Integer', default=REQUIRED,
+          description="The random seed the run's calculation states, null where it states none"),
+        F('quasi_seed', 'Integer', default=REQUIRED,
+          description="The scramble seed of the run's quasi-random draw"),
+        F('error', 'Text', default=REQUIRED,
+          description="The engine's own words for why the last run failed, null unless it failed"),
+        F('missing', 'Container',
+          description='The price factor the last run failed for want of, and who supplies it, '
+                      'null where it failed for another reason or did not fail',
+          sub_fields=[
+              F('factor', 'Text', default=REQUIRED,
+                description='The price factor the run could not find in the market'),
+              F('status', 'Text', default=REQUIRED, values=['missing'],
+                description="The factor's state in the market, which is missing"),
+              F('supply', 'Container',
+                description="The entry of the desk's ticker vocabulary that would supply the "
+                            'factor, null where none would',
+                sub_fields=[
+                    F('block', 'Text', default=REQUIRED, values=['rates', 'fx_spot', 'fx_vol'],
+                      description='The part of the vocabulary the entry sits in: rates for a '
+                                  'curve, fx_spot for an exchange rate, fx_vol for a volatility '
+                                  'surface'),
+                    F('key', 'Text', default=REQUIRED,
+                      description="The entry's name, a curve's or a currency pair's"),
+                    F('securities', 'Integer', default=REQUIRED,
+                      description='How many securities the entry names'),
+                    F('verified', 'Integer', default=REQUIRED,
+                      description='How many of those securities the security map holds as '
+                                  'verified against a terminal'),
+                    F('conventions', 'Text', convention=True, values=[True, False],
+                      description="Whether a curve's entry declares the curve's conventions, "
+                                  'stated on a rates entry alone')]),
+              F('note', 'Text', default=REQUIRED,
+                description='Who supplies the factor, in a sentence')]),
+        F('status', 'Text', default=REQUIRED, values=['done', 'failed', 'never run'],
+          description="Where the set's last run stands: done, its numbers stand; failed, error "
+                      'says why; never run, no run of the set has been filed'),
+        F('moved', 'Text', default=REQUIRED,
+          description="Why the row's numbers are not the book as it stands - run on another day, "
+                      'or the book has moved since - null where the run priced the book as it '
+                      'stands or never ran'),
+        F('recalc', 'Container',
+          description='A recalculation of the set still queued or running, null where none is',
+          sub_fields=[
+              F('result_id', 'Text', default=REQUIRED,
+                description='The identifier the recalculation will be filed under'),
+              F('status', 'Text', default=REQUIRED, values=['queued', 'running'],
+                description='queued, waiting for the worker; running, being priced')])]
+
+
+class Funding(Answer):
+    """The funding curves a credit run asked now would price its funding adjustment at."""
+    fields = [
+        F('cost', 'Text', default=REQUIRED,
+          description="The curve the next credit run funds its cost at, as the desk's official "
+                      'calculation states it now, null where it states none'),
+        F('benefit', 'Text', default=REQUIRED,
+          description="The curve the next credit run funds its benefit at, as the desk's official "
+                      'calculation states it now, null where it states none'),
+        F('refused', 'Table', convention=True,
+          description="Why the record will not read the desk's official calculation, in its "
+                      'words, where it refuses it')]
+
+
+class XvaView(Answer):
+    """`GET /book/xva`: the last run of each netting set, the funding the next run prices at and
+    the credit limits the sets draw on."""
+    fields = [
+        F('as_of', 'Text', default=REQUIRED,
+          description="When this read was answered, on the service's clock, each row's own as_of "
+                      'saying when its run was filed'),
+        F('sets', 'Table', description='One row per netting set, in book order, then each set '
+                                       'that has left the book', sub_fields=XvaRow.fields),
+        F('funding', 'Container', description='The funding curves a recalculation asked now would '
+                                              'price at', sub_fields=Funding.fields),
+        F('limits', 'Table', description='One line per credit limit the record declares, none '
+                                          'where it declares none or keeps no record',
+          sub_fields=CreditLimit.fields),
+        F('lacks_refused', 'Table', default=REQUIRED,
+          description="Why the book's calculation refused the walk of what each set's terms lack, "
+                      'in its words, null where the walk ran')]
+
+
+#: What a credit charge says of one of its numbers: the set's number with the trade, without it
+#: and the first less the second.
+STEPPED = [
+    F('with', 'Float', default=REQUIRED,
+      description="The set's number with the trade, in the charge's currency"),
+    F('without', 'Float', default=REQUIRED,
+      description="The set's number without the trade, in the charge's currency"),
+    F('increment', 'Float', default=REQUIRED,
+      description='The number with the trade less the number without it, positive where the '
+                  'trade adds to it')]
+
+#: One run's exposure peak: its value and the day it first falls on.
+PEAK = [F('value', 'Float', default=REQUIRED,
+          description="The peak exposure, in the charge's currency"),
+        F('day', 'Date', default=REQUIRED, description='The first day the peak falls on')]
+
+#: An exposure peak of a credit charge, with and without the trade.
+STEPPED_PEAK = [
+    F('with', 'Container', sub_fields=PEAK, description='The peak with the trade'),
+    F('without', 'Container', sub_fields=PEAK, description='The peak without the trade'),
+    STEPPED[2]]
+
+
+class Increment(Answer):
+    """A credit charge, `stats.Increment` of a what-if asked for its XVA increment
+    (`IncrementJob`): what a trade does to the netting set it goes into, both runs on one set of
+    paths."""
+    fields = [
+        F('netting_set', 'Text', default=REQUIRED,
+          description='The netting set the trade goes into'),
+        F('counterparty', 'Text', default=REQUIRED,
+          description="The legal entity the set's credit support terms name as its counterparty, "
+                      'blank where they name none'),
+        F('currency', 'Text', default=REQUIRED,
+          description='The report currency of the what-if, which every amount of the charge is '
+                      'stated in'),
+        F('paths', 'Container', description='The simulation both runs drew on', sub_fields=[
+            F('seed', 'Integer', default=REQUIRED, description='The random seed both runs drew'),
+            F('dates', 'Integer', default=REQUIRED,
+              description='How many simulation dates each run priced on'),
+            F('factors', 'Table', default=REQUIRED,
+              description='The price factors both runs simulated'),
+            F('count', 'Integer', default=REQUIRED, description='How many paths each run priced')]),
+        F('cva', 'Container', sub_fields=STEPPED,
+          description="The set's credit valuation adjustment, a positive cost to the bank, with "
+                      'the trade, without it and the increment'),
+        F('fva', 'Container', sub_fields=STEPPED,
+          description="The set's funding valuation adjustment, a positive net cost to the bank, "
+                      'with the trade, without it and the increment'),
+        F('EE', 'Container', sub_fields=STEPPED_PEAK,
+          description="The set's largest expected positive exposure over the run's dates, with "
+                      'the trade, without it and the increment between the two peaks'),
+        F('PFE_95', 'Container', sub_fields=STEPPED_PEAK,
+          description="The set's largest 95th percentile potential future exposure over the "
+                      "run's dates, with the trade, without it and the increment between the two "
+                      'peaks, a calculation stating other percentiles carrying one key for each'),
+        F('limits', 'Table', sub_fields=CreditLimit.fields,
+          description='Each credit limit the set draws on, its usage read with the trade, absent '
+                      'where no limit covers the counterparty')]
+
+
 def xva_entries(document, rows=None):
     """The projection's rows joined with `document`'s own set list (`projection_entry`): every set
     the book carries, in its order, then each row whose set has left it. Nothing is loaded. `rows`
@@ -5102,6 +5371,25 @@ def stated_holding(terms):
         return None
     stated = declared_defaults(instruments.NettingCollateralSet, terms)
     return {'currency': csa.balance_currency(stated), 'balance': stated['Opening_Balance']}
+
+
+class XvaProfile(Answer):
+    """`GET /book/xva/{reference}/profile`: one netting set's exposure profile, off its row."""
+    fields = [
+        F('reference', 'Text', default=REQUIRED, description='The netting set the profile is of'),
+        F('result_id', 'Text', default=REQUIRED, description='The run the profile comes from'),
+        F('as_of', 'Text', default=REQUIRED,
+          description="When that run's row was filed, on the service's clock"),
+        F('profile', 'Container', description='The exposure on each date the run priced, in the '
+                                              "report currency its XVA row names", sub_fields=[
+            F('columns', 'Table', default=REQUIRED,
+              description='The exposure columns: EE the expected positive exposure, ENE the '
+                          'expected negative exposure, and PFE_ with a percentile each potential '
+                          'future exposure, a percentile of the set\'s value'),
+            F('index', 'Table', default=REQUIRED,
+              description="The profile's dates, the first being the day the run priced"),
+            F('data', 'Table', default=REQUIRED,
+              description='One row per date, one exposure per column')])]
 
 
 @app.get('/book/xva/{reference}/profile', summary="One netting set's exposure profile, off its row")
@@ -8468,6 +8756,11 @@ def mount_ui(application, directory):
         return False
     application.mount('/ui', StaticFiles(directory=directory, html=True), name='ui')
     return True
+
+
+#: What each answer a reader is shown carries, emitted once every answer this module and those it
+#: imports declare stands - the section of `mapping` a front end reads an answer's keys from.
+mapping['Answer'] = {'types': emit_answers(Answer)}
 
 
 def main():

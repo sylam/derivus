@@ -308,6 +308,15 @@ class Group(object):
         self.fields = list(fields)
 
 
+class Answer(object):
+    """What the service answers a reader - a screen's table, a row of it, a verdict - declared as a
+    subclass whose `fields` name each key one answer carries, REQUIRED where every answer of its
+    kind carries the key and a null convention where one carries it only where it applies. A key
+    holding rows or an object of its own declares them as `sub_fields`; one keyed by data (a
+    currency, an act) declares none, and its sentence says what keys it."""
+    fields = []
+
+
 def own(cls_name, fields, role='Fields', title='Terms'):
     """A class's own block, named the way `mapping`'s sections are and titled `Terms` unless the
     declaration states another."""
@@ -839,6 +848,13 @@ def emit_structures(base):
             entry['legs'] = {leg.role: leg.descriptor() for leg in cls.__dict__['legs']}
         entries[cls.__name__] = entry
     return entries
+
+
+def emit_answers(base):
+    """The `types` of `mapping['Answer']` - each subclass of `base` holding the descriptors of the
+    keys its answer carries, keyed by the class name, as a calculation type holds its own."""
+    return {cls.__name__: {f.key: f.descriptor() for f in cls.fields}
+            for cls in base.__subclasses__()}
 
 
 def undeclared(node, path=()):

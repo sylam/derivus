@@ -17,6 +17,7 @@ fast and drives no document - a store equal to its declaration IS the outcome.
 import ast
 import inspect
 import os
+import re
 import sys
 import textwrap
 import types
@@ -1206,3 +1207,41 @@ def test_the_descriptors_with_no_widget_are_exactly_these():
             walk('Instrument', key, d)
     assert found == SHAPELESS, (
         f'appeared: {sorted(found - SHAPELESS)}; fixed or gone: {sorted(SHAPELESS - found)}')
+
+
+def answer_keys(fields, path):
+    """`(path, F)` for every key an answer's `fields` declare, a key's own sub-fields after it."""
+    for f in fields:
+        yield path + '.' + f.key, f
+        yield from answer_keys(f.sub_fields or (), path + '.' + f.key)
+
+
+def one_sentence(description):
+    """Whether a description is one sentence: no sentence's end followed by another."""
+    return bool(description.strip()) and len(re.split(r'(?<=[.!?])\s+', description.strip())) == 1
+
+
+def test_every_answer_is_the_emitted_view_and_says_each_key_in_one_sentence():
+    """The `Answer` store `/schema` serves is what `emit_answers` builds off the declared answers;
+    every answer is one a gate drives a book to through the public verbs (`ANSWERED`), or held
+    inside one that is; and every key an answer declares, at any depth, says what it is in one
+    sentence of its own rather than its name.
+
+    Killing mutations: a declaration left with no description (`XvaRow.cva`'s dropped), which
+    publishes its name; a second sentence in one; an answer declared that no gate produces.
+    """
+    from derivus import service
+    from test_spine_engine import ANSWERED
+
+    answers = {cls.__name__: cls for cls in schema.Answer.__subclasses__()}
+    assert answers and service.mapping['Answer'] is schema.mapping['Answer']
+    assert schema.mapping['Answer']['types'] == schema.emit_answers(schema.Answer)
+    gated = {name for names in ANSWERED.values() for name in names}
+    held = {id(f.sub_fields) for name in gated
+            for _, f in answer_keys(answers[name].fields, name) if f.sub_fields}
+    assert sorted(name for name, cls in answers.items()
+                  if name not in gated and id(cls.fields) not in held) == []
+    wrong = sorted(path for name, cls in answers.items()
+                   for path, f in answer_keys(cls.fields, name)
+                   if f.description == f.key.replace('_', ' ') or not one_sentence(f.description))
+    assert wrong == []

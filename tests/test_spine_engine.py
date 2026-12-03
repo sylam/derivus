@@ -62,6 +62,7 @@ import derivus
 from derivus import service, spine, structures, utils
 from derivus.config import CustomJsonEncoder
 from derivus.schema import deal_at, splice_deal, walk_job_deals
+from derivus import schema
 from derivus_spine import SpineLog, canonical_bytes, init_home, verify_home
 from derivus_spine import log, oracle, policy, projections
 from derivus_spine.capability import CAPABILITIES_POLICY, canonical_document
@@ -7238,3 +7239,122 @@ def test_the_xva_view_answers_its_rows_while_the_policy_in_force_cannot_be_read(
 
     assert policy_posted('calculations', {'CreditMonteCarlo': OFFICIAL}).status_code == 200
     assert CLIENT.get('/book/xva').json()['funding'] == {'cost': 'FUND', 'benefit': 'USD'}
+
+
+#: Every answer a gate below drives a book to through the public verbs, by the gate: an answer the
+#: service declares that no gate produces is one nothing holds to its declaration.
+ANSWERED = {
+    'test_every_xva_answer_carries_what_its_declaration_names': (
+        'XvaView', 'XvaProfile', 'Increment', 'DeclaredLimits')}
+
+#: Declared keys no gate's book carries, each with why: one a book comes to carry is struck off.
+UNREACHED = {}
+
+
+def unheld(produced):
+    """What the answers `produced`, `{answer: [answers]}`, say against their declarations
+    (`schema.Answer`): a key one carries that its declaration does not name, a REQUIRED key one
+    leaves out, a declared key none of them carries that `UNREACHED` does not explain, and a key
+    `UNREACHED` explains that one carries."""
+    declared = {cls.__name__: cls for cls in schema.Answer.__subclasses__()}
+    wrong, seen = [], set()
+
+    def judged(fields, answer, path):
+        named = {f.key: f for f in fields}
+        wrong.extend('{} carries {}, which its declaration does not name'.format(path, key)
+                     for key in sorted(set(answer) - set(named)))
+        for f in fields:
+            if f.key not in answer:
+                if f.default is schema.REQUIRED:
+                    wrong.append('{} carries no {}'.format(path, f.key))
+                continue
+            seen.add(id(f))
+            value = answer[f.key]
+            for each in (value if isinstance(value, list) else [value]) if f.sub_fields else ():
+                if isinstance(each, dict):
+                    judged(f.sub_fields, each, path + '.' + f.key)
+
+    def never(fields, path):
+        for f in fields:
+            if id(f) not in seen:
+                yield path + '.' + f.key
+            else:
+                yield from never(f.sub_fields or (), path + '.' + f.key)
+
+    assert set(produced) <= set(declared), sorted(set(produced) - set(declared))
+    for name, answers in produced.items():
+        assert answers, 'no {} was produced'.format(name)
+        for answer in answers:
+            judged(declared[name].fields, answer, name)
+    unseen = {key for name in produced for key in never(declared[name].fields, name)}
+    explained = {key for key in UNREACHED if key.split('.')[0] in produced}
+    wrong.extend('{} is declared and no answer carries it'.format(key)
+                 for key in sorted(unseen - explained))
+    wrong.extend('{} is carried, so UNREACHED no longer explains it'.format(key)
+                 for key in sorted(explained - unseen))
+    return wrong
+
+
+def test_every_xva_answer_carries_what_its_declaration_names(recorded, tmp_path):
+    """WHAT THE XVA SCREEN AND A CREDIT CHARGE SHOW IS WHAT THEIR DECLARATIONS NAME. A recording
+    desk holds a parent and a child counterparty under limits, one in dollars and one in euros,
+    and four sets: a call against each, a call discounting on a curve the market lacks and a
+    collateralised set run last. The view is read after the runs, after the desk's vocabulary
+    names the missing curve, while that last recalc waits on the worker, after the failed set has
+    left the book and the market has moved, and under a calculation policy the engine refuses; a
+    set's profile, the declared limits and a credit charge into the parent's set. Every answer
+    carries no key its declaration does not name and every key it declares always, and every key
+    declared is carried by one of them.
+
+    Killing mutations: an undeclared key added to an XVA row (`projection_entry`); a declared key
+    the rows never carry (`XvaRow`).
+    """
+    from test_service import GATE_CURVE
+
+    collateralised = netting_set('NS_H', 'CPTY_C')
+    collateralised['Instrument']['.Deal'].update(Collateralized='True', Opening_Balance=250_000.0)
+    path = xva_book(tmp_path, [
+        netting_set('NS_A', 'CPTY_A', [dict(VANILLA, Reference='OPT_A')]),
+        netting_set('NS_B', 'CPTY_B', [dict(VANILLA, Reference='OPT_B', Units=500.0)]),
+        netting_set('NS_G', 'CPTY_A', [dict(VANILLA, Reference='OPT_G', Discount_Rate='GATE')]),
+        collateralised])
+    try:
+        entity_declared('CPTY_A')
+        entity_declared('CPTY_B', 'CPTY_A')
+        assert policy_posted('limits', {'CPTY_A': usd(10_000_000.0), 'CPTY_B': {
+            'amount': 1_000_000.0, 'currency': 'EUR'}}).status_code == 200
+        recalc(['NS_A', 'NS_B', 'NS_G'])
+        views = [CLIENT.get('/book/xva').json()]
+        assert CLIENT.post('/book/securities', json={'block': 'rates', 'key': 'GATE',
+                                                     'entry': GATE_CURVE}).json()['written']
+        views.append(CLIENT.get('/book/xva').json())
+        barrier = holding()
+        CLIENT.post('/book/xva', content=dump({'netting_sets': ['NS_H']}), headers=JSON)
+        views.append(CLIENT.get('/book/xva').json())
+        barrier.released.set()
+        service.EXECUTOR.queue.join()
+        charge = answered(deal=SHORT_CALL, parent_reference='NS_A')
+        profile = CLIENT.get('/book/xva/NS_A/profile').json()
+        declared = CLIENT.get('/book/limits').json()
+
+        document = json.loads(path.read_text())
+        children = document['Calc']['Deals']['Deals']['Children']
+        children[:] = [node for node in children
+                       if node['Instrument']['.Deal']['Reference'] != 'NS_G']
+        document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
+            'FxRate.ZAR']['Spot'] = 18.0
+        path.write_text(json.dumps(document, indent=2), newline='\n')
+        views.append(CLIENT.get('/book/xva').json())
+        misdeclared(recorded, tmp_path)
+        views.append(CLIENT.get('/book/xva').json())
+    finally:
+        service.BOOK = None
+
+    produced = {'XvaView': views, 'XvaProfile': [profile], 'Increment': [charge],
+                'DeclaredLimits': [declared]}
+    assert sorted(produced) == sorted(ANSWERED[
+        'test_every_xva_answer_carries_what_its_declaration_names'])
+    wrong = unheld(produced)
+    assert wrong == [], '\n'.join(wrong)
+
+
