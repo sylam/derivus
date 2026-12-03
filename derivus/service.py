@@ -5655,9 +5655,7 @@ def book_xva_view():
     money under the book's own once it is read, and each set's `recalc` is read beside them on
     every poll.
     """
-    live = live_book()
-    view = polled(live, 'xva', xva_view, xva_path(), *vocabulary_files())
-    owed = polled(live, 'overdue', overdue)
+    view, owed = xva_polled(), polled(live_book(), 'overdue', overdue)
     sets = [dict(entry, recalc=recalc_of(entry['reference']), overdue=None if owed is None else
                  owed.get(entry['reference'], {'amounts': {}, 'days': None}))
             for entry in view['sets']]
@@ -5711,6 +5709,12 @@ def xva_view(document, _):
         entry['missing'] = supplied.get(entry['missing'])
     return {'sets': entries, 'funding': funded(document), 'limits': credit_limits(),
             'lacks_refused': refused}
+
+
+def xva_polled():
+    """`xva_view` of the served book, kept on it under its poll key over the XVA file and the
+    desk's vocabulary (`polled`)."""
+    return polled(live_book(), 'xva', xva_view, xva_path(), *vocabulary_files())
 
 
 #: What a row says where its run priced the book on another day than the one it stands on, then
@@ -5859,7 +5863,7 @@ def limits_against(terms):
     its counterparty's and that of every entity above it, with what every OTHER set draws on it
     as the XVA rows stand (`xva_view`): what a credit charge of that set is held against. Empty
     where none is declared for them."""
-    view = polled(live_book(), 'xva', xva_view, xva_path(), *vocabulary_files())
+    view = xva_polled()
     return [(limit, [draw for draw in draws_on(limit, view['sets'])
                      if draw[0] != terms['netting_set']])
             for limit in view['limits'] if terms['counterparty'] in limit['clients']]
