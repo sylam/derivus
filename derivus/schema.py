@@ -1416,11 +1416,17 @@ def leaves(nodes):
 
 def live_deals(children):
     """Whether anything under `children` prices: a deal the file does not ignore, however deep in
-    the netting sets and structures that only frame it. A book closed out, or of sets holding
-    nothing, answers as an empty one."""
-    return any(node.get('Ignore') != 'True' and (
-        node['Instrument']['.Deal'].get('Object') not in ('NettingCollateralSet', 'StructuredDeal')
-        or live_deals(node.get('Children', []))) for node in children)
+    what holds it. A node holding children prices what they price, and its own terms only where it
+    settles in their place (`Deal.settles_children`), as the engine compiles it; one holding none
+    prices its terms, save a netting set or a structure, which only frame. A book closed out, or
+    of frames holding nothing, answers as an empty one."""
+    def live(node):
+        kind = node['Instrument']['.Deal'].get('Object')
+        if node.get('Children'):
+            return live_deals(node['Children']) or getattr(
+                vars(instruments).get(kind), 'settles_children', False)
+        return kind not in ('NettingCollateralSet', 'StructuredDeal')
+    return any(node.get('Ignore') != 'True' and live(node) for node in children)
 
 
 def leaf_deals(node):

@@ -375,7 +375,11 @@ thing. Risk is whole-book and counterparty-blind, answered inline and cached on 
 everything the run reads, so a client polls it on the same beat it polls `/book`; it is read in the
 quotes the book's factors are built from, refitted once per market and kept by the market's hash, so
 a booking does not refit, and a block that cannot carry a quote derivative is named in
-`quote_note` and read on its factors while the rest stays in quotes. XVA is per
+`quote_note` and read on its factors while the rest stays in quotes. A book in which nothing
+prices - closed out, of sets and structures holding nothing, or of a cap on its optionlet list or a
+swaption on its legs whose every child is ignored - reads as an empty book with no run
+(`schema.live_deals`; **Held by**
+`tests/test_service.py::test_what_holds_trades_all_ignored_reads_as_an_empty_book`). XVA is per
 netting set and a CACHED PROJECTION: a credit Monte Carlo simulates the whole set and must never
 ride a tick, so `DV_HOME/xva.json` holds the last recalc of each set — written atomically, one row
 at a time — and a desk asks for a FULL or PARTIAL recalc when it wants the file to move. A

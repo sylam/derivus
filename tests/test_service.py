@@ -1236,6 +1236,51 @@ def test_a_book_pointed_at_another_calendar_refits_the_quotes_the_risk_is_read_i
     assert served['mtm'] == fresh['mtm'] != before['mtm']
 
 
+def test_what_holds_trades_all_ignored_reads_as_an_empty_book(tmp_path):
+    """WHAT HOLDS CHILDREN PRICES WHAT THEY PRICE (`schema.live_deals`). A cap on its optionlet
+    list and a swaption on its legs, each with every child ignored, price nothing, so the
+    consolidated risk of a book of either reads as an empty book's. A cap stated by its terms
+    alone prices them, and a price swap whose bond is ignored still pays its strike, settling in
+    its children's place (`Deal.settles_children`).
+
+    Killing mutations: only netting sets and structures read as frames, under which the cap on its
+    ignored list answers 422 (`stack expects a non-empty TensorList`); every type accepting
+    children read as a frame, under which the cap stated by its terms reads as an empty book;
+    `settles_children` not read, under which the price swap reads as an empty book.
+    """
+    import test_declared_defaults as defaults
+    import trial_rates
+
+    def risk(deal, ignored=False):
+        job = defaults.book([deal] if deal else [])
+        job['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
+            trial_rates.FACTORS)
+        for node in job['Calc']['Deals']['Deals']['Children'][0].get('Children', ()) if ignored \
+                else ():
+            node['Ignore'] = 'True'
+        path = tmp_path / 'risk.json'
+        path.write_text(json.dumps(job, cls=CustomJsonEncoder, indent=2), newline='\n')
+        service.BOOK = service.Book(str(path))
+        try:
+            answer = CLIENT.get('/book/risk')
+        finally:
+            service.BOOK = None
+        assert answer.status_code == 200, answer.text
+        return {key: value for key, value in answer.json().items() if key not in ('as_of', 'etag')}
+
+    empty = risk(None)
+    assert empty['per_deal'] == [] and empty['mtm'] == 0.0
+    swaption = next(deal for deal in trial_rates.DEALS if deal['Reference'] == 'SWPT_AMORT')
+    for held in (trial_rates.optioned('CapDeal', 'HELD', 2.0), swaption):
+        assert risk(held, ignored=True) == empty, held['Reference']
+    terms = next(deal for deal in defaults.BOOK if deal['Reference'] == 'CAP')
+    swap = next(deal for deal in trial_rates.DEALS if deal['Reference'] == 'PRICE_SWAP')
+    for deal, ignored in ((terms, False), (swap, True)):
+        priced = risk(deal, ignored)
+        assert [row['reference'] for row in priced['per_deal']] == [deal['Reference']]
+        assert priced['mtm'] == priced['per_deal'][0]['value'] != 0.0
+
+
 def test_a_saved_calculation_is_judged_as_a_run_reads_its_wire_tags(tmp_path, monkeypatch):
     """A saved block is judged as a run decodes it: a `Base_Date` posted as `{".Timestamp": ...}`,
     the form `/book` answers it in, is a date, while a tag naming nothing is refused by name.
