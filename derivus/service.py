@@ -5240,10 +5240,7 @@ def xva_document(document, node, counterparty, adjustment='Credit_Valuation_Adju
     curve, and the FVA is exactly 0.0. A set's own `Funding_Rate` is its collateral adjustment's
     term and no FVA funds at it.
     """
-    # only the root of the tree and the calculation are written, so the market is shared, not copied
-    deals = document['Calc']['Deals']
-    run = dict(document, Calc=dict(document['Calc'], Deals=dict(
-        deals, Deals=dict(deals['Deals'], Children=[node]))))
+    run = around(document, node)
     # the pin moves on a booking into any set, so one set's plan does not carry it
     run.pop(SPINE_PIN, None)
     calculation = dict(run['Calc']['Calculation'], Object='CreditMonteCarlo')
