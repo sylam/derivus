@@ -1398,6 +1398,11 @@ def is_set(node):
     return node['Instrument']['.Deal'].get('Object') == 'NettingCollateralSet'
 
 
+def ignored(node):
+    """Whether a node is one its file ignores, stating `Ignore` as `'True'`."""
+    return node.get('Ignore') == 'True'
+
+
 def netting_sets(document):
     """`[(deal_path, node)]` for every `NettingCollateralSet` a wire-form job carries, in book
     order, however deep a container nests it."""

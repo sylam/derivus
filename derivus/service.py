@@ -82,10 +82,11 @@ from . import (PATHS_FILE, Context, bootstrappers, content_hash, desk_file, dv_h
                riskfactors, solve_deal_field, spine, structures, utils)
 from .schema import (EXPOSURES, PRICES_KEY, mapping, ancestors, completed, deal_at, declared_block,
                      declared_defaults, declared_factors, declared_fields, declared_settlements,
-                     explicit, instrument_of, is_set, job_children, live_deals, netting_sets,
-                     quote_plan, quote_stamps, quote_table, remove_deal, settlement_days,
-                     sniff_indent, splice_deal, stated_messages, tables_of, tenor_fields,
-                     update_market_quote, validate_instrument, value_message, walk, walk_job_deals)
+                     explicit, ignored, instrument_of, is_set, job_children, live_deals,
+                     netting_sets, quote_plan, quote_stamps, quote_table, remove_deal,
+                     settlement_days, sniff_indent, splice_deal, stated_messages, tables_of,
+                     tenor_fields, update_market_quote, validate_instrument, value_message, walk,
+                     walk_job_deals)
 from .schema import REQUIRED, Answer, F, emit_answers
 from ._version import __version__
 from .config import Config, ModelParams, as_json, family_entries
@@ -1911,7 +1912,7 @@ def priced_paths(children, under=''):
     is the identity and guessing it mis-labels a row."""
     found = {}
     for position, node in enumerate(children):
-        if node.get('Ignore') != 'True':
+        if not ignored(node):
             reference = node['Instrument']['.Deal'].get('Reference')
             found[reference] = None if reference in found else under + str(position)
     return found
