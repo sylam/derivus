@@ -7358,3 +7358,42 @@ def test_every_xva_answer_carries_what_its_declaration_names(recorded, tmp_path)
     assert wrong == [], '\n'.join(wrong)
 
 
+#: The back office's answers, gated on its world in `test_pnl`, and a quote's, gated below.
+ANSWERED.update({
+    'test_every_back_office_answer_carries_what_its_declaration_names': (
+        'PositionsView', 'ActivityPage', 'EntitiesView', 'AgreementsView', 'SeatView',
+        'DiaryView', 'CloseVerdict', 'CashView', 'CollateralView', 'WorklistView', 'MarkedDays',
+        'PnlView', 'RiskView'),
+    'test_every_quote_answer_carries_what_its_declaration_names': (
+        'Quote', 'PendingQuote', 'QuotesView')})
+
+
+def test_every_quote_answer_carries_what_its_declaration_names(recorded, quoting, tmp_path):
+    """WHAT A QUOTE SHOWS IS WHAT ITS DECLARATION NAMES. On a recording desk a collar is quoted into
+    the client's set and another at a sales margin; the first is accepted, and a pending file that
+    will not read lies beside them. The two quotes as their runs file them, each pending trade as
+    it is read back and the list of quotes carry no key their declarations do not name and every
+    key they declare always, and every key declared is carried by one of them.
+
+    Killing mutation: an undeclared key added to a quoted leg (`QuotedLeg`'s `spread` dropped).
+    """
+    from test_service import MARGIN, MARGIN_COLLAR
+
+    quotes = [quote_of('ZeroCostCollar', COLLAR, netting_set=CLIENT_SET),
+              quote_of('ZeroCostCollar', MARGIN_COLLAR, margin=MARGIN)]
+    assert accept(quotes[0]).status_code == 200
+    (tmp_path / 'tmp' / 'broken.json').write_text('{', encoding='utf-8')
+
+    def read(path):
+        answer = CLIENT.get(path)
+        assert answer.status_code == 200, (path, answer.text)
+        return answer.json()
+
+    produced = {'Quote': quotes, 'QuotesView': [read('/book/quotes')], 'PendingQuote': [
+        read('/book/quote/' + quote['quote_id']) for quote in quotes]}
+    assert sorted(produced) == sorted(ANSWERED[
+        'test_every_quote_answer_carries_what_its_declaration_names'])
+    wrong = unheld(produced)
+    assert wrong == [], '\n'.join(wrong)
+
+

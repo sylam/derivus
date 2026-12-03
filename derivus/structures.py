@@ -81,7 +81,7 @@ import time
 
 from . import utils
 from . import schema
-from .schema import F, REQUIRED, Row
+from .schema import F, REQUIRED, Answer, Row
 
 
 class Leg(object):
@@ -2014,6 +2014,106 @@ def risk_impact(book, params, reference, surface, legs, halves, charge_full, cac
     return {'coordinates': 'quote-space', 'buckets': rows, 'saving': saving,
             'charge_full': charge_full, 'charge_effective': effective, 'scale': scale,
             'policy': policy, 'note': note}
+
+
+class QuotedLeg(Answer):
+    """One priced leg of a quote, on the client's side of it."""
+    fields = [
+        F('reference', 'Text', default=REQUIRED, description="The leg's reference in the book"),
+        F('role', 'Text', default=REQUIRED,
+          description='What the leg is for in the structure, as its recipe names it'),
+        F('deal_type', 'Text', default=REQUIRED, description='The type of trade the leg books'),
+        F('buy_sell', 'Text', default=REQUIRED, values=['Buy', 'Sell'],
+          description="The client's side of the leg, the bank holding the other"),
+        F('strike_market', 'Float', default=REQUIRED,
+          description='The strike in market terms, the pair as it is quoted, null where the leg '
+                      'has none'),
+        F('barrier_market', 'Float', default=REQUIRED,
+          description='The barrier in market terms, the pair as it is quoted, null where the leg '
+                      'has none'),
+        F('premium', 'Float', default=REQUIRED,
+          description="The leg's value at mid in the quote's currency, positive where the client "
+                      'pays for it and negative where the client is paid'),
+        F('solved', 'Container', default=REQUIRED,
+          description="Each field of the leg the recipe solved, keyed by the field, on the "
+                      "engine's axis - a strike on a quote-currency notional being its inverse - "
+                      'null where none was'),
+        F('note', 'Text', default=REQUIRED,
+          description='What the runner decided about the leg, or why no spread reached it, null '
+                      'where nothing'),
+        F('spread_charge', 'Float', default=REQUIRED,
+          description="The two-way spread charged on the leg in the quote's currency, null where "
+                      'no vega could be read'),
+        F('spread_source', 'Text', default=REQUIRED,
+          values=['surface', 'lognormal reading'],
+          description='Where the vega the charge is read off came from, null where none was read'),
+        F('spread', 'Table', default=REQUIRED,
+          description="Per volatility pillar, the client paper's vega, the market's half spread "
+                      "and the charge it makes in the quote's currency, null where none was read")]
+
+
+class Quote(Answer):
+    """A structure priced against the book (`quote`), every money in its `currency` and on the
+    client's side, as a run files it under `stats.Quote` and a pending quote holds it."""
+    fields = [
+        F('quote_id', 'Text', default=REQUIRED,
+          description='The identifier the quote is filed and accepted under'),
+        F('structure', 'Text', default=REQUIRED, description='The structure quoted'),
+        F('params', 'Container', default=REQUIRED,
+          description="The client's ticket completed with the structure's defaults, a solved "
+                      'ticket parameter written in while a solved strike or barrier stays on its '
+                      'leg'),
+        F('variation', 'Text', default=REQUIRED,
+          description='Which way the structure is dealt, null where it is dealt one way'),
+        F('client', 'Container', default=REQUIRED,
+          description='The currencies the client buys and sells, null where the structure is '
+                      'dealt one way'),
+        F('netting_set', 'Text', default=REQUIRED,
+          description="The client's netting set the trade books into, null where it books at the "
+                      "book's root"),
+        F('legs', 'Table', sub_fields=QuotedLeg.fields, description='One entry per leg'),
+        F('net_mid', 'Float', default=REQUIRED,
+          description="The legs' premiums summed, the client's paper at mid, which is what the "
+                      'trade marks at once booked'),
+        F('net', 'Float', default=REQUIRED,
+          description='The mid plus the edge, with the sales margin where the charge is carried '
+                      'on the premium, so on a premium-charged structure what the client pays and '
+                      'on a solved one a figure no cash equals'),
+        F('charged_on', 'Text', default=REQUIRED,
+          description="The term that carries the desk's charge - a strike, a barrier, a width or "
+                      'a tier - or premium where nothing was solved'),
+        F('spot', 'Container', default=REQUIRED,
+          description='The spot the legs were struck on, in market terms, where it came from - '
+                      'the book or the terminal - and why where it fell back'),
+        F('forward', 'Float', default=REQUIRED,
+          description="The pair's outright to the delivery date, in market terms"),
+        F('edge', 'Float', default=REQUIRED,
+          description="The two-way spread levied, the desk's capture in the quote's currency, the "
+                      'sum of the legs\' spread charges and never the sales margin'),
+        F('currency', 'Text', default=REQUIRED,
+          description="The book's reporting currency, which every money of the quote is in"),
+        F('spread_note', 'Text', default=REQUIRED,
+          description='Why there is no two-way to charge and the quote is at mid, null where '
+                      'there is one'),
+        F('notes', 'Table', default=REQUIRED,
+          description='What the runner did that the book did not say, null where nothing'),
+        F('risk', 'Container', default=REQUIRED,
+          description="What the trade does to the book's quote-space risk per pillar and the "
+                      'charge the desk policy scales from it'),
+        F('valuation_configuration', 'Container', default=REQUIRED,
+          description='The spot models the quote priced on that an acceptance adds to the book, '
+                      'null where none'),
+        F('deal', 'Container', convention=True,
+          description="The structure as the client's paper, on the run's answer alone"),
+        F('margin', 'Container', convention=True,
+          description='The sales margin as agreed, its currency and its value in the quote\'s '
+                      'currency, where one was posted'),
+        F('files', 'Container', convention=True,
+          description="Where the service filed the quote and its sheet on its own disk, on the "
+                      "run's answer"),
+        F('pinned', 'Container', convention=True,
+          description='The book plan and market values the quote was struck on and the age of its '
+                      "oldest board row, on a desk keeping a record, on the run's answer")]
 
 
 def quote(document, structure_name, params, spot_source=None, netting_set=None, margin=None,

@@ -2425,3 +2425,81 @@ def test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement(r
     unmarked = CLIENT.get('/book/collateral', params={'actor': ACTOR})
     assert unmarked.status_code == 422 and 'no marks stand for 2024-07-03' in unmarked.json()[
         'detail'], 'the default day is not the book\'s own'
+
+
+def test_every_back_office_answer_carries_what_its_declaration_names(recorded, desk):
+    """WHAT THE DESK'S SCREENS SHOW IS WHAT THEIR DECLARATIONS NAME. Two clients trade under
+    collateralised agreements, under four eyes and a fixings policy, on a curve solved from its
+    quotes. Over two marked closes a fill is booked with no price, a payment settles at another
+    amount than its diary's, another settles, a fee is filed, a trade is restruck, collateral
+    moves and the two-year quote and the rand move; the book then rolls a day on to a payment due
+    and unsettled, and the second day's close is declared again on the moved market. Every screen
+    is read: the positions, the strip, the paper, the seat, the diary, the close's verdict, the
+    cash, the calls, the worklist on both days, the marked days, the P&L with its explanation and
+    live, and the risk. Every answer carries no key its declaration does not name and every key
+    it declares always, and every key declared is carried by one of them.
+
+    Killing mutations: an undeclared key added to a diary row (`announced`); a declared key no
+    worklist row carries (`WorkRow`).
+    """
+    from test_spine_engine import ANSWERED, unheld
+    designated(recorded)
+    surviving(desk, 'CPTY_A', 'CPTY_B')
+
+    def curve(rows):
+        answer = CLIENT.post('/book/curve', content=dump(
+            {'curve': 'ZAR', 'currency': 'ZAR', 'rows': rows}), headers=JSON)
+        assert answer.status_code == 200 and answer.json()['written'], answer.text
+
+    curve(STRIP)
+    agreed_csa('CSA-A', 'CPTY_A', 'USD', 1_000_000.0, -500_000.0, 100_000.0)
+    agreed_csa('CSA-B', 'CPTY_B', 'ZAR', 0.0, -50_000.0, 10_000.0)
+    tomorrow = cashflow('CF-T', 10_000.0, THIRD)
+    for deal, reference, price, agreement in (
+            (LONG, 'EXEC-A', 17_800_000.0, 'CSA-A'), (EXPIRING, 'EXEC-P', 1_850_000.0, 'CSA-A'),
+            (PAYING, 'EXEC-G', 1_850_000.0, 'CSA-A'), (tomorrow, 'EXEC-T', 180_000.0, 'CSA-B')):
+        booked(deal, 1.0, reference, BOOK + '/FX', price, parent=None, agreement=agreement)
+    booked(NEW, -1.0, 'EXEC-B', BOOK + '/Rates', 9_000_000.0, parent=None, agreement='CSA-B')
+    closed_and_marked()
+
+    booked(SPLIT, 1.0, 'EXEC-D', BOOK + '/Rates', None, parent=None, agreement='CSA-B')
+    rolled(desk, END, 18.0)
+    curve([dict(row, quote=row['quote'] + 0.10) if row['tenor'] == '2Y' else row
+           for row in STRIP])
+    settle({'subject': due('CF-P', '2024-06-30')['key']})
+    paid = due('CF-G', '2024-07-01')
+    settle({'subject': paid['key'], 'amount': 100_250.0, 'asset': 'ZAR', 'kind': 'payment',
+            'reference': 'PAY-G', 'value_date': '2024-07-01'})
+    settle({'subject': instrument_of('CF-A'), 'amount': -1_000.0, 'asset': 'ZAR', 'kind': 'fee',
+            'reference': 'FEE-A', 'value_date': '2024-07-01'})
+    amended = CLIENT.post('/book/deals', content=dump({
+        'action': 'amend', 'deal_path': held()['CF-B']['deal_paths'][0],
+        'fields': {'Amount': 600_000.0}, 'reference': 'CF-B'}), headers=JSON).json()
+    assert amended['written'] is True, amended
+    moved('CSA-A', 50_000.0, 'USD', 'collateral', 'COL-A1', '2024-07-01')
+    closed_and_marked()
+
+    def read(path, **params):
+        answer = CLIENT.get(path, params=params)
+        assert answer.status_code == 200, (path, answer.text)
+        return answer.json()
+
+    produced = {
+        'PositionsView': [read('/book/positions')], 'ActivityPage': [read('/book/activity')],
+        'EntitiesView': [read('/book/entities')], 'AgreementsView': [read('/book/agreements')],
+        'SeatView': [read('/book/seat', actor=ACTOR)], 'DiaryView': [read('/book/diary')],
+        'CashView': [read('/book/cash')], 'CollateralView': [read('/book/collateral')],
+        'WorklistView': [read('/book/worklist')], 'MarkedDays': [read('/book/marks')],
+        'PnlView': [read('/book/pnl', start='2024-06-28', end='2024-07-01', explain=True),
+                    read('/book/pnl', start='2024-07-01')],
+        'RiskView': [read('/book/risk', actor=ACTOR)]}
+
+    rolled(desk, THIRD, 17.5)
+    produced['CloseVerdict'] = [read('/book/close/check', date='2024-07-02')]
+    closed('2024-07-01')
+    produced['WorklistView'].append(read('/book/worklist'))
+
+    assert sorted(produced) == sorted(ANSWERED[
+        'test_every_back_office_answer_carries_what_its_declaration_names'])
+    wrong = unheld(produced)
+    assert wrong == [], '\n'.join(wrong)
