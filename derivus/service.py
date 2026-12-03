@@ -6472,6 +6472,13 @@ def interpolation_rules(document):
         mapping['Configuration']['Price Factor Interpolation']['rules']]
 
 
+def interpolation_params(document):
+    """The `Price Factor Interpolation` the document's own market states, both its halves stated
+    where it states none, since the decoder reads each by direct subscript - edited in place."""
+    return explicit(document).setdefault('Price Factor Interpolation', {}).setdefault(
+        '.ModelParams', {'modeldefaults': {}, 'modelfilters': {}})
+
+
 def interpolation_rule(document, factor_type, name, method):
     """Set or CLEAR one factor's own interpolation - a `modelfilters` rule on the dotted factor
     name, which `ModelParams.search` resolves ahead of the type's default. One rule per name; a
@@ -6488,9 +6495,7 @@ def interpolation_rule(document, factor_type, name, method):
         rules.append([[declared['key'], name], method])
     if not (rules or stated or standing):
         return                    # a book stating no section is left stating none
-    # both halves, because the decoder reads each by direct subscript
-    params = market.setdefault('Price Factor Interpolation', {}).setdefault(
-        '.ModelParams', {'modeldefaults': {}, 'modelfilters': {}})
+    params = interpolation_params(document)
     if rules:
         params.setdefault(declared['rules'], {})[factor_type] = rules
     else:
@@ -6510,8 +6515,7 @@ def interpolation_entry(document, entry, fields):
         interpolation_rule(document, entry, named, method)
     elif method:
         interpolation_method(entry, method)
-        params = explicit(document).setdefault('Price Factor Interpolation', {}).setdefault(
-            '.ModelParams', {'modeldefaults': {}, 'modelfilters': {}})
+        params = interpolation_params(document)
         params[declared['entry']] = dict(params.get(declared['entry']) or {}, **{entry: method})
     else:
         raise ValueError('Price Factor Interpolation: {} states no method to build its factors '
