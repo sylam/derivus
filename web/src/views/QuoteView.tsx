@@ -116,8 +116,8 @@ function Stands({ row, word }: { row: QuoteGiven; word: QuoteGiven['stands'] }) 
   const { state, dispatch } = useApp();
   const until = row.firm_until;
   const children = state.doc?.Calc.Deals?.Deals?.Children ?? [];
-  const at = row.booked ? landedAt(children, row.booked) : undefined;
-  const named = row.booked && (row.booked.reference ?? (at === undefined
+  const at = row.booked ? landedAt(children, row.booked, row.reference) : undefined;
+  const named = row.booked && (row.reference ?? (at === undefined
     ? row.booked.deal_path : nodeAt(children, at)?.Instrument['.Deal'].Reference));
   return (
     <>

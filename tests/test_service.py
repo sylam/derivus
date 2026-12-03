@@ -10460,7 +10460,9 @@ def test_the_desks_quotes_are_listed_newest_first_with_where_each_stands(quoting
     def row(quote, seat, landed):
         filed = CLIENT.get('/book/quote/{}'.format(quote['quote_id'])).json()
         return {'quote_id': quote['quote_id'], 'structure': 'ZeroCostCollar', 'variation': 'floor',
+                'reference': 'ZeroCostCollar-' + quote['quote_id'][:8],
                 'netting_set': quote['netting_set'], 'net': quote['net'], 'currency': 'USD',
+                'charged_on': quote['charged_on'], 'premium': quote['premium'],
                 'quoted_at': filed['quoted_at'], 'quoted_by': seat, 'portfolio': None,
                 'accepted': None, 'booked': landed, 'stands': 'booked' if landed else 'quoted',
                 'firm_until': None}
@@ -10472,7 +10474,8 @@ def test_the_desks_quotes_are_listed_newest_first_with_where_each_stands(quoting
 
     collar = 'ZeroCostCollar-' + first['quote_id'][:8]
     newer, older = row(second, 'desk-b', None), row(first, 'desk-a', {
-        'lsn': None, 'deal_path': booked['deal_path'], 'reference': collar})
+        'lsn': None, 'deal_path': booked['deal_path']})
+    assert older['reference'] == collar
     assert newer['quoted_at'] > older['quoted_at'] and older['netting_set'] == CLIENT_SET
     assert listed() == [newer, older]
 

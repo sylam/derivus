@@ -736,7 +736,8 @@ def book_deal(deal: dict | None = None, parent_reference: str | None = None,
 
     On success the answer carries the new `deal_path`, and every other client (the web UI, Excel)
     sees the deal on its next read. The answer is about THIS booking; anything else outstanding in
-    the book arrives as counts under `book_issues`, with `validate_book` for the detail.
+    the book arrives as counts under `book_issues`, with `validate_book` for the detail. What every
+    other key means is declared under `Booking` and `Booked`, which `describe_answer` reads.
     """
     return _booking(service().call('POST', '/book/deals', json=dict(
         {'action': 'add', 'deal': deal} if deal_path is None else {
@@ -1475,7 +1476,7 @@ def book_quote(quote_id: str, actor: str | None = None) -> dict:
 
     The pending file is NOT deleted. What was quoted, at what market, when, under what id, is the
     audit trail of why the book carries what it carries - and the sheet the client saw stands
-    beside it.
+    beside it. What each key means is declared under `Booking`, which `describe_answer` reads.
     """
     # An acceptance books through `deal_edit`, so its answer is a booking's and takes a booking's
     # trim.
@@ -1488,10 +1489,10 @@ def list_quotes(actor: str | None = None) -> dict:
     """Every quote this desk has given, newest first, one row each - enough to pick one without
     opening it: `quote_id`, the `structure` and the `variation` it was dealt as, the client's
     `netting_set`, the `net` in its `currency`, when it was given (`quoted_at`) and by whom
-    (`quoted_by`), the `portfolio` it books at, `accepted` and `booked` null while it is only
-    quoted, `booked.deal_path` where the trade landed once it is on the book and
-    `booked.reference` the trade's own reference, which still finds it after a node ahead of it is
-    deleted moves the path - and where it stands as of the read's `as_of`: `stands` is `booked`,
+    (`quoted_by`), the `portfolio` it books at, `reference` the reference its trade books under,
+    which still finds it after a node ahead of it is deleted moves the path, `accepted` and
+    `booked` null while it is only quoted, `booked.deal_path` where the trade landed once it is on
+    the book - and where it stands as of the read's `as_of`: `stands` is `booked`,
     `accepted`, `firm` until `firm_until`, `lapsed` past it (`book_quote` refuses it: re-quote),
     `quoted` where the book declares no window (`firm_seconds` null), or `refused` where its
     `Quote Policy` will not read, `policy_refused` saying why. A quote whose file will not read is
@@ -2008,7 +2009,7 @@ def describe_agreements() -> dict:
 def book_positions(actor: str | None = None) -> dict:
     """The book's positions as the record holds them, one row per instrument under an agreement and
     a portfolio: the counterparty, the NET quantity in units of the deal - the fills summed, 1 being
-    the deal as written - the clips behind it, `booked` the fill that booked it first (who, where on
+    the deal as written - the clips behind it, `first_fill` the fill that opened it (who, where on
     the record, when; a restrike keeps it), and `deal_paths` where the book file holds it, the
     path `read_deal` and `amend_deal` take. The portfolio is a path whose top node is the book; the
     client is the counterparty, whose name and parent `describe_agreements` gives. A position closed

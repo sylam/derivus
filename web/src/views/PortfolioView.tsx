@@ -109,7 +109,7 @@ const HELD: Record<string, Descriptor> = {
   agreement: line('Agreement', 'Text'),
   counterparty: line('Counterparty', 'Text'),
   clips: line('Clips', 'Float'),
-  booked: line('First fill', 'Text'),
+  first_fill: line('First fill', 'Text'),
   last_lsn: line('Last moved', 'Text'),
 };
 
@@ -132,7 +132,7 @@ function Held({ position, paper }: { position: Position; paper: Paper }) {
                        agreement: position.agreement,
                        counterparty: clientName(paper.entities, position.counterparty),
                        clips: position.clips,
-                       booked: `LSN ${position.booked.lsn}`,
+                       first_fill: `LSN ${position.first_fill.lsn}`,
                        last_lsn: `LSN ${position.last_lsn}`,
                        ...(position.expired
                          ? { expired: position.expired, settles: position.settles } : {}),

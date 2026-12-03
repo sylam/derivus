@@ -89,6 +89,139 @@ export type Balance = {
   movements: number | null;
 };
 
+export type Booked = {
+  /** The record's position of the fill, blank on a desk keeping no record */
+  lsn: number | null;
+  /** Where the book file holds the trade */
+  deal_path: string | null;
+};
+
+export type Booking = {
+  /** Whether the book file was written */
+  written: boolean | null;
+  /** The hash of the book file as the booking leaves it, which a client holding another reads the book again on */
+  etag: string | null;
+  /** Where the book file holds the trade booked, filled or restruck */
+  deal_path?: string | null;
+  /** The reference of the deal a delete took out of the book file */
+  deleted?: string | null;
+  /** Why nothing was booked, a sentence each */
+  refused?: unknown[] | null;
+  /** What the book with the booking in it says against itself, the whole book judged as a validation judges it */
+  validate?: {
+    /** The messages against each deal of the book, by the deal's reference */
+    deals: Record<string, unknown> | null;
+    /** The price factors the book names that its market holds nothing for */
+    factors: unknown[] | null;
+    /** What the declarations of the book's calculation say against it */
+    calculation: unknown[] | null;
+  } | null;
+  /** The fill or restrike the record filed for the booking */
+  recorded?: {
+    /** The fact's position in the record */
+    lsn: number | null;
+    /** The seat the fact is filed under */
+    actor: string | null;
+    /** The book the fact names */
+    book: string | null;
+    /** When the fact is true, as the booking stated it, blank where it states none and is true when recorded */
+    effective_time: string | null;
+    /** When the record took the fact, on its writer's clock in UTC */
+    record_time: string | null;
+    /** The kind of fact: fill for a booking or a fill, amendment for a restrike */
+    event_type: "fill" | "amendment" | null;
+    /** The version of the record's grammar the fact is written in */
+    event_version: number | null;
+    /** The class of seats entitled to read the fact */
+    entitlement_class: string | null;
+    /** The hash of what makes the fact itself, so the same booking sent again lands where it stands */
+    idempotency_tag: string | null;
+    /** The hash of the fact before it, which chains the record */
+    prev_hash: string | null;
+    /** The hash of the fact chained to the one before it */
+    event_hash: string | null;
+    /** Whether the record already held the fact and the booking landed on it again */
+    coalesced: boolean | null;
+    /** The address of the terms the fill books or the restrike moves */
+    instrument: string | null;
+    /** The address of the terms a restrike moved the position onto */
+    amended_to?: string | null;
+  } | null;
+  /** The hash of the book's plan with the trade in it and the trade's own fields, which an approval signs */
+  ticket?: string | null;
+  /** The approval tier the ticket fell in, where the desk's tiers policy routed it */
+  tier?: {
+    /** The tier, as the tiers policy names it */
+    name: string | null;
+    /** Whether the tier wants a second seat's approval */
+    four_eyes: boolean | null;
+    /** The record's position of the approval that stands over the ticket, blank where it waits on one */
+    approval_lsn: number | null;
+    /** One sentence per check an earlier tier failed the ticket on, empty where it fell in the first */
+    fell_past: unknown[] | null;
+    /** The notional the last cap on the route read the ticket at, by currency, blank where no tier caps a notional */
+    size: Record<string, unknown> | null;
+  } | null;
+  /** Who the ticket waits on, in the words of its tier, where it waits */
+  waits_on?: string | null;
+  /** The acceptance on the record, once one is filed */
+  accepted?: {
+    /** The record's position of the accepted quote */
+    lsn: number | null;
+    /** The ticket the booking carries, which an approval signs */
+    ticket: string | null;
+  } | null;
+  /** The record's verdict that the quote could still be booked as it was given */
+  firmness?: {
+    /** The book plan the quote was priced against, and the plan standing */
+    plan: {
+      /** The hash the quote pinned when it was given */
+      pinned: string | null;
+      /** The hash standing when the quote was accepted */
+      current: string | null;
+      /** Whether the two differ */
+      moved: boolean | null;
+    } | null;
+    /** How old the board the quote was struck on was, and the window the desk holds it to */
+    pillar: {
+      /** The age of the board's oldest stamped quote when the quote was struck, in seconds, blank where none was stamped */
+      age: number | null;
+      /** The oldest a board may be, in seconds, blank where the desk declares none */
+      window: number | null;
+      /** Whether the board was inside that window */
+      firm: boolean | null;
+    } | null;
+    /** The market values the quote was struck on, and the values standing */
+    market: {
+      /** The hash the quote pinned when it was given */
+      pinned: string | null;
+      /** The hash standing when the quote was accepted */
+      current: string | null;
+      /** Whether the two differ */
+      moved: boolean | null;
+    } | null;
+    /** Whether the quote could be booked */
+    firm: boolean | null;
+    /** Why it could not, a sentence each, empty where it could */
+    refusals: unknown[] | null;
+  } | null;
+  /** The market values the quote was struck on against the values standing at its acceptance, as its firmness reads them */
+  market?: {
+    /** The hash the quote pinned when it was given */
+    pinned: string | null;
+    /** The hash standing when the quote was accepted */
+    current: string | null;
+    /** Whether the two differ */
+    moved: boolean | null;
+  } | null;
+  /** The spot models the quote priced on, which its acceptance added to the book */
+  valuation_configuration?: Record<string, unknown> | null;
+  /** Where the trade sent again already stands on the record and in the book file */
+  booked?: Booked | null;
+  /** What a booking sent again found, and that nothing more was filed */
+  note?: string | null;
+};
+
 export type Break = {
   /** The settlement address of the payment settled */
   key: string | null;
@@ -488,12 +621,7 @@ export type PendingQuote = {
     ticket: string | null;
   } | null;
   /** Where the trade was booked, once it is */
-  booked?: {
-    /** The record's position of the fill, blank on a desk keeping no record */
-    lsn: number | null;
-    /** Where the book file holds the trade */
-    deal_path: string | null;
-  } | null;
+  booked?: Booked | null;
   /** When the quote was given, on the service's clock */
   quoted_at: string | null;
   /** The seat that asked for the quote, blank where none was named */
@@ -646,8 +774,8 @@ export type Position = {
   first_lsn: number | null;
   /** The record's position of the last fill or restrike that moved it */
   last_lsn: number | null;
-  /** The fill that booked the position first, carried through every restrike */
-  booked: {
+  /** The fill that opened the position, carried through every restrike */
+  first_fill: {
     /** The record's position of that fill */
     lsn: number | null;
     /** The seat that filed it */
@@ -775,6 +903,8 @@ export type QuoteGiven = {
   } | null;
   /** The node of the book's tree the trade books into, blank on a desk keeping no record */
   portfolio?: string | null;
+  /** The reference the quote's trade books under, which finds it in the book file wherever a deletion ahead of it moves it */
+  reference?: string | null;
   /** The acceptance on the record, once one is filed */
   accepted?: {
     /** The record's position of the accepted quote */
@@ -783,14 +913,7 @@ export type QuoteGiven = {
     ticket: string | null;
   } | null;
   /** Where the trade was booked, blank where it is not */
-  booked?: {
-    /** The record's position of the fill, blank on a desk keeping no record */
-    lsn: number | null;
-    /** Where the book file holds the trade */
-    deal_path: string | null;
-    /** The booked trade's reference */
-    reference?: string | null;
-  } | null;
+  booked?: Booked | null;
   /** When the quote was given, on the service's clock */
   quoted_at?: string | null;
   /** The seat that asked for the quote, blank where none was named */

@@ -1833,14 +1833,14 @@ def test_a_position_netted_to_nothing_reads_closed_where_it_sat(recorded, desk):
     assert sorted(((row['reference'], row['quantity'], row['deal_paths']) for row in rows),
                   key=str) == [('CF-MOVED', 1.0, [moved['deal_path']]),
                                ('CF-SHUT', 0.0, [shut['deal_path']])]
-    assert sorted((row['reference'], row['booked']['actor'], row['booked']['lsn'],
+    assert sorted((row['reference'], row['first_fill']['actor'], row['first_fill']['lsn'],
                    [clip['actor'] for clip in row['tickets']]) for row in rows) == [
         ('CF-MOVED', ACTOR, moved['recorded']['lsn'], [DESK_TWO]),
         ('CF-SHUT', ACTOR, shut['recorded']['lsn'], [ACTOR, ACTOR])]
     closed = next(row for row in rows if row['reference'] == 'CF-SHUT')
     assert closed['first_lsn'] < closed['last_lsn'] and len(closed['instrument']) == 64
     assert {key: value for key, value in closed.items()
-            if key not in ('instrument', 'first_lsn', 'last_lsn', 'tickets', 'booked')} == {
+            if key not in ('instrument', 'first_lsn', 'last_lsn', 'tickets', 'first_fill')} == {
         'agreement': CLIENT_SET, 'portfolio': 'spine-desk', 'book': 'spine-desk',
         'counterparty': 'CPTY_A', 'quantity': 0.0, 'clips': 2, 'amended_to': None,
         'status': 'unticketed', 'pending': 0.0, 'expired': None, 'settles': None,
@@ -7893,6 +7893,56 @@ def test_every_quote_answer_carries_what_its_declaration_names(recorded, quoting
         read('/book/quote/' + quote['quote_id']) for quote in quotes]}
     assert sorted(produced) == sorted(ANSWERED[
         'test_every_quote_answer_carries_what_its_declaration_names'])
+    wrong = unheld(produced)
+    assert wrong == [], '\n'.join(wrong)
+
+
+#: A booking's answer, gated below over every branch a booking and an acceptance answer on.
+ANSWERED['test_every_booking_answer_carries_what_its_declaration_names'] = ('Booking',)
+UNREACHED['Booking.valuation_configuration'] = (
+    'an acceptance of a quote priced on a fitted spot model, which no gate fits')
+
+
+def test_every_booking_answer_carries_what_its_declaration_names(recorded, quoting):
+    """WHAT A BOOKING ANSWERS IS WHAT ITS DECLARATION NAMES. On a recording desk under a tiers
+    policy a collar is quoted into the client's set, accepted and accepted again; a cashflow is
+    booked under the automatic tier and one over its cap under four eyes; the first is sent again,
+    restruck, amended with a field its type does not declare and filled to nothing, the second is
+    deleted; and, every tier then capped below it, one more is booked that no tier admits. Every
+    answer carries no key its declaration does not name and every key it declares always, and every
+    key declared is carried by one of them.
+
+    Killing mutations: the hash of the book file left off a quote already booked (`book_quote`'s
+    early answer), which carries no `etag`; a key a booking answers that `Booking` does not declare
+    (`booked_again`'s `note` named otherwise).
+    """
+    declare(recorded, policy.TIERS_POLICY, tiers(
+        {'name': 'auto', 'max_notional': {'amount': BIG, 'currency': 'USD'}},
+        {'name': 'desk', 'four_eyes': True}))
+    quote = quote_of('ZeroCostCollar', COLLAR, netting_set=CLIENT_SET)
+    answers = [accept(quote).json(), accept(quote).json()]
+    signed, big = ticketed('EXEC-AUTO').json(), ticketed('EXEC-BIG', amount=BIG).json()
+
+    def deals(**body):
+        return CLIENT.post('/book/deals', content=dump(dict(body, actor=ACTOR)),
+                           headers=JSON).json()
+
+    answers += [signed, big, ticketed('EXEC-AUTO').json(),
+                deals(action='amend', deal_path=signed['deal_path'],
+                      fields={'Amount': 300_000.0}),
+                deals(action='amend', deal_path=signed['deal_path'], fields={'Strike': 1.0}),
+                deals(action='fill', deal_path=signed['deal_path'], quantity=-1.0,
+                      execution_reference='EXEC-OFF'),
+                deals(action='delete', deal_path=big['deal_path'])]
+    declare(recorded, policy.TIERS_POLICY, tiers(
+        {'name': 'capped', 'max_notional': {'amount': SMALL, 'currency': 'USD'}}))
+    answers.append(ticketed('EXEC-NONE', amount=BIG).json())
+
+    assert [answer['written'] for answer in answers] == [
+        True, False, True, True, False, True, False, True, True, False], answers
+    produced = {'Booking': answers}
+    assert sorted(produced) == sorted(ANSWERED[
+        'test_every_booking_answer_carries_what_its_declaration_names'])
     wrong = unheld(produced)
     assert wrong == [], '\n'.join(wrong)
 

@@ -1614,8 +1614,8 @@ def book_deals(request: dict):
     'amend', deal_path, fields}` or `{action: 'delete', deal_path}`, with `reference?` naming the
     deal the client read at `deal_path`: one deal or a container with its `Children` booked, a
     node the file holds taken on, `fields` merged into a deal, or a deal removed - validated whole
-    and written only where nothing is newly said (`deal_verdict`). A refusal answers `{written:
-    false, refused}` and touches nothing.
+    and written only where nothing is newly said (`deal_verdict`), answering a `Booking`. A refusal
+    answers `{written: false, refused}` and touches nothing.
 
     Under a spine home an `add` or a `fill` files a ticketed `fill` and an `amend` a restrike
     before the file is written, under the book lock (`Book.transact`), the answer carrying it under
@@ -2924,8 +2924,8 @@ class Position(Answer):
           description="The record's position of the fill or restrike that opened the position"),
         F('last_lsn', 'Integer',
           description="The record's position of the last fill or restrike that moved it"),
-        F('booked', 'Container', description='The fill that booked the position first, carried '
-                                             'through every restrike', parts=[
+        F('first_fill', 'Container', description='The fill that opened the position, carried '
+                                                 'through every restrike', parts=[
             F('lsn', 'Integer',
               description="The record's position of that fill"),
             F('actor', 'Text', description='The seat that filed it'),
@@ -2970,8 +2970,8 @@ class PositionsView(Answer):
 def book_positions(actor: str = None):
     """`{positions}` - every position standing on the record at its head, as the fold keys it:
     the instrument, the agreement and the portfolio it sits under, its counterparty, the NET
-    quantity in units of the instrument and the clips behind it, `booked`, the fill that booked it
-    first - `{actor, lsn, at}` - which a restrike carries onto the terms it moves it to, and
+    quantity in units of the instrument and the clips behind it, `first_fill`, the fill that opened
+    it - `{actor, lsn, at}` - which a restrike carries onto the terms it moves it to, and
     `judged_at`, the node a restrike, an election or a delete of its instrument is judged at, null
     where nothing of it is held and such an act is judged at the book (`spine.standing`).
 
@@ -8587,6 +8587,127 @@ QUOTED = [F('quoted_at', 'Text',
           F('quoted_by', 'Text',
             description='The seat that asked for the quote, blank where none was named')]
 
+#: A hash a quote pinned when it was given beside the one standing at its acceptance.
+PINNED = [F('pinned', 'Text', description='The hash the quote pinned when it was given'),
+          F('current', 'Text', description='The hash standing when the quote was accepted'),
+          F('moved', 'Bool', description='Whether the two differ')]
+
+
+class Booked(Answer):
+    """Where a trade was booked: its fill on the record and the node of the book file holding it."""
+    fields = [
+        F('lsn', 'Integer',
+          description="The record's position of the fill, blank on a desk keeping no record"),
+        F('deal_path', 'Text', description='Where the book file holds the trade')]
+
+
+class Booking(Answer):
+    """`POST /book/deals` and `POST /book/quote`: a deal booked, filled, restruck or deleted, or a
+    quote accepted - or why not."""
+    fields = [
+        F('written', 'Bool', description='Whether the book file was written'),
+        F('etag', 'Text',
+          description='The hash of the book file as the booking leaves it, which a client holding '
+                      'another reads the book again on'),
+        F('deal_path', 'Text', default=None,
+          description='Where the book file holds the trade booked, filled or restruck'),
+        F('deleted', 'Text', default=None,
+          description='The reference of the deal a delete took out of the book file'),
+        F('refused', 'Table', default=None,
+          description='Why nothing was booked, a sentence each'),
+        F('validate', 'Container', default=None,
+          description='What the book with the booking in it says against itself, the whole book '
+                      'judged as a validation judges it', parts=[
+              F('deals', 'Container',
+                description="The messages against each deal of the book, by the deal's reference"),
+              F('factors', 'Table',
+                description='The price factors the book names that its market holds nothing for'),
+              F('calculation', 'Table',
+                description="What the declarations of the book's calculation say against it")]),
+        F('recorded', 'Container', default=None,
+          description='The fill or restrike the record filed for the booking', parts=[
+              F('lsn', 'Integer', description="The fact's position in the record"),
+              F('actor', 'Text', description='The seat the fact is filed under'),
+              F('book', 'Text', description='The book the fact names'),
+              F('effective_time', 'Text',
+                description='When the fact is true, as the booking stated it, blank where it '
+                            'states none and is true when recorded'),
+              F('record_time', 'Text',
+                description="When the record took the fact, on its writer's clock in UTC"),
+              F('event_type', 'Text', values=['fill', 'amendment'],
+                description='The kind of fact: fill for a booking or a fill, amendment for a '
+                            'restrike'),
+              F('event_version', 'Integer',
+                description="The version of the record's grammar the fact is written in"),
+              F('entitlement_class', 'Text',
+                description='The class of seats entitled to read the fact'),
+              F('idempotency_tag', 'Text',
+                description='The hash of what makes the fact itself, so the same booking sent '
+                            'again lands where it stands'),
+              F('prev_hash', 'Text',
+                description='The hash of the fact before it, which chains the record'),
+              F('event_hash', 'Text',
+                description='The hash of the fact chained to the one before it'),
+              F('coalesced', 'Bool',
+                description='Whether the record already held the fact and the booking landed on '
+                            'it again'),
+              F('instrument', 'Text',
+                description='The address of the terms the fill books or the restrike moves'),
+              F('amended_to', 'Text', default=None,
+                description='The address of the terms a restrike moved the position onto')]),
+        F('ticket', 'Text', default=None,
+          description="The hash of the book's plan with the trade in it and the trade's own "
+                      'fields, which an approval signs'),
+        F('tier', 'Container', default=None,
+          description="The approval tier the ticket fell in, where the desk's tiers policy routed "
+                      'it', parts=[
+              F('name', 'Text', description='The tier, as the tiers policy names it'),
+              F('four_eyes', 'Bool',
+                description="Whether the tier wants a second seat's approval"),
+              F('approval_lsn', 'Integer',
+                description="The record's position of the approval that stands over the ticket, "
+                            'blank where it waits on one'),
+              F('fell_past', 'Table',
+                description='One sentence per check an earlier tier failed the ticket on, empty '
+                            'where it fell in the first'),
+              F('size', 'Container',
+                description='The notional the last cap on the route read the ticket at, by '
+                            'currency, blank where no tier caps a notional')]),
+        F('waits_on', 'Text', default=None,
+          description='Who the ticket waits on, in the words of its tier, where it waits'),
+        ACCEPTED,
+        F('firmness', 'Container', default=None,
+          description="The record's verdict that the quote could still be booked as it was "
+                      'given', parts=[
+              F('plan', 'Container', parts=PINNED,
+                description='The book plan the quote was priced against, and the plan standing'),
+              F('pillar', 'Container',
+                description='How old the board the quote was struck on was, and the window the '
+                            'desk holds it to', parts=[
+                    F('age', 'Float',
+                      description="The age of the board's oldest stamped quote when the quote was "
+                                  'struck, in seconds, blank where none was stamped'),
+                    F('window', 'Float',
+                      description='The oldest a board may be, in seconds, blank where the desk '
+                                  'declares none'),
+                    F('firm', 'Bool', description='Whether the board was inside that window')]),
+              F('market', 'Container', parts=PINNED,
+                description='The market values the quote was struck on, and the values standing'),
+              F('firm', 'Bool', description='Whether the quote could be booked'),
+              F('refusals', 'Table',
+                description='Why it could not, a sentence each, empty where it could')]),
+        F('market', 'Container', default=None, parts=PINNED,
+          description='The market values the quote was struck on against the values standing at '
+                      'its acceptance, as its firmness reads them'),
+        F('valuation_configuration', 'Container', default=None,
+          description='The spot models the quote priced on, which its acceptance added to the '
+                      'book'),
+        F('booked', 'Container', default=None, parts=Booked,
+          description='Where the trade sent again already stands on the record and in the book '
+                      'file'),
+        F('note', 'Text', default=None,
+          description='What a booking sent again found, and that nothing more was filed')]
+
 
 class PendingQuote(Answer):
     """`GET /book/quote/{quote_id}`: the pending trade filed under a quote, and where it stands."""
@@ -8608,13 +8729,8 @@ class PendingQuote(Answer):
           description='The book plan and market values the quote was struck on, on a desk keeping '
                       'a record'),
         ACCEPTED,
-        F('booked', 'Container', default=None,
-          description='Where the trade was booked, once it is', parts=[
-              F('lsn', 'Integer',
-                description="The record's position of the fill, blank on a desk keeping no "
-                            'record'),
-              F('deal_path', 'Text',
-                description='Where the book file holds the trade')])] + QUOTED + QUOTE_READ + STANDS
+        F('booked', 'Container', default=None, parts=Booked,
+          description='Where the trade was booked, once it is')] + QUOTED + QUOTE_READ + STANDS
 
 
 class QuoteGiven(Answer):
@@ -8644,16 +8760,12 @@ class QuoteGiven(Answer):
         F('portfolio', 'Text', default=None,
           description="The node of the book's tree the trade books into, blank on a desk keeping "
                       'no record'),
+        F('reference', 'Text', default=None,
+          description="The reference the quote's trade books under, which finds it in the book "
+                      'file wherever a deletion ahead of it moves it'),
         ACCEPTED,
-        F('booked', 'Container', default=None,
-          description='Where the trade was booked, blank where it is not', parts=[
-              F('lsn', 'Integer',
-                description="The record's position of the fill, blank on a desk keeping no "
-                            'record'),
-              F('deal_path', 'Text',
-                description='Where the book file holds the trade'),
-              F('reference', 'Text', default=None,
-                description="The booked trade's reference")])] + [
+        F('booked', 'Container', default=None, parts=Booked,
+          description='Where the trade was booked, blank where it is not')] + [
         F(f.name, f.type, default=None, values=f.values, description=f.description)
         for f in QUOTED + STANDS]
 
@@ -8701,13 +8813,13 @@ def quote_row(path, kept):
         pending = book_quote_pending(quote_id)
     except HTTPException as refused:
         return stamp, {'quote_id': quote_id, 'unreadable': refused.detail}
-    quoted, booked = pending.get('quote') or {}, pending.get('booked')
+    quoted = pending.get('quote') or {}
     return stamp, dict(
-        quote_id=quote_id,
+        quote_id=quote_id, reference=pending['deal'].get('Reference'),
         **{key: quoted.get(key) for key in ('structure', 'variation', 'netting_set', 'net',
                                             'currency', 'charged_on', 'premium')},
-        **{key: pending.get(key) for key in ('quoted_at', 'quoted_by', 'portfolio', 'accepted')},
-        booked=booked and dict(booked, reference=pending['deal']['Reference']))
+        **{key: pending.get(key) for key in ('quoted_at', 'quoted_by', 'portfolio', 'accepted',
+                                             'booked')})
 
 
 @app.get('/book/quote/{quote_id}/sheet', summary='The quote sheet, as the .xlsx a client is sent')
@@ -9077,10 +9189,10 @@ def book_quote(request: dict):
     and written once, the file kept (structures.md's quote lifecycle). Under a spine home one act
     under the book lock files `quote_filed` under the acceptor, the tier step and one unit of the
     mirror at minus the premium the client pays, value dated on the pair's spot date, then the file
-    (spine.md's acceptance); the answer carries `firmness`, `market {pinned, current, moved}`,
-    `accepted {lsn, ticket}`, `ticket` and `tier`. A quote already booked answers `{written: false,
-    booked}`; one the booking refuses answers `{written: false, refused}`, and one no tier admits
-    the same with `accepted`, the client having taken the price.
+    (spine.md's acceptance). Answers a `Booking`, carrying under a home its `firmness`, `market`,
+    `accepted`, `ticket` and `tier`. A quote already booked answers `{written: false, booked}`; one
+    the booking refuses answers `{written: false, refused}`, and one no tier admits the same with
+    `accepted`, the client having taken the price.
 
     Refused 422 before anything appends: a `portfolio` posted here, a quote older than the book's
     `firm_seconds` or, under one, of no known age, a file no longer hashing to the `terms` it
@@ -9099,7 +9211,7 @@ def book_quote(request: dict):
                                  'node'.format(request['portfolio'], quote_id))
     landed = booked_already(pending, quote_id)
     if landed:
-        return landed
+        return dict(landed, etag=live.named()[0])
 
     # the window is read off the BOOK as it stands now, not off the quote: the mandate is the
     # desk's, and it is about the QUOTE rather than about the book the trade lands in

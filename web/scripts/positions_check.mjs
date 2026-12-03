@@ -21,7 +21,7 @@ const tree = await load('tree');
 const hash = (letter) => letter.repeat(64);
 const row = (instrument, agreement, portfolio, counterparty, quantity, paths, reference, object) =>
   ({ instrument: hash(instrument), agreement, portfolio, book: 'desk', counterparty, quantity,
-     clips: 1, first_lsn: 5, last_lsn: 5, booked: { actor: 'sales-1', lsn: 5, at: '' },
+     clips: 1, first_lsn: 5, last_lsn: 5, first_fill: { actor: 'sales-1', lsn: 5, at: '' },
      deal_paths: paths, reference, object, expired: null, settles: null, tickets: [] });
 
 const EM = row('a', 'ISDA-1', 'desk/Rates/EM', 'LEI-A', 1, ['1/0', '1/2'], 'COLLAR1',
@@ -188,7 +188,7 @@ check('a trade pending whole reads pending once, and a part awaiting a seat says
 const by = (actor, lsn) => ({ ticket: `t${lsn}`, lsn, fill: lsn, actor, at: '', quantity: 1,
   execution_reference: '', status: 'approved', tier: null, fell_past: null, waits_on: null });
 const booked = (position, actor, ...tickets) => ({ ...position, status: 'approved', pending: 0,
-                                                  tickets, booked: { actor, lsn: 1, at: '' } });
+                                                  tickets, first_fill: { actor, lsn: 1, at: '' } });
 check('a row held twice sums its quantity and names each portfolio and client once, by name, and '
       + 'each seat the record names as booking it once, a value under each of the record\'s heads '
       + 'before the mark; a row held by nothing has no quantity at all',

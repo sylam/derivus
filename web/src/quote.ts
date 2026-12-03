@@ -11,7 +11,8 @@ import { PLUS, entityText, instantMs, peaks } from './desk';
 import { under, type Agreement, type Entity } from './positions';
 import { formatNumber, isBlank } from './tokens';
 import type {
-  Acceptance, ChargeAsk, DealNode, Descriptor, Increment, JobDoc, PendingQuote, Quote, QuoteGiven,
+  Acceptance, Booked, ChargeAsk, DealNode, Descriptor, Increment, JobDoc, PendingQuote, Quote,
+  QuoteGiven,
   QuoteRead, QuotedLeg, ResultSummary, Schema, Section, Standing, Stepped, StructureType,
 } from './types';
 
@@ -246,7 +247,7 @@ export function chargeAsk(pending: Pick<PendingQuote, 'quote' | 'deal' | 'booked
                           nodes: DealNode[], own?: string): ChargeAsk | undefined {
   if (!pending.booked) return { quote_id: pending.quote.quote_id };
   const reference = String(pending.deal.Reference);
-  const path = landedAt(nodes, { ...pending.booked, reference });
+  const path = landedAt(nodes, pending.booked, reference);
   return path === undefined || path === own ? undefined : { deal_path: path, reference };
 }
 
@@ -306,7 +307,7 @@ export function firmText(read: QuoteRead, recording: boolean): string {
  * landed, the service's own words, and whether quoting again is the thing to do - never where the
  * client's price already stands on the record and the desk's own tiers declined it. */
 export type Verdict = {
-  booked?: { deal_path: string; lsn: number | null }; words: string[]; requote: boolean;
+  booked?: Booked; words: string[]; requote: boolean;
 };
 
 /** A written answer's words: on whom it waits, then each check an earlier tier failed it on, a
@@ -331,21 +332,21 @@ export const STANDS: Record<Standing['stands'], string> = {
   refused: "not acceptable while the desk's quote policy will not read",
 };
 
-/** Whether a quote's booking is the trade at `path` under `reference`: by the reference the booking
- * names, which a node deleted ahead of the trade does not move - the trade now at its path under
- * another reference being none of its - and by the path only where it names none. */
-const tied = (booked: NonNullable<QuoteGiven['booked']>, path: string, reference: unknown) =>
-  (booked.reference ? booked.reference === reference : booked.deal_path === path);
+/** Whether a quote's booking is the trade at `path` under `reference`: by the reference its trade
+ * books under (`named`), which a node deleted ahead of the trade does not move - the trade now at
+ * its path under another reference being none of its - and by the path only where it names none. */
+const tied = (booked: Booked, named: unknown, path: string, reference: unknown) =>
+  (named ? named === reference : booked.deal_path === path);
 
 /** The quote a trade was booked from: the one whose booking is the trade (`tied`). */
 export const quoteAt = (rows: QuoteGiven[], path: string, reference: unknown) =>
-  rows.find((row) => row.booked && tied(row.booked, path, reference));
+  rows.find((row) => row.booked && tied(row.booked, row.reference, path, reference));
 
-/** Where a booked quote's trade stands in the file now: the first trade `tied` to it in the file's
- * order - none where the file holds it no more. */
-export const landedAt = (nodes: DealNode[], booked: NonNullable<QuoteGiven['booked']>):
+/** Where a booked quote's trade, booked under the reference `named`, stands in the file now: the
+ * first trade `tied` to it in the file's order - none where the file holds it no more. */
+export const landedAt = (nodes: DealNode[], booked: Booked, named?: unknown):
   string | undefined => tradesOf(toRows(nodes, [], undefined))
-  .find((row) => tied(booked, row.path, row.reference))?.path;
+  .find((row) => tied(booked, named, row.path, row.reference))?.path;
 
 /** What a read of the pending trades `ids` name is held against: their own rows on the desk's
  * list, which show the acceptance - the one act that writes a pending file - and nothing else. */

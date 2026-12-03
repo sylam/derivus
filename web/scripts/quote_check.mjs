@@ -342,10 +342,10 @@ const AT = '2026-11-19T22:51:18.078+00:00';
 const given = (extra) => ({ quoted_at: AT, accepted: null, booked: null, ...extra });
 const LISTED = [given({ quote_id: 'q3' }), given({ quote_id: 'q2', booked: { lsn: 30, deal_path: '0/20' } }),
                 given({ quote_id: 'q1', booked: { lsn: null, deal_path: '0/2' } }),
-                given({ quote_id: 'q4',
-                        booked: { lsn: 41, deal_path: '2', reference: 'COLLAR-A' } }),
-                given({ quote_id: 'q5',
-                        booked: { lsn: 42, deal_path: '3', reference: 'COLLAR-B' } })];
+                given({ quote_id: 'q4', reference: 'COLLAR-A',
+                        booked: { lsn: 41, deal_path: '2' } }),
+                given({ quote_id: 'q5', reference: 'COLLAR-B',
+                        booked: { lsn: 42, deal_path: '3' } })];
 check('a trade\'s quote is the one whose booking names its reference, wherever the file now holds '
         + 'it, and the one that landed at its path only where the booking names none',
       'a path matched by its start, so the trade at 0/2 takes the quote booked at 0/20; the first '
@@ -379,9 +379,10 @@ check('a booked quote lands where the file holds its trade now: the trade under 
       'the booked path read as the trade, which opens COLLAR-B for the quote that booked the '
         + 'deleted COLLAR-A; a leg naming the reference taken for the trade; or a netting set '
         + 'taken for its trades',
-      [quote.landedAt(QUOTED_BOOK, LISTED[4].booked), quote.landedAt(QUOTED_BOOK, LISTED[3].booked),
+      [quote.landedAt(QUOTED_BOOK, LISTED[4].booked, LISTED[4].reference),
+       quote.landedAt(QUOTED_BOOK, LISTED[3].booked, LISTED[3].reference),
        quote.landedAt(QUOTED_BOOK, { lsn: 1, deal_path: '0/0' }),
-       quote.landedAt(QUOTED_BOOK, { lsn: 1, deal_path: '0', reference: 'ISDA-K' })],
+       quote.landedAt(QUOTED_BOOK, { lsn: 1, deal_path: '0' }, 'ISDA-K')],
       ['1', undefined, '0/0', undefined]);
 
 // --- what its trade does to the client's credit numbers: a `stats.Increment` as the service

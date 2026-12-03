@@ -190,7 +190,7 @@ function Origin({ recording, held, quote }: {
   const read = useQuotes(showing && quote ? [quote.quote_id] : [], quote ? [quote] : []);
   const pending = quote && read.data?.[quote.quote_id];
   // the trade's first fill: the earliest of those its positions name as booking each
-  const [booked] = held.map((position) => position.booked).sort((a, b) => a.lsn - b.lsn);
+  const [booked] = held.map((position) => position.first_fill).sort((a, b) => a.lsn - b.lsn);
   const tickets: Ticket[] = held.flatMap((position) => position.tickets)
     .sort((a, b) => a.fill - b.fill);
   // what stands where no fill is read, and the quote's line, said once where the two are one
@@ -207,10 +207,10 @@ function Origin({ recording, held, quote }: {
         ) : (
           <div className="ticketline">
             {booked ? (
-              <span><Term of={{ answer: 'Position', name: 'booked.actor' }}>booked by</Term>{' '}
-                <b>{booked.actor}</b> <Term of={{ answer: 'Position', name: 'booked.at' }}>at</Term>
+              <span><Term of={{ answer: 'Position', name: 'first_fill.actor' }}>booked by</Term>{' '}
+                <b>{booked.actor}</b> <Term of={{ answer: 'Position', name: 'first_fill.at' }}>at</Term>
                 {' '}{stampText(booked.at)},{' '}
-                <Term of={{ answer: 'Position', name: 'booked.lsn' }}>record position</Term>{' '}
+                <Term of={{ answer: 'Position', name: 'first_fill.lsn' }}>record position</Term>{' '}
                 {booked.lsn}</span>
             ) : <span className="hint">{unbooked}</span>}
           </div>

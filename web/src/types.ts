@@ -136,14 +136,17 @@ export type Standing = {
   firm_until: string | null;
 };
 
+/** Where a trade was booked: its fill's position on the record, null on a desk keeping no record,
+ * and where the book file holds it (`Booked`). */
+export type Booked = { lsn: number | null; deal_path: string };
+
 /** `GET /book/quote/{id}`: the pending trade as filed - and, once accepted, where it was filed and
- * where it landed (`booked.lsn` null on a desk keeping no record) - and where it stands at the
- * read. */
+ * where it landed - and where it stands at the read. */
 export type PendingQuote = QuoteRead & Standing & {
   quote: Quote; deal: Record<string, unknown>; quoted_at: string | null;
   quoted_by: string | null; portfolio?: string;
   accepted?: { lsn: number; ticket: string } | null;
-  booked?: { lsn: number | null; deal_path: string } | null;
+  booked?: Booked | null;
 };
 
 /** A number of a netting set's run with a candidate trade, of its run without, and the first less
@@ -182,14 +185,15 @@ export type CreditLimit = {
  * would book it, or a trade the book already holds, by its path and the reference read there. */
 export type ChargeAsk = { quote_id: string } | { deal_path: string; reference?: string };
 
-/** One row of `GET /book/quotes`, newest first: what was quoted, for whom, its net, who quoted it
- * and when, where it stands at the read, and - once the acceptance wrote them - `accepted` and
- * where it was `booked`, beside the `reference` of the trade it booked. A file that will not read
- * is its id and why, `unreadable`, alone. */
+/** One row of `GET /book/quotes`, newest first: what was quoted, for whom, the `reference` its
+ * trade books under, its net, who quoted it and when, where it stands at the read, and - once the
+ * acceptance wrote them - `accepted` and where it was `booked`. A file that will not read is its
+ * id and why, `unreadable`, alone. */
 export type QuoteGiven = Pick<Quote, 'quote_id' | 'structure' | 'variation' | 'netting_set' | 'net'
   | 'currency'> & Pick<PendingQuote, 'quoted_at' | 'quoted_by' | 'portfolio' | 'accepted'>
   & Standing & {
-  booked?: { lsn: number | null; deal_path: string; reference?: string | null } | null;
+  reference?: string | null;
+  booked?: Booked | null;
   unreadable?: string;
 };
 
@@ -197,9 +201,9 @@ export type QuoteGiven = Pick<Quote, 'quote_id' | 'structure' | 'variation' | 'n
  * `POST /book/deals`: a booking, a refusal in words, or the quote already booked; on a desk keeping
  * a record, the tier it was routed through and the sentence of each check it `fell_past` first. */
 export type Acceptance = {
-  written: boolean; deal_path?: string; refused?: string[]; note?: string;
+  written: boolean; etag: string; deal_path?: string; refused?: string[]; note?: string;
   accepted?: { lsn: number; ticket: string } | null;
-  booked?: { lsn: number | null; deal_path: string };
+  booked?: Booked;
   recorded?: { lsn: number };
   tier?: { name: string; four_eyes: boolean; fell_past: string[] }; waits_on?: string;
   firmness?: { plan?: { pinned: string; current: string; moved: boolean } };

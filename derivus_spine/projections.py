@@ -118,13 +118,13 @@ class Positions(Projector):
     restruck it, with the tier that routed it and the sentences of the tiers it fell past - every
     clip keeping the instrument and execution reference it was filled under, the key its
     confirmation is filed against, and the LSN of that fill: `{ticket, tier, fell_past, size, lsn,
-    actor, at, quantity, instrument, execution_reference, fill}`. `booked` is the fill that booked
-    the position first, `{actor, lsn, at}`, which an amendment carries with it. So what a position
+    actor, at, quantity, instrument, execution_reference, fill}`. `first_fill` is the fill that
+    opened the position, `{actor, lsn, at}`, which an amendment carries with it. So what a position
     reads is a fold and no fill is reopened.
     """
 
     name = 'positions'
-    version = 7
+    version = 8
     reads = ('fill', 'amendment')
 
     def initial(self):
@@ -925,12 +925,12 @@ def _stand(under, name, frame, row):
 def _position(state, instrument, agreement, portfolio, frame, moved=None):
     """The positions row under `(instrument, agreement, portfolio)`, opened at this frame where none
     stands, a fill booking it. A row an amendment opens carries the book, the counterparty and the
-    fill that booked the row `moved` onto it."""
+    first fill of the row `moved` onto it."""
     under = state.setdefault(instrument, {}).setdefault(agreement, {})
     if portfolio not in under:
         under[portfolio] = {'book': frame['book'] if moved is None else moved['book'],
                             'counterparty': None if moved is None else moved['counterparty'],
-                            'booked': _filed(frame) if moved is None else moved['booked'],
+                            'first_fill': _filed(frame) if moved is None else moved['first_fill'],
                             'quantity': 0.0, 'clips': 0, 'amended_to': None,
                             'first_lsn': frame['lsn'], 'last_lsn': frame['lsn'], 'tickets': []}
     return under[portfolio]

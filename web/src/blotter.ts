@@ -647,7 +647,7 @@ export const HEAD_TERMS: Record<string, TermOf> = {
   Client: { answer: 'Position', name: 'counterparty' },
   Status: { answer: 'Position', name: 'status' },
   'Waiting on a second seat': { answer: 'Position', name: 'status' },
-  'Booked by': { answer: 'Position', name: 'booked.actor' },
+  'Booked by': { answer: 'Position', name: 'first_fill.actor' },
 };
 
 /** The deal path a row's mark is read at: the node its position is held at, else its own key - a
