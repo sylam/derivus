@@ -1679,6 +1679,13 @@ def test_a_market_values_patch_reaches_the_file_and_a_structural_one_is_refused(
     assert typed.json()['detail'] == "FxRate.ZAR: Spot must be a number, not 'high'"
     assert book.read_bytes() == before
 
+    # KILLING MUTATION: a number patched null read as nothing stated, which wrote the book's spot
+    # as null for every pricer to read
+    nulled = CLIENT.post('/book/market', json={'patch': {'FxRate.ZAR': {'Spot': None}}})
+    assert (nulled.status_code, nulled.json()['detail']) == (
+        422, 'FxRate.ZAR: Spot must be a number, not null')
+    assert book.read_bytes() == before
+
     # KILLING MUTATION: `Context.patch_market` raising its sentence as a KeyError, which the
     # service read as a key nothing stated and wrapped in a second sentence
     unheld = CLIENT.post('/book/market', json={'patch': {'FxRate.CHF': {'Spot': 1.1}}})

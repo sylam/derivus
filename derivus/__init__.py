@@ -523,8 +523,8 @@ class Context:
         null mid refuses.
 
         A price factor's value is checked against its own declaration, so a spot patched to a
-        string refuses by name rather than becoming the string the pricers then read, and a curve's
-        or a surface's against the rows its coordinates hold.
+        string or null refuses by name rather than becoming what the pricers then read, and a
+        curve's or a surface's against the rows its coordinates hold.
 
         A quote patch does NOT re-bootstrap: the price factors the last bootstrap wrote stand as
         they are, and `values_hash` records the board that is actually standing.
@@ -542,6 +542,10 @@ class Context:
                     declared = schema.FACTOR_FIELDS[type_name][field]
                     message = schema.value_message(declared, content, len(
                         value_fields[field]) if declared.type in schema.SHAPED else None)
+                    if content is None and declared.type == 'Float':
+                        # a patch replaces a value, and a number patched null leaves none
+                        message = '{} must be {}, not null'.format(
+                            field, schema.AUTHORED[declared.type][1])
                     if message:
                         raise ValueError('{}: {}'.format(name, message))
                 factors[name] = schema.apply_values(

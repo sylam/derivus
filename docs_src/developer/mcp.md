@@ -366,9 +366,10 @@ anywhere. **Held by** `test_a_curve_is_described_set_up_and_read_back`,
 `update_market_quotes` may move only each row's `schema.MARKET_QUOTE_VALUES`, a changed pillar or
 convention refusing as a re-authoring, and any bootstrap error refuses the whole write, so the book
 never carries a market its bootstrap complained about. `patch_market_values` rides the
-`bind='value'` seam, which refuses a structural key, a mistyped value or a name the market does
-not hold, each in one sentence of the engine's, a curve's or a surface's patch being its value
-column, one number per row its coordinates hold (`schema.value_message`), and refuses a
+`bind='value'` seam, which refuses a structural key, a mistyped value, a number patched null or
+a name the market does not hold, each in one sentence of the engine's, a curve's or a surface's
+patch being its value column, one number per row its coordinates hold (`schema.value_message`),
+and refuses a
 `Market Prices` block naming `update_market_quotes`, because a patched quote would leave the written
 factors stale against it. **Held by** `test_service.py::test_a_quote_update_may_move_only_the_numbers`,
 `::test_a_market_values_patch_reaches_the_file_and_a_structural_one_is_refused`,
