@@ -410,6 +410,8 @@ class ComputeExecutor:
         # queued it: the queue's, so a book served anew still reads it (`recalc_of`)
         self.xva_pending = {}
         self.lock = threading.Lock()
+        # what a reader waiting on a result wakes on: each result filed (`filed`, `awaited`)
+        self.filing = threading.Condition(self.lock)
         self.queue = queue.PriorityQueue()
         # arrival order breaks ties within a cost class, so the queue never compares two Jobs
         self.arrival = count()
@@ -482,11 +484,21 @@ class ComputeExecutor:
 
     def filed(self, result_id, result):
         """`result` filed under `result_id`, and the settled acts read least recently dropped past
-        `ACTS` - under the lock."""
+        `ACTS` - under the lock, every reader waiting on a result woken."""
         self.results[result_id] = result
         done = [act for act in self.acts if self.results[act]['status'] in ('done', 'error')]
         for act in done[:max(len(self.acts) - ACTS, 0)]:
             self.dropped(act)
+        self.filing.notify_all()
+
+    def awaited(self, result_id, seconds):
+        """The result filed under `result_id` once it is done or failed, waited for at most
+        `seconds` on the worker filing it; None where it has not settled by then."""
+        def settled():
+            return (self.results.get(result_id) or {}).get('status') in ('done', 'error')
+
+        with self.filing:
+            return self.results[result_id] if self.filing.wait_for(settled, seconds) else None
 
     def forget(self, result_id):
         """Drop a stored result so the next submission of it RUNS again.
@@ -2872,14 +2884,12 @@ def hub_diary(document, wait=True, here=False, book_etag=None):
 
 
 def waited(result_id):
-    """The stored result once the worker publishes it. A diary is asked for interactively, so the
-    request waits on the one worker rather than handing back an id to poll."""
-    deadline = time.monotonic() + DIARY_SECONDS
-    while time.monotonic() < deadline:
-        stored = EXECUTOR.result(result_id)
-        if stored is not None and stored['status'] in ('done', 'error'):
-            return stored
-        time.sleep(0.02)
+    """The stored result once the worker files it (`ComputeExecutor.awaited`). A diary is asked
+    for interactively, so the request waits on the one worker rather than handing back an id to
+    poll."""
+    stored = EXECUTOR.awaited(result_id, DIARY_SECONDS)
+    if stored is not None:
+        return stored
     raise HTTPException(504, 'the diary did not compile within {:.0f}s - it is queued behind the '
                              'work this book is already doing'.format(DIARY_SECONDS))
 
