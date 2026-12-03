@@ -2574,6 +2574,42 @@ def spine_block(document):
                            'marked': spine.base_day(document) in marks}}, **behind(document))
 
 
+#: Where the book file stands against the record (`behind`), which the status's record block and
+#: the reconcile both carry.
+BEHIND = [
+    F('lsn', 'Integer',
+      description="The record's position the book file was last written at, blank on a file the "
+                  'service never wrote while the record was kept'),
+    F('events_behind', 'Integer',
+      description='How many facts the record took since, blank on such a file'),
+    F('positions_behind', 'Integer',
+      description="How many of them are this book's fills and restrikes, the only facts its "
+                  'positions are made of, blank on such a file')]
+
+
+class SpineBlock(Answer):
+    """`GET /book/status`'s `spine`: where the book file stands against the record, and the
+    record's paper and close; blank on a desk keeping no record."""
+    fields = BEHIND + [
+        F('head', 'Text',
+          description="The hash of the record's last fact when the book file was last written, "
+                      'blank on a file the service never wrote while the record was kept'),
+        F('head_lsn', 'Integer',
+          description="The record's position now, which a client reads the record's strip past"),
+        F('paper', 'Integer',
+          description="The record's position of the last declaration of a legal entity or an "
+                      'agreement standing, zero where none stands'),
+        F('close', 'Container',
+          description='The official close the profit and loss reads', parts=[
+              F('market', 'Text',
+                description="The market the desk's tiers policy designates for the profit and "
+                            'loss, blank where it designates none'),
+              F('stands', 'Bool',
+                description='Whether an official close is declared on that market'),
+              F('marked', 'Bool',
+                description='Whether the book is marked on that market for its own day')])]
+
+
 def answered(rows, lsn=None):
     """Every diary row as the record answers it at `lsn`, in one fold for the whole diary: the
     `agreement` it is due under where the record declares it, else None; a payment or a premium as
@@ -2818,13 +2854,73 @@ def refusal_answered(request, refusal):
                         content={'detail': detail, 'code': code})
 
 
+class RecordOnly(Answer):
+    """A position the record holds that no node of the book file carries (`reconciled`)."""
+    fields = [
+        F('instrument', 'Text', description="The address of the position's terms"),
+        F('netting_set', 'Text',
+          description='The agreement the position sits under, the netting set the file would '
+                      'hold it in'),
+        F('quantity', 'Float',
+          description="The record's net position in units of the terms as written, over every "
+                      'portfolio it sits in'),
+        F('last_lsn', 'Integer',
+          description="The record's position of the last fill or restrike that moved it"),
+        F('reference', 'Text',
+          description="The trade's reference, off the record's own copy of its terms where the "
+                      'file lost them, blank where this desk holds neither'),
+        F('client', 'Text',
+          description="The name the record declares for the position's counterparty, else the "
+                      'counterparty itself')]
+
+
+class FileOnly(Answer):
+    """A node of the book file that no position on the record carries (`reconciled`)."""
+    fields = [
+        F('deal_path', 'Text', description='Where the book file holds the node'),
+        F('reference', 'Text',
+          description="The node's reference in the book file, blank where it states none"),
+        F('instrument', 'Text', description="The address of the node's terms"),
+        F('netting_set', 'Text',
+          description='The reference of the netting set holding the node, blank where none does'),
+        F('client', 'Text',
+          description="The name the record declares for that set's counterparty, blank where no "
+                      'set holds the node or the set names none')]
+
+
+class OffPaper(Answer):
+    """A netting set of the book file whose terms are not its agreement's declared paper
+    (`terms_moved`)."""
+    fields = [
+        F('agreement', 'Text', description='The agreement the netting set materialises'),
+        F('deal_path', 'Text', description='Where the book file holds the netting set'),
+        F('fields', 'Table',
+          description="The fields the netting set states otherwise than the agreement's declared "
+                      'terms')]
+
+
+class ReconcileView(Answer):
+    """`GET /book/reconcile`: where the book file and the record disagree, beside where the file
+    stands against the record."""
+    fields = [
+        F('in_record_not_in_file', 'Table', parts=RecordOnly,
+          description='Each position the record holds that no node of the book file carries, '
+                      'which nothing prices'),
+        F('in_file_not_in_record', 'Table', parts=FileOnly,
+          description='Each node of the book file that no position on the record carries, which '
+                      'prices as written'),
+        F('terms_mismatch', 'Table', parts=OffPaper,
+          description="Each netting set whose terms are not its agreement's declared paper")] + \
+        BEHIND
+
+
 @app.get('/book/reconcile', summary='Where the book file and the record disagree')
 def book_reconcile(actor: str = None):
-    """Where the book file and the record disagree (`reconciled`), beside where the file stands
-    against the record (`behind`) - a reading, never a refusal. `actor` is the seat reading, shown
-    the rows of the instruments held at the nodes it acts at (`sighted`). A file nothing has
-    pinned answers its three counts null and its lists all the same. 404 where no home is
-    configured."""
+    """`ReconcileView`: where the book file and the record disagree (`reconciled`), beside where
+    the file stands against the record (`behind`) - a reading, never a refusal. `actor` is the
+    seat reading, shown the rows of the instruments held at the nodes it acts at (`sighted`). A
+    file nothing has pinned answers its three counts null and its lists all the same. 404 where
+    no home is configured."""
     document, _ = recording().read()
     see = sighted(document, spine.sight(actor))
     return dict({name: [row for row in rows if see(row.get('instrument'))]
@@ -6985,11 +7081,11 @@ def book_status():
     scheme, latest print and held-out benchmarks; each vol surface's quote stamp; the spot models
     fitted; the last XVA per set, trimmed to its staleness columns; and `terminal`.
 
-    Under a home `spine` says the LSN the file was hydrated at and how far the record has moved
-    since, `paper` the LSN of the last entity or agreement declaration, and `close` the market the
-    P&L is closed on, whether a close stands and whether the book is marked on it; what the two
-    disagree about is `/book/reconcile`. Kept on the book under its `poll_key` over the XVA file
-    (`polled`), `terminal` read beside it on every poll.
+    Under a home `spine` (`SpineBlock`) says the LSN the file was hydrated at and how far the
+    record has moved since, `paper` the LSN of the last entity or agreement declaration, and
+    `close` the market the P&L is closed on, whether a close stands and whether the book is marked
+    on it; what the two disagree about is `/book/reconcile`. Kept on the book under its `poll_key`
+    over the XVA file (`polled`), `terminal` read beside it on every poll.
     """
     return dict(polled(live_book(), 'status', status_of, xva_path()), terminal=terminal_status())
 

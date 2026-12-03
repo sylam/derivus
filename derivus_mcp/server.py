@@ -622,6 +622,8 @@ def desk_status() -> dict:
     Names come back exactly as the book spells them, so a curve or surface named here is the
     string a deal's `Discount_Rate` or `FX_Volatility` must match. Numbers are elsewhere:
     `book_risk_summary` for the mark, `xva_view` for the projection, `describe_curve` for the rows.
+    On a desk keeping a record `spine` says where the book file stands against it, each key
+    declared under `SpineBlock`, which `describe_answer` reads; null on one keeping none.
     """
     return service().call('GET', '/book/status')
 
@@ -1700,7 +1702,8 @@ def book_reconcile(actor: str | None = None) -> dict:
     `positions_behind` the fills and amendments among them; an empty answer with both at 0 is a
     desk whose copy is exactly the record; `terms_mismatch` names a client's netting set whose
     paper is not what legal declared. `actor` is the seat reading. 404 on a box that records
-    nothing.
+    nothing. What each key means is declared under `ReconcileView` and the rows it holds, which
+    `describe_answer` reads.
     """
     return service().call('GET', '/book/reconcile', params=_stated(actor=actor))
 

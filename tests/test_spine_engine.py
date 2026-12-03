@@ -7897,6 +7897,59 @@ def test_every_quote_answer_carries_what_its_declaration_names(recorded, quoting
     assert wrong == [], '\n'.join(wrong)
 
 
+#: The status's record block and the reconcile, gated below on a desk keeping a record.
+ANSWERED['test_the_status_and_the_reconcile_carry_what_their_declarations_name'] = (
+    'SpineBlock', 'ReconcileView')
+
+
+def test_the_status_and_the_reconcile_carry_what_their_declarations_name(recorded, desk,
+                                                                          monkeypatch):
+    """WHAT THE RECORD'S BANNER READS IS WHAT ITS DECLARATIONS NAME. A recording desk's file holds
+    a cashflow nobody booked, and the status's record block and the reconcile are read before the
+    service has written the file. A trade is then booked under a declared agreement, which brings
+    its set; by hand the set loses the trade, takes a cashflow nobody booked and moves off its
+    paper, and both are read again. Every answer carries no key its declaration does not name and
+    every key it declares always, and every key declared is carried by one of them. On a desk
+    keeping no record the block is blank and no reconcile is served.
+
+    Killing mutations: a key the record block carries that `SpineBlock` does not declare
+    (`spine_block`); the file's standing left off the reconcile (`book_reconcile` answering
+    `reconciled` alone), which then carries no `lsn`.
+    """
+    surviving(desk, 'CPTY_A')
+    agreed('ISDA-A', 'CPTY_A')
+
+    def read():
+        status, reconcile = CLIENT.get('/book/status'), CLIENT.get('/book/reconcile')
+        assert status.status_code == reconcile.status_code == 200, (status.text, reconcile.text)
+        return status.json()['spine'], reconcile.json()
+
+    reads = [read()]
+    booked = ticketed('EXEC-A', agreement='ISDA-A', parent_reference=None).json()
+    assert booked['written'] is True, booked
+    document = json.loads(desk.read_text())
+    (_, node), = service.netting_sets(document)
+    node['Instrument']['.Deal']['Liquidation_Period'] = 10.0
+    node['Children'] = [{'Instrument': {'.Deal': json.loads(dump(dict(CASHFLOW,
+                                                                      Reference='CF2')))}}]
+    desk.write_text(json.dumps(document, indent=2), newline='\n')
+    reads.append(read())
+    view = reads[-1][1]
+    assert [len(view[name]) for name in (
+        'in_record_not_in_file', 'in_file_not_in_record', 'terms_mismatch')] == [1, 2, 1], view
+
+    produced = {'SpineBlock': [block for block, _ in reads],
+                'ReconcileView': [view for _, view in reads]}
+    assert sorted(produced) == sorted(ANSWERED[
+        'test_the_status_and_the_reconcile_carry_what_their_declarations_name'])
+    wrong = unheld(produced)
+    assert wrong == [], '\n'.join(wrong)
+
+    monkeypatch.delenv('DV_SPINE_HOME')
+    assert CLIENT.get('/book/status').json()['spine'] is None
+    assert CLIENT.get('/book/reconcile').status_code == 404
+
+
 #: A booking's answer, gated below over every branch a booking and an acceptance answer on.
 ANSWERED['test_every_booking_answer_carries_what_its_declaration_names'] = ('Booking',)
 UNREACHED['Booking.valuation_configuration'] = (
