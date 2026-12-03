@@ -1159,9 +1159,10 @@ def test_a_premium_announced_and_settled_moves_no_figure_of_the_p_and_l(recorded
     """THE CONSIDERATION IS COUNTED ONCE, AT THE FILL. A cashflow bought on the second day for a
     rand premium settling on the third is announced by the diary, and that day's close passes it;
     the window it was traded in counts it under `premiums` at the price crossed at the booking's
-    rate, and pays it nothing. On the third day the close waits on it, and the P&L read live there
-    is the same, row by row, before it settles and after it settles as a `premium`; the day's
-    window, closed once it has, names nothing unknown and counts no premium or payment on it.
+    rate, and pays it nothing. On the third day the close names it unsettled, and the P&L read
+    live there is the same, row by row, before it settles and after it settles as a `premium`;
+    the day's window, closed once it has, names nothing unknown and counts no premium or payment
+    on it.
 
     THE SETTLEMENT FILE INSTRUCTS IT. Struck for the third day it carries the premium beside the
     rand coupon due that day, each row with its kind, and their sum under ZAR; struck for the day
@@ -1195,8 +1196,9 @@ def test_a_premium_announced_and_settled_moves_no_figure_of_the_p_and_l(recorded
     assert bought['pnl'] == pytest.approx(bought['value_end'] + bought['premiums'], rel=1e-12)
 
     rolled(desk, THIRD, 18.0)
-    waiting = CLIENT.post('/book/close', content=dump({'actor': ACTOR}), headers=JSON)
-    assert waiting.status_code == 422 and 'premium EXEC-PREM on 2024-07-02' in waiting.text
+    waiting = CLIENT.get('/book/close/check', params={'date': '2024-07-02'}).json()
+    assert waiting['legal'] is True and 'EXEC-PREM' in [
+        entry['leg'] for entry in waiting['unsettled']], waiting
     unsettled = CLIENT.get('/book/pnl').json()
     filed, coupon = struck('2024-07-02'), due('CF-DUE', '2024-07-02')
     assert CLIENT.get('/book/pnl').json() == unsettled, 'striking the file moved the P&L'

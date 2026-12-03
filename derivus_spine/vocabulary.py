@@ -217,7 +217,8 @@ FACT_TYPES = {
     'market_declared': _validator('market_declared', (
         ('name', TEXT), ('values_hash', HASH)), optional=(SUPERSEDES,)),
     'official_close_declared': _validator('official_close_declared', (
-        ('market', TEXT), ('values_hash', HASH)), optional=(('date', TEXT), SUPERSEDES)),
+        ('market', TEXT), ('values_hash', HASH)),
+        optional=(('date', TEXT), ('unsettled', HASH), SUPERSEDES)),
     # A file a job names, declared by its content under a name the desk gives it. `supersedes` is
     # the declaration whose content this one replaced, so a rollback to an older blob is a new
     # fact while a repeat of the standing one restates its body and coalesces.
@@ -449,7 +450,8 @@ BLOB_FIELDS = {
     'amendment': ('instrument', 'amended_to'),
     'snapshot_registered': ('blob',),
     'market_declared': ('values_hash',),
-    'official_close_declared': ('values_hash',),
+    # What a close stands on, and the diary rows it leaves unsettled.
+    'official_close_declared': ('values_hash', 'unsettled'),
     # A file's bytes, so a replay of a run that read them reads them off the store.
     'file_declared': ('blob',),
     'retention_declared': ('policy_blob',),

@@ -579,14 +579,15 @@ consideration moves money - its quantity times its price not nothing - and whose
 its consideration from the bank's side - minus the quantity times the price - in the
 `currency` the fill states, null on a fill stating none, due on the fill's `value_date`, keyed
 `cashflow_key(instrument, execution_reference, 'premium', value_date)`. A priced fill stating no
-value date is due on no day, its `reason` naming it, so no close waits on it; a fill with no price,
+value date is due on no day, its `reason` naming it, so no close names it; a fill with no price,
 a price of nothing or no units announces none, and nor does one whose ticket the decisions fold
 reads rejected (`spine.status_of`): a rejected trade stands, and instructs no payment. The
-worklist lists a premium due by the book's day among its payments, the close waits on it as on a
-payment, the settlement file instructs it beside the day's payments, and a `premium` settlement
-against its key settles it as a payment's settles a payment ([cash](#pnl)). The P&L never reads
-these rows - its diary is the marks jobs' compile (`window_payments`) - so the consideration is
-counted once, under `premiums` at the fill, and a premium settlement is no payment it reads.
+worklist lists a premium due by the book's day among its payments, the close names it unsettled
+as it does a payment, the settlement file instructs it beside the day's payments, and a `premium`
+settlement against its key settles it as a payment's settles a payment ([cash](#pnl)). The P&L
+never reads these rows - its diary is the marks jobs' compile (`window_payments`) - so the
+consideration is counted once, under `premiums` at the fill, and a premium settlement is no
+payment it reads.
 **Held by**
 `test_diary.py::test_a_premium_is_due_on_its_value_date_until_a_premium_settles_it_into_cash`,
 `::test_a_premium_with_no_value_date_is_due_on_no_day_and_one_with_no_price_is_none`,
@@ -615,10 +616,15 @@ reading, never a refusal. **Held by**
 `::test_a_partial_unwind_leaves_the_file_and_the_record_agreeing`,
 `test_service.py::test_a_booking_into_one_set_leaves_another_set_s_xva_run_where_it_was`.
 
-A close is legal when nothing due by its day waits: a fixing nobody printed, a payment or a
-premium not settled, an expiry nobody elected, or any `unreadable` row. A deal the compile left out is judged
-as what its history made it, so a barrier its prints knocked out waits on its rebate and on nothing
-after. `GET /book/close/check?date=` answers that, and `POST /book/close` refuses an illegal day
+A close is legal when nothing that determines a value waits by its day (`service.close_verdict`,
+its `outstanding`): a fixing nobody printed, an expiry nobody elected, or any `unreadable` row.
+Money a party has not paid holds no close - it is carried, aged and shown: every payment and
+premium due by the day and not settled, wholly or in part, is named under `unsettled` with what
+is `outstanding` of it and its `age` in days from its due date to the day asked, and stays there,
+on the worklist's `payments` and in every later day's settlement file until what is outstanding
+has moved. A deal the compile left out is judged as what its history made it, so a barrier its
+prints knocked out owes its rebate and nothing after. `GET /book/close/check?date=` answers that,
+and `POST /book/close` refuses an illegal day
 with nothing appended, naming what each row waits on in the sentence the worklist reads a payment
 by (`service.waiting_on`) and the verb a seat holds to file it; a second close for a day
 supersedes the first. A close naming no market is
@@ -629,7 +635,18 @@ designates, so pointing it elsewhere is unrepresentable. It instructs every paym
 by that day that is not settled, at what it still owes (`spine.owed`) - a row part paid at what is
 outstanding - totalled by currency, each row naming the `kind` its settlement is filed under; a
 premium due on no day is never instructed.
+
+Nothing unpaid drops off when the day rolls. The compile reads a live deal's schedule from the
+book's day on, so the close carries what it leaves unsettled: `POST /book/close` files the rows
+`unsettled` names, as the diary announced them, in a blob its declaration cites (`unsettled`,
+`verbs.declare_close`), and the diary announces every row of the close standing on the desk's
+official market (`service.official_market`) that neither the compile nor the premiums announce
+(`spine.carried`, `service.announced`) - under its own key and due date, aged by the day asked,
+instructed for what is outstanding, settled by a filing against its key, and in the XVA view's
+`overdue` - until a close finds it settled and carries it no further.
 **Held by** `test_diary.py::test_the_close_check_is_the_catch_up_rule`,
+`::test_a_live_deal_s_unpaid_payment_stays_on_the_diary_after_its_day_until_it_is_settled`,
+`::test_an_unpaid_premium_holds_no_close_and_is_carried_aged_and_shown_to_credit`,
 `::test_a_barrier_its_prints_knocked_out_owes_its_rebate_and_nothing_after`,
 `::test_a_close_is_declared_only_on_a_day_the_check_calls_legal`,
 `::test_a_close_refused_names_what_each_row_waits_on_and_the_seat_that_files_it`,
@@ -694,6 +711,15 @@ nothing is to act on only where every set's run is done. **Held by**
 `::test_the_status_says_which_market_the_p_and_l_reads_and_whether_a_close_stands_on_it`,
 `::test_a_risk_poll_with_nothing_moved_is_a_lookup_and_a_frame_that_moves_no_number_runs_nothing`,
 `::test_the_consolidated_risk_and_the_explain_ask_the_queue_s_question`.
+
+Credit sees what a client has not paid: each row of `GET /book/xva` carries `overdue`
+(`service.overdue`), what that set's client owes the bank past its due date on the book's day -
+every row the close names `unsettled` at an age of a day or more whose outstanding money the bank
+receives, `amounts` by currency and `days` the oldest age - shown beside the exposure and the
+limit usage and added to neither. It reads the book's diary without waiting on the one worker
+(`service.diary_of`), so it is null until that compile has landed, and is kept under the book's
+poll key once read. **Held by**
+`test_diary.py::test_an_unpaid_premium_holds_no_close_and_is_carried_aged_and_shown_to_credit`.
 
 `GET /book/activity` is the strip: with `?since=` the oldest rows after it, the cursor the last
 delivered, so a capped walk loses nothing. The status's `head_lsn` (`service.spine_block`) is
@@ -1210,7 +1236,7 @@ A row reads what the filing standing against its key says (`verbs.settlement`, w
 the movements in its currency under its agreement, a restated one standing in place of the one it
 restates, reach that amount in whole minor units (`verbs.minor`, ISO 4217's places in
 `verbs.MINOR_UNITS`, two where it names none), an overpayment included. Until then the row reads
-`due` carrying what is `settled` and what is `outstanding`: the worklist lists, the close waits on
+`due` carrying what is `settled` and what is `outstanding`: the worklist lists, the close names
 and the settlement file instructs what is outstanding. Money in no currency the row is due in is
 compared with nothing, and the filing reads as filed - the P&L lists it as a break. A row settled
 in parts is one settlement everywhere: the oracle's twelfth holds the payments standing against a

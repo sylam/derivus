@@ -143,9 +143,9 @@ close_check says the day is legal - declare_market is that same act under any ot
 export_settlements strikes the settlement file for a day, on the market the desk designated for it
 and on no other, and
 file_status says a payment settled or a confirmation matched, against the row's own key, which is
-what close_check then stops waiting on - with the amount, asset, kind and settlement reference where
-money moved, including collateral and margin under an agreement; file_lifecycle prints the fixing,
-or files the election, a close waits on; and book_cash reads the movements
+what takes it off close_check's unsettled list - with the amount, asset, kind and settlement
+reference where money moved, including collateral and margin under an agreement; file_lifecycle
+prints the fixing, or files the election, a close waits on; and book_cash reads the movements
 and their balances back; collateral_calls reads what each agreement's CSA calls on a marked close,
 settled with file_status as collateral against the agreement. THE P&L: once the day's close is
 declared, mark_book values one unit of every instrument on it, and book_pnl reads what the book
@@ -1625,8 +1625,11 @@ def xva_view(reference: str | None = None) -> dict:
     and where all have none `usage` and `breached` are null too, so say which sets want a recalc
     rather than quote a headroom. `breached` is usage above the
     limit; nothing is blocked. Where `not_comparable` is set, read its sentence out and state no
-    usage. What each key means is declared under `XvaView`, `XvaRow`, `CreditLimit` and
-    `XvaProfile`, which `describe_answer` reads.
+    usage. Each row's `overdue` is what that set's client owes the bank past its due date on the
+    book's day - `amounts` by currency and the oldest age in `days`, `amounts` empty where nothing
+    is - shown beside the exposure and the limit usage and added to neither; null until the
+    book's diary has compiled, so ask again. What each key means is declared under `XvaView`,
+    `XvaRow`, `CreditLimit` and `XvaProfile`, which `describe_answer` reads.
     """
     if reference is None:
         return service().call('GET', '/book/xva')
@@ -1707,7 +1710,8 @@ def book_diary(due_before: str | None = None, actor: str | None = None) -> dict:
     resets fix, which is not the same as owing nothing. `state` is `due`, `observed`, `settled` or
     `expired` - a row whose settlements moved part of its money reads `due` with what is `settled`
     and what is `outstanding` - `reason` says why the record cannot answer a row, and `key` is what
-    a settlement fact names the row by.
+    a settlement fact names the row by. A row due and not settled stays here after its day,
+    carried by the official close, under its own key and due date until it is settled.
 
     `due_before='YYYY-MM-DD'` trims it to what falls due by a day. Cached on the book's own content
     and computed on the compute queue, so asking again after nothing moved costs nothing. `actor`
@@ -1722,10 +1726,13 @@ def book_diary(due_before: str | None = None, actor: str | None = None) -> dict:
 def close_check(date: str) -> dict:
     """Whether a close on `date` is legal, and what it is waiting on - the catch-up rule as a read.
 
-    A close is legal when every diary entry due on or before that day has its fact - a payment
-    settled in part waits on the rest. `legal: false` comes with the `outstanding` rows - each one
-    names the deal, the leg, the day and its `kind` - so what has to happen before the close is a
-    list rather than a verdict.
+    A close is legal when every diary entry due on or before that day that decides a value has its
+    fact: a print, an election, a deal the engine can read. `legal: false` comes with the
+    `outstanding` rows - each one names the deal, the leg, the day and its `kind` - so what has to
+    happen before the close is a list rather than a verdict. Money a party has not paid never
+    holds a close: every payment and premium due by the day and not settled, wholly or in part, is
+    named under `unsettled` with what is `outstanding` of it and its `age` in days past its due
+    date - carried, aged and shown until it moves.
 
     THIS DECLARES NOTHING. Declaring the close is a separate act; this says whether the record is
     ready for one. 404 on a box that records nothing. The verdict is declared under
@@ -1821,8 +1828,10 @@ def declare_close(market: str | None = None, date: str | None = None,
     `market` defaults to the one the desk designates for its P&L, and to `official` where it
     designates none, and `date` to the book's own base date. IT RUNS BEHIND
     `close_check`: a day that check calls illegal is refused here naming what it waits on, and
-    nothing is recorded - so call `close_check` first and file the missing fixings, settlements and
-    elections. A `private/<subject>/...` board belongs to that subject alone and a close on it is
+    nothing is recorded - so call `close_check` first and file the missing fixings and elections.
+    An unpaid payment never refuses a close: it is carried under `unsettled` and aged, and the
+    close files what it leaves unsettled, so the diary keeps announcing it after its day. A
+    `private/<subject>/...` board belongs to that subject alone and a close on it is
     refused for anyone else, exactly as a mark is. A second close for one day SUPERSEDES that day's
     first rather than correcting it - never a later day's - and the answer names the position it
     stands over:
@@ -1844,8 +1853,8 @@ def file_status(subject: str, status: str, actor: str | None = None, amount: flo
     `subject` is the row's own `key`, which `book_diary` carries on every row and
     `export_settlements` carries on every row it instructs: it is a 64-hex address, so paste the
     one the row gives you rather than a reference or a date. `status` is the desk's own word, and
-    `settled` is the one `close_check` reads - a close does not pass over a payment nobody said had
-    moved.
+    `settled` is the one that takes a payment off what `close_check` names `unsettled` - a payment
+    nobody said had moved holds no close but is carried, aged and listed until it does.
 
     WHERE MONEY MOVED, say how much: `amount` signed from the bank's side (received positive, paid
     or posted negative), the `asset` it is an amount of (a currency, or a security for collateral),
@@ -2182,7 +2191,8 @@ def export_settlements(due_before: str, actor: str | None = None) -> dict:
     settled, each row with its key, `kind` (`payment` or `premium`), deal, leg, currency, the amount
     it still owes - what is outstanding where part of it settled - and the `agreement` it is due
     under where it is one, and the totals by currency - each row a settle seat clears with
-    `file_status` `settled` under the row's own kind, naming that agreement.
+    `file_status` `settled` under the row's own kind, naming that agreement. A row nobody paid is
+    instructed again in every later day's file until what is outstanding has moved.
 
     `due_before` is required - a settlement file is struck FOR a day, and one carrying every future
     payment would instruct the whole book.

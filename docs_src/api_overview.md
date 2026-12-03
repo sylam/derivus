@@ -531,9 +531,13 @@ where the row's key is due under more than one netting set. Money settles a row 
 against it in its currency reaches its amount, compared in that currency's minor units; less leaves
 the row `due` with what is `settled` and what is `outstanding`, which `/book/worklist`,
 `/book/close/check` and `/book/settlements` read as what it still owes, and a `settled` stating no
-amount settles it whole. A fill whose quantity or price is nothing, or whose ticket is rejected,
-announces no premium; an accepted quote books what the client pays, its `premium`, in the currency
-it is paid in. The web client's Back Office
+amount settles it whole. Money a party has not paid holds no close: `/book/close/check` names it
+under `unsettled` with what is `outstanding` and its `age` in days, and it stays on the diary -
+the official close carrying it once the book's day has passed it - on the worklist and in every
+later day's settlement file until it moves, each `/book/xva` row carrying what its client owes
+overdue (`overdue`) beside its exposure. A fill whose quantity or price is nothing,
+or whose ticket is rejected, announces no premium; an accepted quote books what the client pays,
+its `premium`, in the currency it is paid in. The web client's Back Office
 workspace works `/book/worklist`, `/book/close/check` and `/book/close` under the acting seat, and
 its Paper workspace `/book/entities` and `/book/agreements` - which names under
 `settlement_state` the balance and the holdings no agreement's terms state, and on each agreement

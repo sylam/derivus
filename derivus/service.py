@@ -1080,12 +1080,13 @@ def poll_key(live, *own):
 def polled(live, read, answer, *own):
     """`answer(document, etag)` for the book `live` as it stands, kept on it (`Book.polls`) under
     `read` and its `poll_key` over `own`, so a poll with nothing moved is a lookup. An answer is
-    kept only where the key it was asked under still stands once it is worked out."""
+    kept only where the key it was asked under still stands once it is worked out, and none that
+    could not be worked out yet (None)."""
     key = poll_key(live, *own)
     kept = key and live.polls.get((read,) + key)
     if kept is None:
         kept = answer(*live.read())
-        if key is not None and key == poll_key(live, *own):
+        if kept is not None and key is not None and key == poll_key(live, *own):
             live.polls.put((read,) + key, kept)
     return kept
 
@@ -2663,11 +2664,28 @@ def answered(rows, lsn=None):
 
 def announced(document, rows=None):
     """The book's own diary `rows` - the hub's (`hub_diary`) where none are handed in - with the
-    premiums its fills move beside them (`spine.premiums`), in the diary's order and each as the
-    record answers it (`answered`) - none where no home is configured."""
+    premiums its fills move beside them (`spine.premiums`) and every row the standing official
+    close left unsettled that neither announces (`spine.carried`), so money due and unpaid stays on
+    the diary whatever the book's date, under its own key and due date; in the diary's order and
+    each as the record answers it (`answered`) - none where no home is configured."""
     rows = hub_diary(document)['rows'] if rows is None else rows
-    return answered(spine.ordered(rows + spine.premiums(book_name(document), folds()))
-                    if spine.configured() else rows)
+    if not spine.configured():
+        return answered(rows)
+    own = rows + spine.premiums(book_name(document), folds())
+    read = {row['key'] for row in own}
+    carried = spine.carried(official_market(), folds())
+    return answered(spine.ordered(own + [row for row in carried if row['key'] not in read]))
+
+
+def official_market():
+    """The market a desk's official close is declared on where a close names none: the one the
+    `tiers` policy designates for the P&L, else `official`."""
+    return spine.designation(spine.PNL) or OFFICIAL_MARKET
+
+
+#: What the record answers of a diary row (`answered`, `close_verdict`): a close carrying the row
+#: files it without them, to be answered again.
+ANSWERED = ('agreement', 'settled', 'outstanding', 'age', 'held')
 
 
 def diary_document(document):
@@ -2689,7 +2707,7 @@ def diary_etag(document):
     return stamp(diary_document(document), 'Deals', 'Calculation', 'CalendDataFile')
 
 
-def diary_of(document, actor):
+def diary_of(document, actor, wait=True):
     """The book's diary, computed on a MISS and cached under the etag of everything a compile
     reads - the `/book/risk` discipline with the compile on the QUEUE rather than on the request
     thread. Two asks over an unmoved book are ONE job: the result id is that etag's own, so the
@@ -2702,6 +2720,9 @@ def diary_of(document, actor):
     which is the miss; a HIT reaches no queue, and a warm cache that answered a seat the cold one
     refuses would make the settlement file a desk instructs payments from a function of who asked
     first. The miss therefore asks twice, which is one fold against the compile it is guarding.
+
+    With `wait` false a miss queues the compile and answers None until it has landed: a read that
+    may not wait on the one worker, behind whatever runs there, takes the diary that way.
     """
     spine.admit(spine.TELEMETRY, actor, book_name(document))
     etag = diary_etag(document)
@@ -2710,12 +2731,15 @@ def diary_of(document, actor):
     if kept is None:
         queued(Job(result_id, DiaryJob(document), {}, spine.TELEMETRY, actor=actor,
                    book=book_name(document)))
-        stored = waited(result_id)
-        if stored['status'] != 'done':
+        stored = waited(result_id) if wait else EXECUTOR.result(result_id) or {}
+        if stored.get('status') != 'done':
             # SUCCESSES ONLY, the `/book/risk` discipline: a compile that failed for a reason
             # outside the book - a policy not yet declared - must re-run when the desk fixes it,
             # and the store would otherwise answer the same refusal until the file moved
-            EXECUTOR.forget(result_id)
+            if stored.get('status') == 'error':
+                EXECUTOR.forget(result_id)
+            if not wait:
+                return None
             raise HTTPException(422, 'the book will not compile a diary: {}'.format(
                 stored.get('error')))
         kept = live_book().diaries.put(etag, dict(stored['stats']['Diary'], etag=etag,
@@ -2723,12 +2747,12 @@ def diary_of(document, actor):
     return kept
 
 
-def hub_diary(document):
+def hub_diary(document, wait=True):
     """The diary a READ answers from: the hub's own cache, compiled under `DV_SPINE_ACTOR` with the
     request's seat set aside (`spine.deployed`) - a read runs under no requester, whose seat only
-    narrows what it is answered."""
+    narrows what it is answered. `wait` is `diary_of`'s."""
     with spine.deployed() as seat:
-        return diary_of(document, seat)
+        return diary_of(document, seat, wait)
 
 
 def waited(result_id):
@@ -3410,9 +3434,9 @@ def book_transition(request: dict):
     file the operational state a party moved a subject to.
 
     `subject` is an ADDRESS: the derived cashflow key `GET /book/diary` carries on every row, or
-    the instrument a trade books under. This is what a settlement and a confirmation say, and it is
-    what `GET /book/close/check` waits on for a payment - a close does not pass over money nobody
-    said had moved.
+    the instrument a trade books under. This is what a settlement and a confirmation say, and what
+    takes a payment off what `GET /book/close/check` names `unsettled` - money nobody said had
+    moved is carried and aged, never passed over.
 
     A SETTLEMENT THAT MOVED MONEY SAYS HOW MUCH: the signed `amount` from the bank's side
     (received positive, paid or posted negative), the `asset` it is an amount of, its `kind` -
@@ -4564,8 +4588,11 @@ class DiaryRow(Answer):
           description='On a payment or premium paid in part, the money settled against it so far, '
                       'in its currency and signed as its amount'),
         F('outstanding', 'Float', convention=True,
-          description='On a payment or premium paid in part, what it still owes, in its currency '
-                      'and signed as its amount')]
+          description='What a payment or premium still owes, in its currency and signed as its '
+                      'amount, on a row paid in part and on every row a close names unsettled'),
+        F('age', 'Integer', convention=True,
+          description='On a row a close names unsettled, how many days past its due date it is on '
+                      'the day the close is asked about')]
 
 
 class DiaryView(Answer):
@@ -4715,8 +4742,9 @@ def book_worklist(actor: str = None):
     demand (`spine.demands`), the vocabulary's named here: `pending` the tickets awaiting a
     second seat's approval - a fill's or a restrike's, one row each (`spine.standing`) - that the
     seat may sign, for `approve`; `payments` the payments and premiums due by the book's own day
-    the record does not read settled, each row's `kind` its own (`close_verdict` - a fee settles
-    nothing), for `settle`; `unconfirmed` the clips no `confirmed`
+    the record does not read settled, each row's `kind` its own (`close_verdict`'s `unsettled`,
+    listed on every later day until what is outstanding has moved - a fee settles nothing), for
+    `settle`; `unconfirmed` the clips no `confirmed`
     status filed since their own ticket stands against, keyed as they were filled
     (`spine.fill_key`) - so a restrike makes a re-confirmation due - for `confirm`; `calls` the
     collateral the marks of the book's day call for or post, keyed by agreement, every movement
@@ -4829,11 +4857,10 @@ def book_worklist(actor: str = None):
     lists = {
         'pending': [found for found in shown if found['may'] is None],
         'payments': [dict(row(entry['kind'], waiting_on(entry), entry['key'], None,
-                              entry['due_date']), amount=spine.owed(entry),
+                              entry['due_date']), amount=entry['outstanding'],
                          currency=entry['currency'], agreement=entry['agreement'])
-            for entry in close_verdict(announced(document),
-                                       day)['outstanding']
-            if entry['kind'] in SETTLES and see(entry['instrument'])],
+            for entry in close_verdict(announced(document), day)['unsettled']
+            if see(entry['instrument'])],
         'unconfirmed': ticketed(demands[confirmed], 'unconfirmed', 'is not confirmed', confirming,
                                 unconfirmed, lambda position, entry: '{} of {}'.format(
                                     entry['execution_reference'], traded(position, entry))),
@@ -4964,14 +4991,19 @@ def book_portfolio_declared(request: dict):
 
 
 def close_verdict(rows, day):
-    """Whether a close on `day` is legal over an already-compiled diary, and what it waits on.
+    """Whether a close on `day` is legal over an already-compiled diary, what holds it, and the
+    money due by it that is not settled.
 
-    Outstanding is exactly four things: a `fixing` row no declared source holds a print for, a
-    `payment` or `premium` row the record does not read settled (`answered`) - nothing filed
-    against its key, or part of its money moved - an `expiry` row whose terms vest a choice
-    nobody has elected, and - on every day, having no date of its own - an `unreadable` row, a
-    deal the compile could not read at all. An expiry a fixing determines never blocks a close:
-    the fixing and payment rows already carry it.
+    What holds a close is what determines a value, exactly three things (`outstanding`): a
+    `fixing` row no declared source holds a print for, an `expiry` row whose terms vest a choice
+    nobody has elected, and - on every day, having no date of its own - an `unreadable` row, a deal
+    the compile could not read at all. An expiry a fixing determines never blocks a close: the
+    fixing and payment rows already carry it.
+
+    Money a party has not paid holds no close: it is carried, aged and shown. `unsettled` is every
+    `payment` or `premium` row due by `day` the record does not read settled (`answered`), each
+    with what is `outstanding` of it (`spine.owed`) and its `age`, the days from its due date to
+    `day`.
 
     Over ROWS rather than over the book, so the read and the declaration answer one verdict about
     one document: the verb that declares a close compiles once and asks here, where calling the
@@ -4982,20 +5014,23 @@ def close_verdict(rows, day):
     # over a book the engine could not read is a clean bill nobody earned
     outstanding = [row for row in rows if row['kind'] == Diary.UNREADABLE] + [row for row in due if
                    (row['kind'] == Diary.FIXING and row['source'] is None) or
-                   (row['kind'] in SETTLES and row['state'] != SETTLED) or
                    (row['kind'] == Diary.EXPIRY and row['needs'] is not None)]
-    return {'date': day, 'legal': not outstanding, 'due': len(due), 'outstanding': outstanding}
+    unsettled = [dict(row, outstanding=spine.owed(row), age=(
+        pd.Timestamp(day) - pd.Timestamp(row['due_date'])).days) for row in due
+        if row['kind'] in SETTLES and row['state'] != SETTLED]
+    return {'date': day, 'legal': not outstanding, 'due': len(due), 'outstanding': outstanding,
+            'unsettled': unsettled}
 
 
 #: The act that files the fact each kind of outstanding row waits on (`close_verdict`), whose verb
 #: a seat holds to clear it; a deal nobody can read is amended into one somebody can.
-CLEARED_BY = dict(dict.fromkeys(SETTLES, 'status_transition'), **{
-    Diary.FIXING: 'fixing_observed', Diary.EXPIRY: 'election', Diary.UNREADABLE: 'amendment'})
+CLEARED_BY = {Diary.FIXING: 'fixing_observed', Diary.EXPIRY: 'election',
+              Diary.UNREADABLE: 'amendment'}
 
 
 def waiting_on(row):
-    """What the outstanding diary `row` waits on (`close_verdict`), as a desk reads it - the trade,
-    its leg and its day, and the fact nobody filed: the close's refusal and the worklist alike."""
+    """What the diary `row` waits on, as a desk reads it - the trade, its leg and its day, and the
+    fact nobody filed: the close's refusal (`close_verdict`) and the worklist alike."""
     if row['kind'] == Diary.UNREADABLE:
         return '{} - unreadable, so outstanding on every day'.format(row['reason'])
     trade = "{}'s {} {} on {}".format(row['reference'], row['kind'], row['leg'], row['due_date'])
@@ -5003,7 +5038,7 @@ def waiting_on(row):
         return '{} of {} has no print from a declared source'.format(trade, row['index'])
     if row['kind'] == Diary.EXPIRY:
         return '{} vests a choice nobody has elected'.format(trade)
-    if 'outstanding' in row:
+    if row.get('settled') is not None:
         return '{} pays {} {}, {} of it settled and {} outstanding'.format(
             trade, row['amount'], row['currency'], row['settled'], row['outstanding'])
     return '{} pays {} {} and no settlement is filed against it'.format(
@@ -5012,8 +5047,8 @@ def waiting_on(row):
 
 
 class CloseVerdict(Answer):
-    """`GET /book/close/check`: whether a close on a day is legal, and the diary rows it waits on
-    (`close_verdict`)."""
+    """`GET /book/close/check`: whether a close on a day is legal, the diary rows it waits on and
+    the money due by it that is not settled (`close_verdict`)."""
     fields = [
         F('date', 'Date', default=REQUIRED, description='The day a close is asked about'),
         F('legal', 'Text', default=REQUIRED, values=[True, False],
@@ -5022,14 +5057,20 @@ class CloseVerdict(Answer):
           description='How many diary rows of any kind and state fall due on or before the day'),
         F('outstanding', 'Table', sub_fields=DiaryRow.fields,
           description='The diary rows the close waits on: an unreadable deal on every day, a '
-                      'fixing due with no print from a declared source, a payment or premium due '
-                      'and not settled, and an expiry due whose choice nobody has elected')]
+                      'fixing due with no print from a declared source, and an expiry due whose '
+                      'choice nobody has elected'),
+        F('unsettled', 'Table', sub_fields=DiaryRow.fields,
+          description='Every payment and premium due by the day that is not settled, each with '
+                      'what is outstanding and its age, which holds no close and which the close '
+                      'carries until the money moves')]
 
 
 @app.get('/book/close/check', summary='Whether a close on this date is legal, and what it waits on')
 def book_close_check(date: str):
     """`?date=YYYY-MM-DD` - THE CATCH-UP RULE as a read: a close is legal on a day when every diary
-    entry due on or before it has its fact, which is `close_verdict` over the book's own diary.
+    entry due on or before it that determines a value has its fact, which is `close_verdict` over
+    the book's own diary; the money due by it and not settled holds nothing and is answered under
+    `unsettled`, each row with what is `outstanding` and its `age` in days on that day.
 
     Nothing is DECLARED here. Declaring the close is `POST /book/close`'s act and stays a verb;
     this says whether the record is ready for one. 404 where no home is configured.
@@ -5049,10 +5090,11 @@ def book_close(request: dict):
 
     THE CLOSE RUNS BEHIND THE CHECK. `close_verdict` is the catch-up rule `/book/close/check`
     answers with, and a day it calls illegal refuses HERE naming what it waits on, with nothing
-    appended - a close declared over a payment nobody settled or a payoff nobody elected is a clean
-    bill nobody earned. ONE READ OF THE BOOK: the verdict is taken over the document this close is
-    struck on, since a booking landing between two reads would make it a statement about a book the
-    close was not declared over. A SECOND close for one day supersedes that day's first rather than
+    appended - a close declared over a print nobody filed or a payoff nobody elected is a clean
+    bill nobody earned, while money a party has not paid holds no close and is carried. ONE READ
+    OF THE BOOK: the verdict is taken over the document this close is struck on, since a booking
+    landing between two reads would make it a statement about a book the close was not declared
+    over. A SECOND close for one day supersedes that day's first rather than
     correcting it, so a day restated is two facts, both readable, and the answer names the close of
     its day it stands over; the market stands on its latest close by day, so a past day restated
     never unseats a later day's. 404 where no home is configured.
@@ -5063,8 +5105,7 @@ def book_close(request: dict):
                    'official_close_declared', 'no close is declared')
     # both defaults are CONVENTIONS, so only an omitted key takes one: a date or a market that
     # names nothing is a value to refuse, and an empty day is one a string compare calls legal
-    market = (spine.designation(spine.PNL) or OFFICIAL_MARKET if request.get('market') is None
-              else request['market'])
+    market = official_market() if request.get('market') is None else request['market']
     day = spine.base_day(document) if request.get('date') is None else read_day(request['date'])
     verdict = close_verdict(announced(document), day)
     if not verdict['legal']:
@@ -5076,7 +5117,10 @@ def book_close(request: dict):
                                      if len(outstanding) > 8 else ''), ' or '.join(sorted({
                                          demands[CLEARED_BY[row['kind']]]
                                          for row in outstanding}))))
-    declared = load(document).declare_close(market, actor=request.get('actor'), date=day)
+    declared = load(document).declare_close(
+        market, actor=request.get('actor'), date=day, unsettled=[
+            dict({field: value for field, value in row.items() if field not in ANSWERED},
+                 state=Diary.DUE) for row in verdict['unsettled'] if row['key']])
     return {'recorded': {'lsn': declared['lsn']}, 'market': market, 'date': day,
             'values_hash': declared['values_hash'], 'supersedes_lsn': max(
                 (row['lsn'] for row in spine.closes(market)
@@ -5645,15 +5689,47 @@ def book_xva_view():
     where the book's calculation refuses the walk of the gaps, each `lacks` is null and
     `lacks_refused` states the refusal once, the holdings answered all the same.
 
+    `overdue` is what the set's client owes the bank past its due date on the book's day,
+    `{amounts: {currency: amount}, days}`, `days` the oldest in days and `amounts` empty where
+    nothing is (`overdue`): shown beside the exposure and the limit usage, and added to neither.
+    It is null until the book's diary has compiled, which this read queues and never waits on.
+
     A POLL WITH NOTHING MOVED IS A LOOKUP: the rows, `funding` and the limits are kept on the book
-    under its `poll_key` over the XVA file and the desk's vocabulary (`xva_view`), and each set's
-    `recalc` is read beside them on every poll.
+    under its `poll_key` over the XVA file and the desk's vocabulary (`xva_view`), the overdue
+    money under the book's own once it is read, and each set's `recalc` is read beside them on
+    every poll.
     """
-    view = polled(live_book(), 'xva', xva_view, xva_path(), *vocabulary_files())
-    sets = [dict(entry, recalc=recalc_of(entry['reference'])) for entry in view['sets']]
+    live = live_book()
+    view = polled(live, 'xva', xva_view, xva_path(), *vocabulary_files())
+    owed = polled(live, 'overdue', overdue)
+    sets = [dict(entry, recalc=recalc_of(entry['reference']), overdue=None if owed is None else
+                 owed.get(entry['reference'], {'amounts': {}, 'days': None}))
+            for entry in view['sets']]
     return {'as_of': as_of(), 'sets': sets, 'funding': view['funding'],
             'limits': [limit_usage(limit, draws_on(limit, sets)) for limit in view['limits']],
             'lacks_refused': view['lacks_refused']}
+
+
+def overdue(document, _):
+    """`{netting set: {amounts, days}}` - what each client owes the bank past its due date on the
+    book's own day: every row `close_verdict` names unsettled at an age of a day or more whose
+    outstanding money the bank receives, summed by currency, `days` the oldest age. Read off the
+    diary the book's reads compile without waiting on it (`hub_diary`), so None until that compile
+    has landed; empty where no home is configured."""
+    if not spine.configured():
+        return {}
+    diary = hub_diary(document, wait=False)
+    if diary is None:
+        return None
+    found = {}
+    for row in close_verdict(announced(document, diary['rows']),
+                             spine.base_day(document))['unsettled']:
+        if row['age'] > 0 and (row['outstanding'] or 0.0) > 0.0:
+            owed = found.setdefault(row['netting_set'], {'amounts': {}, 'days': 0})
+            owed['amounts'][row['currency']] = owed['amounts'].get(row['currency'], 0.0) + \
+                row['outstanding']
+            owed['days'] = max(owed['days'], row['age'])
+    return found
 
 
 def xva_view(document, _):
@@ -5994,7 +6070,18 @@ class XvaRow(Answer):
               F('result_id', 'Text', default=REQUIRED,
                 description='The identifier the recalculation will be filed under'),
               F('status', 'Text', default=REQUIRED, values=['queued', 'running'],
-                description='queued, waiting for the worker; running, being priced')])]
+                description='queued, waiting for the worker; running, being priced')]),
+        F('overdue', 'Container',
+          description="What the set's client owes the bank past its due date on the book's day, "
+                      'shown beside the exposure and the limit usage and added to neither, null '
+                      "until the book's diary has compiled",
+          sub_fields=[
+              F('amounts', 'Container', default=REQUIRED,
+                description='The money overdue keyed by currency, each the sum the client still '
+                            'owes in that currency, empty where nothing is'),
+              F('days', 'Integer', default=REQUIRED,
+                description='How many days past its due date the oldest of that money is, null '
+                            'where nothing is overdue')])]
 
 
 class Funding(Answer):

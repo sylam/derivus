@@ -1711,14 +1711,33 @@ def declare_market(name, values, actor_name=None, effective_time=None):
                                     effective_time=effective_time)
 
 
-def declare_close(market, values, actor_name=None, effective_time=None, date=None):
-    """Declare the official close on `market` for the day `date` over a values vector. A second
+def declare_close(market, values, actor_name=None, effective_time=None, date=None,
+                  unsettled=()):
+    """Declare the official close on `market` for the day `date` over a values vector, carrying
+    the diary rows `unsettled` it leaves unpaid (`carried`), none where there are none. A second
     close supersedes the first rather than editing it, so a day restated is two facts and both stay
     readable."""
-    verbs = package().verbs
+    spine = package()
     with writing() as log:
-        return verbs.declare_close(log, actor(actor_name, log), market, values,
-                                   effective_time=effective_time, date=date)
+        return spine.verbs.declare_close(
+            log, actor(actor_name, log), market, values, effective_time=effective_time, date=date,
+            unsettled=spine.canonical_bytes(list(unsettled)) if unsettled else None)
+
+
+def carried(market, folds=None):
+    """The diary rows the close standing on `market` left unsettled (`declare_close`), as that
+    close filed them - none where no close stands or it left none - so a row the book's diary no
+    longer reads once its day has passed is still announced."""
+    standing = next((row for row in _rows('markets', folds=folds)['closes']
+                     if row['market'] == market), None)
+    if standing is None:
+        return []
+
+    def read(log):
+        cited = log.open_body(log.frame_at(standing['lsn'])).get('unsettled')
+        return stored(cited, log) if cited else []
+
+    return folded(read)
 
 
 def file_quote(quote_id, structure, plan_hash, values, solved, edge, request=None, ticket=None,

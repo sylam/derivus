@@ -440,10 +440,10 @@ def test_the_mark_the_close_the_file_and_the_settlement_reach_a_model_as_four_ve
     back office saying a row was PAID. Each tool is one `service().call`, so what a model gets is
     the verb's own answer and a refusal is the record's own sentence.
 
-    The last of the four closes the loop the first three leave open: a close over that day is
-    ILLEGAL while the payment stands, a file instructs it, `file_status` says it moved against the
-    row's own derived key, and then the next file no longer carries it and the day is legal - which
-    is the whole of what a settlement is for.
+    The last of the four closes the loop the first three leave open: a close over that day names
+    the payment UNSETTLED while it stands, a file instructs it, `file_status` says it moved against
+    the row's own derived key, and then the next file no longer carries it and nothing is
+    unsettled - which is the whole of what a settlement is for.
 
     The money it moved names the agreement it was paid under, which the record holds the paper of
     or refuses by name.
@@ -482,9 +482,9 @@ def test_the_mark_the_close_the_file_and_the_settlement_reach_a_model_as_four_ve
     assert exported['count'] == len(exported['rows']) == 1
     assert exported['totals'] == {'ZAR': AMOUNT}
 
-    with pytest.raises(ToolError) as illegal:
-        mcp_server.declare_close(date='2099-01-01')
-    assert 'not legal' in str(illegal.value), 'a close passed over a payment nobody had made'
+    unpaid = mcp_server.close_check('2099-01-01')
+    assert unpaid['legal'] is True and [row['key'] for row in unpaid['unsettled']] == [
+        exported['rows'][0]['key']], 'a close forgot a payment nobody had made'
 
     settled = mcp_server.file_status(exported['rows'][0]['key'], 'settled', actor=actor)
     assert settled['recorded']['lsn'] > closed['recorded']['lsn']
@@ -492,8 +492,8 @@ def test_the_mark_the_close_the_file_and_the_settlement_reach_a_model_as_four_ve
         'recorded']['lsn'] == settled['recorded']['lsn'], 'saying it twice is two facts'
     assert mcp_server.export_settlements(due_before='2099-01-01')['count'] == 0, \
         'the next file instructs the payment the desk has already made'
-    assert mcp_server.close_check('2099-01-01')['legal'] is True, \
-        'the close still waits on a payment the back office said had moved'
+    assert mcp_server.close_check('2099-01-01')['unsettled'] == [], \
+        'the close still names a payment the back office said had moved'
 
     money = dict(actor=actor, amount=AMOUNT, asset='ZAR', kind='payment',
                  reference='SETTLEMENT-1', value_date='2024-06-28')

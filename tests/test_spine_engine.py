@@ -1959,10 +1959,10 @@ def test_a_structure_is_held_whole(recorded, desk):
     """A STRUCTURE BOOKED WHOLE IS ONE INSTRUMENT, its legs inside its terms. A leg booked into it
     refuses by name, since it would move the instrument the position is in; a leg amended amends
     the structure, the position carried onto the terms the edit leaves - the clip left on the old
-    terms naming nothing, so the restruck leg's payment carries its own key and settling it makes
-    the day's close legal with that clip still in the file; and a position the record holds in a
-    leg of a structure it also holds refuses the read, where pricing the leg as the structure's
-    would read neither.
+    terms naming nothing, so the restruck leg's payment carries its own key and settling it leaves
+    nothing unsettled on the day with that clip still in the file; and a position the record holds
+    in a leg of a structure it also holds refuses the read, where pricing the leg as the
+    structure's would read neither.
 
     Killing mutations: the refusal dropped, which books the leg into the held structure; the
     amendment filed against the leg rather than the structure, which prices the edited structure
@@ -2006,11 +2006,11 @@ def test_a_structure_is_held_whole(recorded, desk):
     for row in CLIENT.get('/book/diary').json()['rows']:
         if row['kind'] == 'payment' and row['instrument'] in others:
             settled(row['key'])
-    (waiting,) = CLIENT.get('/book/close/check', params={'date': day}).json()['outstanding']
+    (waiting,) = CLIENT.get('/book/close/check', params={'date': day}).json()['unsettled']
     assert (waiting['instrument'], waiting['key']) == (restruck, spine.cashflow_key(
         restruck, waiting['leg'], 'payment', day)), 'the restruck leg keys nothing'
     settled(waiting['key'])
-    assert CLIENT.get('/book/close/check', params={'date': day}).json()['legal'] is True
+    assert CLIENT.get('/book/close/check', params={'date': day}).json()['unsettled'] == []
     assert deal_at(json.loads(desk.read_text()), '1/2/0')['Instrument']['.Deal']['Amount'] == \
         100_000.0, 'the clip on the old terms is not in the file'
 

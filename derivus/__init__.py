@@ -657,9 +657,9 @@ class Context:
 
         return record(name, values_of(self), actor_name=actor, effective_time=effective_time)
 
-    def declare_close(self, market, actor=None, effective_time=None, date=None):
+    def declare_close(self, market, actor=None, effective_time=None, date=None, unsettled=()):
         """Declare the official close on `market` for the day `date` over the values vector THIS
-        context is carrying.
+        context is carrying, with the diary rows it leaves `unsettled`.
 
         A second close on one market SUPERSEDES the first rather than correcting it, so a day
         restated is two facts and an as-at read taken before the restatement still reads what it
@@ -668,7 +668,7 @@ class Context:
         from .spine import declare_close as record, values_of
 
         return record(market, values_of(self), actor_name=actor, effective_time=effective_time,
-                      date=date)
+                      date=date, unsettled=unsettled)
 
     def approve(self, plan_hash, actor=None, book=None, effective_time=None):
         """Sign a plan hash - the second pair of eyes, recorded as a fact.

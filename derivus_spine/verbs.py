@@ -418,7 +418,7 @@ def declare_market(log, actor, name, values, effective_time=None):
     return dict(envelope, name=name, values_hash=address)
 
 
-def declare_close(log, actor, market, values, effective_time=None, date=None):
+def declare_close(log, actor, market, values, effective_time=None, date=None, unsettled=None):
     """Declare the official close on `market` over a values vector, returning the envelope plus the
     vector's address.
 
@@ -434,6 +434,8 @@ def declare_close(log, actor, market, values, effective_time=None, date=None):
 
     `date` is the calendar day the close is declared FOR (`YYYY-MM-DD`), which is what a cash
     movement on that day is converted at - a close struck the next morning is still that day's.
+    `unsettled` is the canonical bytes of the diary rows due by that day and not settled, which the
+    close carries, blobbed and cited, so a row the book's diary stops reading is still read.
     """
     from .log import now_stamp
 
@@ -442,10 +444,13 @@ def declare_close(log, actor, market, values, effective_time=None, date=None):
             'values_hash': address}
     if date is not None:
         body['date'] = day(date)
+    if unsettled is not None:
+        body['unsettled'] = _blob(log, unsettled, 'the rows this close leaves unsettled')
     # the markets fold files a close under its date, else the day it is true on
     envelope = keyed(log, 'official_close_declared', body, lambda: standing_under(
         log, 'markets', 'days', body['market'], date or (effective_time or now_stamp())[:10]),
-        actor, effective_time=effective_time, blob_refs=(address,))
+        actor, effective_time=effective_time,
+        blob_refs=(address,) + ((body['unsettled'],) if unsettled is not None else ()))
     return dict(envelope, market=market, values_hash=address)
 
 

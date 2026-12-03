@@ -412,12 +412,12 @@ def test_two_live_deals_under_one_reference_are_two_instruments_each_settled_on_
     """A REFERENCE IS NOT AN IDENTITY. Two fixed legs booked under one `Reference` at 7% and 8%
     in one netting set are two instruments: a row carries its deal's `deal_path` and takes the
     instrument booked there, so the two coupons due on one day are two payments under two keys,
-    each settled by its own transition, and the close is legal once both are. A partial unwind, a
-    second node of the 7% leg's terms, is that instrument and keys nothing new.
+    each settled by its own transition, and the close names nothing unsettled once both are. A
+    partial unwind, a second node of the 7% leg's terms, is that instrument and keys nothing new.
 
     Before the landing every row of both read `key: null`, the map keyed by reference naming
-    neither, and the close waited on both for good. Killing mutation: the map keyed by reference
-    again, every row `key: null`.
+    neither, and the close named both unsettled for good. Killing mutation: the map keyed by
+    reference again, every row `key: null`.
     """
     serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
     eight = fixed_leg('TWIN')
@@ -449,11 +449,10 @@ def test_two_live_deals_under_one_reference_are_two_instruments_each_settled_on_
     after = str((COUPONS[0] + LAG + pd.DateOffset(days=1)).date())
     for path in ('0/0', '0/1'):
         verdict = CLIENT.get('/book/close/check', params={'date': after}).json()
-        assert verdict['legal'] is False and {
-            row['key'] for row in verdict['outstanding']} == waiting, verdict['outstanding']
+        assert {row['key'] for row in verdict['unsettled']} == waiting, verdict['unsettled']
         settle(recorded, first[path]['key'])
         waiting.remove(first[path]['key'])
-    assert CLIENT.get('/book/close/check', params={'date': after}).json()['legal'] is True
+    assert CLIENT.get('/book/close/check', params={'date': after}).json()['unsettled'] == []
 
 
 # --------------------------------------------------------------------------------------------
@@ -507,11 +506,12 @@ def test_a_floating_amount_is_null_and_the_exporter_refuses_it_by_name(unrecorde
 # The close check, and the poll path.
 
 def test_the_close_check_is_the_catch_up_rule(recorded, tmp_path):
-    """GATE 13. A close on a day is legal when every diary entry due on or before it has its fact.
-    A coupon with no settlement transition against its key blocks it by name; filing one clears it.
+    """GATE 13. A close on a day is legal when every diary entry due on or before it that decides a
+    value has its fact. A coupon with no settlement transition against its key holds nothing and
+    is named unsettled; filing one clears it.
 
-    Killing mutation: the check reading only fixings, which passes a close over every payment the
-    desk never settled.
+    Killing mutation: the unsettled rows left out of the verdict, which reads a payment the desk
+    never settled as nothing owed.
     """
     serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
     booked = CLIENT.post('/book/deals', content=dump(
@@ -521,14 +521,14 @@ def test_the_close_check_is_the_catch_up_rule(recorded, tmp_path):
 
     day = str((COUPONS[0] + LAG + pd.DateOffset(days=1)).date())
     verdict = CLIENT.get('/book/close/check', params={'date': day}).json()
-    assert verdict['legal'] is False and verdict['due'] == 1
-    outstanding = verdict['outstanding'][0]
-    assert outstanding['kind'] == Diary.PAYMENT
-    assert outstanding['due_date'] == str((COUPONS[0] + LAG).date())
+    assert (verdict['legal'], verdict['due'], verdict['outstanding']) == (True, 1, [])
+    (unsettled,) = verdict['unsettled']
+    assert unsettled['kind'] == Diary.PAYMENT
+    assert unsettled['due_date'] == str((COUPONS[0] + LAG).date())
 
-    settle(recorded, outstanding['key'])
+    settle(recorded, unsettled['key'])
     cleared = CLIENT.get('/book/close/check', params={'date': day}).json()
-    assert cleared['legal'] is True and cleared['outstanding'] == []
+    assert cleared['legal'] is True and cleared['unsettled'] == []
     assert cleared['due'] == verdict['due'], 'the row is answered, not dropped'
 
 
@@ -550,8 +550,8 @@ def test_a_premium_is_due_on_its_value_date_until_a_premium_settles_it_into_cash
     consideration from the bank's side - two units bought at 25,000 pay 50,000 - in the fill's own
     currency, due on its value date under the diary's key over the fill's instrument and execution
     reference. Not yet due on the trade day, the worklist lists it among the payments once the book
-    stands on its day and the close of that day names it outstanding. Settled through
-    `/book/transition` as a `premium`, it leaves the worklist, the close passes it and `/book/cash`
+    stands on its day and the close of that day names it unsettled. Settled through
+    `/book/transition` as a `premium`, it leaves the worklist and the close and `/book/cash`
     reads the movement on its value date and not before. A priced fill another book files on the
     same record announces nothing here.
 
@@ -580,8 +580,7 @@ def test_a_premium_is_due_on_its_value_date_until_a_premium_settles_it_into_cash
     assert [(entry['kind'], entry['key'], entry['amount'], entry['currency'], entry['since'])
             for entry in listed] == [(spine.PREMIUM, row['key'], -50_000.0, 'USD', day)]
     verdict = CLIENT.get('/book/close/check', params={'date': day}).json()
-    assert verdict['legal'] is False and [
-        (found['kind'], found['key']) for found in verdict['outstanding']] == [
+    assert [(found['kind'], found['key']) for found in verdict['unsettled']] == [
         (spine.PREMIUM, row['key'])]
 
     settled = CLIENT.post('/book/transition', content=dump({
@@ -590,7 +589,7 @@ def test_a_premium_is_due_on_its_value_date_until_a_premium_settles_it_into_cash
         headers=JSON)
     assert settled.status_code == 200, settled.text
     assert CLIENT.get('/book/worklist').json()['payments'] == []
-    assert CLIENT.get('/book/close/check', params={'date': day}).json()['legal'] is True
+    assert CLIENT.get('/book/close/check', params={'date': day}).json()['unsettled'] == []
     assert premiums(diary_rows()['rows'])[0]['state'] == spine.SETTLED
     cash = CLIENT.get('/book/cash', params={'date': day}).json()
     assert [(entry['kind'], entry['subject'], entry['amount'], entry['asset'],
@@ -727,18 +726,113 @@ def test_a_fill_moving_no_money_or_under_a_rejected_ticket_instructs_no_premium(
     assert instructed(day) == ([], {})
 
 
+def test_an_unpaid_premium_holds_no_close_and_is_carried_aged_and_shown_to_credit(recorded,
+                                                                                 tmp_path):
+    """MONEY NOBODY PAID IS CARRIED, AGED AND SHOWN. The client owes a premium of 100,000 rand and
+    the bank one of 10,000, both due on the book's day and neither paid: the close of that day is
+    legal, holds on nothing and names both unsettled at an age of 0, and is declared. The book
+    rolled a day, the close of the next day names both at an age of 1, its worklist lists both,
+    and its settlement file still instructs both; and the XVA view's row for the client's set
+    carries the 100,000 rand the client owes a day overdue, the bank's own payment no part of it.
+
+    Killing mutations: an unsettled payment holding the close again, which refuses the day; the
+    age not counted, which reads 0 on the day after; the settlement file instructing only what
+    falls due on its own day, which drops both on the next;
+    the bank's own payments counted as overdue, 90,000; and the overdue left off the XVA view.
+    """
+    serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
+    struck(recorded)
+    day, after = str(BASE.date()), str((BASE + pd.DateOffset(days=1)).date())
+    for reference, price in (('UNPAID', -50_000.0), ('OWING', 5_000.0)):
+        assert premium_booked(reference, price=price, value_date=day).json()['written'] is True
+    keys = {row['reference']: row['key'] for row in premiums(diary_rows()['rows'])}
+
+    def unsettled(on):
+        verdict = CLIENT.get('/book/close/check', params={'date': on}).json()
+        assert (verdict['legal'], verdict['outstanding']) == (True, []), verdict
+        return sorted((row['key'], row['outstanding'], row['age']) for row in verdict['unsettled'])
+
+    assert unsettled(day) == sorted([(keys['UNPAID'], 100_000.0, 0),
+                                     (keys['OWING'], -10_000.0, 0)])
+    declared = CLIENT.post('/book/close', json={'date': day})
+    assert declared.status_code == 200, declared.text
+
+    moved = CLIENT.post('/book/date', content=dump({'base_date': after}), headers=JSON)
+    assert moved.status_code == 200, moved.text
+    assert unsettled(after) == sorted([(keys['UNPAID'], 100_000.0, 1),
+                                       (keys['OWING'], -10_000.0, 1)])
+    assert sorted(entry['key'] for entry in CLIENT.get('/book/worklist').json()['payments']) == \
+        sorted(keys.values())
+    assert instructed(after)[1] == {'ZAR': 90_000.0}
+    (row,) = [row for row in CLIENT.get('/book/xva').json()['sets']
+              if row['reference'] == CLIENT_SET]
+    assert row['overdue'] == {'amounts': {'ZAR': 100_000.0}, 'days': 1}, row
+
+
+def test_a_live_deal_s_unpaid_payment_stays_on_the_diary_after_its_day_until_it_is_settled(
+        recorded, tmp_path):
+    """NOTHING UNPAID DROPS OFF WHEN THE DAY ROLLS. A fixed leg's first coupon falls due on the
+    book's day and nobody pays it; that day is closed. The book rolled past it twice, the compile
+    no longer reads the coupon, and the diary still announces it under its own key and due date,
+    named unsettled at an age of 2, instructed in the day's settlement file, listed on the
+    worklist and shown overdue on the XVA view. Settled by a filing against that key it reads
+    settled and leaves the file, and the next close carries it no further.
+
+    Killing mutations: the close carrying nothing, under which the coupon is gone from the diary the
+    day after it fell due; and the carried rows left unread by the diary.
+    """
+    serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
+    struck(recorded)
+    booked = CLIENT.post('/book/deals', content=dump(
+        {'action': 'add', 'deal': fixed_leg(), 'parent_reference': CLIENT_SET, 'quantity': 1.0,
+         'execution_reference': 'EXEC-UNPAID'}), headers=JSON).json()
+    assert booked['written'] is True, booked
+    day = COUPONS[0] + LAG
+    paid_on, later = str(day.date()), str((day + pd.DateOffset(days=2)).date())
+
+    def dated(on):
+        moved = CLIENT.post('/book/date', content=dump({'base_date': on}), headers=JSON)
+        assert moved.status_code == 200, moved.text
+
+    def coupon():
+        return [row for row in payments(diary_rows()['rows']) if row['due_date'] == paid_on]
+
+    dated(paid_on)
+    (row,) = coupon()
+    closed = CLIENT.post('/book/close', json={'date': paid_on})
+    assert closed.status_code == 200, closed.text
+    for on in (str((day + pd.DateOffset(days=1)).date()), later):
+        dated(on)
+    assert coupon() == [row], 'the unpaid coupon dropped off the diary'
+    verdict = CLIENT.get('/book/close/check', params={'date': later}).json()
+    assert [(found['key'], found['outstanding'], found['age']) for found in verdict['unsettled']
+            ] == [(row['key'], row['amount'], 2)]
+    assert instructed(later) == ([(row['key'], row['amount'])], {'ZAR': row['amount']})
+    assert [entry['key'] for entry in CLIENT.get('/book/worklist').json()['payments']] == [
+        row['key']]
+    (credit,) = [found for found in CLIENT.get('/book/xva').json()['sets']
+                 if found['reference'] == CLIENT_SET]
+    assert credit['overdue'] == {'amounts': {'ZAR': row['amount']}, 'days': 2}, credit
+
+    settle(recorded, row['key'])
+    assert [found['state'] for found in coupon()] == [spine.SETTLED]
+    assert instructed(later) == ([], {})
+    assert CLIENT.post('/book/close', json={'date': later}).status_code == 200
+    assert coupon() == [], 'the next close carried a settled row'
+
+
 def test_a_premium_settled_in_part_is_due_for_the_rest_and_money_compares_in_minor_units(
         recorded, tmp_path):
     """A SETTLEMENT IS COMPLETE WHEN THE MONEY DUE HAS MOVED. A premium of 100,000 rand received,
     settled with 60,000, reads `due` with 60,000 `settled` and 40,000 `outstanding`: the worklist
-    lists the 40,000, the close of its day is not legal and its refusal names what is outstanding,
+    lists the 40,000 in a sentence naming both, the close of its day names it unsettled at 40,000,
     and the settlement file instructs 40,000. A second filing of 40,000 under its own reference
     settles it; that filing restated at 30,000 under the same reference replaces it, leaving
     10,000 outstanding; and a `settled` stating no amount then settles it whole. A premium of
     57,050.38202072487 rand is settled by a filing of 57,050.38, money comparing in cents.
 
     Killing mutations: the row's state read off the last filing's status alone, which reads the
-    60,000 settled and the close legal; the settlement file instructing the row's amount, 100,000
+    60,000 settled and nothing unsettled; the settlement file instructing the row's amount, 100,000
     again; a restated movement counted beside the one it restates, 130,000 settled; money compared
     as floats, which leaves the cents filing short; and money deciding over a later `settled`
     stating no amount, which leaves 10,000 outstanding.
@@ -767,19 +861,18 @@ def test_a_premium_settled_in_part_is_due_for_the_rest_and_money_compares_in_min
     filed('OWED', amount=60_000.0, reference='OWED-1')
     assert (read('CENTS'), read('OWED')) == ((spine.SETTLED, None, None),
                                              (Diary.DUE, 60_000.0, 40_000.0))
-    assert [(entry['key'], entry['amount']) for entry in
-            CLIENT.get('/book/worklist').json()['payments']] == [(owed, 40_000.0)]
+    assert [(entry['key'], entry['amount'], entry['what']) for entry in
+            CLIENT.get('/book/worklist').json()['payments']] == [(owed, 40_000.0, (
+                "OWED's premium EXEC-OWED on {} pays 100000.0 ZAR, 60000.0 of it settled and "
+                '40000.0 outstanding'.format(day)))]
     verdict = CLIENT.get('/book/close/check', params={'date': day}).json()
-    assert verdict['legal'] is False and [row['key'] for row in verdict['outstanding']] == [owed]
-    refused = CLIENT.post('/book/close', json={'date': day})
-    assert refused.status_code == 422 and (
-        "OWED's premium EXEC-OWED on {} pays 100000.0 ZAR, 60000.0 of it settled and 40000.0 "
-        'outstanding'.format(day)) in refused.json()['detail'], refused.text
+    assert [(row['key'], row['outstanding']) for row in verdict['unsettled']] == [
+        (owed, 40_000.0)]
     assert instructed(day) == ([(owed, 40_000.0)], {'ZAR': 40_000.0})
 
     filed('OWED', amount=40_000.0, reference='OWED-2')
     assert read('OWED') == (spine.SETTLED, None, None)
-    assert CLIENT.get('/book/close/check', params={'date': day}).json()['legal'] is True
+    assert CLIENT.get('/book/close/check', params={'date': day}).json()['unsettled'] == []
     filed('OWED', amount=30_000.0, reference='OWED-2')
     assert read('OWED') == (Diary.DUE, 90_000.0, 10_000.0)
     assert instructed(day) == ([(owed, 10_000.0)], {'ZAR': 10_000.0})
@@ -1330,10 +1423,10 @@ def test_a_diary_that_refused_runs_again_when_the_record_is_fixed(recorded, tmp_
          Settlement_Date=OPTION['Expiry_Date'])],
     ids=['vanilla', 'binary'])
 def test_an_option_waits_for_its_fixing_and_its_settlement(option, recorded, tmp_path):
-    """A CLOSE DOES NOT PASS OVER AN UNSETTLED PAYOFF. A cash-settled option alone in a book - a
+    """A CLOSE DOES NOT PASS OVER AN UNOBSERVED PAYOFF. A cash-settled option alone in a book - a
     vanilla, or a binary paying cash - is due two things after its expiry - the underlying's print
     on the expiry day, and the settlement of the payoff that print decides - and the close check
-    names both until each has its fact.
+    waits on the print and names the payoff unsettled until each has its fact.
 
     Killing mutations: the option announcing its expiry alone, under which the catch-up rule passes
     over a payoff nobody paid and nobody observed - for the binary, its own `observes` deleted; the
@@ -1371,7 +1464,8 @@ def test_an_option_waits_for_its_fixing_and_its_settlement(option, recorded, tmp
     after = str((BASE + pd.DateOffset(days=61)).date())
     verdict = CLIENT.get('/book/close/check', params={'date': after}).json()
     assert verdict['legal'] is False
-    assert {row['kind'] for row in verdict['outstanding']} == {Diary.FIXING, Diary.PAYMENT}
+    assert [row['kind'] for row in verdict['outstanding']] == [Diary.FIXING]
+    assert [row['kind'] for row in verdict['unsettled']] == [Diary.PAYMENT]
 
     log = SpineLog(recorded)
     try:
@@ -1386,7 +1480,7 @@ def test_an_option_waits_for_its_fixing_and_its_settlement(option, recorded, tmp
         log.close()
 
     cleared = CLIENT.get('/book/close/check', params={'date': after}).json()
-    assert cleared['legal'] is True, cleared['outstanding']
+    assert cleared['legal'] is True and cleared['unsettled'] == [], cleared['outstanding']
     assert cleared['due'] == verdict['due'], 'the rows are answered, not dropped'
 
 
@@ -1422,7 +1516,8 @@ def test_an_option_that_expired_yesterday_still_blocks_the_close(name, deal, rec
 
     verdict = CLIENT.get('/book/close/check', params={'date': '2099-01-01'}).json()
     assert verdict['legal'] is False, name
-    assert {row['kind'] for row in verdict['outstanding']} >= {Diary.FIXING, Diary.PAYMENT}
+    assert Diary.FIXING in {row['kind'] for row in verdict['outstanding']}
+    assert [row['kind'] for row in verdict['unsettled']] == [Diary.PAYMENT]
 
     log = SpineLog(recorded)
     try:
@@ -1440,7 +1535,7 @@ def test_an_option_that_expired_yesterday_still_blocks_the_close(name, deal, rec
         log.close()
 
     cleared = CLIENT.get('/book/close/check', params={'date': '2099-01-01'}).json()
-    assert cleared['legal'] is True, (name, cleared['outstanding'])
+    assert cleared['legal'] is True and cleared['unsettled'] == [], (name, cleared['outstanding'])
 
 
 #: An index autocall whose first coupon, half a year behind the book's date, printed exactly on its
@@ -1532,8 +1627,8 @@ def test_a_barrier_its_prints_knocked_out_owes_its_rebate_and_nothing_after(reco
     rebate it became: 2,500 rand the desk pays on the crossing day, behind the base date. The diary
     reads it as any deal past its last payment: the rebate due on that day at -2,500, the deal's
     expiry there, and nothing after - no `unreadable` row, and no fixing or payoff on the option's
-    expiry a year out. A close the day after the crossing waits on the rebate alone; once `settle`
-    files it the close is legal on that day and on the option's expiry.
+    expiry a year out. A close the day after the crossing is legal and names the rebate alone
+    unsettled; once `settle` files it nothing is unsettled on that day or on the option's expiry.
 
     Killing mutation: the diary judging a deal the compile left out by its booked terms rather than
     by what its history made it - the barrier is one `unreadable` row ('reading it again raised
@@ -1564,13 +1659,14 @@ def test_a_barrier_its_prints_knocked_out_owes_its_rebate_and_nothing_after(reco
                                                                                  CLIENT_SET)
     after, expiry = str((WATCHED + pd.DateOffset(days=1)).date()), str(BARRIER['Expiry_Date'].date())
     verdict = CLIENT.get('/book/close/check', params={'date': after}).json()
-    assert verdict['legal'] is False and [row['key'] for row in verdict['outstanding']] == [
+    assert verdict['legal'] is True and [row['key'] for row in verdict['unsettled']] == [
         rebate['key']]
 
     settle(recorded, rebate['key'])
     for day in (after, expiry):
         cleared = CLIENT.get('/book/close/check', params={'date': day}).json()
-        assert cleared['legal'] is True and cleared['outstanding'] == [], (day, cleared)
+        assert (cleared['legal'], cleared['outstanding'], cleared['unsettled']) == (
+            True, [], []), (day, cleared)
 
 
 def test_a_book_saying_no_reads_as_one_saying_yes_and_its_valuation_keeps_the_deal(recorded, tmp_path):
