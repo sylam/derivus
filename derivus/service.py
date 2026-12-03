@@ -1500,9 +1500,9 @@ def deal_expiry(deal):
     settlement is its tenor. The terms as written, nothing compiled."""
     days = []
     for block in [deal] + [child['Instrument']['.Deal'] for child in deal.get('Children') or []]:
-        cls = getattr(instruments, str(block.get('Object')), None)
+        cls = deal_class(block.get('Object'))
         days += [structures.timestamp(day) for *_, day in settlement_days(
-            block, tenor_fields(cls) if isinstance(cls, type) else []) if day is not None]
+            block, tenor_fields(cls) if cls else []) if day is not None]
     return max(days, default=None)
 
 
@@ -1525,7 +1525,7 @@ def deal_size(market, base, deal):
                     for cell in sized(column, field.row.read(row).get(column.key))]
         return [abs(value)] if field.sized and isinstance(value, (int, float)) else []
 
-    cls = getattr(instruments, str(deal.get('Object')), None)
+    cls = deal_class(deal.get('Object'))
     terms, stated = EXPOSURES.get(deal.get('Object')), []
     if deal.get('Children'):
         stated = [item for child in deal['Children']
@@ -1533,9 +1533,14 @@ def deal_size(market, base, deal):
     elif terms is not None:
         declared = declared_fields(cls)
         fields = declared_block(declared.values(), deal)
+
+        def paid_in(cash):
+            # the currency a settlement states, the deal's own where that is blank
+            return fields.get(cash.currency or 'Currency') or fields.get('Currency')
+
         for part in terms:
             if part.amount is None:
-                stated += [(fields.get(cash.currency or 'Currency'), fields.get(cash.amount))
+                stated += [(paid_in(cash), fields.get(cash.amount))
                            for *_, cash in declared_settlements(cls) if cash.amount]
                 continue
             rows = fields.get(part.per)
@@ -1543,8 +1548,7 @@ def deal_size(market, base, deal):
                 rows if isinstance(rows, list) else [])) if part.per else 1
             amount = max(sized(declared[part.amount], fields.get(part.amount)), default=0.0)
             if part.pays(fields) == 'cash':
-                stated += [(fields.get(cash.currency or 'Currency') or fields.get('Currency'), times * amount)
-                           for *_, cash in declared_settlements(cls)]
+                stated += [(paid_in(cash), times * amount) for *_, cash in declared_settlements(cls)]
                 continue
             if not part.priced(fields):
                 # an FX trade is the larger of its two sides (CRE52.35)
@@ -1592,14 +1596,14 @@ def ticket_terms(document, deal, values_hash, quantity=1.0, struck=None):
     notional_in, size = {}, deal_size(market, base, deal)
     for currency, amount in (struck or {}).items():
         size[currency] = max(size.get(currency, 0.0), amount)
+    rates = [name.split('.', 1)[1] for name in market.get('Price Factors') or {}
+             if name.startswith('FxRate.')]
+    # every currency's price in each rate's, the market walked once per rate (`engine_spot`'s read)
+    crosses = {other: utils.quoted_crosses(market['Price Factors'], other) for other in rates}
     for currency, amount in size.items():
-        for other in [currency] + [name.split('.', 1)[1] for name in market.get('Price Factors') or {}
-                                   if name.startswith('FxRate.')]:
-            try:
-                crossed = scale * amount * (
-                    1.0 if other == currency else structures.engine_spot(market, currency, other))
-            except (KeyError, TypeError, ValueError, ZeroDivisionError):
-                continue
+        for other in [currency] + rates:
+            crossed = scale * amount * (
+                1.0 if other == currency else crosses[other].get(currency, math.nan))
             if math.isfinite(crossed) and crossed > notional_in.get(other, 0.0):
                 notional_in[other] = crossed
     expires = deal_expiry(deal)
