@@ -946,8 +946,7 @@ def declared(structure, params):
                or schema.stated_messages(structure.__name__, fields, params, others))
     if refused:
         raise ValueError('; '.join(refused))
-    completed = schema.declared_defaults(schema.Group(structure.__name__, None, [
-        f for f in fields if f not in structure.SELECTORS]), params)
+    completed = schema.declared_block([f for f in fields if f not in structure.SELECTORS], params)
     return {key: value for key, value in completed.items()
             if stated(params, key) or key not in others}
 
