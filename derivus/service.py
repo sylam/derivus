@@ -794,15 +794,15 @@ def queued(job, cost_class=COST_CLASS['BaseValuation']):
 
 
 @contextlib.contextmanager
-def refusals():
-    """A `ValueError` raised in the block answered as the 422 carrying its sentence, and a
-    `KeyError` as the 422 naming the key nothing stated: a request or a book that does not say
-    what a verb reads is refused by name, never a 500."""
+def refusals(*extra):
+    """A `ValueError` raised in the block - or one of the `extra` exception types - answered as the
+    422 carrying its sentence, and a `KeyError` as the 422 naming the key nothing stated: a request
+    or a book that does not say what a verb reads is refused by name, never a 500."""
     try:
         yield
     except KeyError as missing:
         raise HTTPException(422, '{} is not stated, and nothing is done without it'.format(missing))
-    except ValueError as error:
+    except (ValueError,) + extra as error:
         raise HTTPException(422, str(error))
 
 
@@ -7628,10 +7628,8 @@ def book_securities(block: str = None):
     from derivus_bloomberg.errors import BloombergFXError
 
     document, etag = live_book().read()
-    try:
+    with refusals(BloombergFXError):
         seed, (mapped, path) = desk_seed(), desk_map()
-    except (BloombergFXError, ValueError) as error:
-        raise HTTPException(422, str(error))
     blocks = mapped['blocks']
     if block is not None:
         seed, blocks = {block: seed.get(block, {})}, {block: blocks.get(block, {})}
@@ -7854,10 +7852,8 @@ def book_securities_verify(request: dict):
     marking(request, 'security_map')
     if not terminal_status()['present']:
         raise HTTPException(422, NO_TERMINAL)
-    try:
+    with refusals(BloombergFXError):
         scope = verify_scope(request)
-    except (BloombergFXError, ValueError) as error:
-        raise HTTPException(422, str(error))
     return submit_verify(
         scope, actor=spine.actor(request.get('actor')) if spine.configured() else None)
 
