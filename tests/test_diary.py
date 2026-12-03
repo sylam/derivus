@@ -676,6 +676,117 @@ def test_a_price_in_a_currency_whose_rate_states_no_spot_yet_is_refused_by_name(
     assert at(recorded) == head and path.read_bytes() == before, 'a refused booking moved something'
 
 
+def struck(home):
+    """Four eyes over every booking, and the settlement file struck on `official`, which stands."""
+    log = SpineLog(home)
+    try:
+        policy.declare(log, ACTOR, policy.TIERS_POLICY, {
+            'tiers': [{'name': 'desk', 'four_eyes': True}],
+            'designations': {'settlement_export': 'official'}})
+    finally:
+        log.close()
+    assert CLIENT.post('/book/markets', json={'name': 'official'}).status_code == 200
+
+
+def instructed(day):
+    """The settlement file for `day`: `[(key, amount)]` and its totals."""
+    exported = CLIENT.post('/book/settlements', json={'due_before': day})
+    assert exported.status_code == 200, exported.text
+    return ([(row['key'], row['amount']) for row in exported.json()['rows']],
+            exported.json()['totals'])
+
+
+def test_a_fill_moving_no_money_or_under_a_rejected_ticket_instructs_no_premium(recorded,
+                                                                               tmp_path):
+    """A PREMIUM IS MONEY A STANDING TRADE MOVES. Under four eyes a booking of no units at 25,000
+    moves no money and announces no premium. A booking of two units at 25,000 announces 50,000
+    while its ticket waits, and once the second seat rejects the ticket it instructs no payment:
+    its row leaves the diary, and the worklist, the close of its value date and the settlement file
+    struck for that day hold nothing.
+
+    Killing mutations: a row for every fill stating a price, which announces 0.0 due on the value
+    date and holds the close; the ticket's verdict not read, which keeps the rejected trade's 50,000
+    in the settlement file.
+    """
+    serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
+    struck(recorded)
+    day = str(BASE.date())
+    nothing = premium_booked('NIL', quantity=0.0, price=25_000.0, value_date=day).json()
+    assert nothing['written'] is True, nothing
+    assert premiums(diary_rows()['rows']) == []
+
+    refused = premium_booked('REFUSED', price=25_000.0, value_date=day).json()
+    assert [(row['reference'], row['amount']) for row in premiums(diary_rows()['rows'])] == [
+        ('REFUSED', -50_000.0)]
+    ruled = CLIENT.post('/book/reject', json={'ticket': refused['ticket'],
+                                              'actor': 'subject-desk-two', 'reason': 'no limit'})
+    assert ruled.status_code == 200 and ruled.json()['status'] == 'rejected', ruled.text
+    assert premiums(diary_rows()['rows']) == []
+    assert CLIENT.get('/book/worklist').json()['payments'] == []
+    assert CLIENT.get('/book/close/check', params={'date': day}).json()['legal'] is True
+    assert instructed(day) == ([], {})
+
+
+def test_a_premium_settled_in_part_is_due_for_the_rest_and_money_compares_in_minor_units(
+        recorded, tmp_path):
+    """A SETTLEMENT IS COMPLETE WHEN THE MONEY DUE HAS MOVED. A premium of 100,000 rand received,
+    settled with 60,000, reads `due` with 60,000 `settled` and 40,000 `outstanding`: the worklist
+    lists the 40,000, the close of its day is not legal and its refusal names what is outstanding,
+    and the settlement file instructs 40,000. A second filing of 40,000 under its own reference
+    settles it; that filing restated at 30,000 under the same reference replaces it, leaving
+    10,000 outstanding; and a `settled` stating no amount then settles it whole. A premium of
+    57,050.38202072487 rand is settled by a filing of 57,050.38, money comparing in cents.
+
+    Killing mutations: the row's state read off the last filing's status alone, which reads the
+    60,000 settled and the close legal; the settlement file instructing the row's amount, 100,000
+    again; a restated movement counted beside the one it restates, 130,000 settled; money compared
+    as floats, which leaves the cents filing short; and money deciding over a later `settled`
+    stating no amount, which leaves 10,000 outstanding.
+    """
+    serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
+    struck(recorded)
+    day = str(BASE.date())
+    for reference, price in (('OWED', -50_000.0), ('CENTS', -28_525.191010362435)):
+        assert premium_booked(reference, price=price, value_date=day).json()['written'] is True
+    rows = {row['reference']: row for row in premiums(diary_rows()['rows'])}
+    assert (rows['OWED']['amount'], rows['CENTS']['amount']) == (100_000.0, 57_050.38202072487)
+    owed = rows['OWED']['key']
+
+    def filed(name, **moved):
+        body = {'subject': rows[name]['key'], 'status': spine.SETTLED, 'actor': ACTOR}
+        if moved:
+            body.update(asset='ZAR', kind=spine.PREMIUM, value_date=day, **moved)
+        answer = CLIENT.post('/book/transition', content=dump(body), headers=JSON)
+        assert answer.status_code == 200, answer.text
+
+    def read(name):
+        (row,) = [row for row in premiums(diary_rows()['rows']) if row['reference'] == name]
+        return row['state'], row.get('settled'), row.get('outstanding')
+
+    filed('CENTS', amount=57_050.38, reference='CENTS-1')
+    filed('OWED', amount=60_000.0, reference='OWED-1')
+    assert (read('CENTS'), read('OWED')) == ((spine.SETTLED, None, None),
+                                             (Diary.DUE, 60_000.0, 40_000.0))
+    assert [(entry['key'], entry['amount']) for entry in
+            CLIENT.get('/book/worklist').json()['payments']] == [(owed, 40_000.0)]
+    verdict = CLIENT.get('/book/close/check', params={'date': day}).json()
+    assert verdict['legal'] is False and [row['key'] for row in verdict['outstanding']] == [owed]
+    refused = CLIENT.post('/book/close', json={'date': day})
+    assert refused.status_code == 422 and (
+        "OWED's premium EXEC-OWED on {} pays 100000.0 ZAR, 60000.0 of it settled and 40000.0 "
+        'outstanding'.format(day)) in refused.json()['detail'], refused.text
+    assert instructed(day) == ([(owed, 40_000.0)], {'ZAR': 40_000.0})
+
+    filed('OWED', amount=40_000.0, reference='OWED-2')
+    assert read('OWED') == (spine.SETTLED, None, None)
+    assert CLIENT.get('/book/close/check', params={'date': day}).json()['legal'] is True
+    filed('OWED', amount=30_000.0, reference='OWED-2')
+    assert read('OWED') == (Diary.DUE, 90_000.0, 10_000.0)
+    assert instructed(day) == ([(owed, 10_000.0)], {'ZAR': 10_000.0})
+    filed('OWED')
+    assert read('OWED') == (spine.SETTLED, None, None) and instructed(day) == ([], {})
+
+
 def test_the_close_check_and_reconcile_are_a_404_on_a_box_that_records_nothing(unrecorded,
                                                                                tmp_path):
     """A box with no home has no record to check against, and says so rather than answering an

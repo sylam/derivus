@@ -3401,6 +3401,62 @@ def test_a_range_accrual_is_sized_at_its_payoff_at_every_observation_to_come(rec
         pytest.approx(AMOUNT * 0.08 * 367 / 365, rel=1e-14)
 
 
+#: The band paid in rand, its coupon left blank for the 20,000 rand the client pays to solve; and a
+#: strangle about spot, which solves nothing.
+RANGE_PAID = dict(RANGE, notional_currency='ZAR', premium=20_000.0,
+                  tiers=[[USDZAR * 0.9, USDZAR * 1.1, None]])
+STRANGLE = {'pair': 'USDZAR', 'expiry': '6M', 'notional': AMOUNT, 'notional_currency': 'USD',
+            'floor': USDZAR * 0.9, 'cap': USDZAR * 1.1}
+
+
+def test_an_accepted_quote_books_what_the_client_pays_whatever_it_solved(recorded, quoting):
+    """THE PREMIUM THE CLIENT PAYS IS BOOKED. A range accrual paid in rand, its coupon solved to the
+    20,000 rand premium the ticket states, is accepted: one unit of the mirror is filled at minus
+    20,000 rand - the premium's own currency, crossed at the book's 18.5 - and the diary announces
+    20,000 rand received, due on the day a strangle accepted beside it settles its premium. The
+    strangle, solving nothing, is filled at minus its `net` in dollars and announces that `net`,
+    each to the bit; a zero-cost collar is filled at 0.0 and announces nothing. A quote filed
+    before quotes stated what the client pays is refused by name, nothing written.
+
+    Killing mutations: the price read off `charged_on` again, which fills the range accrual at
+    nothing and announces no premium; the premium's currency left off the fill, which books
+    20,000 dollars; and the old quote accepted unasked, a KeyError where a sentence belongs.
+    """
+    old = quote_of('ZeroCostCollar', COLLAR, netting_set=CLIENT_SET)
+    path = quoting.parent / 'tmp' / (old['quote_id'] + '.json')
+    filed = json.loads(path.read_text())
+    del filed['quote']['premium']
+    path.write_text(json.dumps(filed))
+    before, at = quoting.read_bytes(), head(recorded)
+    refused = accept(old)
+    assert refused.status_code == 422 and 'struck before a quote stated what the client pays' in \
+        refused.json()['detail'], refused.text
+    assert (quoting.read_bytes(), head(recorded)) == (before, at), 'a refused quote wrote'
+
+    def accepted(structure, params):
+        # one at a time: an acceptance moves the book under any quote struck before it
+        quote = quote_of(structure, params, netting_set=CLIENT_SET)
+        answer = accept(quote).json()
+        assert answer.get('written') is True, answer
+        return quote
+
+    accrual, strangle, collar = (accepted('RangeAccrual', RANGE_PAID),
+                                 accepted('Strangle', STRANGLE), accepted('ZeroCostCollar', COLLAR))
+    assert (accrual['charged_on'], strangle['charged_on']) == ('tiers[0].coupon', 'premium')
+    filled = {body['execution_reference']: body for _, _, body in facts(recorded, 'fill')}
+    paid, struck, free = (filled[quote['quote_id']] for quote in (accrual, strangle, collar))
+    assert (paid['price'], paid['currency'], paid.get('rate')) == (-20_000.0, 'ZAR', SPOT), paid
+    assert (struck['price'], struck['currency']) == (-strangle['net'], 'USD'), struck
+    assert free['price'] == 0.0 and math.copysign(1.0, free['price']) == 1.0, free
+    assert paid['value_date'] == struck['value_date'] == free['value_date']
+    rows = {row['leg']: row for row in CLIENT.get('/book/diary').json()['rows']
+            if row['kind'] == spine.PREMIUM}
+    assert sorted(rows) == sorted([accrual['quote_id'], strangle['quote_id']])
+    assert [(row['amount'], row['currency'], row['due_date']) for row in (
+        rows[accrual['quote_id']], rows[strangle['quote_id']])] == [
+        (20_000.0, 'ZAR', paid['value_date']), (strangle['net'], 'USD', paid['value_date'])]
+
+
 #: A digital call a year out on a share at 50 paying 100,000 dollars, and one on the rand paying
 #: 100,000 dollars.
 DIGITAL = {'Object': 'EquityBinaryOption', 'Reference': 'DIGITAL', 'Currency': 'USD', 'Discount_Rate': 'USD',
@@ -4088,6 +4144,40 @@ def test_a_booker_reads_why_its_ticket_waits_on_the_position(recorded, desk):
                        ).json()['status'] == 'rejected'
     assert tickets(booker)['EXEC-SMALL'] == ticket(small, 'EXEC-SMALL', 'desk', 'rejected', None,
                                                    by=amended, fell_past=capped(5_550_000.0))
+
+
+def test_a_rejected_ticket_holding_no_quantity_decides_nothing_about_its_position(recorded, desk):
+    """ONE RULE FOR WHAT A REJECTION DECIDES. Under four eyes a trade the second seat signs holds a
+    unit, and a fill of no units beside it that the seat refuses holds nothing, so the position
+    reads `approved` and the worklist lists no rejected trade standing in it; a trade of its own
+    refused holds its unit, reads `rejected`, and is the one rejected trade the worklist lists.
+
+    Killing mutation: `spine.decides` answering yes for every ticket, which reads the signed
+    position `rejected` and lists its refused fill of nothing as a trade that still stands.
+    """
+    with_client(desk)
+    declare(recorded, policy.TIERS_POLICY, tiers({'name': 'desk', 'four_eyes': True}))
+    held = dict(CASHFLOW, Reference='CF-HELD')
+
+    def ruled(answer, verb):
+        assert answer['written'] is True, answer
+        decided = CLIENT.post('/book/' + verb, json={'ticket': answer['ticket'], 'actor': DESK_TWO,
+                                                     'reason': 'over the line'})
+        assert decided.status_code == 200, decided.text
+        return answer
+
+    ruled(booked(held, 'EXEC-HELD'), 'approve')
+    ruled(booked(held, 'EXEC-NIL', quantity=0.0), 'reject')
+    off = ruled(booked(dict(CASHFLOW, Reference='CF-OFF'), 'EXEC-OFF'), 'reject')
+
+    positions = {row['reference']: row for row in CLIENT.get('/book/positions').json()['positions']}
+    assert [(entry['execution_reference'], entry['status'])
+            for entry in positions['CF-HELD']['tickets']] == [('EXEC-HELD', 'approved'),
+                                                              ('EXEC-NIL', 'rejected')]
+    assert [(positions[name]['quantity'], positions[name]['status'])
+            for name in ('CF-HELD', 'CF-OFF')] == [(1.0, 'approved'), (1.0, 'rejected')]
+    assert [row['key'] for row in CLIENT.get('/book/worklist').json()['rejected']] == [
+        off['ticket']]
 
 
 def test_a_booking_s_own_answer_says_what_its_ticket_fell_past(recorded, quoting):
@@ -7363,7 +7453,7 @@ ANSWERED.update({
     'test_every_back_office_answer_carries_what_its_declaration_names': (
         'PositionsView', 'ActivityPage', 'EntitiesView', 'AgreementsView', 'SeatView',
         'DiaryView', 'CloseVerdict', 'CashView', 'CollateralView', 'WorklistView', 'MarkedDays',
-        'PnlView', 'RiskView'),
+        'PnlView', 'RiskView', 'SettlementFile'),
     'test_every_quote_answer_carries_what_its_declaration_names': (
         'Quote', 'PendingQuote', 'QuotesView')})
 

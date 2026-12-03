@@ -28,6 +28,7 @@ DECLARED LIMITATION: the desk's `book.json` is still the edge's own file, writte
 lands. Its rehoming as an LSN-pinned projection is not built, so the log is what is true and the
 file is an interim stand-in.
 """
+import decimal
 import json
 
 from .canon import content_hash
@@ -71,6 +72,11 @@ MOVEMENTS = (PAYMENT, FEE, COLLATERAL, MARGIN, PREMIUM)
 HELD = (COLLATERAL, MARGIN)
 SETTLES = (PAYMENT, PREMIUM)
 SETTLED, CONFIRMED = 'settled', 'confirmed'
+#: ISO 4217's minor units where a currency's are not two: the places its cash moves in.
+MINOR_UNITS = dict(
+    dict.fromkeys(('BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', 'RWF', 'UGX',
+                   'UYI', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'), 0),
+    **dict.fromkeys(('BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND'), 3), CLF=4, UYW=4)
 
 #: The book a marks job is filed under - `marks:<book>@<lsn>`, a name no book carries so a compile
 #: writes no position into it, the position its cut read the book at following the LAST '@'.
@@ -102,6 +108,51 @@ def moved_under(body):
     """The agreement a transition's `body` moved under: the subject of a balance held under one
     (`HELD`), else the agreement it names, or None."""
     return body.get('subject') if body.get('kind') in HELD else body.get('agreement')
+
+
+def minor(amount, currency):
+    """`amount` of `currency` in whole minor units (`MINOR_UNITS`, two places where it names none):
+    the shortest decimal the number reads as, rounded half to even."""
+    return int(decimal.Decimal(repr(float(amount))).scaleb(MINOR_UNITS.get(currency, 2))
+               .to_integral_value(decimal.ROUND_HALF_EVEN))
+
+
+def paid(amount, currency, movements, agreement=None):
+    """`(settled, outstanding)` - the money standing in `movements` (`cash` rows) against a row
+    owing `amount` of `currency`, signed from the bank's side: what they moved in its currency
+    under its `agreement` - every one where it names none - summed in whole minor units (`minor`),
+    and what of the amount that leaves, negative past it. None where the amount is not determined
+    or no money in its currency stands against it: money is compared in the currency it is owed in
+    or not at all."""
+    counted = [row['amount'] for row in movements if row['asset'] == currency
+               and (agreement is None or row['agreement'] in (None, agreement))]
+    if amount is None or not counted:
+        return None
+    places, owed = MINOR_UNITS.get(currency, 2), minor(amount, currency)
+    settled = sum(minor(moved, currency) for moved in counted)
+    return settled / 10 ** places, (owed - settled) / 10 ** places
+
+
+def settlement(amount, currency, filed, movements, agreement=None):
+    """`(status, paid)` - what the record reads of a row owing `amount` of `currency`, signed from
+    the bank's side: `filed` is the transition standing against its key (a `lifecycle` row, None
+    where none stands) and `movements` the `cash` rows of the kinds that settle a row against it.
+
+    A filing that moved no money reads as filed, so a bare `settled` settles the row as due. One
+    that moved money settles a row of a determined amount once what moved in its currency reaches
+    it (`paid`), an overpayment included; until then `status` is None, the row reading as due, and
+    `paid` says what is `settled` and what is `outstanding`. Money in no currency the row is due in
+    is compared with nothing, and the filing reads as filed.
+    """
+    if filed is None:
+        return None, {}
+    reading = paid(amount, currency, movements, agreement)
+    if reading is None or filed['lsn'] not in {row['lsn'] for row in movements}:
+        return filed['status'], {}
+    settled, outstanding = reading
+    if outstanding * amount <= 0:
+        return SETTLED, {}
+    return None, {'settled': settled, 'outstanding': outstanding}
 
 
 def check_lane(lane):

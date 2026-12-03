@@ -1592,10 +1592,11 @@ STATUSES = ('rejected', 'pending', 'approved', 'unticketed')
 def standing(lsn=None, folds=None):
     """Every position the record holds at `lsn` with what its tickets read: each ticket its own
     `status` (`status_of`) and, where pending, `waits_on` - its tier's own sentence for the seat
-    it wants - the position the first of `STATUSES` among them, `pending` the quantity awaiting
-    a second seat and `judged_at` the node an act on its instrument is judged at
-    (`capability.judged_at`), null where nothing of it is held. The positions fold beside the
-    decisions fold, both ADVANCED in `folds` in one open of the log - no fill is reopened."""
+    it wants - the position the first of `STATUSES` among the tickets that decide it (`decides`),
+    `pending` the quantity awaiting a second seat and `judged_at` the node an act on its
+    instrument is judged at (`capability.judged_at`), null where nothing of it is held. The
+    positions fold beside the decisions fold, both ADVANCED in `folds` in one open of the log - no
+    fill is reopened."""
     spine = package()
 
     def waits_on(entry, status, decisions):
@@ -1611,7 +1612,7 @@ def standing(lsn=None, folds=None):
             row['tickets'] = [dict(entry, status=status, waits_on=waits_on(entry, status, decisions))
                               for entry, status in zip(row['tickets'],
                                                        status_of(row['tickets'], decisions))]
-            said = {entry['status'] for entry in row['tickets']}
+            said = {entry['status'] for entry in row['tickets'] if decides(entry)}
             row.update(status=next((word for word in STATUSES if word in said), STATUSES[-1]),
                        pending=sum((entry['quantity'] for entry in row['tickets']
                                     if entry['status'] == 'pending'), 0.0),
@@ -1619,6 +1620,12 @@ def standing(lsn=None, folds=None):
         return rows
 
     return folded(read)
+
+
+def decides(entry):
+    """Whether a ticket `entry` of `standing` decides what its position reads: every one but a
+    rejected ticket holding no quantity, which decides nothing about its position."""
+    return entry['status'] != STATUSES[0] or bool(entry['quantity'])
 
 
 def pending_tier(entry):
@@ -2136,15 +2143,23 @@ UNDATED = ('fill {} was booked with a price and no value date, so the day its co
            'settles is not known')
 
 
-def premiums(book):
-    """A `premium` row for every fill of `book` whose price moves money: its consideration from the
-    bank's side, in the currency the fill states, None where it states none, due on its
-    `value_date`, keyed as the diary keys a row over its instrument and execution reference, and
-    its deal named by the record's own terms. A fill stating no value date is due on no day, the
-    row saying why (`UNDATED`)."""
-    priced = [fill for fill in fills(book) if fill.get('price')]
-    terms = folded(lambda log: {fill['instrument']: stored(fill['instrument'], log)
-                                for fill in priced})
+def premiums(book, folds=None):
+    """A `premium` row for every fill of `book` whose consideration moves money - its quantity
+    times its price not nothing - and whose own ticket stands, a fill under a rejected ticket
+    (`status_of`, the decisions fold ADVANCED in `folds`) instructing no payment: its
+    consideration from the bank's side, in the currency the fill states, None where it states
+    none, due on its `value_date`, keyed as the diary keys a row over its instrument and execution
+    reference, and its deal named by the record's own terms. A fill stating no value date is due on
+    no day, the row saying why (`UNDATED`)."""
+    moving = [fill for fill in fills(book) if fill.get('price') and float(fill['quantity'])]
+
+    def read(log):
+        decisions = _state(log, package().projections.PROJECTORS['decisions'], folds=folds)
+        said = status_of([dict(fill, ticket=fill.get('ticket')) for fill in moving], decisions)
+        standing = [fill for fill, status in zip(moving, said) if status != STATUSES[0]]
+        return standing, {fill['instrument']: stored(fill['instrument'], log) for fill in standing}
+
+    priced, terms = folded(read)
     return [dict(Diary._row(
         PREMIUM, terms[fill['instrument']].get('Reference'), fill['execution_reference'], 0,
         fill.get('value_date'), currency=fill.get('currency'), determined=True,
@@ -2155,9 +2170,15 @@ def premiums(book):
                          fill.get('value_date'))) for fill in priced]
 
 
+def owed(row):
+    """What the diary `row` still instructs: what is `outstanding` where part of it is settled
+    (`verbs.settlement`), else its amount."""
+    return row.get('outstanding', row['amount'])
+
+
 def export_settlements(rows, official_values_hash, due_before):
     """The settlement file for ONE day: every payment and premium (`SETTLES`) due on or before
-    `due_before` that is not already settled, against one market.
+    `due_before` that is not already settled, at what it still owes (`owed`), against one market.
 
     Takes the diary, the hash of the market it is struck on and the day it settles, and nothing else
     - no book, no service, no executor. The hash comes back as `values_hash`, the BOARD the file was
@@ -2169,8 +2190,8 @@ def export_settlements(rows, official_values_hash, due_before):
     missing one. A row carries its `kind`, which its settlement is filed under, and the `agreement`
     the diary's row is due under, null where the record names none.
     """
-    payments = [row for row in rows if row['kind'] in SETTLES and row['state'] != SETTLED
-                and row['due_date'] and row['due_date'] <= due_before]
+    payments = [dict(row, amount=owed(row)) for row in rows if row['kind'] in SETTLES
+                and row['state'] != SETTLED and row['due_date'] and row['due_date'] <= due_before]
     undetermined = [row for row in payments if not row['determined']]
     if undetermined:
         raise ValueError(
@@ -2197,6 +2218,33 @@ def export_settlements(rows, official_values_hash, due_before):
             'rows': [{field: row[field] for field in
                       ('key', 'kind', 'instrument', 'leg', 'schedule_index', 'due_date',
                        'currency', 'amount', 'agreement')} for row in payments]}
+
+
+class SettlementRow(Answer):
+    """One payment or premium a settlement file instructs (`export_settlements`)."""
+    fields = [
+        F('key', 'Text', default=REQUIRED,
+          description="The row's settlement address, which the settlement clearing it is filed "
+                      'against'),
+        F('kind', 'Text', default=REQUIRED, values=list(SETTLES),
+          description="What the row settles as: payment, money a trade's terms pay; premium, the "
+                      'consideration of a priced fill'),
+        F('instrument', 'Text', default=REQUIRED,
+          description='The address the record books the trade under'),
+        F('leg', 'Text', default=REQUIRED,
+          description="The part of the trade the row sits on - a schedule, a payment's field or a "
+                      "premium's execution reference"),
+        F('schedule_index', 'Integer', default=REQUIRED,
+          description="The row's position within its leg's schedule, nought on a row of its own"),
+        F('due_date', 'Date', default=REQUIRED, description='The day the row pays'),
+        F('currency', 'Text', default=REQUIRED, description='The currency the amount is paid in'),
+        F('amount', 'Float', default=REQUIRED,
+          description='What the row still instructs - its amount, or what is outstanding where '
+                      'part of it is settled - positive where the bank receives it and negative '
+                      'where it pays, in the currency named'),
+        F('agreement', 'Text', default=REQUIRED,
+          description="The agreement the row is due under, which its settlement names, null where "
+                      'the record declares none')]
 
 
 class Unknown(Answer):
@@ -2620,11 +2668,12 @@ class PnL:
         the epsilons the record declares. `scope` narrows the rows, and below the whole book the
         unknowns to those naming an instrument of them or none, and the breaks to theirs.
 
-        A PAYMENT THE DIARY DETERMINES IS BOOKED AT ITS AMOUNT: a settlement filed against it that
-        moved another, beyond the `pnl` tolerance or in another currency, is a BREAK -
-        `{key, instrument, determined, currency, settled, asset, difference, reference,
-        value_date}` under `breaks`, the payment determined in its `currency` and settled in the
-        movement's `asset` - and never an unknown.
+        A PAYMENT THE DIARY DETERMINES IS BOOKED AT ITS AMOUNT, and the money standing against it
+        at the end is read as one settlement however many filings moved it (`_breaks`): what it
+        moved in the row's currency that is not that amount, short or past it, and each movement
+        in another, is a BREAK - `{key, instrument, determined, currency, settled, asset,
+        difference, reference, value_date}` under `breaks`, the payment determined in its
+        `currency` and settled in the `asset` - and never an unknown.
 
         A MOVEMENT COUNTS IN THE WINDOW IT WAS FILED IN, and a payment the diary determines in the
         one it falls due in, each read as the record stood at the end of that business day: its
@@ -2669,7 +2718,7 @@ class PnL:
         flows = dict(record, start=start['day'], end=end['day'], settled=settled, standing=standing,
                      held=held, carried=carried, owners={}, paid={})
 
-        unknown, breaks = [], []
+        unknown, breaks, judged = [], [], {}
         for (kind, subject), moved in sorted(settled.items()):
             for movement in moved:
                 # a settlement no row here announces, one against a payment nobody held, and a fee
@@ -2687,23 +2736,15 @@ class PnL:
                                         'payment no position held when it fell due'.format(
                                             movement['reference'])})
                     elif row['determined'] and movement in standing['end'].get((kind, subject), ()):
-                        # what the diary determines is booked; a settlement moving else is a break
-                        due = row['amount'] * sum(held_then.get(other, 0.0) for other in among)
-                        same, spine = movement['asset'] == row['currency'], package()
-                        if not same or spine.policy.compare(
-                                {spine.oracle.PNL: due}, {spine.oracle.PNL: movement['amount']},
-                                record['tolerances']):
-                            breaks.append({
-                                'key': subject, 'instrument': instrument, 'determined': due,
-                                'currency': row['currency'], 'settled': movement['amount'],
-                                'asset': movement['asset'],
-                                'difference': movement['amount'] - due if same else None,
-                                'reference': movement['reference'],
-                                'value_date': movement['effective_time'][:10]})
+                        # what the diary determines is booked; the row is judged once, at the
+                        # last of its movements the window filed
+                        judged[subject] = (instrument, row, movement, held_then, among)
                 if kind == 'fee' and not cls._owners(movement, flows):
                     unknown.append({'instrument': subject, 'what': 'fee {} falls to no position - '
                                     'none under the book traded or held what it was filed '
                                     'on'.format(movement['reference'])})
+        for subject, judging in sorted(judged.items()):
+            breaks.extend(cls._breaks(subject, *judging, flows))
         rows = []
         for key in sorted(every):
             instrument, agreement, portfolio = key
@@ -3025,6 +3066,29 @@ class PnL:
         book, agreement = movement.get('book'), movement['agreement']
         return [key for key in positions if (not book or under(key[2], book))
                 and agreement in (None, key[1])]
+
+    @staticmethod
+    def _breaks(key, instrument, row, movement, held, among, flows):
+        """The breaks of the payment `row` the diary determines under `key`, as the record stands
+        at the end: the money standing against it under the agreement `movement` names, read as one
+        settlement (`verbs.paid`), where it is not what the positions sharing it owed (`among`,
+        `held` at the end of its due day) in its currency, and each movement in another currency."""
+        due = row['amount'] * sum(held.get(other, 0.0) for other in among)
+        moved = [other for other in flows['standing']['end'][('payment', key)]
+                 if other['agreement'] in (None, movement['agreement'])]
+        entry = {'key': key, 'instrument': instrument, 'determined': due,
+                 'currency': row['currency']}
+        found = [dict(entry, settled=other['amount'], asset=other['asset'], difference=None,
+                      reference=other['reference'], value_date=other['effective_time'][:10])
+                 for other in moved if other['asset'] != row['currency']]
+        own = [other for other in moved if other['asset'] == row['currency']]
+        reading = package().verbs.paid(due, row['currency'], own)
+        if reading is not None and reading[1]:
+            found.append(dict(entry, settled=reading[0], asset=row['currency'],
+                              difference=-reading[1], reference=', '.join(
+                                  other['reference'] for other in own),
+                              value_date=max(other['effective_time'][:10] for other in own)))
+        return found
 
     @classmethod
     def _settles(cls, key, row, flows):

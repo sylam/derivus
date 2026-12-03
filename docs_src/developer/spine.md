@@ -574,18 +574,23 @@ diary and the positions read off it nor moves its cache; a run of the book answe
 `test_pnl.py::test_the_positions_compile_on_what_the_diary_reads_of_a_calculation_the_engine_refuses`.
 
 **Premiums.** The book's diary also announces what its fills paid or received
-(`service.announced`, `spine.premiums`): one `premium` row per fill of the book whose price moves
-money, its consideration from the bank's side - minus the quantity times the price - in the
+(`service.announced`, `spine.premiums`): one `premium` row per fill of the book whose
+consideration moves money - its quantity times its price not nothing - and whose own ticket stands,
+its consideration from the bank's side - minus the quantity times the price - in the
 `currency` the fill states, null on a fill stating none, due on the fill's `value_date`, keyed
 `cashflow_key(instrument, execution_reference, 'premium', value_date)`. A priced fill stating no
-value date is due on no day, its `reason` naming it, so no close waits on it; a fill with no price
-or a price of nothing announces none. The worklist lists a premium due by the book's day among its
-payments, the close waits on it as on a payment, the settlement file instructs it beside the day's
-payments, and a `premium` settlement against its key clears it. The P&L never reads these rows -
-its diary is the marks jobs' compile (`window_payments`) - so the consideration is counted once,
-under `premiums` at the fill, and a premium settlement is no payment it reads. **Held by**
+value date is due on no day, its `reason` naming it, so no close waits on it; a fill with no price,
+a price of nothing or no units announces none, and nor does one whose ticket the decisions fold
+reads rejected (`spine.status_of`): a rejected trade stands, and instructs no payment. The
+worklist lists a premium due by the book's day among its payments, the close waits on it as on a
+payment, the settlement file instructs it beside the day's payments, and a `premium` settlement
+against its key settles it as a payment's settles a payment ([cash](#pnl)). The P&L never reads
+these rows - its diary is the marks jobs' compile (`window_payments`) - so the consideration is
+counted once, under `premiums` at the fill, and a premium settlement is no payment it reads.
+**Held by**
 `test_diary.py::test_a_premium_is_due_on_its_value_date_until_a_premium_settles_it_into_cash`,
 `::test_a_premium_with_no_value_date_is_due_on_no_day_and_one_with_no_price_is_none`,
+`::test_a_fill_moving_no_money_or_under_a_rejected_ticket_instructs_no_premium`,
 `test_pnl.py::test_a_premium_announced_and_settled_moves_no_figure_of_the_p_and_l`,
 `test_mcp.py::test_a_booking_s_value_date_reaches_the_record_and_the_diary_announces_its_premium`,
 `test_diary.py::test_a_premium_keeps_its_fill_s_currency_when_the_book_s_is_restated`.
@@ -611,7 +616,7 @@ reading, never a refusal. **Held by**
 `test_service.py::test_a_booking_into_one_set_leaves_another_set_s_xva_run_where_it_was`.
 
 A close is legal when nothing due by its day waits: a fixing nobody printed, a payment or a
-premium nobody settled, an expiry nobody elected, or any `unreadable` row. A deal the compile left out is judged
+premium not settled, an expiry nobody elected, or any `unreadable` row. A deal the compile left out is judged
 as what its history made it, so a barrier its prints knocked out waits on its rebate and on nothing
 after. `GET /book/close/check?date=` answers that, and `POST /book/close` refuses an illegal day
 with nothing appended, naming what each row waits on in the sentence the worklist reads a payment
@@ -621,8 +626,9 @@ declared on the one the `tiers` policy designates for `pnl`, which the marks and
 desk has one official close - and on `official` where it designates none. `POST /book/settlements`
 takes only `due_before`, a file being struck for a day, on the market the `tiers` policy
 designates, so pointing it elsewhere is unrepresentable. It instructs every payment and premium due
-by that day that nobody settled, totalled by currency, each row naming the `kind` its settlement is
-filed under; a premium due on no day is never instructed.
+by that day that is not settled, at what it still owes (`spine.owed`) - a row part paid at what is
+outstanding - totalled by currency, each row naming the `kind` its settlement is filed under; a
+premium due on no day is never instructed.
 **Held by** `test_diary.py::test_the_close_check_is_the_catch_up_rule`,
 `::test_a_barrier_its_prints_knocked_out_owes_its_rebate_and_nothing_after`,
 `::test_a_close_is_declared_only_on_a_day_the_check_calls_legal`,
@@ -966,6 +972,12 @@ A trade sent again under its key is answered `{written: false, booked}`, other f
 `test_spine_engine.py::test_a_verdict_is_filed_where_its_ticket_books`,
 `::test_a_trade_sent_again_is_answered_where_it_stands`.
 
+A position reads the first of `spine.STATUSES` among its tickets (`spine.standing`), and a
+rejected ticket holding no quantity of it decides nothing about it (`spine.decides`): the one rule
+the worklist's `rejected` list reads too, which lists a rejected ticket only where it holds
+quantity in a position netting to something. **Held by**
+`test_spine_engine.py::test_a_rejected_ticket_holding_no_quantity_decides_nothing_about_its_position`.
+
 ## Quotes and acceptance {#acceptance}
 
 A quote records nothing; the record cares about the price a client takes. Under a home the pending
@@ -989,13 +1001,19 @@ is a moved plan: the quote books as priced, `quote_filed` keeping the plan it wa
 ticket the one it lands in. The price of that promise grows with the book and with how fast the
 market moves. Then one act:
 `quote_filed` under the acceptor, the tier step, one unit of the mirror filled under the quote id
-at the premium, value dated on the pair's spot date for the trade day (`service.spot_day`, the
-spot rule `structures.tenor_dates` dates the legs with), the file. A quote filed before a tier refuses stands; the client took the price. **Held by**
+at minus the premium the client pays, in the currency it is paid in (`service.mirror_price`
+reading the quote's `premium`, [Structures](structures.md#two-sided)) - the premium a ticket
+states where its recipe solved a parameter to it, nothing on a zero-cost structure, the `net`
+where nothing was solved - value dated on the pair's spot date for the trade day
+(`service.spot_day`, the spot rule `structures.tenor_dates` dates the legs with), the file. A
+quote filed before a tier refuses stands; the client took the price. A quote filed before quotes
+stated the `premium` is refused by name with nothing written: re-quote. **Held by**
 `test_spine_engine.py::test_a_booking_between_the_quote_and_the_acceptance_refuses_with_nothing_appended`,
 `::test_a_moved_market_between_the_quote_and_the_acceptance_books_and_says_so`,
 `::test_a_booking_elsewhere_inside_the_firm_window_is_read_as_a_market_move`,
 `::test_an_edited_quote_refuses_whether_or_not_the_book_moved`,
-`::test_an_accepted_premium_settles_on_the_pair_s_spot_date`.
+`::test_an_accepted_premium_settles_on_the_pair_s_spot_date`,
+`::test_an_accepted_quote_books_what_the_client_pays_whatever_it_solved`.
 
 !!! warning "An edit that appends before it writes takes `Book.transact`"
     The acceptance, and `/book/deals` under a home, run under the book lock in one pass, because
@@ -1184,9 +1202,27 @@ it was paid under, and `POST /book/transition` refuses a payment naming none by 
 key is due under more than one netting set: the P&L shares a movement among the positions under
 the agreement it names alone, a position no movement on its row reached reading that payment
 unknown until its own lands. **Held by**
-`test_pnl.py::test_a_payment_is_shared_within_the_agreement_it_names`. `costs` keeps the open
-`basis` at average cost and what reductions `realised`; a fill with no price leaves the basis
-unknown, never zero. **Held by**
+`test_pnl.py::test_a_payment_is_shared_within_the_agreement_it_names`.
+
+A row reads what the filing standing against its key says (`verbs.settlement`, which
+`service.answered` and the oracle's twelfth read): a filing that moved no money as filed, so a bare
+`settled` settles the row as due; one that moved money settles a row of a determined amount once
+the movements in its currency under its agreement, a restated one standing in place of the one it
+restates, reach that amount in whole minor units (`verbs.minor`, ISO 4217's places in
+`verbs.MINOR_UNITS`, two where it names none), an overpayment included. Until then the row reads
+`due` carrying what is `settled` and what is `outstanding`: the worklist lists, the close waits on
+and the settlement file instructs what is outstanding. Money in no currency the row is due in is
+compared with nothing, and the filing reads as filed - the P&L lists it as a break. A row settled
+in parts is one settlement everywhere: the oracle's twelfth holds the payments standing against a
+row to its amount summed (`verbs.paid`), more being a row paid twice and less naming what is
+outstanding, and the P&L reads the money standing against a determined payment as one
+settlement (`PnL._breaks`). **Held by**
+`test_diary.py::test_a_premium_settled_in_part_is_due_for_the_rest_and_money_compares_in_minor_units`,
+`test_spine_oracle.py::test_a_row_settled_in_parts_is_one_settlement_and_one_in_part_names_what_is_outstanding`,
+`test_pnl.py::test_a_payment_settled_in_two_parts_is_one_settlement_and_breaks_nothing`.
+
+`costs` keeps the open `basis` at average cost and what reductions `realised`; a fill with no
+price leaves the basis unknown, never zero. **Held by**
 `test_spine_verbs.py::test_a_settlement_that_moved_money_says_how_much_and_the_cash_fold_keeps_it`,
 `test_spine_projections.py::test_a_position_costs_its_average_and_a_reduction_realises_against_it`.
 
@@ -1195,10 +1231,11 @@ unknown, never zero. **Held by**
 
 - the close is the end of the day, so a value is quantity times unit mark less what the unit paid
   that day, the engine valuing a payment into its due day's marks;
-- a payment is the diary's amount times what the position held at the end of its due day, and a
-  settlement of another amount is a break, never an unknown: listed under `breaks` with what was
-  determined in its `currency` and what settled in its `asset`, which the P&L screen shows
-  beneath the positions;
+- a payment is the diary's amount times what the position held at the end of its due day, and
+  money standing against it in its currency that is not that amount, or any in another, is a
+  break, never an unknown: listed under `breaks` with what was determined in its `currency` and
+  what settled in its `asset`, which the P&L screen shows beneath the positions; the money
+  against a payment is one settlement however many filings moved it;
 - a filing counts in the window it was filed in, as the record stood that day, converted at that
   day's close, so a struck day never moves and every figure but the new-deal split is additive;
 - a settlement against a payment the window's diary has dropped is matched in the latest earlier
@@ -1269,7 +1306,7 @@ question could not be put.
 | 9 duplicates coalesce | each tag on one line |
 | 10 nothing outside its scope | each node-judged frame held its verb there |
 | 11 the P&L is additive | days sum to windows and portfolios to the book within the `pnl` tolerance, to the bit where none is declared, the evidence then naming the policy to declare (`oracle.UNTOLERATED`) |
-| 12 cash reconciles | payments match the diary, a row is paid once under each agreement |
+| 12 cash reconciles | payments match the diary, a row is paid once under each agreement, and every row a settlement file instructed is settled as the diary reads it |
 | 13 every close marked | each `pnl` close has marks while the book held anything |
 | 14 the call reads the record's holding | each call read reports the `cash` fold's holding at its position and day, under terms collateralising there; one nobody could work out carries no numbers |
 | 15 files declared | each file an attested run read is a blob a `file_declared` at or before it cites; not asked where runs read files and none is declared |

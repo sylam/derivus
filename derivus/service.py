@@ -2615,11 +2615,13 @@ def spine_block(document):
 
 def answered(rows, lsn=None):
     """Every diary row as the RECORD answers it: each carrying the `agreement` it is due under -
-    its netting set, where the record declares that agreement, else None - a payment whose key a
-    status transition moved reads `settled`, one due under an agreement only by a payment naming
-    it where a payment against its key names any, a fixing the declared sources hold a print for
-    carries the administrator that printed it, and an expiry whose choice somebody elected needs
-    nothing.
+    its netting set, where the record declares that agreement, else None - a payment or a premium
+    reading what the filing standing against its key says (`verbs.settlement`): a bare `settled`
+    settles it, money settles it once the movements in its currency reach its amount, and a row
+    part paid reads `due` with what is `settled` and what is `outstanding`. One due under an
+    agreement is settled only by a payment naming it where a payment against its key names any; a
+    fixing the declared sources hold a print for carries the administrator that printed it, and an
+    expiry whose choice somebody elected needs nothing.
 
     ONE fold and one resolution for the whole diary, never one per row, and it asks for exactly the
     indices its own rows name. A READ REFUSES NOTHING: an index no `fixings` policy orders comes
@@ -2630,12 +2632,14 @@ def answered(rows, lsn=None):
     if not spine.configured():
         return [dict(row, agreement=None) for row in rows]
     state = spine.lifecycle(lsn)
-    moved = {row['subject']: row['status'] for row in state['transitions']}
-    declared, paid = {row['agreement'] for row in spine.agreements(lsn)}, {}
-    payment = spine.package().verbs.PAYMENT
+    moved = {row['subject']: row for row in state['transitions']}
+    declared, paid, against = {row['agreement'] for row in spine.agreements(lsn)}, {}, {}
+    verbs = spine.package().verbs
     for row in spine.cash(lsn):
-        if row['kind'] == payment and row['agreement']:
+        if row['kind'] == verbs.PAYMENT and row['agreement']:
             paid.setdefault(row['subject'], set()).add(row['agreement'])
+        if row['kind'] in verbs.SETTLES:
+            against.setdefault(row['subject'], []).append(row)
     elections = {row['instrument']: row['elections'] for row in state['instruments']}
     observed, unresolved = spine.observations(
         lsn, {row['index'] for row in rows if row['index']})
@@ -2645,9 +2649,11 @@ def answered(rows, lsn=None):
         agreement = row['netting_set'] if row['netting_set'] in declared else None
         # another agreement's payment against the key settles nothing due under this one
         elsewhere = agreement is not None and agreement not in paid.get(row['key'], (agreement,))
+        status, settled = (None, {}) if elsewhere else verbs.settlement(
+            row['amount'], row['currency'], moved.get(row['key']), against.get(row['key'], ()),
+            agreement)
         answers.append(dict(
-            row, agreement=agreement,
-            state=row['state'] if elsewhere else moved.get(row['key']) or row['state'],
+            row, agreement=agreement, state=status or row['state'], **settled,
             needs=None if elections.get(row['instrument']) else row['needs'],
             source=printed['source'] if printed else row['source'],
             reason=UNRESOLVED.format(row['index']) if row['index'] in unresolved else row['reason'],
@@ -2660,7 +2666,7 @@ def announced(document, rows=None):
     premiums its fills move beside them (`spine.premiums`), in the diary's order and each as the
     record answers it (`answered`) - none where no home is configured."""
     rows = hub_diary(document)['rows'] if rows is None else rows
-    return answered(spine.ordered(rows + spine.premiums(book_name(document)))
+    return answered(spine.ordered(rows + spine.premiums(book_name(document), folds()))
                     if spine.configured() else rows)
 
 
@@ -3001,11 +3007,11 @@ def book_positions(actor: str = None):
     sentence of each check an earlier tier failed on - empty where it fell in the first tier read,
     null where it was routed before they were filed - and, while pending, `waits_on`, that tier's
     sentence for the seat it wants - a restrike's in place of the clips it restruck - `status` the
-    first of `spine.STATUSES` among them and `pending` the quantity awaiting a second seat: a
-    pending trade prices, settles and exports all the same -
-    the status is workflow, not economics. `actor` is the seat reading, which sees the positions
-    under the nodes it holds any grant at (`spine.visible`), its own tickets' waits among them.
-    404 where no home is configured.
+    first of `spine.STATUSES` among them, a rejected ticket holding no quantity deciding nothing
+    (`spine.decides`), and `pending` the quantity awaiting a second seat: a pending trade prices,
+    settles and exports all the same - the status is workflow, not economics. `actor` is the seat
+    reading, which sees the positions under the nodes it holds any grant at (`spine.visible`), its
+    own tickets' waits among them. 404 where no home is configured.
     """
     document, _ = recording().read()
     standing = spine.visible([row for row in spine.standing(folds=folds())
@@ -3413,9 +3419,12 @@ def book_transition(request: dict):
     `payment` against a diary row's key, `premium` against a premium row's, `fee` against an
     instrument, `collateral` or `margin` against an agreement the record declares - the settlement
     system's own `reference`, and the `value_date` it settled on. `GET /book/cash` reads them
-    back. A payment names the declared `agreement` it was paid under - the one its diary row
-    carries - which the P&L shares it within, and must where its key is due under more than one
-    netting set, refused by name here otherwise, the diary being what knows where a row is due.
+    back. Money settles a row once what moved against its key in its currency reaches its amount,
+    and less leaves it due with the rest outstanding (`answered`), where a `settled` stating no
+    amount settles it whole. A payment names the declared `agreement` it was paid under - the one
+    its diary row carries - which the P&L shares it within, and must where its key is due under
+    more than one netting set, refused by name here otherwise, the diary being what knows where a
+    row is due.
 
     A SUBJECT THE DIARY DOES NOT CARRY IS STILL A FACT. The record holds what it was told and a
     fold says what answers for it, so a state filed against a row the book has since paid away
@@ -4546,10 +4555,17 @@ class DiaryRow(Answer):
         F('state', 'Text', default=REQUIRED,
           description='Where the row stands: due, waiting on its day or fact; observed, a fixing '
                       'or barrier with a level; expired, a deal past its last day; unreadable; '
-                      'settled, a settlement moved its key; or the status a settlement filed'),
+                      'settled, what was filed against its key settles it; or the status a '
+                      'settlement filed'),
         F('agreement', 'Text', convention=True,
           description='The agreement the trade sits under, where the record declares its netting '
-                      'set as one, on a desk keeping a record alone')]
+                      'set as one, on a desk keeping a record alone'),
+        F('settled', 'Float', convention=True,
+          description='On a payment or premium paid in part, the money settled against it so far, '
+                      'in its currency and signed as its amount'),
+        F('outstanding', 'Float', convention=True,
+          description='On a payment or premium paid in part, what it still owes, in its currency '
+                      'and signed as its amount')]
 
 
 class DiaryView(Answer):
@@ -4577,12 +4593,13 @@ def book_diary(due_before: str = None, actor: str = None):
     `deal_path`, the leg it sits on, its due date, its currency, its notional, its amount where the
     compile determines one and `null` where it does not, and the derived key a settlement fact
     names it by, taken off the instrument booked at that path. Under a home each row also
-    carries what the record answers: `settled` where a transition moved its key, and the
-    administrator whose print satisfied a fixing; and each fill whose price moves money is a
-    `premium` row of its own (`announced`). `actor` is the seat reading, which sees the rows
-    of the instruments held at the nodes it acts at (`sighted`), each the book's own compile at the
-    instrument's net: presentation, not a per-node compile. The compile is the hub's own, run
-    under `DV_SPINE_ACTOR` whoever reads it.
+    carries what the record answers (`answered`): `settled` where what was filed against its key
+    settles it, a row part paid `due` with what is `settled` and what is `outstanding`, and the
+    administrator whose print satisfied a fixing; and each fill whose consideration moves money
+    under a ticket that stands is a `premium` row of its own (`announced`). `actor` is the seat
+    reading, which sees the rows of the instruments held at the nodes it acts at (`sighted`), each
+    the book's own compile at the instrument's net: presentation, not a per-node compile. The
+    compile is the hub's own, run under `DV_SPINE_ACTOR` whoever reads it.
     """
     document, _ = live_book().read()
     answer = hub_diary(document)
@@ -4634,9 +4651,9 @@ class WorkRow(Answer):
         F('currency', 'Text', convention=True,
           description="The currency of the row's price or amount"),
         F('amount', 'Float', convention=True,
-          description='On a payment the money due, positive where the bank receives it; on a call '
-                      'the call against every movement filed, positive where the bank calls; null '
-                      'where it is not known'),
+          description='On a payment what is still owed of it, positive where the bank receives it; '
+                      'on a call the call against every movement filed, positive where the bank '
+                      'calls; null where it is not known'),
         F('tier', 'Text', convention=True,
           description='The approval tier a pending ticket fell in'),
         F('fell_past', 'Table', convention=True,
@@ -4687,8 +4704,9 @@ def book_worklist(actor: str = None):
     """`{date, counts, pending, payments, unconfirmed, calls, unmarked, rejected, elsewhere, seat}`
     - six lists of what waits on THIS seat and the tickets it is shown waiting on another, each row
     `{kind, what, key, lsn, since}` with `key` what the fact that
-    clears it is filed against - a payment's also its `amount`, `currency` and the `agreement` it
-    is due under where it is one (`answered`), a call's its `amount`, `currency` and the kinds of
+    clears it is filed against - a payment's also its `amount` still owed (`spine.owed`),
+    `currency` and the `agreement` it is due under where it is one (`answered`), a call's its
+    `amount`, `currency` and the kinds of
     money held under an agreement it is settled as (`settles_as`) - `counts`
     how many each list holds and each list the newest `WORKLIST_ROWS` of them. Nothing here is
     filed: every list is read off what stands, so a row leaves the moment its fact lands.
@@ -4697,7 +4715,7 @@ def book_worklist(actor: str = None):
     demand (`spine.demands`), the vocabulary's named here: `pending` the tickets awaiting a
     second seat's approval - a fill's or a restrike's, one row each (`spine.standing`) - that the
     seat may sign, for `approve`; `payments` the payments and premiums due by the book's own day
-    no settlement was filed against, each row's `kind` its own (`close_verdict` - a fee settles
+    the record does not read settled, each row's `kind` its own (`close_verdict` - a fee settles
     nothing), for `settle`; `unconfirmed` the clips no `confirmed`
     status filed since their own ticket stands against, keyed as they were filled
     (`spine.fill_key`) - so a restrike makes a re-confirmation due - for `confirm`; `calls` the
@@ -4707,8 +4725,9 @@ def book_worklist(actor: str = None):
     the closes on the market designated for `pnl` on a DAY after the last one marked, and that
     day's standing close where it is not the one its marks were taken on - marks run forward, so no
     earlier day is owed - for `mark` over the book; and `rejected` the tickets
-    rejected that still stand in a position netting to something, for `book` - the trade
-    happened, and closing it is somebody's act. `seat` is the seat they are read for - every list,
+    rejected that still stand in a position netting to something, one holding no quantity of it
+    deciding nothing (`spine.decides`), for `book` - the trade happened, and closing it is
+    somebody's act. `seat` is the seat they are read for - every list,
     where nothing narrows it - and null where no seat signs the read, on a box checking no token,
     which lists them all. 404 where no home is configured.
 
@@ -4810,7 +4829,7 @@ def book_worklist(actor: str = None):
     lists = {
         'pending': [found for found in shown if found['may'] is None],
         'payments': [dict(row(entry['kind'], waiting_on(entry), entry['key'], None,
-                              entry['due_date']), amount=entry['amount'],
+                              entry['due_date']), amount=spine.owed(entry),
                          currency=entry['currency'], agreement=entry['agreement'])
             for entry in close_verdict(announced(document),
                                        day)['outstanding']
@@ -4827,7 +4846,7 @@ def book_worklist(actor: str = None):
             and spine.reaches(sight, book, vocabulary.MARK)],
         'rejected': ticketed(demands['fill'], 'rejected', 'was rejected and still stands', ticket,
                              lambda position, entry, at: entry['status'] == 'rejected'
-                             and position['quantity']),
+                             and spine.decides(entry) and position['quantity']),
         'elsewhere': [found for found in shown if found['may'] is not None]}
     return dict({name: sorted(found, key=lambda row: (row['since'] or '', row['lsn'] or 0))[
         -WORKLIST_ROWS:] for name, found in lists.items()}, date=day,
@@ -4948,10 +4967,11 @@ def close_verdict(rows, day):
     """Whether a close on `day` is legal over an already-compiled diary, and what it waits on.
 
     Outstanding is exactly four things: a `fixing` row no declared source holds a print for, a
-    `payment` or `premium` row no settlement transition was filed against its key, an `expiry` row
-    whose terms vest a choice nobody has elected, and - on every day, having no date of its own -
-    an `unreadable` row, a deal the compile could not read at all. An expiry a fixing determines
-    never blocks a close: the fixing and payment rows already carry it.
+    `payment` or `premium` row the record does not read settled (`answered`) - nothing filed
+    against its key, or part of its money moved - an `expiry` row whose terms vest a choice
+    nobody has elected, and - on every day, having no date of its own - an `unreadable` row, a
+    deal the compile could not read at all. An expiry a fixing determines never blocks a close:
+    the fixing and payment rows already carry it.
 
     Over ROWS rather than over the book, so the read and the declaration answer one verdict about
     one document: the verb that declares a close compiles once and asks here, where calling the
@@ -4983,6 +5003,9 @@ def waiting_on(row):
         return '{} of {} has no print from a declared source'.format(trade, row['index'])
     if row['kind'] == Diary.EXPIRY:
         return '{} vests a choice nobody has elected'.format(trade)
+    if 'outstanding' in row:
+        return '{} pays {} {}, {} of it settled and {} outstanding'.format(
+            trade, row['amount'], row['currency'], row['settled'], row['outstanding'])
     return '{} pays {} {} and no settlement is filed against it'.format(
         trade, 'an undetermined amount' if row['amount'] is None else row['amount'],
         row['currency'])
@@ -5060,10 +5083,38 @@ def book_close(request: dict):
                  if row['date'] == day and row['lsn'] < declared['lsn']), default=None)}
 
 
+class SettlementFile(Answer):
+    """`POST /book/settlements`: the payments and premiums one day's settlement file instructs."""
+    fields = [
+        F('values_hash', 'Text', default=REQUIRED,
+          description='The hash of the market values the file was struck on, the board standing '
+                      'on the market the desk designates for the export'),
+        F('due_before', 'Date', default=REQUIRED,
+          description='The day the file is struck for, every row it instructs due on or before it'),
+        F('totals', 'Container', default=REQUIRED,
+          description='What the rows instruct summed by currency, keyed by the currency, positive '
+                      'where the bank receives net'),
+        F('rows', 'Table', sub_fields=spine.SettlementRow.fields,
+          description='Every payment and premium due by the day that is not settled, each at what '
+                      'it still owes'),
+        F('count', 'Integer', default=REQUIRED, description='How many rows the file instructs'),
+        F('market', 'Container',
+          description='The market name the file was resolved under and where that name stands',
+          sub_fields=[
+              F('name', 'Text', default=REQUIRED,
+                description='The market name the desk designates for the settlement export'),
+              F('values_hash', 'Text', default=REQUIRED,
+                description='The hash of the market values the name stands on'),
+              F('lsn', 'Integer', default=REQUIRED,
+                description="The record's position of the declaration or close the name stands "
+                            'on')])]
+
+
 @app.post('/book/settlements', summary='The settlement file for one day, on the designated market')
 def book_settlements(request: dict):
-    """`{due_before, actor?}` - every payment and premium due by a day that nobody has settled,
-    totalled by currency and struck on ONE market.
+    """`{due_before, actor?}` - every payment and premium due by a day that is not settled, each at
+    what it still owes - a row part paid at what is outstanding - totalled by currency and struck
+    on ONE market.
 
     `due_before` HAS NO DEFAULT: a settlement file is struck FOR a day, and one that exported every
     payment the book will ever make would instruct the whole book.
@@ -9027,10 +9078,11 @@ MIRROR_AS_WRITTEN = 1.0
 
 
 def mirror_price(quote):
-    """What the desk paid for one unit of the mirror an accepted quote books, in the quote's pricing
-    currency: nothing where the recipe solved a coordinate - the charge rides inside the terms and
-    no premium changes hands - and where it solved nothing, minus the premium the client paid."""
-    return 0.0 if quote['charged_on'] != 'premium' else -float(quote['net'])
+    """`(price, currency)` the desk paid for one unit of the mirror an accepted quote books: minus
+    the premium the client pays (`structures.quote`'s `premium`), in the currency it is paid in."""
+    paid = quote['premium']
+    # from zero, so a structure costing nothing books at 0.0 and never at -0.0
+    return 0.0 - float(paid['amount']), paid['currency']
 
 
 def spot_day(document, context, pair):
@@ -9355,7 +9407,8 @@ def book_quote(request: dict):
     A QUOTE BOOKS ITS OWN TERMS. The pending file pins `terms` (`quoted_terms`): the mirror, the
     netting set and the model pin it books. They are compared before anything books, on every desk
     and whatever the book did since, and an edited file refuses 422 - as does a file filed before
-    the pin, which cannot show it says what was quoted: re-quote.
+    the pin, which cannot show it says what was quoted, and one struck before a quote stated the
+    `premium` the client pays: re-quote.
 
     UNDER A SPINE HOME, TWO MORE CHECKS AND ONE READING, in order and all of them before anything
     appends: the PLAN the charge was solved against, refused where the book has moved under it and
@@ -9426,6 +9479,9 @@ def book_quote(request: dict):
         raise HTTPException(422, 'quote {} pinned the terms {} and its file now books {} - the '
                                  'file no longer says what was quoted, so nothing is booked from '
                                  'it: re-quote'.format(quote_id, pending.get('terms'), terms))
+    if 'premium' not in quoted:
+        raise HTTPException(422, 'quote {} was struck before a quote stated what the client pays, '
+                                 'so nothing is booked from it: re-quote'.format(quote_id))
 
     def accept(book, etag):
         # read again under the book lock: an acceptance landing since the read above is answered
@@ -9443,9 +9499,10 @@ def book_quote(request: dict):
         written, outcome = quote_edit(book, pending, baseline)
         if not written:
             return False, outcome
+        price, currency = mirror_price(pending['quote'])
         if verdict is None:
             filled = spine_fill(book, outcome['deal_path'], MIRROR_AS_WRITTEN, quote_id,
-                                request.get('actor'), price=mirror_price(pending['quote']))
+                                request.get('actor'), price=price, price_currency=currency)
             pending_written(path, pending, booked={'lsn': (filled.get('recorded') or {}).get(
                 'lsn'), 'deal_path': outcome['deal_path']})
             return True, dict(outcome, **filled)
@@ -9455,7 +9512,7 @@ def book_quote(request: dict):
         # first and stands where the fill does not follow
         filled = spine_fill(
             book, outcome['deal_path'], MIRROR_AS_WRITTEN, quote_id, request.get('actor'),
-            portfolio=pending.get('portfolio'), price=mirror_price(pending['quote']), plan=plan,
+            portfolio=pending.get('portfolio'), price=price, price_currency=currency, plan=plan,
             value_date=spot_day(book, context, quoted['params']['pair']),
             terms=ticket_terms(book, pending['deal'], pending['pinned']['values_hash']),
             quote={'quote_id': quote_id, 'structure': quoted['structure'],

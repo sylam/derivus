@@ -50,7 +50,8 @@ from .vocabulary import (
     ADMIN, BLOB_FIELDS, EVENT_TYPES, EVENT_VERB, RECOVERY, WRITER, WRITER_VOICE, cited_blobs,
     is_hash, is_text)
 from .verbs import (
-    FEE, PAYMENT, REPLAY_FIELDS, SETTLED, STANDING, fill_key, marks_of, moved_under)
+    FEE, PAYMENT, REPLAY_FIELDS, SETTLED, SETTLES, STANDING, fill_key, marks_of, moved_under, paid,
+    settlement)
 from .verify import NOT_ASSESSED, verify_home
 
 #: The fifteen questions, in the order a report answers them. The names are the report's keys.
@@ -764,12 +765,14 @@ def cash_reconciles(log, script, keys):
     or margin is held under paper, so its subject is an agreement declared by then, as is the
     agreement a payment names - the verb asks the last two when it files, and a copy can carry what
     the verb never saw. The diary is a COMPILE, handed in as `keys`: a list of its keys, or key ->
-    `{amount, currency}` with the amount null where the diary does not determine it. The payment
-    standing against a determined row carries its amount in its currency within the declared `pnl`
-    tolerance, one against an undetermined row any amount, and two standing against one key under
-    one agreement - or none - and two references are one row paid twice.
-    An instructed row is settled where its status stands `settled` - a payment, or a bare
-    `settled` that moved no money - exactly as the diary reads it.
+    `{amount, currency}` with the amount null where the diary does not determine it. The payments
+    standing against a determined row under one agreement - or none - sum to its amount in its
+    currency in whole minor units (`verbs.paid`), however many references it was paid in: more is a
+    row paid twice, less leaves the rest outstanding, and money in another currency moved what the
+    diary does not determine. Against an undetermined row any amount stands, and two references
+    are one row paid twice.
+    An instructed row is settled exactly as the diary reads it (`verbs.settlement`): by a bare
+    `settled`, or by the money standing against it reaching the amount the diary determines.
     """
     positions, declared, failures, moved = POSITIONS.initial(), set(), [], 0
     unplaced = 'LSN {}: a {} movement of {} {} names {} - no {} by then'
@@ -791,35 +794,45 @@ def cash_reconciles(log, script, keys):
                 failures.append(unplaced.format(frame['lsn'], kind, body.get('amount'),
                                                 body.get('asset'), subject,
                                                 'instrument a fill booked'))
-    try:
-        tolerances = section_in_force(log, TOLERANCE_POLICY, TOLERANCE_SECTION)
-    except SpineRefusal as unreadable:
-        return unasked('the tolerance policy is a blob this copy does not hold ({}) - follow with '
-                       '`--blobs` and ask again'.format(unreadable))
-    owed, paid = keys if isinstance(keys, dict) else dict.fromkeys(keys or ()), {}
+    owed, payments, against = keys if isinstance(keys, dict) else dict.fromkeys(keys or ()), {}, {}
     for row in CASH.rows(fold(log, CASH)):
         if row['kind'] == PAYMENT:
-            paid.setdefault((row['subject'], row['agreement'] or ''), []).append(row)
-    for (subject, _), standing in sorted(paid.items()):
-        if len(standing) > 1:
-            failures.append('{} is paid {} times, under {} - one row is paid once'.format(
-                subject, len(standing), ', '.join(row['reference'] for row in standing)))
+            payments.setdefault((row['subject'], row['agreement'] or ''), []).append(row)
+        if row['kind'] in SETTLES:
+            against.setdefault(row['subject'], []).append(row)
+    for (subject, _), standing in sorted(payments.items()):
         due = owed.get(subject) or {}
+        if due.get('amount') is None:
+            if len(standing) > 1:
+                failures.append('{} is paid {} times, under {} - one row is paid once'.format(
+                    subject, len(standing), ', '.join(row['reference'] for row in standing)))
+            continue
+        reading = paid(due['amount'], due['currency'], standing)
+        if reading is not None and reading[1]:
+            failures.append('{} is paid {} {} under {} against the {} {} the diary determines - {}'
+                            .format(subject, reading[0], due['currency'], ', '.join(
+                                row['reference'] for row in standing
+                                if row['asset'] == due['currency']), due['amount'],
+                                due['currency'], 'one row is paid once'
+                                if reading[1] * due['amount'] < 0
+                                else '{} outstanding'.format(reading[1])))
         failures.extend('{} moved {} {} against {}, which the diary determines at {} {}'.format(
             row['reference'], row['amount'], row['asset'], subject, due['amount'],
-            due.get('currency'))
-            for row in standing if due.get('amount') is not None and (
-                row['asset'] != due.get('currency') or compare(
-                    {PNL: due['amount']}, {PNL: row['amount']}, tolerances)))
+            due['currency']) for row in standing if row['asset'] != due['currency'])
     instructed = None if script is None else sorted(set(
         key for act in script.get(ACTS, ()) for key in act.get(INSTRUCTED, ())))
     if instructed:
         standing = fold(log, PROJECTORS['lifecycle'])['transitions']
-        failures.extend('the settlement file instructed {} and nothing settled it'.format(key)
-                        for key in instructed
-                        if standing.get(key, {}).get('status') != SETTLED)
+        for key in instructed:
+            due = owed.get(key) or {}
+            status, part = settlement(due.get('amount'), due.get('currency'), standing.get(key),
+                                      against.get(key, ()))
+            if status != SETTLED:
+                failures.append('the settlement file instructed {} and {}'.format(
+                    key, '{} of it is outstanding'.format(part['outstanding']) if part
+                    else 'nothing settled it'))
     return answer(failures, ['{} movement(s) read; {} row(s) paid, held to {} diary row(s); {}'
-                             .format(moved, len(paid), len(owed), NOT_ASSESSED + ' without a '
+                             .format(moved, len(payments), len(owed), NOT_ASSESSED + ' without a '
                                      'script: the instructed rows' if instructed is None else
                                      '{} instructed row(s) settled'.format(len(instructed)))])
 

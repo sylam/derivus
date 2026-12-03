@@ -748,6 +748,30 @@ def test_a_settlement_moving_another_amount_is_a_break_and_the_p_l_books_the_dia
     assert between('2024-06-28', '2024-07-01') == first, 'a day struck never moves'
 
 
+def test_a_payment_settled_in_two_parts_is_one_settlement_and_breaks_nothing(recorded, desk):
+    """ONE SETTLEMENT IN PARTS. One cashflow's 100,000 rand settled on its day with 60,000 and
+    then 40,000 under two references is one settlement of 100,000: the window books the diary's
+    100,000 x 18.0, is complete and lists no break.
+
+    Killing mutation: each movement held to the diary's amount on its own, which lists the 60,000
+    and the 40,000 each as a break.
+    """
+    designated(recorded, fixings=False)
+    booked(OFF, 1.0, 'EXEC-K', BOOK + '/Rates', 1_800_000.0)
+    closed_and_marked()
+
+    rolled(desk, END, 18.0)
+    key = due('CF-K', '2024-07-01')['key']
+    for reference, amount in (('PART-1', 60_000.0), ('PART-2', 40_000.0)):
+        settle({'subject': key, 'amount': amount, 'asset': 'ZAR', 'kind': 'payment',
+                'reference': reference, 'value_date': '2024-07-01'})
+    closed_and_marked()
+    window = between('2024-06-28', '2024-07-01')
+    assert (window['breaks'], window['complete']) == ([], True), window['breaks']
+    assert keyed(window)[(instrument_of('CF-K'), BOOK + '/Rates')]['payments'] == pytest.approx(
+        100_000.0 * 18.0)
+
+
 @pytest.mark.parametrize('switch', [None, 'Yes', 'No'])
 def test_a_live_window_nothing_can_price_is_named_and_never_a_500(recorded, desk, switch):
     """A READING NEVER 500s. A digital marked with its book whose surface then leaves the market:
@@ -2433,17 +2457,18 @@ def test_every_back_office_answer_carries_what_its_declaration_names(recorded, d
     quotes. Over two marked closes a fill is booked with no price, a payment settles at another
     amount than its diary's, another settles, a fee is filed, a trade is restruck, collateral
     moves and the two-year quote and the rand move; the book then rolls a day on to a payment due
-    and unsettled, and the second day's close is declared again on the moved market. Every screen
-    is read: the positions, the strip, the paper, the seat, the diary, the close's verdict, the
-    cash, the calls, the worklist on both days, the marked days, the P&L with its explanation and
-    live, and the risk. Every answer carries no key its declaration does not name and every key
-    it declares always, and every key declared is carried by one of them.
+    and paid in part, and the second day's close is declared again on the moved market. Every
+    screen is read: the positions, the strip, the paper, the seat, the diary on both days, the
+    close's verdict, the cash, the calls, the worklist on both days, the marked days, the P&L with
+    its explanation and live, the risk and the settlement file. Every answer carries no key its
+    declaration does not name and every key it declares always, and every key declared is carried
+    by one of them.
 
     Killing mutations: an undeclared key added to a diary row (`announced`); a declared key no
     worklist row carries (`WorkRow`).
     """
     from test_spine_engine import ANSWERED, unheld
-    designated(recorded)
+    designated(recorded, processes=('pnl', 'settlement_export'))
     surviving(desk, 'CPTY_A', 'CPTY_B')
 
     def curve(rows):
@@ -2495,9 +2520,16 @@ def test_every_back_office_answer_carries_what_its_declaration_names(recorded, d
         'RiskView': [read('/book/risk', actor=ACTOR)]}
 
     rolled(desk, THIRD, 17.5)
+    settle({'subject': due('CF-T', '2024-07-02')['key'], 'amount': 4_000.0, 'asset': 'ZAR',
+            'kind': 'payment', 'reference': 'PAY-T', 'value_date': '2024-07-02'})
     produced['CloseVerdict'] = [read('/book/close/check', date='2024-07-02')]
     closed('2024-07-01')
     produced['WorklistView'].append(read('/book/worklist'))
+    produced['DiaryView'].append(read('/book/diary'))
+    exported = CLIENT.post('/book/settlements', content=dump(
+        {'due_before': '2024-07-02', 'actor': ACTOR}), headers=JSON)
+    assert exported.status_code == 200, exported.text
+    produced['SettlementFile'] = [exported.json()]
 
     assert sorted(produced) == sorted(ANSWERED[
         'test_every_back_office_answer_carries_what_its_declaration_names'])

@@ -109,7 +109,8 @@ variation rather than the ticket, so the booking and the account of it agree.
 4. Where the book quotes a [two-way](#two-sided), each leg's vega is read and the charge levied; the
    [risk-impact step](#risk-impact) may scale it; a second, seeded pass re-solves with the charge.
 5. `compose` builds the bookable `StructuredDeal`; the outcome carries the legs, `net`, `net_mid`,
-   `edge`, `charged_on`, `spot`, `risk`, `notes`, `valuation_configuration` and the `deal`.
+   `edge`, `charged_on`, `premium`, `spot`, `risk`, `notes`, `valuation_configuration` and the
+   `deal`.
 
 A quote prices simulated legs at the inner path count `BaseValuation` declares or the book's,
 whichever is larger (`priced_job`): a booked strip is later marked by an ordinary base valuation, and
@@ -361,6 +362,13 @@ everything charged), `edge` (the two-way charge alone, non-negative by construct
 the market's half-spread and `cost` the money charged. A leg no reading reaches carries `null`, never
 `0.0`, since a zero reads as a spread measured and found to be nothing. A book with no two-way runs
 no greeks at all and quotes the mid, with `spread_note` saying why.
+
+`premium` is the one statement of what the client pays, `{amount, currency}` in the currency it is
+paid in: the premium a ticket states, in `notional_currency`, where the recipe solved a parameter
+to it (`SolveUnknown`, the `net` then being that premium crossed less the margin); nothing where a
+leg was solved to fund the rest (`Solve`, the `net` minus the margin); the `net` where nothing was
+solved. The acceptance books the mirror at minus it (`service.mirror_price`). **Held by**
+`test_spine_engine.py::test_an_accepted_quote_books_what_the_client_pays_whatever_it_solved`.
 
 **Held by** `test_a_two_sided_quote_charges_the_spread_and_leaves_the_book_at_mid`,
 `test_each_pillars_charge_is_what_repricing_that_pillar_costs` (each pillar's cost against a central

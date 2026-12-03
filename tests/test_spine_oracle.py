@@ -1041,15 +1041,16 @@ def test_a_pnl_this_record_did_not_make_is_named(tmp_path):
 def test_money_moved_under_paper_nobody_declared_is_named(tmp_path):
     """CASH RECONCILES: a fee is paid on an instrument a fill booked, collateral moves under a
     declared agreement as a payment does under the agreement it names, a payment moves what the
-    diary determines for its row and a row is paid once under each agreement, and every row a
-    settlement file instructed is settled - by a payment, or by a bare `settled` as the diary reads
-    it. A copy carrying money the verb never saw is named at each.
+    diary determines for its row and a row is paid once under each agreement - the second of two
+    full payments under one agreement paying it twice over - and every row a settlement file
+    instructed is settled - by a payment, or by a bare `settled` as the diary reads it. A copy
+    carrying money the verb never saw is named at each.
 
     Killing mutations: the paper not asked of collateral, or of the agreement a payment names; the
     fee's instrument not asked; the payment not held to the diary's amount and currency; a row
-    paid under two references counted once, or paid once under each of two agreements counted
-    twice (`paid 4 times`); and a bare `settled` read as unsettled, which names every row closed
-    without money.
+    paid in full twice under two references read as paid once, or paid once under each of two
+    agreements summed as paid three times over; and a bare `settled` read as unsettled, which names
+    every row closed without money.
     """
     key, owed, lost = 'c' * 64, 'd' * 64, 'e' * 64
     home = seeded(tmp_path, 'cash', clips=('EXEC-1',))
@@ -1077,10 +1078,12 @@ def test_money_moved_under_paper_nobody_declared_is_named(tmp_path):
         copy = planted(copy, tmp_path, name, 'status_transition', {
             'subject': subject, 'status': 'settled', 'amount': 1.0, 'asset': asset, 'kind': kind,
             'reference': name}, book_name=BOOK)
-    for name, agreement in (('under-paper', 'CSA-1'), ('under-nothing', 'CSA-NOBODY')):
-        copy = planted(copy, tmp_path, name, 'status_transition', {
+    for name, agreement in (('under-paper', 'CSA-1'), ('under-nothing', 'CSA-NOBODY'),
+                            ('again', None)):
+        copy = planted(copy, tmp_path, name, 'status_transition', dict({
             'subject': key, 'status': 'settled', 'amount': 1_000.0, 'asset': 'USD',
-            'kind': 'payment', 'reference': name, 'agreement': agreement}, book_name=BOOK)
+            'kind': 'payment', 'reference': name}, **({'agreement': agreement} if agreement
+                                                       else {})), book_name=BOOK)
     answers = oracle.report(copy, script=script({'instructed': [key, owed, lost]}),
                             diary_keys=diary)
     assert oracle.failed(answers) == ['cash_reconciles'], answers
@@ -1091,9 +1094,49 @@ def test_money_moved_under_paper_nobody_declared_is_named(tmp_path):
         'then'.format(head + 2, OTHER),
         'LSN {}: a payment movement of 1000 USD names CSA-NOBODY - no agreement the record '
         'declared by then'.format(head + 5),
-        '{} is paid 2 times, under payment-1, twice - one row is paid once'.format(key),
+        '{} is paid 2000.0 USD under payment-1, again against the 1000.0 USD the diary '
+        'determines - one row is paid once'.format(key),
         'twice moved 1.0 JPY against {}, which the diary determines at 1000.0 USD'.format(key),
         'the settlement file instructed {} and nothing settled it'.format(lost)]
+
+
+def test_a_row_settled_in_parts_is_one_settlement_and_one_in_part_names_what_is_outstanding(
+        tmp_path):
+    """CASH RECONCILES AS THE DIARY READS IT. A payment the settlement file instructed at 100
+    dollars and settled with 60 is named twice with its 40 outstanding - as paid short of what the
+    diary determines and as an instructed row not settled - while one settled by a bare `settled`
+    holds; settled with 40 more under a second reference it is one settlement of 100 and holds.
+
+    Killing mutations: an instructed row read off the status its key stands in alone, which says
+    nothing of the 60; and the money against a row read one movement at a time, which names it
+    short of the diary's amount once both parts are in.
+    """
+    key, whole = 'c' * 64, 'd' * 64
+    home = seeded(tmp_path, 'part', clips=('EXEC-1',))
+
+    def settled(subject, **moved):
+        log = SpineLog(home)
+        try:
+            transition(log, ACTOR, subject, 'settled', effective_time=WHEN if moved else None,
+                       **moved)
+        finally:
+            log.close()
+
+    def reconciled():
+        return oracle.report(home, script=script({'instructed': [key, whole]}), diary_keys={
+            key: {'amount': 100.0, 'currency': 'USD'}, whole: {'amount': 5.0, 'currency': 'USD'}})[
+            'cash_reconciles']
+
+    settled(key, amount=60.0, asset='USD', kind='payment', reference='payment-1')
+    settled(whole)
+    found = reconciled()
+    assert found['held'] is False and found['evidence'][:2] == [
+        '{} is paid 60.0 USD under payment-1 against the 100.0 USD the diary determines - 40.0 '
+        'outstanding'.format(key),
+        'the settlement file instructed {} and 40.0 of it is outstanding'.format(key)], found
+    settled(key, amount=40.0, asset='USD', kind='payment', reference='payment-2')
+    found = reconciled()
+    assert found['held'] is True, found
 
 
 def test_a_close_nobody_marked_is_named(tmp_path):

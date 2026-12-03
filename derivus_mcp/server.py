@@ -1355,7 +1355,10 @@ async def solve_structure(structure: str, params: dict, netting_set: str | None 
     buy/sell, the strike in MARKET terms, the premium, what was solved) and the `net`: zero for a
     zero-cost structure, MINUS the margin where one was charged, since every premium here is in
     the client's sign and the client's paper is worth minus what they paid for it. Every money in
-    it is in `currency`, the book's reporting currency. The `margin`
+    it is in `currency`, the book's reporting currency, but `premium`: what the client pays,
+    `{amount, currency}` - the premium the ticket states, in its own currency, where a parameter
+    is solved to it, nothing on a zero-cost structure, the `net` where nothing is solved - which
+    is what `book_quote` books the trade at. The `margin`
     block says what was charged and what it converted to; the booked mirror is the bank's side of
     it, marking at plus the margin. `deal` rides with it, the composed structured deal ready to
     book, carrying `Sales_Margin` and `Sales_Margin_Currency` as the record of what was agreed.
@@ -1432,7 +1435,8 @@ def book_quote(quote_id: str, actor: str | None = None) -> dict:
     opposite side from the one quoted - through the SAME validate-before-write seam
     `book_deal` uses: validated against the book as it is NOW, written atomically, and refused as
     `{written: false, refused: [messages]}` with the file untouched. A refusal is an answer; an id
-    with no file behind it is a tool error saying the desk holds no quote under it.
+    with no file behind it is a tool error saying the desk holds no quote under it. The trade books
+    at the quote's `premium`, what the client pays, in the currency it is paid in.
 
     WHERE it books is the quote's own `netting_set`: the mirror lands UNDER that
     `NettingCollateralSet` node, which is what makes `recalc_xva` see the trade - the client's CVA
@@ -1692,7 +1696,8 @@ def book_reconcile(actor: str | None = None) -> dict:
 @MCP.tool(annotations=READ_ONLY)
 def book_diary(due_before: str | None = None, actor: str | None = None) -> dict:
     """Everything the book OWES or is owed: every payment, fixing and expiry its deals carry, and
-    a `premium` row for each booking whose price moves money, due on its `value_date`.
+    a `premium` row for each booking whose price moves money - a quantity of nothing moves none -
+    under a ticket nobody rejected, due on its `value_date`.
 
     The compile's own schedule, so the diary and the pricer cannot disagree about a payment. A row
     names its deal's instrument, `reference` and `deal_path` - the path is the identity, since
@@ -1700,8 +1705,9 @@ def book_diary(due_before: str | None = None, actor: str | None = None) -> dict:
     its amount where the compile determines one - one PAYMENT per leg and pay day, spelled by the
     pricer's own line, and a floating coupon reads `amount: null` and `determined: false` until its
     resets fix, which is not the same as owing nothing. `state` is `due`, `observed`, `settled` or
-    `expired`, `reason` says why the record cannot answer a row, and `key` is what a settlement
-    fact names the row by.
+    `expired` - a row whose settlements moved part of its money reads `due` with what is `settled`
+    and what is `outstanding` - `reason` says why the record cannot answer a row, and `key` is what
+    a settlement fact names the row by.
 
     `due_before='YYYY-MM-DD'` trims it to what falls due by a day. Cached on the book's own content
     and computed on the compute queue, so asking again after nothing moved costs nothing. `actor`
@@ -1716,9 +1722,10 @@ def book_diary(due_before: str | None = None, actor: str | None = None) -> dict:
 def close_check(date: str) -> dict:
     """Whether a close on `date` is legal, and what it is waiting on - the catch-up rule as a read.
 
-    A close is legal when every diary entry due on or before that day has its fact. `legal: false`
-    comes with the `outstanding` rows - each one names the deal, the leg, the day and its `kind` -
-    so what has to happen before the close is a list rather than a verdict.
+    A close is legal when every diary entry due on or before that day has its fact - a payment
+    settled in part waits on the rest. `legal: false` comes with the `outstanding` rows - each one
+    names the deal, the leg, the day and its `kind` - so what has to happen before the close is a
+    list rather than a verdict.
 
     THIS DECLARES NOTHING. Declaring the close is a separate act; this says whether the record is
     ready for one. 404 on a box that records nothing. The verdict is declared under
@@ -1847,7 +1854,10 @@ def file_status(subject: str, status: str, actor: str | None = None, amount: flo
     settlement system's own `reference` and the `value_date` (`YYYY-MM-DD`) it settled on, all
     under `settled`; and for a payment the `agreement` it was paid under, the one its row carries,
     required where the row's instrument sits under more than one. Filed again under one reference,
-    a movement restates the one it corrects; `book_cash` reads them back.
+    a movement restates the one it corrects; `book_cash` reads them back. A row is settled once the
+    money moved against it in its currency reaches its amount, compared in its minor units (cents);
+    less leaves it due with the rest outstanding, which another movement under its own reference
+    settles, and `settled` with no amount settles it whole.
 
     A key the book no longer announces a row for is still RECORDED: the record holds what it was
     told and the reading is a fold, so a late settlement against a paid-away row is a fact rather
@@ -1979,7 +1989,8 @@ def book_positions(actor: str | None = None) -> dict:
     client is the counterparty, whose name and parent `describe_agreements` gives. A position closed
     to zero stands at a quantity of 0 where it sat, and one whose deal has expired stands until the
     day it settles - `expired` and `settles` say when - and rolls off on that day. `status` is what
-    its tickets read - `rejected`, `pending`, `approved` or `unticketed` - and `pending` the
+    its tickets read - `rejected`, `pending`, `approved` or `unticketed`, a rejected ticket holding
+    no quantity deciding nothing - and `pending` the
     quantity awaiting a second seat; a pending trade prices and settles all the same. Each of its
     `tickets` names the `tier` it fell in, `fell_past` why it fell there - the sentence of each
     check an earlier tier failed on - and, while pending, `waits_on`, why it waits. `actor` is the
@@ -1996,9 +2007,9 @@ def worklist(actor: str | None = None) -> dict:
     row `{kind, what, key, lsn, since}` with `key` what the clearing fact is filed against:
     `pending` tickets this seat may sign (`approve_ticket`) - never its own under four eyes, which
     with every ticket it is shown and may not sign are `elsewhere`, each with `may` saying why;
-    `payments` due by the book's day nobody settled, each with its `amount`, `currency` and the
-    `agreement` it is due under where it is one, which a settle seat clears with `file_status`
-    `settled`, kind `payment`;
+    `payments` due by the book's day not settled, each with the `amount` it still owes, `currency`
+    and the `agreement` it is due under where it is one, which a settle seat clears with
+    `file_status` `settled`, kind `payment`;
     `unconfirmed` fills, which a confirm seat clears with `file_status` `confirmed` against the
     key; the collateral `calls` the day's marks make, keyed by agreement with the `amount` and
     `currency` called, which a collateral seat clears with `file_status` `settled`, kind
@@ -2167,10 +2178,11 @@ def declare_survival_curve(counterparty: str, spread: float | list[dict], curren
 
 @MCP.tool()
 def export_settlements(due_before: str, actor: str | None = None) -> dict:
-    """The settlement file for one day: every payment and premium due by `due_before` that nobody
-    has settled, each row with its key, `kind` (`payment` or `premium`), deal, leg, currency, amount
-    and the `agreement` it is due under where it is one, and the totals by currency - each row a
-    settle seat clears with `file_status` `settled` under the row's own kind, naming that agreement.
+    """The settlement file for one day: every payment and premium due by `due_before` that is not
+    settled, each row with its key, `kind` (`payment` or `premium`), deal, leg, currency, the amount
+    it still owes - what is outstanding where part of it settled - and the `agreement` it is due
+    under where it is one, and the totals by currency - each row a settle seat clears with
+    `file_status` `settled` under the row's own kind, naming that agreement.
 
     `due_before` is required - a settlement file is struck FOR a day, and one carrying every future
     payment would instruct the whole book.
@@ -2181,7 +2193,8 @@ def export_settlements(due_before: str, actor: str | None = None) -> dict:
     and a row naming no currency refuse BY NAME, because instructing a payment of zero is a wrong
     payment rather than a missing one. The answer carries `values_hash` (the board the file was
     struck on), `market {name, values_hash, lsn}` (the name it was resolved under and where that
-    name stands), `due_before`, `totals`, `rows` and `count`.
+    name stands), `due_before`, `totals`, `rows` and `count`. What each key means is declared under
+    `SettlementFile` and `SettlementRow`, which `describe_answer` reads.
     """
     return service().call('POST', '/book/settlements',
                           json=dict({'due_before': due_before}, **_stated(actor=actor)))

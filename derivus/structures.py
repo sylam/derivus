@@ -2085,6 +2085,18 @@ class Quote(Answer):
         F('charged_on', 'Text', default=REQUIRED,
           description="The term that carries the desk's charge - a strike, a barrier, a width or "
                       'a tier - or premium where nothing was solved'),
+        F('premium', 'Container',
+          description='What the client pays for the structure, which an acceptance books the '
+                      "bank's side at minus, per unit",
+          sub_fields=[
+              F('amount', 'Float', default=REQUIRED,
+                description='The money the client pays, positive where the client pays and '
+                            'negative where it is paid: the premium the ticket states where a '
+                            'term was solved to it, nought where a leg was solved to fund the '
+                            'rest, else the net'),
+              F('currency', 'Text', default=REQUIRED,
+                description="The currency the premium is paid in, the ticket's notional currency "
+                            "where the ticket states the premium, else the quote's")]),
         F('spot', 'Container', default=REQUIRED,
           description='The spot the legs were struck on, in market terms, where it came from - '
                       'the book or the terminal - and why where it fell back'),
@@ -2129,8 +2141,10 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
     `structure`, `params`, the `variation` selected and the `client` cashflows read off it, `netting_set`, a row per leg (reference, role,
     deal type, side, market-terms strike and barrier, premium, whatever was solved, the two-way
     `spread_charge` levied on it with its `spread_source` and pillar rows, and any `note`), `net`,
-    `net_mid`, `edge`, `currency` - the one every money here is in, the book's reporting currency
-    (`reporting_currency`) - `charged_on`, `spot`, `risk`, `notes` - what the runner did that the
+    `net_mid`, `edge`, `currency` - the one every other money here is in, the book's reporting
+    currency (`reporting_currency`) - `charged_on`, `premium` - `{amount, currency}`, what the
+    client pays for the structure in the currency it is paid in, which an acceptance books the
+    mirror at - `spot`, `risk`, `notes` - what the runner did that the
     book did not say, a book stating too few inner paths for a simulated leg among them -
     `valuation_configuration`, and `deal` - the composed `StructuredDeal` in wire form, ready for
     the booking verb. `quote_id` hashes the structure, the
@@ -2261,6 +2275,13 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
             book, structure, params, reference, spot, charge + levied, solved, forward)
     if charged != 1.0:
         blocks = [spread_block(vega, source, halves, charged) for vega, source, _ in vegas]
+    net = sum(premiums.values()) + levied + (0.0 if moved else charge)
+    # what the client pays: the premium a ticket states where the recipe solved a parameter to it,
+    # nothing where a leg was solved to fund the rest, and the net where nothing was solved
+    target = next((step.target for step in solves if isinstance(step, SolveUnknown)), None)
+    paid = ({'amount': float(params[target]), 'currency': str(params['notional_currency']).upper()}
+            if moved and target else {'amount': 0.0 if moved else net,
+                                      'currency': reporting_currency(document)})
 
     outcome = {
         'quote_id': quote_id, 'structure': structure_name, 'params': dict(priced_params),
@@ -2286,11 +2307,12 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
                  for leg, (_, _, note), block in zip(legs, vegas, blocks)],
         # the finished legs are AT MID, so what they are worth is what the trade marks at, and what
         # the client is quoted is that plus everything the desk charged on the coordinate below
-        'net': sum(premiums.values()) + levied + (0.0 if moved else charge),
+        'net': net,
         'net_mid': sum(premiums.values()),
         # WHICH coordinate carried the desk's charge - the field the recipe solved, or the premium
         # where it solves nothing and the client simply pays more
         'charged_on': moved[0] if moved else 'premium',
+        'premium': paid,
         # the spot the legs were ACTUALLY struck on, read back off the document rather than taken
         # from the caller; the caller owns only the account of where it came from
         'spot': dict({'source': 'book', 'note': None}, **(spot_source or {}),
@@ -2300,7 +2322,8 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
         # every number above is CLIENT-frame; the desk's capture is said once under its own name,
         # and it IS the charge, so it is non-negative by construction
         'edge': levied,
-        # the one currency every money in this outcome is in, legs, spread and risk rows included
+        # the one currency every money in this outcome is in, legs, spread and risk rows included,
+        # but the premium, which names its own
         'currency': reporting_currency(document),
         'spread_note': None if halves else '{} {} - there is no two-way to charge, so the quote '
         'is the mid'.format(prices_block(surface),
