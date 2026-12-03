@@ -66,9 +66,9 @@ INSTRUMENT_COLUMNS = ('Start', 'Tenor', 'Floating_Frequency', 'Fixed_Frequency',
 #: columns above are all of it - so they ride as undeclared keys `create_market_swaps` reads past,
 #: carried anyway because the two-way and the print's own clock are the evidence.
 #:
-#: The consequence is this family's alone: `schema.quote_containers` puts a table on the value plane
-#: when its row declares all four `schema.MARKET_QUOTE_VALUES`, and this row declares none - its
-#: quote column is `Market_Volatility`, so the plane cannot see the mid either.
+#: The consequence is this family's alone: `schema.MARKET_QUOTE_CONTAINERS` holds a table on the
+#: value plane when its row declares all four `schema.MARKET_QUOTE_VALUES`, and this row declares
+#: none - its quote column is `Market_Volatility`, so the plane cannot see the mid either.
 #: `equity_chain.QUOTE_VALUE_KEYS` names the same three keys and its family DOES declare them, which
 #: is why a chain re-ticks and a swaption ladder is re-authored.
 QUOTE_VALUE_KEYS = ('Quoted_Bid', 'Quoted_Ask', 'Timestamp')

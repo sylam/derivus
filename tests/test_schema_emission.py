@@ -832,7 +832,7 @@ def test_the_quote_value_plane_is_published_beside_the_families():
     against, so the screen that edits them cannot drift from the guard that admits them.
 
     The second half is the predicate a client finds a block's ladder BY - the declared field whose
-    row carries every value key - held to `quote_containers`' own reading of the same declarations,
+    row carries every value key - held to `MARKET_QUOTE_CONTAINERS`, read off the same declarations,
     because a table a client cannot find is a quote it cannot tick.
 
     Killing mutation: the published plane one key short of the tuple.

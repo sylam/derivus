@@ -929,50 +929,6 @@ def apply_values(type_name, structural, values):
     return block
 
 
-def quote_tables(module):
-    """`(the table's key, its row's fields)` for every table a market-price family declares - the
-    ONE walk the two derivations below are read off. Tables and containers alike, since the two
-    `Points` families declare the same row two ways."""
-    return [(f.key, f.row.fields if f.row is not None else f.sub_fields or [])
-            for cls in module.FAMILIES for f in cls.fields]
-
-
-def quote_containers(module):
-    """The instrument keys whose ROWS travel the value plane - `MARKET_QUOTE_CONTAINERS`, read off
-    the market-price families' own declarations.
-
-    A field is a quote container when its row declares EVERY `MARKET_QUOTE_VALUES` key - a
-    DECLARATION rather than a list of table names, so a family carrying only a mid stays wholly
-    plan-side and one that grows the block joins by declaring it.
-    """
-    keys = set(MARKET_QUOTE_VALUES)
-    return tuple(sorted({key for key, row in quote_tables(module)
-                         if keys <= {c.key for c in row}}))
-
-
-def quote_clocks(module):
-    """The `MARKET_QUOTE_VALUES` keys that say WHEN a row was read rather than what it says -
-    `MARKET_QUOTE_CLOCKS`, read off the same declarations.
-
-    A stamp is the one value key declared as a `Date`, and it is derived rather than spelled so a
-    family growing a second clock joins by declaring it.
-    """
-    return tuple(sorted({c.key for _, row in quote_tables(module) for c in row
-                         if c.key in MARKET_QUOTE_VALUES and c.type == 'Date'}))
-
-
-def value_clocks():
-    """Every factor type's value-bound `Date` fields - `VALUE_CLOCKS`, the clocks that travel with
-    a factor's numbers (`Quote_Timestamp` on a surface).
-
-    Keyed by EVERY factor type, empty tuple included, so a name this map does not know is a market
-    price rather than a factor and `without_clocks` needs no second test for which it is.
-    """
-    return {type_name: tuple(sorted(key for key, f in declared.items()
-                                    if f.bind == 'value' and f.type == 'Date'))
-            for type_name, declared in FACTOR_FIELDS.items()}
-
-
 def without_clocks(patch):
     """A market values patch with its CLOCKS projected out - what `values_hash` is taken of.
 
@@ -1346,8 +1302,8 @@ OPTION_QUOTE = [F('Expiry_Date', 'Date'), F('Strike', 'Float', description='0 re
                   description='The quote, read per Quote_Type; 0 reads the vol surface')]
 
 #: The EVIDENCE beside a mid: the two-way the print was dealt on and its clock. A row carrying these
-#: declares all four `MARKET_QUOTE_VALUES`, which is what `quote_containers` reads to put that table
-#: on the value plane. Read by NOTHING in any fit - the mid is what every objective is posed
+#: declares all four `MARKET_QUOTE_VALUES`, which is what puts that table on the value plane
+#: (`MARKET_QUOTE_CONTAINERS`). Read by NOTHING in any fit - the mid is what every objective is posed
 #: against; they are declared so a machine-fetched quote has somewhere to put what it saw.
 QUOTE_TWO_WAY = [
     F('Quoted_Bid', 'Float',
@@ -1604,12 +1560,18 @@ from . import bootstrappers, calculation, instruments, riskfactors, stochasticpr
 # structures is last: its legs name Instrument types, meaningful only beside an emitted store
 from . import structures  # noqa: E402
 
-#: Which table on a block carries the value plane - a row that DECLARES the four value keys,
-#: whatever the table is called (`partition_market_price` is the one reader); which of those keys
-#: is a CLOCK; and which value-bound field of each factor type is one - read at call time by
-#: `without_clocks`. All off the declarations, now that the families are imported.
-MARKET_QUOTE_CONTAINERS = quote_containers(bootstrappers)
-MARKET_QUOTE_CLOCKS = quote_clocks(bootstrappers)
+#: Each table a market-price family declares, by its key, and its row's fields: a table's columns
+#: or a container's children, as the `Points` families declare one row two ways.
+_quote_tables = [(f.key, f.row.fields if f.row is not None else f.sub_fields or [])
+                 for cls in bootstrappers.FAMILIES for f in cls.fields]
+#: The tables whose rows travel the value plane: those whose row DECLARES every
+#: `MARKET_QUOTE_VALUES` key, whatever the table is called, so a family carrying only a mid stays
+#: plan-side and one growing the block joins by declaring it (`partition_market_price` reads it).
+MARKET_QUOTE_CONTAINERS = tuple(sorted({key for key, row in _quote_tables
+                                        if set(MARKET_QUOTE_VALUES) <= {c.key for c in row}}))
+#: Which of those keys says WHEN a row was read rather than what it says: the one declared a `Date`.
+MARKET_QUOTE_CLOCKS = tuple(sorted({c.key for _, row in _quote_tables for c in row
+                                    if c.key in MARKET_QUOTE_VALUES and c.type == 'Date'}))
 
 #: The registries the store and the partition read, each off its declarations - read at call time
 #: through this module, never bound by name at import, as the families import from here.
@@ -1620,7 +1582,12 @@ EXPOSURES = {kind: (terms,) if isinstance(terms, Exposure) else terms
 FACTOR_FIELDS = factor_fields(riskfactors)
 _types, _sections, _containers, _vernacular, _titles = emit_instrument(instruments)
 _factor_types = emit_factor(riskfactors)
-VALUE_CLOCKS = value_clocks()
+#: Every factor type's value-bound `Date` fields, the clocks that travel with its numbers
+#: (`Quote_Timestamp` on a surface), keyed by EVERY factor type so a name it does not know is a
+#: market price (`without_clocks`).
+VALUE_CLOCKS = {type_name: tuple(sorted(key for key, f in declared.items()
+                                        if f.bind == 'value' and f.type == 'Date'))
+                for type_name, declared in FACTOR_FIELDS.items()}
 _process_types, _process_factor_map = emit_process(stochasticprocess, _factor_types)
 
 #: The blank value of a table COLUMN, keyed by its declared `obj` token. A shape is never a column,

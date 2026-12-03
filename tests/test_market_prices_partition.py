@@ -5,8 +5,8 @@ alone. The split is now `schema.MARKET_QUOTE_VALUES`: per quote row the mid, its
 its `Timestamp` are values, and every other key of the row and everything on the block is
 structure. One declaration, read by four call sites, and these gates hold them to it.
 
-WHICH TABLE IS THE QUOTE TABLE is DERIVED rather than listed: `schema.quote_containers` calls a
-table a quote table when its row declares all four value keys, so a family joins the value plane by
+WHICH TABLE IS THE QUOTE TABLE is DERIVED rather than listed: `schema.MARKET_QUOTE_CONTAINERS`
+holds a table when its row declares all four value keys, so a family joins the value plane by
 DECLARING the columns rather than by being named somewhere.
 
 The rule is applied UNIFORMLY. Three of the eight declared families have an EMPTY values half and
