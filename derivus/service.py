@@ -2128,24 +2128,11 @@ def quote_rows(config):
 
 
 def consolidated_risk(document):
-    """The consolidated view's whole computation: ONE base valuation with `Greeks: 'First'` over
-    the book as it stands, in its own Context.
-
-    One run, because the gradient is taken off the root netting set and the `mtm` frame's per-deal
-    rows ride free in the same forward pass. Counterparties do not enter here; that is what makes
-    this the CONSOLIDATED view and `/book/xva` the per-set one.
-
-    `per_deal` is the frame's TOP-LEVEL rows, one per trade, so `mtm` is exactly their sum: a
-    structure's legs and a set's members are inside the row their container reports, and adding
-    them again would double the book. `in_sets` is the rows one level inside a top-level netting
-    set - each trade it holds, on the same footing and never summed. A book holding nothing live
-    never reaches a run.
-
-    THE RISK IS IN QUOTE SPACE where the book's factors are built from quotes (`quote_run`):
-    `quotes` is the derivative per unit of each quote as quoted, `quoted` the factors those rows
-    stand for, and `greeks` every factor's own row beside them; `quote_note` names each block
-    read on its factors instead, and why.
-    """
+    """`RiskView` less the seat's positions: ONE base valuation with `Greeks: 'First'` over the
+    book as it stands, in its own Context, the `mtm` frame's rows riding the gradient's forward
+    pass - `per_deal` its top-level rows and `in_sets` those one level inside a top-level netting
+    set - and the risk in quote space where the book's factors are built from quotes
+    (`quote_run`). A book holding nothing live never reaches a run."""
     run = dict(document, Calc=dict(document['Calc'], Calculation=dict(
         document['Calc']['Calculation'], Object='BaseValuation', Greeks='First')))
     answer = {'as_of': as_of(), 'currency': structures.reporting_currency(document),
@@ -2447,14 +2434,9 @@ POSITION_EVENTS = ('fill', 'amendment')
 
 
 def record_positions(book):
-    """The positions of `book` AT THE RECORD'S HEAD per INSTRUMENT AND AGREEMENT, keyed exactly as
-    the book prices a node (`spine.nets`).
-
-    The record keys a position where it sits, instrument by agreement by portfolio, and the file
-    prices the node of those terms under that agreement's set, so the two meet there: the rows of
-    one summed over its portfolios. Terms a restrike moved stand at nothing, as a position closed
-    out does, so a node of them prices at nothing and is no disagreement.
-    """
+    """The positions of `book` AT THE RECORD'S HEAD per INSTRUMENT AND AGREEMENT, summed over their
+    portfolios as the book prices a node (`spine.nets`), each with its counterparty and the LSN
+    that last moved it."""
     heads = {}
     for row in spine.positions_of(book, folds=folds()):
         head = heads.setdefault((row['instrument'], row['agreement']), {
@@ -2476,23 +2458,13 @@ def amended_head(moved, instrument):
 
 
 def reconciled(document):
-    """Where the book file and the record disagree, the record read AT ITS HEAD.
-
-    THE FILE IS THE SUBJECT rather than the output: it keeps its content - the market data is not
-    in the fold at all, and a hand edit is the desk's own act - and the fold says what the two
-    disagree about. THEY MEET WHERE THE BOOK PRICES: the first node of a position's terms under its
-    agreement's set prices at the record's net and any other node of them is ignored
-    (`spine.compiled_job`), so how many nodes carry a position is no disagreement - an unwind filed
-    against the node it unwinds is one node and two fills. What they can disagree about is a
-    position no node carries, which nothing prices (`in_record_not_in_file`), and a node no
-    position carries, which prices as written (`in_file_not_in_record`): each row names its
-    `netting_set`, the trade's `reference` - off the record's own copy of the terms where the file
-    lost it - and the `client`'s name, the file's row its `deal_path`.
-
-    THE FOLD IS AT THE HEAD and never at the pin. A booking whose file write did not land is the
-    one failure this verb exists to name, and it lives entirely past the pin; folding there would
-    make it invisible by construction.
-    """
+    """Where the book file and the record disagree, the record read AT ITS HEAD - never at the pin,
+    past which a lost file write lives - and the two met where the book prices them
+    (`spine.compiled_job`): `in_record_not_in_file`, a position no node carries, and
+    `in_file_not_in_record`, a node no position carries, each naming its `netting_set`, the trade's
+    `reference` - off the record's own copy of the terms where the file lost it - and the
+    `client`'s name, the file's row its `deal_path`; and `terms_mismatch`, paper that is not its
+    declared terms (`terms_moved`)."""
     record = record_positions(book_name(document))
     held = held_at(document, {address for address, _ in record})
     lost = [row for key, row in sorted(record.items()) if row['quantity'] and key not in held]
@@ -2609,18 +2581,13 @@ def pin_of(document):
 
 
 def spine_block(document):
-    """The record's position beside the file's, for the one read a client starts with: the LSN the
-    file was hydrated at and how far the log has moved since, and `head_lsn`, where the log stands -
-    what a client asks the strip past; and `close`, the market the record
-    designates for the P&L - null where it designates none - whether an official close `stands`
-    declared on it, what every read of a marked close reads, and whether the book is `marked` on
-    it for its own base day (`pnl_marks`).
-
-    NO DIVERGENCE HERE. Counting it means folding the whole log, which is linear in the history and
-    this is the verb a client starts with, the MCP tool's first call and the web's poll; the two
-    behind counts are a walk from the pin and cost what the walk costs. `/book/reconcile` is where
-    a desk asks what the two disagree about, and it pays in full on demand.
-    """
+    """The record's position beside the file's, for the one read a client starts with: where the
+    file stands (`behind`), `head` the head it was hydrated at, `head_lsn` where the log stands -
+    what a client asks the strip past - `paper` the LSN the paper last moved at (`spine.papered`),
+    and `close`: the market the record designates for the P&L, null where it designates none,
+    whether an official close `stands` declared on it and whether the book is `marked` on it for
+    its own base day (`pnl_marks`). NO DIVERGENCE HERE: counting it folds the whole log, linear in
+    the history, on the read every client polls; reconcile pays for it on demand."""
     if not spine.configured():
         return None
     pinned, (market, closes, marks) = pin_of(document), pnl_marks(document, designated=False)
@@ -2889,19 +2856,15 @@ def refusal_answered(request, refusal):
 
 @app.get('/book/reconcile', summary='Where the book file and the record disagree')
 def book_reconcile(actor: str = None):
-    """The record's positions AT ITS HEAD, against the deals the book file holds.
-
-    A READING and never a refusal: the desk books what it books and the record says where the copy
-    has drifted - a hand edit, or a booking whose file write failed after the event landed, becomes
-    visible instead of silent, the fold being taken AT THE HEAD over the positions of the book the
-    file names. `events_behind` counts every event since the file was written and
-    `positions_behind` the book's fills and amendments among them, which are the only ones that can
-    move a row here. `actor` is the seat reading, which sees the rows
-    of the instruments held at the nodes it acts at (`sighted`). 404 where no home is configured.
-    A file nothing has pinned - written before its record, or landed by another system - answers
-    its three counts null and its lists all the same, a deal nobody booked being what a take-on
-    fills (`POST /book/deals`).
-    """
+    """The record's positions AT ITS HEAD against the deals the book file holds (`reconciled`) - a
+    reading and never a refusal, so a hand edit or a booking whose file write failed after its
+    event landed is named rather than silent - beside where the file stands against the record
+    (`behind`): its `lsn`, every event since and the book's fills and amendments among them, the
+    only ones that can move a row here. `actor` is the seat reading, which sees the rows of the
+    instruments held at the nodes it acts at (`sighted`). A file nothing has pinned - written
+    before its record, or landed by another system - answers its three counts null and its lists
+    all the same, a deal nobody booked being what a take-on fills (`POST /book/deals`). 404 where
+    no home is configured."""
     document, _ = recording().read()
     see = sighted(document, spine.sight(actor))
     return dict({name: [row for row in rows if see(row.get('instrument'))]
@@ -3176,40 +3139,30 @@ class ActivityPage(Answer):
 @app.get('/book/activity', summary="The record's own strip - one line per event")
 def book_activity(since: str = None, limit: int = 200, actor: str = None, deal_path: str = None,
                   agreement: str = None, entity: str = None):
-    """`{lsn, rows}` - one line per event, newest last, beside the cursor to ask again from.
+    """`ActivityPage` - one line per event, newest last, beside the cursor to ask again from.
 
-    THE FOLD OPENS NO BODY: the `activity` fold reads envelopes alone and every type in the
-    vocabulary, so it costs the length of the history rather than the price of a key, and a type
-    the declared table has no sentence for renders its own name rather than dropping out of the
-    sequence. THE PAGE IS TOLD (`told`): this box opens the bodies of the rows it answers, so each
-    names what it is about and who did it, and says what it opens - a restrike, what it moved.
+    The `activity` fold reads envelopes alone, so every event has its line, a type with no sentence
+    its own name; the page's rows are then told (`told`): each names what it is about and who did
+    it, and says what it opens - a restrike, what it moved.
 
     A PAGE WALKS THE RECORD FORWARD. With `?since=` it is the OLDEST `limit` rows after that
-    position and the cursor is THE LAST ROW DELIVERED, so a reader asking again with the cursor it
-    was given reaches every event in turn and steps over none; with no `?since=` it is the NEWEST
-    `limit` rows - the first paint of a strip - and the cursor is the head the fold reached. That
-    fold advances the strip's own `(lsn, state)` pair, the pair a fold takes, a strip's state being
-    its history, and never a seed FILE, which is minted at a close and is not what a page wants;
-    it applies only what came after, though the log still parses its segments to reach that
-    position, so a PAGE SAVES THE ROWS AND NOT THE READ.
-
-    An empty `?since=` is no `since` at all - a strip's first paint sends one - while `?since=0`
-    is a position and walks from genesis; one past the head answers the head with no rows, and a
-    `?limit=` of zero or less answers no rows and hands the cursor back unmoved, so a walker
-    never steps over what it did not read. `actor` is the seat reading, which sees the events of
-    the books it holds a grant at - an envelope names no node - the cursor walking past the rest.
-    404 where no home is configured.
-
-    `deal_path` asks for ONE TRADE: the rows that open the node at that path, which a restrike
-    keeps while it moves the instrument, so every earlier set of terms the restrikes link to it is
-    the trade's too. `agreement` and `entity` ask for the rows opening that agreement or that
-    legal entity, a client's history. The page and its cursor walk the rows asked for alone, every
-    row being told to find them - asked by more than one, the rows opening each.
+    position and the cursor THE LAST ROW DELIVERED, so a reader asking again with it reaches every
+    event and steps over none; with none, an empty one included, it is the NEWEST `limit` rows and
+    the cursor the head. `?since=0` walks from genesis, one past the head answers the head with no
+    rows, and a `limit` of zero or less answers no rows with the cursor unmoved. `actor` is the
+    seat reading, which sees the events of the books it holds a grant at, the cursor walking past
+    the rest. `deal_path` asks for ONE TRADE - the rows opening the node at that path, every earlier
+    set of terms its restrikes link to it included - and `agreement` and `entity` for the rows
+    opening that agreement or legal entity - asked by more than one, the rows opening all of them
+    - each row told to find them, the page and its cursor walking those rows alone. 404 where no
+    home is configured.
     """
     recorded()
     projections = spine.package().projections
     projector = projections.PROJECTORS['activity']
     start, wanted = read_lsn(since), max(limit, 0)
+    # the strip's own (lsn, state) pair, its state being its history: a seed file minted at a close
+    # is not what a page wants, and the fold applies only what came after the cursor
     seed = None if not start else {'projector': projector.name, 'version': projector.version,
                                    'lsn': start, 'state': projector.initial()}
 
@@ -4353,14 +4306,9 @@ def book_agreement_declared(request: dict):
 
 @app.get('/book/agreements', summary="The record's agreements, each with its terms")
 def book_agreements():
-    """`{agreements, settlement_state}` - every agreement the record declares, with the entity, the
-    kind and the terms it was declared under, whether a run collateralises them (`set_terms`) and
-    the currency their collateral balance is kept in (`balance_currency`), the
-    price factors they name that the served book's market holds no block for (`terms_read`), null
-    where no book is served or its calculation refuses the walk, that refusal under
-    `lacks_refused`, and what terms never state
-    (`agreement_terms`): the netting set's balance `fields` and the `collateral_columns` of every
-    `Collateral_Assets` table. 404 where no home is configured."""
+    """`AgreementsView` - every agreement the record declares as its latest declaration states it,
+    with what a run reads of its terms (`set_terms`, `terms_read`, kept under the poll's key), and
+    what terms never state (`agreement_terms`). 404 where no home is configured."""
     recorded()
     rows = spine.agreements()
 
