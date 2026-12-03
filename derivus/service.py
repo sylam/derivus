@@ -5197,42 +5197,26 @@ def write_row(reference, row):
 
 
 def set_terms(deal):
-    """`(counterparty, collateralized)` off a netting set's own CSA fields.
-
-    `Credit_Support_Amounts.Counterparty` is the one the engine reads too - the `SurvivalProb`
-    factor the CVA discounts by - so the recalc and the row cannot name two different
-    counterparties. `Collateralized` is declared as 'True'/'False' TEXT and the string "False" is
-    truthy in every browser, so the row carries the READING rather than the spelling - the
-    record's (`CSA.collateralised`), where only 'True' collateralises a set.
-    """
+    """`(counterparty, collateralized)` off a netting set's own CSA fields: the
+    `Credit_Support_Amounts.Counterparty` whose `SurvivalProb` the engine prices the set's CVA on,
+    and the record's reading of whether the set is collateralised (`CSA.collateralised`), where only
+    `'True'` collateralises it."""
     support = deal.get('Credit_Support_Amounts') or {}
     return support.get('Counterparty') or '', spine.package().projections.CSA.collateralised(deal)
 
 
 def xva_document(document, node, counterparty, adjustment='Credit_Valuation_Adjustment'):
-    """A `CreditMonteCarlo` job over the book carrying ONE netting set's subtree, with the one
-    `adjustment` block switched on and the other off; a set's XVA reads two of these (`xva_runs`).
+    """A `CreditMonteCarlo` job over the book carrying ONE netting set's subtree (`around`), with
+    the one `adjustment` block switched on and the other off against the counterparty the SET names;
+    a set's XVA reads two of these (`xva_runs`). A job with the CVA alone on reports the exposure
+    unweighted by survival, which a job with the FVA on would multiply by the counterparty's
+    survival (`CMC_State.scale_survival`).
 
-    The book's market data, calendars, bootstrappers and report currency travel WHOLE - the CVA
-    reads the counterparty's `SurvivalProb` block off them - and three things are decided here: the
-    deal tree becomes that set alone, the calculation becomes a CMC, and each adjustment block is
-    switched on or off against the counterparty the SET names.
-
-    A job with the CVA alone on reports the exposure unweighted by survival, which a job with the
-    FVA on would multiply by the counterparty's survival (`CMC_State.scale_survival`).
-
-    The synthesized fields are a FLOOR: an authored adjustment block keeps every field but
-    `Calculate` and the counterparty. No path count or batching is written, the engine's declared
-    defaults being what a calculation stating neither runs at, and no curve: the engine deflates on
-    the base currency's own and reads a blank risk-free curve as it, so nothing here reads the
-    market.
-
-    THE FVA FUNDS AT THE CURVES THE CALCULATION IT IS HANDED STATES, `Funding_Cost_Interest_Curve`
-    and `Funding_Benefit_Interest_Curve` over its `Risk_Free_Curve`, for every set alike: the book
-    file's own block, under the `calculation` policy's where the desk records (`priced`). A
-    calculation stating no funding curve leaves both blank, which the engine reads as the risk-free
-    curve, and the FVA is exactly 0.0. A set's own `Funding_Rate` is its collateral adjustment's
-    term and no FVA funds at it.
+    The market, calendars, bootstrappers and report currency travel whole, shared and not copied.
+    Each block is the recalc's floor (`XVA_FLOOR`) under the block the calculation states, every
+    authored field kept but `Calculate` and the counterparty; no path count, batching or curve is
+    written, so nothing here reads the market. The FVA funds at the curves the calculation it is
+    handed states (`priced`), never at a set's own `Funding_Rate`, its collateral adjustment's term.
     """
     run = around(document, node)
     # the pin moves on a booking into any set, so one set's plan does not carry it
@@ -5297,32 +5281,24 @@ def exposure(profile):
 
 
 class XvaJob:
-    """One netting set's CVA and FVA as ONE unit of queued work - the runs `xva_runs` composes -
-    and the projection row it lands as.
+    """One netting set's CVA and FVA as ONE unit of queued work - the runs `xva_runs` composes - and
+    the projection row it lands as.
 
-    TWO COLUMNS, ONE UNIT. The row carries both under one `as_of` and one replay tuple, its FVA
-    off the set's funding run and every other column off its credit run (`xva_results`). There is
-    no KVA column, not even a null one:
-    nothing in the engine computes a capital charge, and a null would read as "not run yet" when
-    the fact is "not implemented".
+    TWO COLUMNS, ONE UNIT: the row carries both under one `as_of` and one replay tuple, its FVA off
+    the set's funding run and every other column off its credit run (`xva_results`). No KVA column
+    is filed, not even a null: nothing computes a capital charge, and a null would read as "not run
+    yet". A whole-book recalc queues one of these per set, so a quote or a base valuation asked
+    mid-recalc jumps every set still waiting and the projection fills in row by row.
 
-    PER-SET GRANULARITY IS THE POINT. A whole-book recalc queues one of these per set rather than
-    one run over the lot, so the queue DRAINS between sets: a quote or a base valuation submitted
-    mid-recalc jumps every set still waiting, and the projection fills in row by row.
+    The row is written on completion EITHER WAY: a run that failed, skipped a deal
+    (`utils.run_whole`) or reported a number that is not one (`NOT_A_NUMBER`) lands `failed` in its
+    own words with the factor it wanted under `missing` (`failed`), and the error still travels to
+    the result store.
 
-    The row is written on completion EITHER WAY. A failed run - commonly a counterparty the market
-    data carries no `SurvivalProb` block for - lands `status: 'failed'` with the engine's own
-    wording, and the factor it wanted under `missing` (`failed`), because a
-    desk reads why a number is missing off the same file the numbers are in. The
-    error still travels to the result store, so `/results/{result_id}` is never told otherwise. A
-    run that skipped a deal is a failed run (`utils.run_whole`): a dropped deal must never read as
-    a smaller CVA.
-
-    It holds the set's DOCUMENTS and the bytes of each file they name as its stamp hashed them, and
+    It holds the set's documents and the bytes of each file they name as its stamp hashed them, and
     the worker loads the one over the other onto the executor's long-lived context
     (`ComputeExecutor.session_for`), so nothing parses on the request thread and the runs price the
-    content its id names, whatever the files say by then.
-    """
+    content its id names."""
 
     def __init__(self, documents, reference, terms, result_id, stamp, held):
         self.documents, self.reference = documents, reference
@@ -5374,12 +5350,8 @@ class XvaJob:
         return numbers
 
     def landed(self, result):
-        """The row a run the store ALREADY holds lands as.
-
-        Content addressing makes an identical recalc one execution, so a set whose numbers are
-        already filed is written up from them rather than paid for again - which also keeps a
-        projection whose file was lost one request away from whole rather than one CMC.
-        """
+        """The row a run the store ALREADY holds lands as: a set whose numbers are filed is
+        written up from them rather than run again."""
         if result['status'] != 'done':
             return self.failed(result.get('error'), result.get('missing'))
         return self.row(status='done', **self.adjustments(result['tables'], stored=True),
@@ -5564,15 +5536,10 @@ class IncrementJob:
 
 
 def projection_entry(row, **book):
-    """One row of the XVA view: what the BOOK says the set is now, over what the last RUN said
-    about it. Every field is always present - a never-run set reads `status: 'never run'` with
-    nulls beside it - so a blotter renders one table rather than branching per row.
-
-    A row filed before a column existed is still a row: `fva` is read like every other field, so a
-    CVA-only row reads `done` with a null `fva`, one filed before `currency` a null currency
-    rather than the open book's, and one filed before its exposure null `peaks`. The projection is
-    a mosaic in TIME as well as across sets, and the remedy for a null column is the recalc an old
-    `as_of` takes."""
+    """One row of the XVA view: what the BOOK says the set is now, over what the last RUN said about
+    it, every key present on every row - a never-run set reads `status: 'never run'` with nulls
+    beside it - so a blotter renders one table. A row filed before a column existed reads that
+    column null, and the remedy is the recalc an old `as_of` takes."""
     row = row or {}
     entry = dict({'reference': None, 'deal_path': None, 'counterparty': row.get('counterparty'),
                   'collateralized': row.get('collateralized'), 'note': None, 'held': None,
@@ -5593,59 +5560,21 @@ def recalc_of(reference):
 
 @app.get('/book/xva', summary='The XVA projection - the last run per netting set, as it stands')
 def book_xva_view():
-    """The projection, joined with the book's own set list - the blotter's second data view, and a
-    READ: nothing here runs, and the numbers are as old as their rows say they are.
+    """The projection joined with the book's own set list (`xva_view`), `XvaView`: a READ, so
+    nothing runs, nothing blocks and every number is as old as its row says.
 
-    Netting sets are the instruments. Each entry carries what the book says the set is NOW
-    (`reference`, `deal_path`, `counterparty`, `collateralized`) over what the last run said
-    (`cva`, `fva`, `as_of`, `status` and the replay tuple). A set with no row yet reads `status:
-    'never run'`; a ROW whose set has since left the book carries a null `deal_path` and a `note`
-    rather than being dropped. A recalc still queued or running rides under `recalc`.
+    Each set's row carries what the book says it is now over what its last run said
+    (`projection_entry`): a set never run reads `never run`, a row whose set has left the book a
+    null `deal_path` and a `note`, `moved` why a row's run is not the book as it stands
+    (`moved_since`), `held` and `lacks` what its terms read in the book's market (`terms_read`),
+    `recalc` a recalc still queued or running (`recalc_of`) and `overdue` what its client owes past
+    its due date, null until the book's diary has compiled, which this read queues and never waits
+    on (`overdue`). Beside the rows, `funding` is what the next run funds at (`funded`), `limits`
+    each credit limit held against these rows (`limit_usage`) and `lacks_refused` why the book's
+    calculation would not walk the sets' gaps.
 
-    THE ADJUSTMENTS ARE COLUMNS OF ONE ROW, off one unit of work per set (`XvaJob`), so they share
-    an `as_of` and a replay tuple and can be added without asking whether they were priced on the
-    same market. `fva` is the funding cost less the benefit over the exposure, each the spread of
-    the funding curve the book's calculation states over the risk-free curve, so a book stating
-    neither reads exactly 0.0 on every set, and a set with a margin period of risk reads it at both
-    periods 0 (`xva_runs`). There is no `kva` column and no null one: nothing computes a capital
-    charge, and a null would read as "not recalculated yet".
-
-    STALENESS IS DATA. The rows carry different `as_of` stamps on purpose - that is what a partial
-    recalc means - so the view never blocks, never runs a CMC, and never hides a number's age.
-    `currency` is the one the row's own run reported in, and `peaks` the largest `EE` and each
-    `PFE_<percentile>` the run's exposure profile reached, `{value, day}`. The profile itself is
-    kept on the row and read one set at a time (`/book/xva/{reference}/profile`). `moved` is null
-    where the row's run priced the book as it stands - the plan a recalc asked now would run - and
-    otherwise says so: the day it was run on beside the book's, or that the book has moved since.
-
-    `funding` is `{cost, benefit}`, the two curves a recalc asked NOW would fund its FVA at, null
-    for one its calculation does not state: read as the run reads its calculation (`funded`), the
-    `calculation` policy's block over the book file's own on a desk that records. A row says what
-    its own run cost; this says what the next one funds at. Kept under the poll's key (`polled`).
-    THE VIEW DOES NOT GO DOWN WITH THE POLICY: where the record refuses that calculation - a policy
-    block the engine will not read - the rows answer as ever and `funding` names no curve, the
-    refusal's sentence beside the two nulls under `refused`. The recalc is what refuses.
-
-    `limits` is one entry per legal entity the record's `limits` policy declares a credit limit
-    for (`limit_usage`): the limit, the `usage` these rows' peak exposures add up to against the
-    entity and every entity under it, `clients`, and the `headroom` left. The sums are of the rows
-    this answer carries, so a restated limit reads at once and nothing runs. Empty where none is
-    declared and where the desk keeps no record.
-
-    Each set carries what its terms read in the book's market, `held` and `lacks` (`terms_read`);
-    where the book's calculation refuses the walk of the gaps, each `lacks` is null and
-    `lacks_refused` states the refusal once, the holdings answered all the same.
-
-    `overdue` is what the set's client owes the bank past its due date on the book's day,
-    `{amounts: {currency: amount}, days}`, `days` the oldest in days and `amounts` empty where
-    nothing is (`overdue`): shown beside the exposure and the limit usage, and added to neither.
-    It is null until the book's diary has compiled, which this read queues and never waits on.
-
-    A POLL WITH NOTHING MOVED IS A LOOKUP: the rows, `funding` and the limits are kept on the book
-    under its `poll_key` over the XVA file and the desk's vocabulary (`xva_view`), the overdue
-    money under the book's own once it is read, and each set's `recalc` is read beside them on
-    every poll.
-    """
+    A poll with nothing moved is a lookup (`xva_polled`), the overdue money kept under the book's
+    own poll key once read and each set's `recalc` read on every poll."""
     view, owed = xva_polled(), polled(live_book(), 'overdue', overdue)
     sets = [dict(entry, recalc=recalc_of(entry['reference']), overdue=None if owed is None else
                  owed.get(entry['reference'], {'amounts': {}, 'days': None}))
