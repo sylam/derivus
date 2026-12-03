@@ -168,6 +168,13 @@ with no model or no live deal; a node whose `Object` names no type, by walk posi
 `::test_a_book_carrying_an_unnamed_deal_names_it_rather_than_dying`,
 `::test_a_quote_for_a_client_the_book_never_opened_refuses_at_the_ask`.
 
+A call whose arguments do not read, one left out or stated as what it does not take, runs nothing
+and is refused naming each, any name the tool does not take, and every argument the tool takes with
+what it is, read off the tool's own input schema (`DeskServer.call_tool`), where the framework
+answers its validator's dump. A name the tool does not take is named only there: a call that
+otherwise reads runs without it. **Held by**
+`test_a_call_whose_arguments_do_not_read_is_refused_naming_each_and_what_it_takes`.
+
 ### A recorded desk books through these tools
 
 Under `DV_SPINE_HOME` a booking also needs a signed `quantity` (the position change in units of the

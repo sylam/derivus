@@ -1977,6 +1977,29 @@ def test_an_amendment_naming_a_field_its_type_does_not_declare_is_an_answer_nami
     assert mcp_server.amend_deal('0', {'Amount': 500_000.0}, reference='CF1')['written'] is True
 
 
+def test_a_call_whose_arguments_do_not_read_is_refused_naming_each_and_what_it_takes(book):
+    """A tool called as a host calls it, with an argument left out, one stated as what it does not
+    take, or one it does not take, answers a refusal naming each and every argument the tool takes
+    with what it is, and nothing runs: the calculations stand as they were.
+
+    Killing mutation: `MCP` a plain `MCPServer` again, which answers `2 validation errors for
+    configure_calculationArguments ... Input should be a valid dictionary [type=dict_type ...`.
+    """
+    before = mcp_server.describe_calculations()
+    with pytest.raises(ToolError) as misnamed:
+        asyncio.run(mcp_server.MCP.call_tool('configure_calculation', {'calculation': 'Desk CVA'}))
+    assert str(misnamed.value) == (
+        'configure_calculation was not called as it reads, so nothing was done: name is not '
+        'stated; calculation is text where it takes an object or null. It takes name (text), '
+        'calculation (an object or null, optional)')
+    with pytest.raises(ToolError) as bare:
+        asyncio.run(mcp_server.MCP.call_tool('describe_calculation_type', {'calc': 'XVA'}))
+    assert str(bare.value) == (
+        'describe_calculation_type was not called as it reads, so nothing was done: name is not '
+        'stated; calc is not one it takes. It takes name (text)')
+    assert mcp_server.describe_calculations() == before
+
+
 def test_a_failure_the_service_has_no_refusal_for_reaches_a_model_as_its_type_and_message(book):
     """The service's 500 for a request no verb refuses carries the exception's type and message,
     and the tool error a model reads relays them, where it once relayed `Internal Server Error`.

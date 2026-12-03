@@ -173,7 +173,65 @@ def orientation(recording):
     return INSTRUCTIONS + '\n\n' + RECORD if recording else INSTRUCTIONS
 
 
-MCP = MCPServer('derivus', instructions=orientation(True))
+#: What an argument's JSON Schema type takes, said once and in the plural for a list's items.
+TAKES = {'string': ('text', 'text'), 'object': ('an object', 'objects'),
+         'array': ('a list', 'lists'), 'number': ('a number', 'numbers'),
+         'integer': ('a whole number', 'whole numbers'), 'boolean': ('true or false', 'booleans'),
+         'null': ('null', 'nulls')}
+
+
+def takes(schema):
+    """What one argument's schema takes, in words: `an object or null`, `a list of objects`."""
+    said = []
+    for option in schema.get('anyOf', [schema]):
+        items = option.get('items', {}).get('type')
+        said.append(TAKES.get(option.get('type'), ('a value',))[0] + (
+            ' of ' + TAKES[items][1] if items in TAKES else ''))
+    return ' or '.join(said)
+
+
+def stated_as(value):
+    """What a call stated an argument as, in the words `takes` uses."""
+    if isinstance(value, bool) or value is None:
+        return {True: 'true', False: 'false', None: 'null'}[value]
+    kinds = ((str, 'text'), (dict, 'an object'), (list, 'a list'), ((int, float), 'a number'))
+    return next((word for kind, word in kinds if isinstance(value, kind)), 'a value')
+
+
+class DeskServer(MCPServer):
+    """The MCP server, answering a call whose arguments do not read as a refusal a model acts on."""
+
+    async def call_tool(self, name, arguments, context=None):
+        """The tool's answer; where its arguments do not read, nothing runs and the refusal names
+        each argument left out or stated as what it does not take, each name the tool does not
+        take, and every argument it takes with what each is, the framework's being its
+        validator's dump."""
+        try:
+            return await super().call_tool(name, arguments, context)
+        except ToolError as error:
+            misread = getattr(error.__cause__, 'errors', None)
+            if type(error) is not ToolError or not callable(misread):
+                raise
+            schema = next(t.input_schema for t in await self.list_tools() if t.name == name)
+            properties, required = schema.get('properties', {}), schema.get('required', ())
+            said = {}
+            for wrong in misread():
+                key = str(wrong['loc'][0])
+                said.setdefault(key, '{} is not stated'.format(key) if wrong['type'] == 'missing'
+                                else '{} is {} where it takes {}'.format(
+                                    key, stated_as(arguments.get(key)),
+                                    takes(properties.get(key, {}))))
+            said.update((key, '{} is not one it takes'.format(key))
+                        for key in arguments if key not in properties)
+            signature = ', '.join(
+                '{} ({}{})'.format(key, takes(spec), '' if key in required else ', optional')
+                for key, spec in properties.items())
+            refusal = '{} was not called as it reads, so nothing was done: {}. It takes {}'.format(
+                name, '; '.join(said.values()), signature or 'nothing')
+            raise ToolError(refusal) from error.__cause__
+
+
+MCP = DeskServer('derivus', instructions=orientation(True))
 READ_ONLY = ToolAnnotations(read_only_hint=True)
 
 SERVICE = None
