@@ -3900,21 +3900,23 @@ def explaining(first, last, document):
     positions on the end's close for the levels their factors stand at there, and the start's
     close rolled onto the end's day at its own quotes - the day moved, every curve re-authored on it
     and, where the book declares a bootstrapper, the market re-bootstrapped, as `POST /book/date`
-    rolls a book. Each close's job reads the files its marks run read (`spine.reading`)."""
+    rolls a book. Each close's job reads the files its marks run read (`spine.reading`) and the
+    record where its marks stand - the start at its `lsn`, the end and the roll at the end's, the
+    head a live end was read at - so a struck window's explain never moves."""
     def run(quantities):
         key = content_hash({'start': first['job'], 'end': last.get('job') or risk_etag(document),
-                            'quantities': quantities})
+                            'quantities': quantities, 'lsn': [first['lsn'], last['lsn']]})
         kept = live_book().explains.get(key)
         if kept is None:
             terms = PnL.held_terms(document, set(quantities))
             start, ending = first['document'], last.get('document') or document
             reading = spine.reading(start, first['files'])
             opening = held_job(start, terms, quantities)
-            opened, note = sensed(opening, reading)
+            opened, note = sensed(opening, reading, first['lsn'])
             closed, _ = sensed(held_job(ending, terms, quantities),
-                               spine.reading(ending, last.get('files')))
+                               spine.reading(ending, last.get('files')), last['lsn'])
             kept = live_book().explains.put(key, (opened, closed, carried(
-                opening, last['day'], reading), note))
+                opening, last['day'], reading, last['lsn']), note))
         return kept
 
     return run
@@ -3930,30 +3932,30 @@ def held_job(market, terms, quantities):
     return job
 
 
-def sensed(job, reading):
-    """`(valued, note)` - `job` valued with first-order sensitivities, in the quotes its factors
-    are built from where they refit (`quote_run`): its value, `{block, quote, value, level}`
-    per quote, the factors those stand for, and `{factor, tenor?, value, level}` per factor.
-    `reading` makes the contexts it loads on (`spine.reading`)."""
+def sensed(job, reading, lsn):
+    """`(valued, note)` - `job` compiled as the record stood at `lsn` and valued with first-order
+    sensitivities, in the quotes its factors are built from where they refit (`quote_run`): its
+    value, `{block, quote, value, level}` per quote, the factors those stand for, and `{factor,
+    tenor?, value, level}` per factor. `reading` makes the contexts it loads on (`spine.reading`)."""
     run = spine.compiled_job(dict(job, Calc=dict(job['Calc'], Calculation=dict(
-        job['Calc']['Calculation'], Greeks='First'))), strict=False, folds=folds())
+        job['Calc']['Calculation'], Greeks='First'))), lsn=lsn, strict=False, folds=folds())
     out, quotes, quoted, note = quote_run(run, reading)
     gradient = out['Results'].get('Greeks_First')
     return {'value': sum(PnL.unit_marks(as_json(out['Results'])).values()), 'quotes': quotes,
             'quoted': quoted, 'greeks': [] if gradient is None else greek_rows(gradient)}, note
 
 
-def carried(job, day, reading):
-    """What `job` is worth rolled onto `day` at its own quotes, as `POST /book/date` rolls a book;
-    refused in the bootstrap's own words where that complains. `reading` makes the contexts it
-    loads on (`spine.reading`)."""
+def carried(job, day, reading, lsn):
+    """What `job` is worth rolled onto `day` at its own quotes, as `POST /book/date` rolls a book,
+    compiled as the record stood at `lsn`; refused in the bootstrap's own words where that
+    complains. `reading` makes the contexts it loads on (`spine.reading`)."""
     rolled = deepcopy(job)
     write, outcome = curve_edit(rolled, {}, read_stamp(day), stated=True, reading=reading)
     if not write:
         raise ValueError('the start would not roll onto {}: {}'.format(
             day, '; '.join(outcome['refused'])))
-    _, out = utils.run_whole(
-        load(spine.compiled_job(rolled, strict=False, folds=folds()), reading()).run_job)
+    _, out = utils.run_whole(load(spine.compiled_job(
+        rolled, lsn=lsn, strict=False, folds=folds()), reading()).run_job)
     return sum(PnL.unit_marks(as_json(out['Results'])).values())
 
 

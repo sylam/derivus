@@ -472,6 +472,45 @@ def test_the_explain_reads_the_market_in_the_quotes_its_curve_is_built_from(reco
     assert abs(explain['residual']) < 1e-2 * abs(explain['market']), 'second order in the move'
 
 
+#: An up-and-out call on the equity watching one day inside the first window.
+WATCHING = {'Object': 'EquityBarrierOption', 'Reference': 'EQ-UO', 'Currency': 'USD',
+            'Payoff_Currency': 'USD', 'Equity': 'EQ', 'Dividends': 'EQ', 'Discount_Rate': 'USD',
+            'Equity_Volatility': 'EQ', 'Buy_Sell': 'Buy', 'Option_Type': 'Call',
+            'Strike_Price': 100.0, 'Units': 1.0, 'Cash_Rebate': 0.0,
+            'Expiry_Date': START + pd.DateOffset(years=1), 'Barrier_Type': 'Up_And_Out',
+            'Barrier_Price': 115.0, 'Barrier_Monitoring_Frequency': pd.DateOffset(days=0),
+            'Barrier_Dates': [[pd.Timestamp('2024-06-30'), '']]}
+
+
+def test_a_struck_window_s_explain_never_moves_and_a_live_one_reads_the_print_standing(recorded,
+                                                                                      desk):
+    """A STRUCK DAY NEVER MOVES, ITS EXPLAIN INCLUDED. An up-and-out call watching a day inside a
+    window marked at both ends, its print below the barrier; the print is restated above it after
+    the end's close, and the service started again. The struck window's explain is the same to the
+    bit, its residual included: each close's runs compile the record where its marks stand. The
+    window ending live reads the restated print: the start rolled onto the book's day is knocked
+    out, so its carry is all the start was worth.
+
+    Killing mutation: the struck window's runs compiled at the record's head, which reads the
+    restated print into the roll - a carry of -9.38 where its marks moved -3.01, 6.37 left over.
+    """
+    designated(recorded)
+    booked(WATCHING, 1.0, 'EXEC-UO', BOOK + '/FX', 5.0)
+    closed_and_marked()
+    rolled(desk, END, 18.5)
+    watched = pd.Timestamp('2024-06-30')
+    observe(recorded, 108.0, index=INDEX, date=watched)
+    closed_and_marked()
+    struck = between('2024-06-28', '2024-07-01', explain=True)['explain']
+    observe(recorded, 120.0, index=INDEX, date=watched)
+    service.BOOK = service.Book(str(desk))
+    assert between('2024-06-28', '2024-07-01', explain=True)['explain'] == struck
+    live = between('2024-06-28', explain=True)
+    (held,) = live['rows']
+    assert live['explain']['carry'] == pytest.approx(-held['value_start'], rel=1e-9), \
+        'the live window did not read the restated print'
+
+
 #: A rand strip paying a coupon on the second marked day, on the day lived after the last marks,
 #: and a year on.
 STRIP_COUPONS = {'Object': 'CFFixedListDeal', 'Reference': 'CFL', 'Currency': 'ZAR',

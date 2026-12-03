@@ -1296,8 +1296,13 @@ price leaves the basis unknown, never zero. **Held by**
 - what nobody can know is named under `unknown`, and a total over it is null.
 
 `explain` splits it into carry, market (factor moves times the start's sensitivities, per quote) and
-residual. **Held by**
+residual. Its runs compile the record where each close's marks stand (`service.explaining`): the
+start at its `lsn`, the end and the start rolled onto the end's day at the end's, which for a live
+end is the head it was read at. So a struck window's explain never moves, a print restated after
+its end is read by the windows ending after the restatement, and a live window reads the print
+standing. **Held by**
 `test_pnl.py::test_the_book_makes_its_marks_move_plus_its_cash_and_a_month_is_its_days`,
+`::test_a_struck_window_s_explain_never_moves_and_a_live_one_reads_the_print_standing`,
 `::test_a_payment_on_a_marked_day_is_that_day_s_cash_and_out_of_its_marks`,
 `::test_money_nobody_can_place_is_named`,
 `::test_a_settlement_eight_business_days_late_is_matched_to_the_row_it_settles`,
