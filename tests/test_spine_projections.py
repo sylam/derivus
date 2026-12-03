@@ -454,7 +454,7 @@ def test_restatements_filed_naming_nothing_they_replaced_still_read(tmp_path):
                     'values_hash': log.store.put(values[n]), 'solved': {'strike': 1.0},
                     'edge': 125.0 + n}),
         ('state', 'status_transition',
-         lambda n: {'subject': state, 'status': ('pending', 'held')[n]}),
+         lambda n: {'subject': state, 'status': ('pending', 'acknowledged')[n]}),
         ('movement', 'status_transition',
          lambda n: {'subject': paid, 'status': 'settled', 'amount': 1250.0 - n, 'asset': 'USD',
                     'kind': 'payment', 'reference': 'PAY-1'}),
