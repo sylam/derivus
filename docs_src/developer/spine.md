@@ -1197,6 +1197,13 @@ of the start's job and the end's (`sensed`, `rolled`, the maker threaded through
 
 `ComputeExecutor.submit` asks before anything runs: `mark` over its book for a standing run,
 `validate` over the book or a node under it otherwise; a refusal files a denial and queues nothing.
+A result is read as its job was asked (`service.kept_result`): the seat a read of a result, its
+table or its job names or proves is admitted in the lane and over the book its job was queued
+under, a read naming none on a desk checking no token being answered. The store keeps a result a
+replay tuple names while the service runs, rows and marks citing it, and of an act's - a job
+stating none - the latest `service.ACTS` read (`ComputeExecutor.filed`). **Held by**
+`test_spine_engine.py::test_a_result_is_read_by_a_seat_the_queue_would_run_its_job_for`,
+`::test_an_act_s_result_is_kept_among_the_latest_acts_and_a_run_s_while_the_service_runs`.
 A posted job is asked that question before it is loaded or compiled - `/execute` in its own lane,
 `/validate`, `/describe` and `/prepare` as a what-if - so a seat refused costs the box nothing and
 a job it could not load is its refusal, never the document's. The reads that value on the

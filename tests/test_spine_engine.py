@@ -5594,6 +5594,69 @@ def test_the_poll_paths_own_jobs_are_admitted_under_the_deployments_seat(recorde
     assert verify_home(recorded)['events'] == head(recorded)
 
 
+def test_a_result_is_read_by_a_seat_the_queue_would_run_its_job_for(recorded, desk):
+    """A RESULT IS READ AS ITS RUN WAS ASKED. On a recording desk under a capabilities document the
+    desk's seat runs a what-if of the book; a stranger holding nothing there reads neither its
+    summary, its table nor its job, each refused in the record's words with a denial of the
+    what-if landed, while the desk's seat reads all three.
+
+    Killing mutation: the result read with no seat asked (`kept_result` admitting nobody), where
+    the stranger reads the numbers.
+    """
+    entitle(recorded, [(ACTOR, verb, '*') for verb in ('validate', 'book', 'mark', 'admin')])
+    submitted = CLIENT.post('/book/price', json={'actor': ACTOR}).json()
+    assert drained(submitted)['status'] == 'done'
+    for read in ('/results/{}', '/results/{}/mtm', '/results/{}/job'):
+        path = read.format(submitted['result_id'])
+        own = CLIENT.get(path, params={'actor': ACTOR})
+        assert own.status_code == 200, (read, own.text)
+        refused = CLIENT.get(path, params={'actor': STRANGER})
+        assert refused.status_code == 422, (read, refused.text)
+        assert refused.json()['code'] == 'not_granted', refused.text
+        assert facts(recorded, 'capability_denied')[-1][2]['subject'] == STRANGER
+
+
+#: A three-month straddle on a million dollars about the spot, which solves nothing.
+STRADDLE = {'pair': 'USDZAR', 'expiry': '3M', 'notional': AMOUNT, 'notional_currency': 'USD',
+            'strike': USDZAR}
+
+
+def test_an_act_s_result_is_kept_among_the_latest_acts_and_a_run_s_while_the_service_runs(
+        unrecorded, quoting):
+    """THE RESULTS A CLOCK NAMES ARE KEPT BY COUNT. A what-if of the book is filed under the
+    numbers it reproduces, its job documents beside it; a straddle quoted is an act, filed under
+    the moment it was asked. Once as many acts again as the store keeps are quoted and read, the
+    first quote's result answers a 404 saying it is not kept, while the last quote's and the
+    what-if's read as they did; once as many runs of the book again as it keeps the jobs of have
+    run, the what-if's job answers that 404 and its result still reads.
+
+    Killing mutations: no act dropped, where the first quote still reads; a run's result dropped
+    as an act's is, where the what-if no longer reads; the jobs kept without a bound, where the
+    what-if's job still reads.
+    """
+    def asked(path, **body):
+        submitted = CLIENT.post(path, content=dump(body), headers=JSON).json()
+        assert drained(submitted)['status'] == 'done', submitted
+        return submitted['result_id']
+
+    def read(path, result_id):
+        return CLIENT.get(path.format(result_id))
+
+    priced = asked('/book/price')
+    first = asked('/book/structure', structure='Straddle', params=STRADDLE)
+    last = [asked('/book/structure', structure='Straddle', params=STRADDLE)
+            for _ in range(service.ACTS)][-1]
+    gone = read('/results/{}', first)
+    assert gone.status_code == 404 and 'is not kept' in gone.json()['detail'], gone.text
+    assert [read('/results/{}', ran).status_code for ran in (last, priced)] == [200, 200]
+    assert read('/results/{}/job', priced).status_code == 200
+    for k in range(service.RAN):
+        asked('/book/price', deal=dict(CASHFLOW, Reference='CF-{}'.format(k), Amount=AMOUNT + k))
+    gone = read('/results/{}/job', priced)
+    assert gone.status_code == 404 and 'is not kept' in gone.json()['detail'], gone.text
+    assert read('/results/{}', priced).status_code == 200
+
+
 def test_the_consolidated_risk_and_the_explain_ask_the_queue_s_question(recorded, desk):
     """THE TWO READS THAT VALUE ON THE REQUEST THREAD ASK WHAT THE QUEUE ASKS. `/book/risk` values
     the book on a miss and `/book/pnl?explain=` three times, neither through the queue, so each

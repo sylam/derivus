@@ -66,7 +66,7 @@ import shutil
 import threading
 import time
 
-from collections import Counter, namedtuple
+from collections import Counter, OrderedDict, namedtuple
 from copy import deepcopy
 from functools import reduce
 from itertools import count, islice
@@ -361,6 +361,13 @@ def missing_factor(error):
     return cause.factor if isinstance(cause, utils.MissingFactor) else None
 
 
+#: How many settled acts' results the store keeps, the least recently read dropped first: an act - a
+#: tick, a quote, a set-up - is read by the caller it answered, and a ticking desk files one a beat.
+ACTS = 64
+#: How many runs of the book the store keeps the job documents of (`result_job`), likewise.
+RAN = 64
+
+
 class ComputeExecutor:
     """One worker thread over one priority queue, and the result store it alone writes.
 
@@ -379,7 +386,11 @@ class ComputeExecutor:
     arrival after the result is published finds `done` and attests on its own thread.
 
     A stored result holds the run's tables under `tables`, keyed by path - what the two result
-    endpoints project, one serving their shapes and the other one table a page at a time.
+    endpoints project, one serving their shapes and the other one table a page at a time. A result
+    a replay tuple names is kept while the service runs, rows and marks citing it; one whose job
+    states none is an act's - a tick, a quote, a set-up - asked for by the caller it answered, and
+    the latest `ACTS` read are kept, a settled one dropped past them. Each result keeps the lane
+    and book its job was queued under, which a reader is admitted by (`kept_result`).
 
     It also keeps the xVA tab's long-lived context (`session_for`), which its worker alone
     touches.
@@ -387,11 +398,14 @@ class ComputeExecutor:
 
     def __init__(self):
         self.results = {}
+        # result_id -> `(lane, book)` its job was queued under, and the acts' ids, least recently
+        # read first
+        self.asked, self.acts = {}, OrderedDict()
         # result_id -> the STANDING submission that coalesced onto a run still in flight, held
         # until `finish` attests it
         self.standing = {}
         # result_id -> the job documents a run of the book loaded (`Job.ran`), for `result_job`
-        self.ran = {}
+        self.ran = utils.LRUCache(RAN)
         # the recalc in flight per netting set, `{Reference: result_id}`, as `POST /book/xva`
         # queued it: the queue's, so a book served anew still reads it (`recalc_of`)
         self.xva_pending = {}
@@ -440,10 +454,13 @@ class ComputeExecutor:
         # writer, so a refusal appending its denial from inside would close the cycle
         spine.admit(job.lane, job.actor, job.book)
         with self.lock:
-            if job.ran is not None:
-                self.ran.setdefault(job.result_id, job.ran)
+            if job.ran is not None and self.ran.get(job.result_id) is None:
+                self.ran.put(job.result_id, job.ran)
             if job.result_id not in self.results:
                 self.results[job.result_id] = {'status': 'queued'}
+                self.asked[job.result_id] = job.lane, job.book
+                if not job.replay:
+                    self.acts[job.result_id] = None
                 self.queue.put((cost, next(self.arrival), job, MARKING.get()))
             elif attests(job) and self.results[job.result_id]['status'] in ('queued', 'running'):
                 # first standing declaration wins - one run, one attestation
@@ -451,8 +468,25 @@ class ComputeExecutor:
             return self.results[job.result_id]['status']
 
     def result(self, result_id):
+        """The result filed under `result_id`, None where none is kept - an act's now the most
+        recently read."""
         with self.lock:
+            if result_id in self.acts:
+                self.acts.move_to_end(result_id)
             return self.results.get(result_id)
+
+    def dropped(self, result_id):
+        """`result_id` dropped from the store and everything kept beside it - under the lock."""
+        for kept in (self.results, self.asked, self.acts):
+            kept.pop(result_id, None)
+
+    def filed(self, result_id, result):
+        """`result` filed under `result_id`, and the settled acts read least recently dropped past
+        `ACTS` - under the lock."""
+        self.results[result_id] = result
+        done = [act for act in self.acts if self.results[act]['status'] in ('done', 'error')]
+        for act in done[:max(len(self.acts) - ACTS, 0)]:
+            self.dropped(act)
 
     def forget(self, result_id):
         """Drop a stored result so the next submission of it RUNS again.
@@ -464,7 +498,7 @@ class ComputeExecutor:
         """
         with self.lock:
             if (self.results.get(result_id) or {}).get('status') == 'error':
-                del self.results[result_id]
+                self.dropped(result_id)
 
     def note(self, result_id, **fields):
         """Add to a stored result from another thread. Answers the result as it now stands.
@@ -509,7 +543,7 @@ class ComputeExecutor:
                 owed = job
             if attests(owed):
                 result['attested'] = attested(attest(owed, canonical_result()))
-            self.results[job.result_id] = result
+            self.filed(job.result_id, result)
             return result
 
     def work(self):
@@ -535,8 +569,8 @@ class ComputeExecutor:
                 with self.lock:
                     # a run that produced nothing attests nothing, and the promotion goes with it
                     self.standing.pop(job.result_id, None)
-                    self.results[job.result_id] = {'status': 'error', 'error': str(error),
-                                                   'missing': missing_factor(error)}
+                    self.filed(job.result_id, {'status': 'error', 'error': str(error),
+                                               'missing': missing_factor(error)})
             self.queue.task_done()
 
 
@@ -1023,8 +1057,27 @@ def executed(job, book):
     return answer
 
 
+#: What a read of a result the store does not keep is told (`ComputeExecutor`).
+NOT_KEPT = ('result {} is not kept here: the results of the latest {} acts - a tick, a quote, a '
+            'set-up - are kept and of every other run while the service runs, so ask for it again')
+
+
+def kept_result(result_id, actor):
+    """The result filed under `result_id`, the seat the read names or proves (`spine.reader`)
+    admitted as the queue admitted its job (`spine.admit`) - a read naming none on a desk checking
+    no token is answered - or the 404 saying it is not kept."""
+    result = EXECUTOR.result(result_id)
+    if result is None:
+        raise HTTPException(404, NOT_KEPT.format(result_id, ACTS))
+    seat = spine.reader(actor) if spine.configured() else None
+    if seat is not None:
+        lane, book = EXECUTOR.asked.get(result_id, (None, None))
+        spine.admit(lane, seat, book)
+    return result
+
+
 @app.get('/results/{result_id}', summary='Status, the replay tuple, and the shape of each table')
-def results(result_id: str):
+def results(result_id: str, actor: str = None):
     """`queued` / `running` while it waits, then the run's SUMMARY: the replay tuple its numbers
     reproduce from, and every table it produced named with its row count and column labels.
 
@@ -1036,9 +1089,7 @@ def results(result_id: str):
     (`ComputeExecutor.progressed`), so one poll loop serves a cell that wants a number and a screen
     that wants a bar.
     """
-    result = EXECUTOR.result(result_id)
-    if result is None:
-        raise HTTPException(404, 'Unknown result {}'.format(result_id))
+    result = kept_result(result_id, actor)
     tables = result.get('tables')
     return result if tables is None else dict(
         result, tables={name: shape(table) for name, table in tables.items()})
@@ -1087,25 +1138,27 @@ class ResultJob(Answer):
 
 
 @app.get('/results/{result_id}/job', summary='The job a run of the book loaded, standing alone')
-def result_job(result_id: str):
+def result_job(result_id: str, actor: str = None):
     """`{result_id, jobs}` - the job documents the run filed under `result_id` loaded, in the
     order it ran them: a valuation of the book or a credit charge asked of it, or one netting set's
     XVA recalc, whose set with a margin period of risk runs twice and reads its FVA off the second
     (`xva_results`). Each is the job as it ran - compiled from the record, the calculation policy
     and the collateral balances written in (`priced`) - and stands alone (`standalone`), so loaded
     into the engine with nothing else it prices the result's numbers. 404 for a run whose job this
-    service holds none of: a job a seat posted whole is its own document already."""
+    service holds none of: a job a seat posted whole is its own document already, and the latest
+    `RAN` runs' are kept."""
+    kept_result(result_id, actor)
     ran = EXECUTOR.ran.get(result_id)
     if ran is None:
-        raise HTTPException(404, 'no job of result {} is held here - the jobs the book\'s own runs '
-                                 'loaded are held while the service runs: run it again to have '
-                                 'its job'.format(result_id))
+        raise HTTPException(404, 'the job of result {} is not kept here: the job documents of the '
+                                 'latest {} runs of the book are kept, so run it again to have '
+                                 'its job'.format(result_id, RAN))
     return {'result_id': result_id, 'jobs': [standalone(job) for job in ran]}
 
 
 @app.get('/results/{result_id}/{table:path}', summary='One table of a finished run, paged')
 def table(result_id: str, table: str, offset: int = 0, limit: int = None, width: int = None,
-          format: str = None):
+          format: str = None, actor: str = None):
     """One table, a page at a time: `rows` is the whole table's count, `data` is the rows from
     `offset` on, `limit` caps how many of them travel and `width` how many leading columns, which
     `columns` then names. The default is the whole table. `format=csv` answers the same page as
@@ -1115,8 +1168,8 @@ def table(result_id: str, table: str, offset: int = 0, limit: int = None, width:
     The name is the path `/results/{result_id}` published, so a table inside a group is fetched as
     `cashflows/ZAR`. An offset past the end is an empty page, not an error.
     """
-    result = EXECUTOR.result(result_id)
-    if result is None or table not in result.get('tables', {}):
+    result = kept_result(result_id, actor)
+    if table not in result.get('tables', {}):
         raise HTTPException(404, 'Unknown table {} of result {}'.format(table, result_id))
     found = result['tables'][table]
     rows, index, _ = rows_of(found)

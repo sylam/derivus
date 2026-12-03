@@ -672,6 +672,13 @@ values_hash, engine_version, seed, quasi_seed)`. Submitting the same job twice r
 re-running — while it is still queued, while it is running, and after it has finished — so dedupe
 and retry-idempotency are one feature, and two clients patching to the same market share a result.
 
+**What is kept.** A result is kept while the service runs, but an act's - a tick, a quote, a set-up,
+a verification, a fit, a diary: a job stating no replay tuple, read by the caller it answered - of
+which the latest 64 read are kept, a settled one dropped past them; the job documents a run of the
+book loaded likewise. A result not kept answers `404` saying so: ask for it again. On a desk
+keeping a record the seat a read names or its token proves is admitted as the queue admitted the
+job, so a seat the queue would refuse is refused the result, its denial filed.
+
 **Never the whole cube.** A `done` result is a SUMMARY: the five replay coordinates, the run's
 `Stats` under `stats`, and every table the run produced named with its row count and column labels;
 a queued or running one carries its `progress`, `{done, total, note}`, where the job reports one. No
