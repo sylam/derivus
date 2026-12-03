@@ -4852,8 +4852,9 @@ def book_worklist(actor: str = None):
 
     def called(call):
         # a call nobody can work out is listed with what is not known, never dropped
-        return dict(row('call', '{} {}s {:.2f} {}'.format(
-            call['agreement'], call['direction'], abs(call['call']), call['currency'])
+        return dict(row('call', '{} {}s {}'.format(call['agreement'], call['direction'],
+                                                   spine.package().verbs.money(
+                                                       abs(call['call']), call['currency']))
             if call['direction'] else '{}: the call is not known - {}'.format(
                 call['agreement'], '; '.join(entry['what'] for entry in call['unknown'])),
             call['agreement'], marks[day]['lsn'], day), amount=call['call'],

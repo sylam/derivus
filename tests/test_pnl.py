@@ -2417,6 +2417,9 @@ def test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement(r
             for row in worklist()['calls']] == [
         ('CSA-A', a['call'], 'USD', ['collateral', 'margin']),
         ('CSA-B', b['call'], 'ZAR', ['collateral', 'margin'])]
+    assert [row['what'] for row in worklist()['calls']] == [
+        'CSA-A calls ' + verbs.money(a['call'], 'USD'),
+        'CSA-B posts ' + verbs.money(-b['call'], 'ZAR')], 'a call states its money its own way'
 
     risk = CLIENT.get('/book/risk').json()
     cached = service.BOOK.risk_cache.get(risk['etag'])
