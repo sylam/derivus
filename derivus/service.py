@@ -1857,17 +1857,18 @@ def save_calculation(request: dict):
     name = str(request.get('name') or '').strip()
     if not name:
         raise HTTPException(422, 'a calculation is saved under a name - name it')
-    saved = read_calculations()
-    calculation = request.get('calculation')
-    if calculation is None:
-        saved.pop(name, None)
-    else:
-        try:
-            judge_calculation(calculation, calculation)
-        except ValueError as error:
-            return {'written': False, 'name': name, 'refused': [str(error)]}
-        saved[name] = calculation
-    write_desk_file(CALCULATIONS_FILE, {'calculations': saved})
+    with DESK_LOCK:
+        saved = read_calculations()
+        calculation = request.get('calculation')
+        if calculation is None:
+            saved.pop(name, None)
+        else:
+            try:
+                judge_calculation(calculation, calculation)
+            except ValueError as error:
+                return {'written': False, 'name': name, 'refused': [str(error)]}
+            saved[name] = calculation
+        write_desk_file(CALCULATIONS_FILE, {'calculations': saved})
     return {'written': True, 'name': name, 'calculations': saved}
 
 
@@ -7522,6 +7523,11 @@ def keep_seed():
     return backup
 
 
+#: Held over a read, edit and write of one of the desk's own files, so edits landing together each
+#: keep the others'. The process's and not a book's (`Book.lock`): the files outlive a book served.
+DESK_LOCK = threading.Lock()
+
+
 def write_desk_file(name, document):
     """One of the desk's own JSON documents at `name` under `DV_HOME` (`write_file`), its folder
     created on first use. Answers where it landed."""
@@ -7555,13 +7561,14 @@ def book_securities_entry(request: dict):
         raise HTTPException(422, 'a vocabulary entry is named by its `block` and its `key`, so '
                                  'nothing is written - the Securities screen reads back the '
                                  'entries this desk carries')
-    try:
-        seed, candidates = seed_entry(block, key, request.get('entry'))
-    except (BloombergFXError, ValueError) as error:
-        raise HTTPException(422, str(error))
-    backup = keep_seed()
-    return {'written': True, 'block': block, 'key': key, 'candidates': candidates,
-            'backup': backup, 'seed': write_desk_file('seed.json', seed)}
+    with DESK_LOCK:
+        try:
+            seed, candidates = seed_entry(block, key, request.get('entry'))
+        except (BloombergFXError, ValueError) as error:
+            raise HTTPException(422, str(error))
+        backup = keep_seed()
+        return {'written': True, 'block': block, 'key': key, 'candidates': candidates,
+                'backup': backup, 'seed': write_desk_file('seed.json', seed)}
 
 
 def scoped_map(mapped, block, key, securities):

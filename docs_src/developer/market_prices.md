@@ -303,10 +303,13 @@ stamps as on the book's (`vocabulary_files`), so a fit asked again under another
 the map (`$DV_HOME/security_map.json`) is what a terminal verified, beside a `rejected` ledger
 verification re-asks, a rejection being one day's answer; `used` joins each curve row to that
 evidence. A map of another schema, or an entry without its evidence, is refused saying so and never
-where the map sits (`security_map.load`). **Held by**
+where the map sits (`security_map.load`). An entry written to the seed, as a calculation saved under
+a name, reads, edits and writes its file under the one lock over the desk's files (`DESK_LOCK`), so
+edits landing together each keep the others'. **Held by**
 `test_service.py::test_a_vocabulary_entry_is_merged_kept_and_refused_by_name`,
 `test_service.py::test_a_map_of_another_schema_is_refused_without_saying_where_it_sits`,
 `test_bloomberg_discover.py::test_a_map_entry_without_evidence_is_refused_by_name`,
+`test_service.py::test_edits_of_the_desks_files_landing_together_each_keep_the_others`,
 `test_cross_spot_model.py::test_both_spellings_of_one_pair_calibrate_to_one_law`,
 `test_service.py::test_a_calibration_asked_again_under_another_leverage_prior_is_a_second_fit`,
 `test_service.py::test_a_set_up_reads_the_curve_its_own_seed_verified`,

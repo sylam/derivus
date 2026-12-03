@@ -3873,6 +3873,40 @@ def test_a_vocabulary_entry_is_merged_kept_and_refused_by_name(vocabulary):
     assert not [name for name in removed['candidates'] if name.startswith('GATE')]
 
 
+def test_edits_of_the_desks_files_landing_together_each_keep_the_others(vocabulary):
+    """A desk file is read, edited and written whole, so edits landing at once each keep the
+    others': eight calculations saved under eight names and eight curves entered in the seed, each
+    from its own thread and all released together, stand in the files afterwards beside the
+    thousand calculations the desk already kept, which make each save's read and write long enough
+    for the eight to meet.
+
+    Killing mutation: the desk-file lock dropped from either verb, so an edit meets another's write
+    half-way and fails, or writes the file back without what the other wrote.
+    """
+    vocabulary.mkdir()
+    kept = {'kept{}'.format(n): {'Object': 'BaseValuation'} for n in range(1000)}
+    (vocabulary / 'calculations.json').write_text(json.dumps({'calculations': kept}))
+    names = ['SEAT{}'.format(n) for n in range(8)]
+    asks = [('/calculations', {'name': name, 'calculation': {'Object': 'BaseValuation'}})
+            for name in names] + [('/book/securities', {'block': 'rates', 'key': name,
+                                                        'entry': GATE_CURVE}) for name in names]
+    together, written = threading.Barrier(len(asks)), []
+
+    def ask(route, body):
+        together.wait(timeout=30)
+        written.append(CLIENT.post(route, json=body).json()['written'])
+
+    threads = [threading.Thread(target=ask, args=edit) for edit in asks]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+
+    assert written == [True] * len(asks)
+    assert set(CLIENT.get('/calculations').json()['calculations']) == set(kept).union(names)
+    assert set(names) <= set(json.loads((vocabulary / 'seed.json').read_text())['rates'])
+
+
 def verified(request={}):
     """POST the verify verb, drain the worker, read the outcome off the result the way a poller
     does - the map write rides the run's own Stats, as a tick's book write does."""
