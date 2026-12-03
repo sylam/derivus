@@ -1496,8 +1496,9 @@ def test_a_two_way_ticks_beside_the_mid_and_a_moved_pillar_still_refuses(book):
 
 
 def test_a_market_values_patch_reaches_the_file_and_a_structural_one_is_refused(book):
-    """A spot tick lands in the file through the engine's own values seam; a structural key is
-    refused by the engine's own raise. The service adds no judgment."""
+    """A spot tick lands in the file through the engine's own values seam; a structural key, a
+    mistyped value and a name the market does not hold are refused by the engine's own raise, each
+    in one sentence. The service adds no judgment."""
     ticked = CLIENT.post('/book/market', json={
         'patch': {'FxRate.ZAR': {'Spot': 19.25}}}).json()
     on_disk = json.loads(book.read_text())
@@ -1517,6 +1518,14 @@ def test_a_market_values_patch_reaches_the_file_and_a_structural_one_is_refused(
     typed = CLIENT.post('/book/market', json={'patch': {'FxRate.ZAR': {'Spot': 'high'}}})
     assert typed.status_code == 422
     assert typed.json()['detail'] == "FxRate.ZAR: Spot must be a number, not 'high'"
+    assert book.read_bytes() == before
+
+    # KILLING MUTATION: `Context.patch_market` raising its sentence as a KeyError, which the
+    # service read as a key nothing stated and wrapped in a second sentence
+    unheld = CLIENT.post('/book/market', json={'patch': {'FxRate.CHF': {'Spot': 1.1}}})
+    assert unheld.status_code == 422 and unheld.json()['detail'] == (
+        'FxRate.CHF is neither a price factor nor a market price in this market, and a patch '
+        'moves only the values of a block it holds')
     assert book.read_bytes() == before
 
 

@@ -649,7 +649,7 @@ def test_a_name_in_neither_section_refuses_naming_both():
 
     Killing mutation: the refusal not naming the two sections."""
     context, _ = patchable()
-    with pytest.raises(KeyError, match='neither a price factor nor a market price'):
+    with pytest.raises(ValueError, match='neither a price factor nor a market price'):
         context.patch_market({'FXVolPrices.EUR.USD': {'Points': []}})
 
 

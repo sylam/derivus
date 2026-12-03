@@ -536,8 +536,9 @@ class Context:
                     schema.partition_market_price(prices[name])[0],
                     quote_delta(name, container, points or [], values))
             else:
-                raise KeyError(
-                    '{} is neither a price factor nor a market price'.format(name))
+                raise ValueError(
+                    '{} is neither a price factor nor a market price in this market, and a patch '
+                    'moves only the values of a block it holds'.format(name))
 
     def plan_hash(self):
         """The content hash of the PROGRAM: everything a run compiles, market values excluded.
