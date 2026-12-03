@@ -1883,9 +1883,16 @@ def book_price(request: dict):
             deal_path = outcome['deal_path']
         with_overrides(document, overrides)
         jobs, terms = xva_pair(document, deal_path) if increment else ([document], None)
+    return what_if(jobs, request.get('actor'), book_name(document), terms)
+
+
+def what_if(jobs, actor, book, terms=None):
+    """`jobs` queued in the curiosity lane under the seat `actor` over `book`, filed under the
+    replay tuple of the first - with an XVA increment's `terms`, of each pair's plans
+    (`IncrementJob`) - so the same dials asked of the book by any verb are one run."""
     run = load(jobs[0])
     contexts, stamp = [run], replay(run)
-    if increment:
+    if terms is not None:
         # the jobs are one market and one calculation, so each after the first moves the plan alone
         contexts += [beside(run, job) for job in jobs[1:]]
         plans = [context.plan_hash() for context in contexts]
@@ -1894,8 +1901,8 @@ def book_price(request: dict):
             {'with': dict(stamp, **funding_plan(plans[0::2])),
              'without': dict(stamp, plan_hash=plans[1], **funding_plan(plans[1::2]))},
             **({'limits': content_hash(limits)} if limits else {}))
-    return queued(Job(content_hash(stamp), run, stamp, spine.CURIOSITY, actor=request.get('actor'),
-                      book=book_name(document), ran=jobs), cost_class(contexts[0]))
+    return queued(Job(content_hash(stamp), run, stamp, spine.CURIOSITY, actor=actor, book=book,
+                      ran=jobs), cost_class(contexts[0]))
 
 
 #: The desk's own named calculations in `DV_HOME` beside its book, `{"calculations": {name: block}}`
@@ -1962,12 +1969,8 @@ def run_calculation(request: dict):
     with refusals():
         with_overrides(document, saved[name])
         if request.get('deal_path') is not None:
-            job_children(document)[:] = [deal_at(document, request['deal_path'])]
-    context = load(document)
-    stamp = replay(context)
-    return dict(queued(Job(content_hash(stamp), context, stamp, spine.CURIOSITY,
-                           actor=request.get('actor'), book=book_name(document)),
-                       cost_class(context)), document=document)
+            document = around(document, deal_at(document, request['deal_path']))
+    return dict(what_if([document], request.get('actor'), book_name(document)), document=document)
 
 
 def as_of():
