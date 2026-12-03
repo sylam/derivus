@@ -1305,18 +1305,16 @@ def deal_verdict(document, references, deal_path, baseline):
     return True, {'written': True, 'deal_path': deal_path, 'validate': verdict}
 
 
-def deal_edit(document, deal, parent_reference=None, baseline=None):
+def deal_edit(document, deal, parent_reference, baseline):
     """One deal - or one whole structured subtree - added to a wire document, as the ONE edit
-    closure `/book/deals` books through: baseline taken, node spliced in, verdict read off the
-    whole document.
+    closure `/book/deals` books through: node spliced in, verdict read off the whole document
+    against the `baseline` its caller took before.
 
     `splice_deal` gives a container an empty `Children` and lifts a composed deal's legs onto the
     node, so a hand-booking fills it one deal at a time and a quoted structure lands whole - one
     booking, one atomic write, one verdict. `/book/quote` books through this same function rather
     than a second write path, so a structured deal is refused exactly as a hand-booked one is.
     """
-    if baseline is None:
-        baseline = load(document).validate()
     deal_path = splice_deal(document, instrument_of(booked_node(deal)), parent_reference)
     node = deal_at(document, deal_path)
     return deal_verdict(document, deal_references(node), deal_path, baseline)
@@ -9376,12 +9374,10 @@ def book_quote(request: dict):
             'lsn': filled['recorded']['lsn'], 'deal_path': outcome['deal_path']})
         return True, dict(recorded, **outcome, **filled)
 
-    try:
-        # `transact`, not `mutate`: this edit appends before it writes, and a redo would leave the
-        # record holding a quote and a fill for a write that lost the race
+    # `transact`, not `mutate`: this edit appends before it writes, and a redo would leave the
+    # record holding a quote and a fill for a write that lost the race
+    with refusals():
         return live.transact(accept)
-    except ValueError as error:
-        raise HTTPException(422, str(error))
 
 
 def filed_at(placed):
