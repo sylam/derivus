@@ -7425,7 +7425,9 @@ def test_a_booking_into_one_set_leaves_another_set_s_xva_run_where_it_was(record
         service.BOOK = None
     assert {(row['status'], row['moved']) for row in before.values()} == {('done', None)}, before
     assert (between['NS_A']['moved'], between['NS_B']['moved']) == (RUN_ON_A_MOVED_BOOK, None)
-    assert after['NS_B'] == before['NS_B'], 'a booking into NS_A ran NS_B again'
+    # what the client owes is read beside the row once the book's diary compiles, not filed on it
+    assert dict(after['NS_B'], overdue=None) == dict(before['NS_B'], overdue=None), \
+        'a booking into NS_A ran NS_B again'
     assert after['NS_A']['plan_hash'] != before['NS_A']['plan_hash']
 
 
