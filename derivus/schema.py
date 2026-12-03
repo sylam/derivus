@@ -1368,8 +1368,7 @@ QUOTE_TWO_WAY = [
 
 # ---------------------------------------------------------------------------------------
 # The wire-form document tree: the verbs that read and edit a JOB DOCUMENT as it sits on
-# disk, before any of it becomes an engine object. They read this module's own vocabulary
-# and nothing else, and every reader of them is outside config.
+# disk, before any of it becomes an engine object.
 
 def job_children(document):
     """The root `Children` list of a job document in wire form - the ONE read of the deal tree's
@@ -1584,10 +1583,11 @@ def update_market_quote(document, name, block):
     return 'installed'
 
 
-def sniff_indent(text, default=2):
-    """A JSON file's own indent, so a rewrite is a diff of the change and nothing else."""
+def sniff_indent(text):
+    """A JSON file's own indent, two where it shows none, so a rewrite is a diff of the change and
+    nothing else."""
     found = re.search(r'\n( +)"', text)
-    return len(found.group(1)) if found else default
+    return len(found.group(1)) if found else 2
 
 
 def tables_of(results):

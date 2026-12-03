@@ -86,8 +86,7 @@ from .schema import (EXPOSURES, PRICES_KEY, mapping, ancestors, completed, deal_
                      netting_sets, quote_plan, quote_stamps, quote_table, remove_deal,
                      settlement_days, sniff_indent, splice_deal, stated_messages, tables_of,
                      tenor_fields, update_market_quote, validate_instrument, value_message, walk,
-                     walk_job_deals)
-from .schema import REQUIRED, Answer, F, emit_answers, refuse_undeclared
+                     walk_job_deals, REQUIRED, Answer, F, emit_answers, refuse_undeclared)
 from ._version import __version__
 from .config import Config, ModelParams, as_json, family_entries
 from .instruments import construct_instrument

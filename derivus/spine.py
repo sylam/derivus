@@ -59,8 +59,8 @@ from ._version import __version__
 from .calculation import BaseValuation, Diary, calculation_class
 from . import schema
 from .schema import (declared_fields, flipped, index_named, instrument_of, job_children, mapping,
-                     netting_sets, stated_messages, tables_of, walk_job_deals, without_clocks)
-from .schema import REQUIRED, Answer, F
+                     netting_sets, stated_messages, tables_of, walk_job_deals, without_clocks,
+                     REQUIRED, Answer, F)
 from .config import Config, as_json, decode_wire
 from .structures import base_currency, market_of
 
