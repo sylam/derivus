@@ -98,46 +98,44 @@ export function PortfolioView() {
   );
 }
 
-const said = (widget: string, description: string): Descriptor =>
-  ({ widget, description, value: null });
+/** A line of a position's card: the words it reads by, which a description this short is, and
+ * the form of its value. */
+const line = (words: string, widget: string): Descriptor =>
+  ({ widget, description: words, value: null });
 
-/** What a position's card states, each field saying what it is where the pointer rests. */
+/** What a position's card states, by the key of the declared `Position` each line shows. */
 const HELD: Record<string, Descriptor> = {
-  Quantity: said('Float', 'The net of every fill, in units of the deal the book file holds - 1 is '
-    + 'the deal as written'),
-  Agreement: said('Text', 'The agreement the position sits under, whose netting set its credit '
-    + 'exposure is measured over'),
-  Counterparty: said('Text', 'The legal entity on the other side of the agreement, by the name the '
-    + 'seat that keeps the legal documents declared'),
-  Clips: said('Float', 'How many fills the position is the net of - every booking, close-out and '
-    + 'unwind of it'),
-  First_Fill: said('Text', 'Where on the record the first fill of the position sits, as the '
-    + 'strip below numbers it'),
-  Last_Moved: said('Text', 'Where on the record the position last moved - a fill, or an amendment '
-    + 'carrying it onto new terms'),
+  quantity: line('Quantity', 'Float'),
+  agreement: line('Agreement', 'Text'),
+  counterparty: line('Counterparty', 'Text'),
+  clips: line('Clips', 'Float'),
+  booked: line('First fill', 'Text'),
+  last_lsn: line('Last moved', 'Text'),
 };
 
-/** What an expired position still held says: it stands until it settles, and rolls off then. */
+/** What an expired position still held adds: the day it expired, and the day it settles. */
 const SETTLING: Record<string, Descriptor> = {
-  Expired: said('Text', 'The day the deal expired - the position is held until it settles'),
-  Settles: said('Text', 'The day it settles, on which it rolls off the book'),
+  expired: line('Expired', 'Text'),
+  settles: line('Settles', 'Text'),
 };
 
-/** Where one position sits and how big it is, as the record says - or that it closed. */
+/** Where one position sits and how big it is, as the record says - or that it closed - each line
+ * carrying its key's sentence. */
 function Held({ position, paper }: { position: Position; paper: Paper }) {
   return (
     <DescriptorPanel title={`Position in ${position.portfolio || 'no portfolio'}${
                        closed(position.quantity) ? ', closed: the record holds none of it' : ''}`}
                      fields={position.expired ? { ...HELD, ...SETTLING } : HELD}
+                     of={{ answer: 'Position' }}
                      values={{
-                       Quantity: position.quantity,
-                       Agreement: position.agreement,
-                       Counterparty: clientName(paper.entities, position.counterparty),
-                       Clips: position.clips,
-                       First_Fill: `LSN ${position.booked.lsn}`,
-                       Last_Moved: `LSN ${position.last_lsn}`,
+                       quantity: position.quantity,
+                       agreement: position.agreement,
+                       counterparty: clientName(paper.entities, position.counterparty),
+                       clips: position.clips,
+                       booked: `LSN ${position.booked.lsn}`,
+                       last_lsn: `LSN ${position.last_lsn}`,
                        ...(position.expired
-                         ? { Expired: position.expired, Settles: position.settles } : {}),
+                         ? { expired: position.expired, settles: position.settles } : {}),
                      }} />
   );
 }

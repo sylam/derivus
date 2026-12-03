@@ -9,11 +9,13 @@ import {
   GROUPINGS, NO_PAPER, POSITION, bookedBy, byId, byPath, clientTree, closed, heldColumns,
   portfolioTree, type Paper, type Position,
 } from '../positions';
-import { actingSeat, marketOf, openTrade, riskNow, spineOf, unread, useApp } from '../state';
+import {
+  actingSeat, marketOf, openTrade, riskNow, spineOf, unread, useApp, type TermOf,
+} from '../state';
 import { formatNumber } from '../tokens';
 import { markShown } from '../trade';
 import type { Market, Schema } from '../types';
-import { Amount, SIDE, TradeCells } from '../components/Desk';
+import { Amount, SIDE, Term, TradeCells } from '../components/Desk';
 
 /** The desk blotter: one row per booked deal over the live book, the tree flattened with
  * containers still holding their legs, sorted by days-to-roll so "who rolls off this week" is one
@@ -150,12 +152,18 @@ export function BlotterView() {
           <table className="data blotter">
             <thead>
               <tr>
-                {heads.map((head) => (
-                  <th key={head} className={NUMERIC.includes(head) ? 'n' : undefined}
-                      title={head === 'Amount' && !recording ? undefined : TITLES[head]}>
-                    {head === MARKED && currency ? `${head} (${currency})` : head}
-                  </th>
-                ))}
+                {heads.map((head) => {
+                  // a mark is a node's own under the file's nesting, else a position's share of it
+                  const term = head !== MARKED ? TERMS[head]
+                    : { answer: grouping === 'book' ? 'DealMark' : 'PositionMark', name: 'value' };
+                  const words = head === MARKED && currency ? `${head} (${currency})` : head;
+                  return (
+                    <th key={head} className={NUMERIC.includes(head) ? 'n' : undefined}
+                        title={head === 'Amount' && !recording ? undefined : TITLES[head]}>
+                      {term ? <Term of={term}>{words}</Term> : words}
+                    </th>
+                  );
+                })}
                 <th />
               </tr>
             </thead>
@@ -199,7 +207,8 @@ const HELD = 'under a position, the written amount times the units the record ho
 
 const LEVELS = 'an FX level as the market quotes its pair, base then quote';
 
-/** The heads that say more on hover, and the ones whose column is a number. */
+/** The heads the blotter reads off the file itself, saying more on hover; the ones whose column is
+ * a number. */
 const TITLES: Record<string, string> = {
   'Desk side': SIDE,
   On: 'what the trade is on - the pair as the market writes it, else the commodity, equity or '
@@ -208,11 +217,18 @@ const TITLES: Record<string, string> = {
   Strike: `${LEVELS}; a forward's outright, a swap's far one`,
   Barrier: LEVELS,
   Days: 'days to the roll: the expiry, else the next date',
-  'Booked by': 'the seat that filed its first ticket, whoever filled or unwound it after',
-  [MARKED]: "its own mark from the desk's side, positive worth that much to the desk, off the "
-    + 'risk last read - blank until Risk is read on the book as it stands',
+  [MARKED]: 'off the risk last read - blank until Risk is read on the book as it stands',
 };
 const NUMERIC = ['Amount', 'Strike', 'Barrier', 'Days', 'Qty', MARKED];
+
+/** The record's heads, each by the key of the declared `Position` its column shows. */
+const TERMS: Record<string, TermOf> = {
+  Qty: { answer: 'Position', name: 'quantity' },
+  Portfolio: { answer: 'Position', name: 'portfolio' },
+  Client: { answer: 'Position', name: 'counterparty' },
+  Status: { answer: 'Position', name: 'status' },
+  'Booked by': { answer: 'Position', name: 'booked.actor' },
+};
 
 function Row(props: {
   row: BlotterRow; schema: Schema | null; market: Market | null; held: Position[] | null;
@@ -248,7 +264,9 @@ function Row(props: {
             </button>
           ) : nameOf(row) || <span className="hint">(no reference)</span>}
           {row.ignored && <span className="badge">ignored</span>}
-          {shut && !!props.held?.length && <span className="badge">closed</span>}
+          {shut && !!props.held?.length && (
+            <span className="badge"><Term of={TERMS.Qty}>closed</Term></span>
+          )}
         </td>
         <td className="type" title={row.object}>{row.object}</td>
         <TradeCells size={size} read={read} object={row.object} schema={schema} />
@@ -279,8 +297,9 @@ function Row(props: {
 }
 
 /** What the record holds of a row: the net quantity, the portfolios and clients it sits under,
- * what its tickets read with the quantity awaiting a second seat, and who booked it - one position
- * where the book is grouped by the record, every one the file's node holds where it is not. */
+ * what its tickets read with the quantity awaiting a second seat - or that it closed, a net of
+ * none - and who booked it: one position where the book is grouped by the record, every one the
+ * file's node holds where it is not. */
 function Held({ held, entities }: { held: Position[]; entities: Paper['entities'] }) {
   const [quantity, portfolios, clients, status, booked] = heldColumns(held, entities);
   return (
@@ -289,7 +308,7 @@ function Held({ held, entities }: { held: Position[]; entities: Paper['entities'
       <td className="clip" title={portfolios}>{portfolios}</td>
       <td className="clip" title={clients}>{clients}</td>
       <td className={held.some((row) => row.status === 'rejected') ? 'rejected' : ''}>
-        {status}
+        {status && <Term of={closed(quantity) ? TERMS.Qty : TERMS.Status}>{status}</Term>}
       </td>
       <td>{booked}</td>
     </>

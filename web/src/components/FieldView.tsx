@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { failure } from '../api';
 import { factorNames } from '../desk';
-import { marketOf, useApp } from '../state';
+import { marketOf, useApp, type TermOf } from '../state';
 import {
   SUPPORT_ROW, currencyOf, curveOf, editRaw, encodeScalar, fieldLabel, formatNumber, isBlank,
   isEditableScalar, isObject, kindOf, label, offsetText, onScreen, sharedSections, token, ungrouped,
@@ -10,6 +10,7 @@ import type { Descriptor, Schema, Section } from '../types';
 import { quotesNormal } from '../vols';
 import { CurveChart } from './CurveChart';
 import { DataTable } from './DataTable';
+import { Gated, Term } from './Desk';
 import { JsonView } from './JsonView';
 import { VolSurface } from './VolSurface';
 
@@ -130,9 +131,11 @@ export type AmendField = (key: string, wireValue: unknown) => Promise<string[] |
  * what filing an edit does, where that is more than a save: a changed field asks it first.
  * `tables` edits a table too, a cell at a time; `currency` reads the currency an amount's
  * description names, a container's children reading their deal's. `beside` is what a top-level
- * field's value carries beside it - how a desk reads it. */
+ * field's value carries beside it - how a desk reads it. `of` is what the fields are declared as -
+ * a type of a store, or an answer - each top-level declared label carrying its sentence
+ * (`Term`). */
 export function DescriptorPanel({ title, fields, values, onAmend, editable, aside, beside, ask,
-                                  tables, currency }: {
+                                  tables, currency, of }: {
   title: string;
   fields?: Record<string, Descriptor>;
   values: Record<string, unknown>;
@@ -143,6 +146,7 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
   ask?: string;
   tables?: boolean;
   currency?: (description: string) => string | undefined;
+  of?: { store: string; type: string } | { answer: string };
 }) {
   const declared = Object.entries(fields ?? {});
   const undeclared = Object.keys(values).filter((key) => !(fields ?? {})[key]);
@@ -176,7 +180,7 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
             </div>
           ) : (
             <FieldRow key={key} name={key} descriptor={descriptor} value={value}
-                      stated={!isBlank(values[key])}
+                      term={descriptor && of && { ...of, name: key }} stated={!isBlank(values[key])}
                       declared={!!descriptor || !undeclared.includes(key)} tables={tables}
                       currency={descriptor && inCurrency(descriptor.description)}
                       onAmend={onAmend && (!descriptor || !editable || editable(key, descriptor))
@@ -190,9 +194,10 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
 }
 
 /** A deal as its type declares it: a card per section holding what a screen shows - its `own`
- * alone, the sections every type shares left out - then every key no section covers, the viewer's
- * honesty panel; a type nobody declared is one card whole. `cut` narrows a section's fields, and
- * `hold` - what holds the seat from amending - reads in place of every input. */
+ * alone, the sections every type shares left out - each label its field's declaration (`Term`),
+ * then every key no section covers, the viewer's honesty panel; a type nobody declared is one card
+ * whole. `cut` narrows a section's fields, and `hold` - what holds the seat from amending - holds
+ * every input (`Gated`). */
 export function DealPanels({ deal, schema, own, cut = (fields) => fields, hold, onAmend,
                              ...panel }: {
   deal: Record<string, unknown>; schema: Schema | null; own?: boolean;
@@ -205,22 +210,21 @@ export function DealPanels({ deal, schema, own, cut = (fields) => fields, hold, 
     return <DescriptorPanel title={`${object} (undeclared type)`} values={deal} />;
   }
   const shared = own ? sharedSections(schema.Instrument.types) : [];
-  const of = (section: string) => schema.Instrument.sections[section] ?? {};
+  const inSection = (section: string) => schema.Instrument.sections[section] ?? {};
   const extra = Object.fromEntries(Object.entries(deal)
-    .filter(([key]) => !sections.some((section) => key in of(section))));
+    .filter(([key]) => !sections.some((section) => key in inSection(section))));
   return (
-    <>
-      {hold && <div className="note">{hold}</div>}
+    <Gated hold={hold ?? null}>
       {sections.filter((section) => !shared.includes(section)).map((section) => {
-        const { fields, values } = onScreen(of(section), deal);
+        const { fields, values } = onScreen(inSection(section), deal);
         return (
           <DescriptorPanel key={section} title={schema.Instrument.titles?.[section] ?? section}
-                           fields={cut(fields)} values={values}
-                           onAmend={hold ? undefined : onAmend} {...panel} />
+                           fields={cut(fields)} values={values} onAmend={onAmend}
+                           of={{ store: 'Instrument', type: object }} {...panel} />
         );
       })}
       <DescriptorPanel title="Fields the engine does not know" values={extra} />
-    </>
+    </Gated>
   );
 }
 
@@ -230,12 +234,13 @@ export function DealPanels({ deal, schema, own, cut = (fields) => fields, hold, 
  * what a form round-trips for nothing, so it is not a statement here either - which is what the
  * engine's own booking verdict says. `required` is the Instrument store's reading, MUST BE
  * STATED; on every other store it is still `default=REQUIRED`, and this panel renders both. A
- * convention left unstated reads as one, lighter and named so; `currency` is the amount's. */
+ * convention left unstated reads as one, lighter and named so; `currency` is the amount's. Its
+ * label is `term`'s where one names its declaration, the sentence on it. */
 function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, beside, normal, ask,
-                    tables, currency }: {
+                    tables, currency, term }: {
   name: string; descriptor?: Descriptor; value: unknown; stated?: boolean; declared: boolean;
   onAmend?: AmendField; aside?: ReactNode; beside?: ReactNode; normal?: boolean; ask?: string;
-  tables?: boolean; currency?: string;
+  tables?: boolean; currency?: string; term?: TermOf;
 }) {
   const editable = onAmend !== undefined && descriptor !== undefined &&
     isEditableScalar(descriptor, value);
@@ -243,8 +248,8 @@ function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, b
   const convention = descriptor?.convention && !stated;
   return (
     <>
-      <div className="k" title={title}>
-        {text}
+      <div className="k" title={term ? undefined : title}>
+        {term ? <Term of={term}>{text}</Term> : text}
         {descriptor?.required && !stated && <span className="required"> *</span>}
         {currency && <span className="chip">{currency}</span>}
         {convention && <span className="hint">convention</span>}

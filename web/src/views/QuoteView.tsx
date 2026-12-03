@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { acceptQuote, failure, getQuoteSheet, quoteStructure, saveBlob } from '../api';
-import { Gated, Waiting } from '../components/Desk';
+import { Gated, Term, Waiting } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import { DescriptorPanel } from '../components/FieldView';
 import { Navigator } from '../components/Navigator';
@@ -12,11 +12,11 @@ import {
 } from '../quote';
 import {
   acceptHeld, actingSeat, openTrade, runHeld, useApp, useQueued, useQuoteList, useQuotes,
-  useStanding,
+  useStanding, type TermOf,
 } from '../state';
 import { formatNumber } from '../tokens';
 import type { PendingQuote, Quote, QuoteGiven, QuoteRead, StructureType } from '../types';
-import { TicketCard } from '../components/TicketCard';
+import { TicketCard, ofPending, ofQuote } from '../components/TicketCard';
 
 /** The page listing the desk's quotes, and the one a new ticket is written on. */
 const LIST = 'list';
@@ -107,6 +107,9 @@ const CHIP: Record<string, string> = {
   booked: 'done', firm: 'running', lapsed: 'error', refused: 'error',
 };
 
+/** A key of the declared `QuoteGiven`, which a row of the desk's quotes is. */
+const ofGiven = (name: string): TermOf => ({ answer: 'QuoteGiven', name });
+
 /** Where a quote stands, `word` as its read says it now: a word, the time its window closes or
  * closed, and the trade a booked one booked - where the file holds it now, opening its page. */
 function Stands({ row, word }: { row: QuoteGiven; word: QuoteGiven['stands'] }) {
@@ -118,9 +121,12 @@ function Stands({ row, word }: { row: QuoteGiven; word: QuoteGiven['stands'] }) 
     ? row.booked.deal_path : nodeAt(children, at)?.Instrument['.Deal'].Reference));
   return (
     <>
-      <span className={`chip ${CHIP[word] ?? ''}`}>{STANDS[word]}</span>
+      <span className={`chip ${CHIP[word] ?? ''}`}>
+        <Term of={ofGiven('stands')}>{STANDS[word]}</Term></span>
       {until && (
-        <span className="hint"> {word === 'firm' ? 'until' : 'since'} {stampText(until)}</span>
+        <span className="hint">{' '}
+          <Term of={ofGiven('firm_until')}>{word === 'firm' ? 'until' : 'since'}</Term>{' '}
+          {stampText(until)}</span>
       )}
       {row.booked && (at === undefined ? (
         <span className="hint"> {String(named)}, which the book file holds no more</span>
@@ -148,7 +154,7 @@ function QuoteList({ listed, stands }: {
   const rows = listed.data?.quotes ?? [];
   return (
     <section className="card">
-      <h3>The desk's quotes <span className="hint">newest first</span></h3>
+      <h3><Term of={{ answer: 'QuotesView', name: 'quotes' }}>The desk's quotes</Term></h3>
       <div className="nested">
         {listed.error && <div className="error-box">{listed.error}</div>}
         {!listed.data && !listed.error && <div className="hint">reading the desk's quotes…</div>}
@@ -160,8 +166,13 @@ function QuoteList({ listed, stands }: {
             <table className="data desk quotes">
               <thead>
                 <tr>
-                  <th>Quoted</th><th>By</th><th>What</th><th>For</th><th className="n">Net</th>
-                  <th>Ccy</th><th>Where it stands</th>
+                  <th><Term of={ofGiven('quoted_at')}>Quoted</Term></th>
+                  <th><Term of={ofGiven('quoted_by')}>By</Term></th>
+                  <th><Term of={ofGiven('structure')}>What</Term></th>
+                  <th><Term of={ofGiven('netting_set')}>For</Term></th>
+                  <th className="n"><Term of={ofGiven('net')}>Net</Term></th>
+                  <th><Term of={ofGiven('currency')}>Ccy</Term></th>
+                  <th><Term of={ofGiven('stands')}>Where it stands</Term></th>
                 </tr>
               </thead>
               <tbody>
@@ -240,7 +251,7 @@ function QuoteForm({ draft: initial = EMPTY, from, onQuoted }: {
       <h3>{from ? `Change quote ${short(from)} and quote again` : 'A new quote'}</h3>
       <div className="nested">
         <div className="statusrow">
-          <span className="hint">structure</span>
+          <span className="hint"><Term of={ofQuote('structure')}>structure</Term></span>
           <select value={draft.structure}
                   onChange={(event) => edit({ structure: event.target.value, variation: null })}>
             <option value="">pick what the client asked for</option>
@@ -258,7 +269,7 @@ function QuoteForm({ draft: initial = EMPTY, from, onQuoted }: {
           <>
             {declared.variations && (
               <div className="statusrow">
-                <span className="hint">the client buys</span>
+                <span className="hint"><Term of={ofQuote('client')}>the client buys</Term></span>
                 {directions(declared, draft.values.pair).map(({ word, buys }) => (
                   <button key={word} className={`ghost${draft.variation === word ? ' on' : ''}`}
                           onClick={() => edit({ variation: word })}>
@@ -276,7 +287,7 @@ function QuoteForm({ draft: initial = EMPTY, from, onQuoted }: {
               }} />
             {solving(declared).map((said) => <div key={said} className="note">{said}</div>)}
             <div className="statusrow">
-              <span className="hint">client</span>
+              <span className="hint"><Term of={ofQuote('netting_set')}>client</Term></span>
               <select value={draft.nettingSet}
                       onChange={(event) => edit({ nettingSet: event.target.value })}>
                 <option value="">no netting set - books at the root</option>
@@ -286,7 +297,7 @@ function QuoteForm({ draft: initial = EMPTY, from, onQuoted }: {
                   </option>
                 ))}
               </select>
-              <span className="hint">sales margin</span>
+              <span className="hint"><Term of={ofQuote('margin')}>sales margin</Term></span>
               <input className="amount" type="text" inputMode="decimal" placeholder="amount"
                      value={draft.margin.amount}
                      onChange={(event) => edit({ margin: { ...draft.margin,
@@ -297,7 +308,7 @@ function QuoteForm({ draft: initial = EMPTY, from, onQuoted }: {
                                                            currency: event.target.value } })} />
               {places.length > 0 && (
                 <>
-                  <span className="hint">books at</span>
+                  <span className="hint"><Term of={ofPending('portfolio')}>books at</Term></span>
                   <select value={draft.portfolio || book}
                           onChange={(event) => edit({ portfolio: event.target.value })}>
                     {places.map((node) => <option key={node} value={node}>{node}</option>)}
@@ -308,10 +319,11 @@ function QuoteForm({ draft: initial = EMPTY, from, onQuoted }: {
           </>
         )}
         <div className="statusrow">
-          <Gated label="quote" hold={runHeld(state)}>
+          <Gated hold={runHeld(state)}>
             <button className="primary" disabled={!declared || !!quoting.run}
                     onClick={() => declared && quoting.start(requestOf(draft, declared))}>
-              {quoting.run ? 'pricing…' : from ? 'quote again' : 'quote'}
+              {quoting.run ? 'pricing…'
+                : <Term of={{ act: 'run' }}>{from ? 'quote again' : 'quote'}</Term>}
             </button>
           </Gated>
           <Waiting {...quoting} />
@@ -381,7 +393,10 @@ function Ticket({ id, rows, from, requotes, onMade }: {
 function Sheet({ id, quote }: { id: string; quote: Quote }) {
   const [said, setSaid] = useState<string | null>(null);
   if (quote.files && !quote.files.sheet) {
-    return <span className="hint">no quote sheet: {quote.files.sheet_note}</span>;
+    return (
+      <span className="hint">
+        <Term of={ofQuote('files')}>no quote sheet</Term>: {quote.files.sheet_note}</span>
+    );
   }
   async function save() {
     setSaid(null);
@@ -438,9 +453,11 @@ function Acceptance({ id, pending, verdict, quoting, onVerdict, onRequote }: {
       <div className="nested">
         {booked ? (
           <div className="statusrow">
-            <span className="chip done">booked</span>
-            <span>at <span className="mono">{booked.deal_path}</span>
-              {booked.lsn !== null ? `, record position ${booked.lsn}` : ', in the book file'}
+            <span className="chip done"><Term of={ofPending('booked')}>booked</Term></span>
+            <span><Term of={ofPending('booked.deal_path')}>at</Term>{' '}
+              <span className="mono">{booked.deal_path}</span>
+              {booked.lsn !== null ? <>, <Term of={ofPending('booked.lsn')}>record position</Term>
+                {' '}{booked.lsn}</> : ', in the book file'}
             </span>
             <button className="ghost" onClick={() => blotter(booked.deal_path)}>
               open its row in the blotter
@@ -451,22 +468,25 @@ function Acceptance({ id, pending, verdict, quoting, onVerdict, onRequote }: {
           </div>
         ) : pending.accepted ? (
           <div className="statusrow">
-            <span className="chip error">accepted, not booked</span>
-            <span>The client's price stands on the record at position {pending.accepted.lsn}; this
-              desk's tiers did not book it, and quoting again does not change that.</span>
+            <span className="chip error">
+              <Term of={ofPending('stands')}>accepted, not booked</Term></span>
+            <span>The client's price stands on the record{' '}
+              <Term of={ofPending('accepted.lsn')}>at position</Term> {pending.accepted.lsn}, and
+              quoting again does not change that.</span>
           </div>
         ) : <Gated hold={hold}>{asking ? (
           <div className="banner">
             Book the {salesName(state.schema, quote.structure)} for{' '}
             <b>{clientText(quote.netting_set, paper.entities, paper.agreements)}</b> at net{' '}
             <b>{formatNumber(quote.net, 'money')} {quote.currency}</b>?{' '}
-            <button className="primary" onClick={accept}>book it</button>{' '}
+            <button className="primary" onClick={accept}>
+              <Term of={{ act: 'fill' }}>book it</Term></button>{' '}
             <button className="ghost" onClick={() => setAsking(false)}>not yet</button>
           </div>
         ) : (
           <div className="statusrow">
             <button className="primary" disabled={booking} onClick={() => setAsking(true)}>
-              {booking ? 'booking…' : 'accept'}
+              {booking ? 'booking…' : <Term of={{ act: 'quote_filed' }}>accept</Term>}
             </button>
             <span className="hint">
               {recording ? `This desk keeps a record: the acceptance files the quote and its fill${
@@ -480,9 +500,9 @@ function Acceptance({ id, pending, verdict, quoting, onVerdict, onRequote }: {
         ))}
         {verdict && !verdict.booked && verdict.requote && (
           <div className="statusrow">
-            <Gated label="re-quote" hold={runHeld(state)}>
+            <Gated hold={runHeld(state)}>
               <button className="primary" disabled={!!quoting.run} onClick={onRequote}>
-                re-quote from the same parameters
+                <Term of={{ act: 'run' }}>re-quote from the same parameters</Term>
               </button>
             </Gated>
             <Waiting {...quoting} />

@@ -12,7 +12,7 @@ import {
 import { clientText, quoteAt, verdictOf, type Verdict } from '../quote';
 import {
   bookRisk, clockOf, heldBack, marketOf, noneShown, readAs, riskNow, spineOf, unread, useApp,
-  useQuoteList, useQuotes, useRecordRows, written,
+  useQuoteList, useQuotes, useRecordRows, written, type TermOf,
 } from '../state';
 import { formatNumber, ungrouped } from '../tokens';
 import {
@@ -20,7 +20,9 @@ import {
   tradeAt, tradeName, tradeSize, unwindAgainst, unwindFill, unwindWords, type Price,
 } from '../trade';
 import type { QuoteGiven } from '../types';
-import { Back, DealEditor, Gated, OnStrip, Stat, TradeCells } from '../components/Desk';
+import {
+  Back, DealEditor, Gated, OnStrip, SIDE, Stat, Term, TradeCells,
+} from '../components/Desk';
 import { RecordRow } from '../components/Record';
 import { CreditCharge, TicketCard } from '../components/TicketCard';
 
@@ -113,17 +115,24 @@ function Terms({ row, set, units, quote }: {
             <span title={read.on.title ?? read.on.key}>on {cellText(read.on.value)}</span>
           )}
           {units !== undefined && (
-            <span title="the net of every fill, in units of the trade as written">
+            <span>
               {units === null ? unread(state.paper) ?? <>{noneShown(state)}: its sizes are as written</>
-                : shut ? <><b>closed</b>: netted to nothing, its sizes are as written</>
-                : <>held <b>{formatNumber(units)}</b> of the trade as written</>}
+                : shut ? <><Term of={QUANTITY}><b>closed</b></Term>: netted to nothing, its sizes
+                  are as written</>
+                : <><Term of={QUANTITY}>held</Term> <b>{formatNumber(units)}</b> of the trade as
+                  written</>}
             </span>
           )}
         </div>
         <div className="stats">
           {datesOf(row).map(({ key, date }) => (
             <div key={`${key} ${date}`} className="stat">
-              <div className="label">{key.replace(/_/g, ' ').toLowerCase()}</div>
+              <div className="label">
+                <Term of={{ store: 'Instrument', name: key, type: [row, ...row.children]
+                  .find((one) => key in one.deal)?.object ?? row.object }}>
+                  {key.replace(/_/g, ' ').toLowerCase()}
+                </Term>
+              </div>
               <div className="value">{date}</div>
             </div>
           ))}
@@ -133,7 +142,7 @@ function Terms({ row, set, units, quote }: {
             <thead>
               <tr>
                 {row.children.length > 0 && <th>Leg</th>}
-                <th title="the desk's side, as the desk booked it">Desk side</th><th>On</th>
+                <th title={SIDE}>Desk side</th><th>On</th>
                 <th className="n">Amount</th><th>Ccy</th><th className="n">Strike</th>
                 <th className="n">Barrier</th><th>Terms</th><th>Expiry</th>
               </tr>
@@ -159,6 +168,15 @@ function Terms({ row, set, units, quote }: {
 }
 
 const CHIP: Record<string, string> = { approved: 'done', pending: 'running', rejected: 'error' };
+
+/** What the record holds of the trade, a key of the declared `Position`. */
+const QUANTITY: TermOf = { answer: 'Position', name: 'quantity' };
+
+/** A node's mark, a key of the declared `DealMark` the risk answer's rows are. */
+const MARK: TermOf = { answer: 'DealMark', name: 'value' };
+
+/** A key of the declared `Ticket`, which a clip's row shows. */
+const ofTicket = (name: string): TermOf => ({ answer: 'Ticket', name });
 
 /** Where the trade came from: the quote that landed at it, on any desk, its ticket a click away;
  * and where the desk records, who booked it and when, and every clip with what its ticket reads -
@@ -189,16 +207,24 @@ function Origin({ recording, held, quote }: {
         ) : (
           <div className="ticketline">
             {booked ? (
-              <span>booked by <b>{booked.actor}</b> at {stampText(booked.at)}, record
-                position {booked.lsn}</span>
+              <span><Term of={{ answer: 'Position', name: 'booked.actor' }}>booked by</Term>{' '}
+                <b>{booked.actor}</b> <Term of={{ answer: 'Position', name: 'booked.at' }}>at</Term>
+                {' '}{stampText(booked.at)},{' '}
+                <Term of={{ answer: 'Position', name: 'booked.lsn' }}>record position</Term>{' '}
+                {booked.lsn}</span>
             ) : <span className="hint">{unbooked}</span>}
           </div>
         )}
         {quote ? (
           <div className="statusrow">
-            <span>booked from quote <span className="mono" title={quote.quote_id}>
-              {quote.quote_id.slice(0, 8)}…</span>, quoted by{' '}
-              <b>{quote.quoted_by ?? 'no seat named'}</b> at {stampText(quote.quoted_at)}
+            <span>
+              <Term of={{ answer: 'QuoteGiven', name: 'quote_id' }}>booked from quote</Term>{' '}
+              <span className="mono" title={quote.quote_id}>
+                {quote.quote_id.slice(0, 8)}…</span>,{' '}
+              <Term of={{ answer: 'QuoteGiven', name: 'quoted_by' }}>quoted by</Term>{' '}
+              <b>{quote.quoted_by ?? 'no seat named'}</b>{' '}
+              <Term of={{ answer: 'QuoteGiven', name: 'quoted_at' }}>at</Term>{' '}
+              {stampText(quote.quoted_at)}
             </span>
             <button className="ghost" onClick={() => setShowing(!showing)}>
               {showing ? 'hide its ticket' : 'show its ticket'}
@@ -215,9 +241,12 @@ function Origin({ recording, held, quote }: {
             <table className="data desk">
               <thead>
                 <tr>
-                  <th className="n" title="where on the record the fill sits">Fill</th>
-                  <th className="n">Qty</th><th>Execution</th><th>Ticket by</th><th>At</th>
-                  <th>Ticket</th>
+                  <th className="n"><Term of={ofTicket('fill')}>Fill</Term></th>
+                  <th className="n"><Term of={ofTicket('quantity')}>Qty</Term></th>
+                  <th><Term of={ofTicket('execution_reference')}>Execution</Term></th>
+                  <th><Term of={ofTicket('actor')}>Ticket by</Term></th>
+                  <th><Term of={ofTicket('at')}>At</Term></th>
+                  <th><Term of={ofTicket('status')}>Ticket</Term></th>
                 </tr>
               </thead>
               <tbody>
@@ -230,14 +259,20 @@ function Origin({ recording, held, quote }: {
                         ticket.execution_reference.slice(0, 8)}…` : ticket.execution_reference}
                     </td>
                     <td>{ticket.actor}{ticket.lsn !== ticket.fill && (
-                      <span className="hint"> · restruck at {ticket.lsn}</span>)}</td>
+                      <span className="hint"> · <Term of={ofTicket('lsn')}>restruck at</Term>{' '}
+                        {ticket.lsn}</span>)}</td>
                     <td>{stampText(ticket.at)}</td>
                     <td className="prose">
-                      <span className={`chip ${CHIP[ticket.status] ?? ''}`}>{ticket.status}</span>
-                      {ticket.tier && <span className="hint"> tier <b>{ticket.tier}</b></span>}
+                      <span className={`chip ${CHIP[ticket.status] ?? ''}`}>
+                        <Term of={ofTicket('status')}>{ticket.status}</Term></span>
+                      {ticket.tier && (
+                        <span className="hint"> <Term of={ofTicket('tier')}>tier</Term>{' '}
+                          <b>{ticket.tier}</b></span>
+                      )}
                       {ticket.waits_on && <span className="hint">: {ticket.waits_on}</span>}
                       {(ticket.fell_past ?? []).map((sentence) => (
-                        <div key={sentence} className="hint">fell past: {sentence}</div>
+                        <div key={sentence} className="hint">
+                          <Term of={ofTicket('fell_past')}>fell past</Term>: {sentence}</div>
                       ))}
                     </td>
                   </tr>
@@ -253,8 +288,7 @@ function Origin({ recording, held, quote }: {
 
 /** What the trade is worth to the desk, and what the number is on: its own mark where the risk
  * answer holds one, else the top-level node it sits inside, said as that - and, asked for, what
- * it adds to its client's credit numbers. Both are a what-if, so a seat held back from one is
- * told so once. */
+ * it adds to its client's credit numbers. */
 function Worth({ path, reference, legs, shut }: {
   path: string; reference: string; legs: number; shut: boolean;
 }) {
@@ -277,11 +311,12 @@ function Worth({ path, reference, legs, shut }: {
                  currency={currency} lagging={lagsBook(risk.clock, clockOf(state))}
                  loading={risk.loading} />
         <div className="stats">
-          {own && <Stat label={`worth to the desk, ${favour(own.value)}`} value={own.value}
-                        currency={currency} title="positive is worth that much to the desk" />}
-          {inside && <Stat label={`the net of ${inside.reference}, which holds it`}
-                           value={inside.value} currency={currency}
-                           title="the netting set's value to the desk, this trade inside it" />}
+          {own && <Stat label={<Term of={MARK}>worth to the desk, {favour(own.value)}</Term>}
+                        value={own.value} currency={currency} />}
+          {inside && (
+            <Stat label={<Term of={MARK}>the net of {inside.reference}, which holds it</Term>}
+                  value={inside.value} currency={currency} />
+          )}
         </div>
         {!own && <div className="note">{noMark(risk, own, shut)}</div>}
         {legs > 0 && (
@@ -296,7 +331,7 @@ function Worth({ path, reference, legs, shut }: {
       <h3>What it is worth</h3>
       <div className="nested">
         {body()}
-        {state.source?.kind === 'book' && !risk.held && (
+        {state.source?.kind === 'book' && (
           <CreditCharge key={path} ask={{ deal_path: path, reference: reference || undefined }} />
         )}
       </div>
@@ -326,7 +361,8 @@ function History({ recording, history, deal }: {
                     <dl className="signfacts moved">
                       {movedTerms(row.changed, deal, schema).map((moved) => (
                         <Fragment key={moved.field}>
-                          <dt title={moved.field}>{moved.words}</dt>
+                          <dt><Term of={{ store: 'Instrument', type: String(deal.Object ?? ''),
+                                          name: moved.field }}>{moved.words}</Term></dt>
                           <dd><FieldView value={moved.was} descriptor={moved.declared} />
                             {' → '}
                             <FieldView value={moved.became} descriptor={moved.declared} />
@@ -369,11 +405,13 @@ function Actions({ row, held, recording }: {
       <div className="nested">
         <div className="statusrow">
           <button className="ghost" onClick={() => setEditing(!editing)}>
-            {editing ? 'close the terms' : live ? 'amend the terms' : 'the terms as written'}
+            {editing ? 'close the terms' : live
+              ? <Term of={{ act: 'amendment' }}>amend the terms</Term> : 'the terms as written'}
           </button>
-          <span className="hint">{!live ? 'a file opened here amends nothing on the service'
-            : recording ? 'an amendment restrikes the trade, and goes through approval again'
-              : 'an amendment rewrites the trade in the book file'}</span>
+          {!recording && (
+            <span className="hint">{live ? 'an amendment rewrites the trade in the book file'
+              : 'a file opened here amends nothing on the service'}</span>
+          )}
         </div>
         {editing && [row, ...row.children].map((node, at) => {
           const deal = nodeAt(children, node.path);
@@ -468,8 +506,8 @@ function Unwind({ row, position, onVerdict }: {
                 onClick={() => { setUnits(String(Math.abs(held))); setAsking(null); }}>
           all of it
         </button>
-        <span className="hint">of the {formatNumber(held)} held{position.portfolio
-          ? ` in ${position.portfolio}` : ''}, at</span>
+        <span className="hint">of the {formatNumber(held)} <Term of={QUANTITY}>held</Term>
+          {position.portfolio ? ` in ${position.portfolio}` : ''}, at</span>
         <input className="amount" type="text" inputMode="decimal" placeholder="price a unit"
                value={price}
                onChange={(event) => { setPrice(event.target.value); setAsking(null); }} />
@@ -487,7 +525,7 @@ function Unwind({ row, position, onVerdict }: {
                   onVerdict(null);
                   setAsking(`unwind ${new Date().toISOString()}`);
                 }}>
-          unwind
+          <Term of={{ act: 'fill' }}>unwind</Term>
         </button>
         <span className="hint">a unit is the trade as written, and the price is what one unit
           changes hands at</span>
@@ -497,7 +535,7 @@ function Unwind({ row, position, onVerdict }: {
         <div className="banner">
           {unwindWords(held, count, size, cost, client)}{' '}
           <button className="primary" disabled={filing} onClick={() => file(asking)}>
-            {filing ? 'filing…' : 'file the unwind'}
+            {filing ? 'filing…' : <Term of={{ act: 'fill' }}>file the unwind</Term>}
           </button>{' '}
           <button className="ghost" onClick={() => setAsking(null)}>not yet</button>
           <div className="hint">filed as execution <span className="mono">{asking}</span></div>

@@ -10,12 +10,23 @@ import {
   STANDS, chargeAsk, chargeLines, clientText, firmText, onMarketAxis, salesName, solvedNumbers,
   spreadText, ticketLegs, type TicketLeg,
 } from '../quote';
-import { clockOf, runHeld, useApp, useQueued, useStanding } from '../state';
+import {
+  clockOf, declared, runHeld, useApp, useQueued, useStanding, type TermOf,
+} from '../state';
 import { formatNumber } from '../tokens';
 import { tradeAt } from '../trade';
 import type { ChargeAsk, Increment, PendingQuote, Schema } from '../types';
-import { Gated, LimitLine, Money, TradeCells, Waiting } from './Desk';
+import { Gated, LimitLine, Money, Term, TradeCells, Waiting } from './Desk';
 import { DealPanels, FieldView } from './FieldView';
+
+/** A key of the declared `Quote`: what a quote states. */
+export const ofQuote = (name: string): TermOf => ({ answer: 'Quote', name });
+
+/** A key of the declared `PendingQuote`: a quote read by its id, beside where it stands. */
+export const ofPending = (name: string): TermOf => ({ answer: 'PendingQuote', name });
+
+/** A key of the declared `Increment`: what a trade does to its netting set's credit numbers. */
+const ofCharge = (name: string): TermOf => ({ answer: 'Increment', name });
 
 /** Quote ticket card: client, solved terms, net, market axis levels, spread, margin and window. */
 export function TicketCard({ pending }: { pending: PendingQuote }) {
@@ -46,23 +57,28 @@ export function TicketCard({ pending }: { pending: PendingQuote }) {
         <div className="ticketline">
           <b>{clientText(quote.netting_set, paper.entities, paper.agreements)}</b>
           {quote.client && (
-            <span>the client buys {quote.client.buys}, sells {quote.client.sells}</span>
+            <span><Term of={ofQuote('client')}>the client buys</Term> {quote.client.buys},
+              sells {quote.client.sells}</span>
           )}
           <span>{String(quote.params.pair)} · {String(quote.params.expiry)}
             {legs[0]?.row.expiry && ` · expires ${legs[0].row.expiry}`}
-            {delivery && ` · delivers ${delivery}`}</span>
+            {delivery && <> · <Term of={{ store: 'Instrument', type: legs[0].row.object,
+                                          name: 'Delivery_Date' }}>delivers</Term> {delivery}</>}
+          </span>
         </div>
         <div className="stats">
           {/* unsigned on purpose: the net's sign is the client's direction, not a loss */}
           <div className="stat">
-            <div className="label">net, in the client's sign</div>
+            <div className="label"><Term of={ofQuote('net')}>net, in the client's sign</Term></div>
             <div className="value">
               <Money value={quote.net} currency={quote.currency} />
             </div>
           </div>
           {solvedNumbers(legs).map((solved) => (
             <div key={solved.what} className="stat solved">
-              <div className="label">solved · {solved.what}</div>
+              <div className="label">
+                <Term of={{ answer: 'QuotedLeg', name: 'solved' }}>solved</Term> · {solved.what}
+              </div>
               <div className="value">
                 {solved.on ? `${solved.on} ` : ''}{formatNumber(solved.value)}
               </div>
@@ -70,17 +86,24 @@ export function TicketCard({ pending }: { pending: PendingQuote }) {
           ))}
           <div className="stat">
             <div className="label">
-              spot · {quote.spot.source === 'terminal' ? 'live' : "book's"}
+              <Term of={ofQuote('spot')}>
+                spot · {quote.spot.source === 'terminal' ? 'live' : "book's"}
+              </Term>
             </div>
             <div className="value">{level(spot, quote.spot.value_market)}</div>
           </div>
           <div className="stat">
-            <div className="label">outright forward{delivery ? ` to ${delivery}` : ''}</div>
+            <div className="label">
+              <Term of={ofQuote('forward')}>outright forward</Term>
+              {delivery ? ` to ${delivery}` : ''}
+            </div>
             <div className="value">{level(forward, quote.forward)}</div>
           </div>
           {pending.firm_until && (
             <div className={`stat${word === 'lapsed' ? ' warn' : ''}`}>
-              <div className="label">{word === 'lapsed' ? STANDS.lapsed : 'firm until'}</div>
+              <div className="label">{word === 'lapsed'
+                ? <Term of={ofPending('stands')}>{STANDS.lapsed}</Term>
+                : <Term of={ofPending('firm_until')}>firm until</Term>}</div>
               <div className="value">{stampText(pending.firm_until)}</div>
             </div>
           )}
@@ -89,7 +112,8 @@ export function TicketCard({ pending }: { pending: PendingQuote }) {
         <div className="note">{spreadText(quote)}</div>
         {quote.margin && (
           <div className="note">
-            Sales margin {formatNumber(quote.margin.amount, 'money')} {quote.margin.currency},{' '}
+            <Term of={ofQuote('margin')}>Sales margin</Term>{' '}
+            {formatNumber(quote.margin.amount, 'money')} {quote.margin.currency},{' '}
             {formatNumber(quote.margin.value, 'money')} {quote.margin.pricing_currency} at the
             book's spot, charged where the spread is.
           </div>
@@ -99,8 +123,9 @@ export function TicketCard({ pending }: { pending: PendingQuote }) {
           .filter((note): note is string => !!note)
           .map((note) => <div key={note} className="hint ticketnote">{note}</div>)}
         <div className="ticketline">
-          <span>quoted by <b>{pending.quoted_by ?? 'no seat named'}</b> at{' '}
-            {stampText(pending.quoted_at)}</span>
+          <span><Term of={ofPending('quoted_by')}>quoted by</Term>{' '}
+            <b>{pending.quoted_by ?? 'no seat named'}</b>{' '}
+            <Term of={ofPending('quoted_at')}>at</Term> {stampText(pending.quoted_at)}</span>
           <span className="hint">{firmText(pending, state.record.spine !== null)}</span>
         </div>
         {charge && <CreditCharge key={JSON.stringify(charge)} ask={charge} />}
@@ -127,16 +152,11 @@ export function CreditCharge({ ask }: { ask: ChargeAsk }) {
   return (
     <>
       <div className="statusrow">
-        <Gated label="credit charge" hold={runHeld(state)}>
+        <Gated hold={runHeld(state)}>
           <button className="ghost" disabled={!!asking.run} onClick={start}>
-            credit charge
+            <Term of={{ act: 'run' }}>credit charge</Term>
           </button>
           <Waiting {...asking} />
-          {!asking.run && !asking.error && (
-            <span className="hint">what {'quote_id' in ask ? 'booking it does' : 'the trade adds'}
-              {' '}to the client's CVA, FVA and peak exposure: a what-if, which writes
-              nothing</span>
-          )}
         </Gated>
       </div>
       {read && (
@@ -145,8 +165,10 @@ export function CreditCharge({ ask }: { ask: ChargeAsk }) {
             <table className="data desk">
               <thead>
                 <tr>
-                  <th>{read.answer.netting_set}</th><th className="n">With the trade</th>
-                  <th className="n">Without it</th><th className="n">The trade</th>
+                  <th><Term of={ofCharge('netting_set')}>{read.answer.netting_set}</Term></th>
+                  <th className="n"><Term of={ofCharge('cva.with')}>With the trade</Term></th>
+                  <th className="n"><Term of={ofCharge('cva.without')}>Without it</Term></th>
+                  <th className="n"><Term of={ofCharge('cva.increment')}>The trade</Term></th>
                 </tr>
               </thead>
               <tbody>
@@ -175,7 +197,8 @@ export function CreditCharge({ ask }: { ask: ChargeAsk }) {
                        whose={entry.name ?? entry.entity} />
           ))}
           <div className="hint">
-            Both runs drew the same {formatNumber(read.answer.paths.count, 'whole')} paths
+            Both runs drew the same {formatNumber(read.answer.paths.count, 'whole')}{' '}
+            <Term of={ofCharge('paths.count')}>paths</Term>
             {lagsBook(read.clock, clockOf(state))
               && ': the book or its record has moved since, so ask again'}.
             {state.xva.data && ` ${fundedAt(state.xva.data.funding)}`}
@@ -186,23 +209,23 @@ export function CreditCharge({ ask }: { ask: ChargeAsk }) {
   );
 }
 
-/** Whose side a quoted leg states. */
-const CLIENT_SIDE = "the client's side of the leg, as quoted: the desk books its mirror";
+/** A key of the declared `QuotedLeg`, which a row of the ticket's legs is. */
+const ofLeg = (name: string): TermOf => ({ answer: 'QuotedLeg', name });
 
 /** Expandable table of quoted legs in the client's frame with solved levels highlighted. */
 function TicketLegs({ legs, currency }: { legs: TicketLeg[]; currency: string }) {
   const { state } = useApp();
   const [opened, setOpened] = useState<string | null>(null);
-  const midTip = 'what the leg is worth to the client at mid; '
-    + 'the net adds the spread and the margin';
   return (
     <div className="tablewrap">
       <table className="data blotter ticketlegs">
         <thead>
           <tr>
-            <th>Leg</th><th>Client</th><th>On</th><th className="n">Amount</th><th>Ccy</th>
-            <th className="n">Strike</th><th className="n">Barrier</th><th>Terms</th>
-            <th className="n" title={midTip}>At mid {currency}</th><th />
+            <th><Term of={ofLeg('role')}>Leg</Term></th>
+            <th><Term of={ofLeg('buy_sell')}>Client</Term></th><th>On</th>
+            <th className="n">Amount</th><th>Ccy</th><th className="n">Strike</th>
+            <th className="n">Barrier</th><th>Terms</th>
+            <th className="n"><Term of={ofLeg('premium')}>At mid {currency}</Term></th><th />
           </tr>
         </thead>
         <tbody>
@@ -225,8 +248,9 @@ function TicketLegRow({ leg, opened, schema, onOpen }: {
     <>
       <tr onClick={onOpen}>
         <td className="ref">{leg.leg.role}</td>
+        {/* a leg is the client's paper: its side chip says so in the key's declared words */}
         <TradeCells size={leg.size} read={leg.read} object={leg.row.object} schema={schema}
-                    solved={leg.solved} whose={CLIENT_SIDE} />
+                    solved={leg.solved} whose={declared(schema, ofLeg('buy_sell')).says ?? ''} />
         <td className="n">{formatNumber(leg.leg.premium, 'money')}</td>
         <td className="opener"><span>{opened ? '×' : '⋯'}</span></td>
       </tr>
