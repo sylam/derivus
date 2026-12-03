@@ -114,7 +114,7 @@ FAMILY = 'LogVar2FJModelPrices'
 #: The value-plane keys an option quote row carries beside its mid - the two-way the print was
 #: dealt on and its own clock, which are the evidence.
 #:
-#: The family declares all three on its option row (`schema.QUOTE_TWO_WAY`), so
+#: The family declares all three on its option row (`bootstrappers.QUOTE_TWO_WAY`), so
 #: `European_Options` is a `schema.MARKET_QUOTE_CONTAINERS` table and these travel the VALUE plane
 #: as an FX smile's `Points` do: a re-quoted chain on the same contracts moves `values_hash` with
 #: `plan_hash` bit-identical. A moved strike or expiry is still a re-authoring.

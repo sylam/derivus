@@ -554,14 +554,14 @@ def test_a_barrier_s_monitoring_is_one_declaration_every_carrier_publishes():
     Killing mutation: a barrier option declaring the field for itself, which publishes the
     field's own name for a description.
     """
-    key = schema.BARRIER_MONITORING.name
+    key = instruments.BARRIER_MONITORING.name
     declared = {name: [f for group in groups for f in group.fields if f.name == key]
                 for name, groups in declared_classes().items()}
     carriers = {name for name, found in declared.items() if found}
     assert {'EquityBarrierOption', 'CommodityBarrierOption', 'FXBarrierOption',
             'FXPartialTimeBarrierOption', 'FXOneTouchOption', 'EquityNoTouchOption'} <= carriers
     for name in carriers:
-        assert all(f is schema.BARRIER_MONITORING for f in declared[name]), name
+        assert all(f is instruments.BARRIER_MONITORING for f in declared[name]), name
         assert [INSTRUMENT['sections'][section][key]['description']
                 for section in INSTRUMENT['types'][name] if key in INSTRUMENT['sections'][section]
                 ] == ['How often the barrier is observed, 0M meaning continuously'], name

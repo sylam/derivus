@@ -26,12 +26,33 @@ import torch
 
 # Internal modules
 from . import utils, pricing, instruments, riskfactors, stochasticprocess, schema
-from .schema import (DAY_COUNTS, F, OPTION_QUOTE, PRICES_KEY, QUOTE_TWO_WAY, REQUIRED, Row,
+from .schema import (DAY_COUNTS, F, PRICES_KEY, REQUIRED, Row,
                      completed, declared_defaults, leaf_deals, partition_market_price, quote_table)
 from ._version import __version__
 
 import scipy.optimize
 import scipy.stats
+
+
+#: The columns every option quote carries, whatever the family.
+OPTION_QUOTE = [F('Expiry_Date', 'Date'), F('Strike', 'Float', description='0 reads the forward'),
+                F('Option_Type', 'Text', values=['Call', 'Put']), F('Units', 'Float'),
+                F('Weight', 'Float', description='Relative weight in the objective'),
+                F('Quoted_Market_Value', 'Float',
+                  description='The quote, read per Quote_Type; 0 reads the vol surface')]
+
+#: The EVIDENCE beside a mid: the two-way the print was dealt on and its clock. A row carrying these
+#: declares all four `schema.MARKET_QUOTE_VALUES`, which is what puts that table on the value plane
+#: (`schema.MARKET_QUOTE_CONTAINERS`). Read by NOTHING in any fit - the mid is what every objective
+#: is posed against; they are declared so a machine-fetched quote has somewhere to put what it saw.
+QUOTE_TWO_WAY = [
+    F('Quoted_Bid', 'Float',
+      description='The bid side of this quote, in the same unit as the mid, optional and never '
+                  'read by the fit'),
+    F('Quoted_Ask', 'Float',
+      description='The offer side, the pair of Quoted_Bid, optional and never read by the fit'),
+    F('Timestamp', 'Date', default='',
+      description='When this quote was seen, stored and reported but never read by the fit')]
 
 
 def resolve_factor(name, price_factors, candidates):

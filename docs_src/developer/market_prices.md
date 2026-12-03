@@ -77,7 +77,7 @@ its dials the declarations less the quote block's Tables and Containers. **Held 
 **Extending.** Name the class for the type it writes, declare the attributes, implement
 `bootstrap(...)` writing `price_factors['<ClassName>.<name>']`, and add the class to `FAMILIES`,
 which `family_class` and the schema read. Read the family's own written factor as its [warm
-start](#warm-starts); declare `schema.QUOTE_TWO_WAY` beside `Quoted_Market_Value` on the quote row
+start](#warm-starts); declare `bootstrappers.QUOTE_TWO_WAY` beside `Quoted_Market_Value` on the quote row
 if a tick should move it without a recompile; for `Quote_Sensitivity`, leave the connected
 parameters in `calibrated` and the leaves in `quote_leaves` for `Config.bootstrap` to harvest. The
 schema gates are parametrised over families

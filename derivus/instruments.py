@@ -17,16 +17,254 @@ from functools import partial, reduce
 
 from . import utils, pricing
 from .schema import (
-    Cash, DAY_COUNTS, F, Observes, REQUIRED, Row, own, DealFields, declared_factors, declared_fields,
-    declared_settlements, engine_default, Exposure, KNOWN_CASH, settlement_days, unstated,
-    ADMIN, BARRIER_MONITORING, FX_ADMIN, FX_AXIS, CASHFLOWLISTDEAL, COMMODITY_TOUCH, EQUITYOPTIONBASE, EQUITY_OPTION, EQUITY_TOUCH,
-    EXPIRY_PRINT, FX_OPTION, FX_TOUCH, FXOPTIONBASE, FX_OPTION_STYLE, PRICING, FLOATING_INDEX, COUPON_SCHEDULE,
-    CAP_FLOOR, OPTION_STYLE, TOUCH, QEDI_CUSTOMAUTOCALLSWAP, QEDI_CUSTOMSWAP, TIMING, FX_STRIP_ADMIN)
+    Cash, DAY_COUNTS, F, Group, Observes, REQUIRED, Row, own, DealFields, declared_factors,
+    declared_fields, declared_settlements, engine_default, Exposure, KNOWN_CASH, settlement_days,
+    unstated)
 
 import numpy as np
 import pandas as pd
 import torch
 import torch.nn.functional as Fn
+
+
+# Shared field blocks - the groups a class lists rather than inherits.
+CASHFLOWLISTDEAL = Group('CashflowListDeal.Fields', 'Cashflow list', [
+    F('Repo_Rate', 'Text', default='', convention=True, factors=['InterestRate']),
+    F('Description', 'Text', default='', convention=True),
+    F('Buy_Sell', 'Text', default='Buy', values=['Buy', 'Sell'], side=True),
+    F('Settlement_Date', 'Date', default='', convention=True),
+    F('Settlement_Rate', 'Text', default='', convention=True, factors=['InterestRate']),
+    F('Investment_Horizon', 'Date', default='', convention=True,
+      description='The day a holding of the list ends, paid its cashflows as they fall to that day and '
+                  'closed out on it at its value, blank for the list held to its last payment')
+])
+
+EQUITYOPTIONBASE = Group('EquityOptionBase.Fields', 'Equity option', [
+    F('Buy_Sell', 'Text', default='Buy', values=['Buy', 'Sell'], side=True),
+    F('Equity', 'Text', default='', factors=['EquityPrice', 'DividendRate']),
+    F('Equity_Volatility', 'Text', default='', factors=['EquityPriceVol']),
+    F('Expiry_Date', 'Date', default='', settles=Cash('Payoff_Currency')),
+    F('Option_Type', 'Text', default='Call', values=['Call', 'Put']),
+    F('Payoff_Currency', 'Text', default='', convention=True, factors=['FxRate']),
+    F('Strike_Price', 'Float', default=0.0),
+    F('Dividends', 'Text', default='', convention=True, factors=['DividendRate'],
+      description='The dividend curve the option reads, the base equity\'s own when blank')
+])
+
+#: An equity option's SA-CCR exposure, on its Units of the share (`Exposure`).
+EQUITY_OPTION = Exposure('Units', underlying='Equity', long=('Buy_Sell', 'Buy'), strike='Strike_Price',
+                         expiry='Expiry_Date', call=('Option_Type', 'Call'))
+
+#: The print an option's expiry fixed at, `[[Expiry_Date, print]]` - stated where the expiry is
+#: behind the base date, since a payoff settling after it is on that print and not on today's spot.
+EXPIRY_PRINT = F('Price_Fixing', 'DateValueList', default='null', convention=True,
+                 row=Row([F('Date', 'Date'), F('Value', 'Float')]))
+
+#: How often a barrier is watched, one declaration for every type that carries one.
+BARRIER_MONITORING = F('Barrier_Monitoring_Frequency', 'Period', default='0M', convention=True,
+                       description='How often the barrier is observed, 0M meaning continuously')
+
+#: An FX strike or barrier is a level of the rate the ENGINE prices, never the pair's market
+#: quote - said on every FX field that carries one, since the declarations are what a model reads
+#: before it books.
+FX_AXIS = ('{} on the ENGINE axis: the reporting currency per unit of Underlying_Currency, so a '
+           'USDZAR level of 17.50 on a USD book is authored as 1/17.50. solve_structure takes FX '
+           'strikes in market terms and crosses the axis itself')
+
+#: What every FX option is written on: the pair, its vol and discount curve, the side and the strike.
+FXOPTIONBASE = Group('FXOptionBase.Fields', 'FX option', [
+    F('Currency', 'Text', default='', factors=['FxRate']),
+    F('Underlying_Currency', 'Text', default='', factors=['FxRate']),
+    F('Discount_Rate', 'Text', default=REQUIRED, factors=['InterestRate']),
+    F('FX_Volatility', 'Text', default='', factors=['FXVol']),
+    F('Buy_Sell', 'Text', default='Buy', values=['Buy', 'Sell'], side=True),
+    F('Option_Type', 'Text', default='Call', values=['Call', 'Put']),
+    F('Strike_Price', 'Float', default=REQUIRED, description=FX_AXIS.format('Strike price'))
+])
+
+#: An FX option's SA-CCR exposure, on its Underlying_Amount of the currency it is on (`Exposure`).
+FX_OPTION = Exposure('Underlying_Amount', 'Underlying_Currency', 'Currency', long=('Buy_Sell', 'Buy'),
+                     strike='Strike_Price', expiry='Expiry_Date', call=('Option_Type', 'Call'))
+
+#: How an option is exercised and settled, and whether it is written on the forward.
+OPTION_STYLE = Group('OptionStyle', 'Exercise and settlement', [
+    F('Option_Style', 'Text', default='European', convention=True, values=['European', 'American']),
+    F('Settlement_Style', 'Text', default='Physical', convention=True, values=['Physical', 'Cash']),
+    F('Option_On_Forward', 'Text', default='No', convention=True, values=['Yes', 'No'])
+])
+
+#: An FX option is exercised at expiry, the one style the FX pricers price; a section of its own
+#: name, since the store files a section by it.
+FX_OPTION_STYLE = Group('FXOptionStyle', 'Exercise and settlement', [
+    F('Option_Style', 'Text', default='European', convention=True, values=['European'])
+] + OPTION_STYLE.fields[1:])
+
+#: What every touch is, whatever it watches: the side, the cash it pays and the barrier's side and
+#: monitoring - a one-touch also declaring when it pays, a no-touch paying at expiry alone.
+TOUCH = Group('Touch', 'Touch terms', [
+    F('Buy_Sell', 'Text', default='Buy', values=['Buy', 'Sell'], side=True),
+    F('Cash_Payoff', 'Float', default=REQUIRED, sized=True),
+    BARRIER_MONITORING,
+    F('Barrier_Type', 'Text', default='Up', values=['Up', 'Down'])
+])
+
+#: What a touch on an equity share watches: the share, its surface and the barrier on it.
+EQUITY_TOUCH = own('EquityOneTouchOption', [
+    F('Payoff_Currency', 'Text', default='', convention=True, factors=['FxRate']),
+    F('Equity', 'Text', default='', factors=['EquityPrice', 'DividendRate']),
+    F('Payoff_Type', 'Text', default='Standard', convention=True, values=['Standard', 'Quanto', 'Compo']),
+    F('Barrier_Dates', 'Table', default='null', convention=True, row=Row([F('Date', 'Date')])),
+    F('Barrier_Price', 'Float', default=0.0),
+    F('Expiry_Date', 'Date', default='', settles=Cash('Payoff_Currency')),
+    F('Equity_Volatility', 'Text', default='', factors=['EquityPriceVol'])
+])
+
+#: What a touch on a commodity reference price watches: the equity touch's barrier on the
+#: reference's fixing, paid in `Currency`.
+COMMODITY_TOUCH = own('CommodityOneTouchOption', [
+    F('Payoff_Type', 'Text', default='Standard', convention=True, values=['Standard', 'Quanto', 'Compo']),
+    F('Barrier_Dates', 'Table', default='null', convention=True, row=Row([F('Date', 'Date')])),
+    F('Barrier_Price', 'Float', default=0.0),
+    F('Expiry_Date', 'Date', default='', settles=Cash('Currency')),
+    F('Reference_Type', 'Text', default='', factors=['ReferencePrice']),
+    F('Reference_Volatility', 'Text', default='', factors=['CommodityPriceVol'])
+])
+
+#: What a touch on an exchange rate watches: the pair, its surface and a barrier on the engine axis.
+FX_TOUCH = own('FXOneTouchOption', [
+    F('Payoff_Currency', 'Text', default='', convention=True, factors=['FxRate']),
+    F('Underlying_Currency', 'Text', default='', factors=['FxRate']),
+    F('Barrier_Price', 'Float', default=0.0,
+      description=FX_AXIS.format('Barrier price')),
+    F('Expiry_Date', 'Date', default=''),
+    F('FX_Volatility', 'Text', default='', factors=['FXVol'])
+])
+
+QEDI_CUSTOMAUTOCALLSWAP = Group('QEDI_CustomAutoCallSwap.Fields', 'Autocall terms', [
+    F('Price_Fixing', 'DateValueList', default='null', row=Row([F('Date', 'Date'), F('Value', 'Float')])),
+    F('Barrier', 'Float', default=0.0, convention=True),
+    F('Rebate', 'Float', default=0.0, convention=True,
+      description='The fraction of the strike a breached put gives back, the put paying '
+                  'S/K - 1 + Rebate of the notional, so 0 owes the whole loss below the strike'),
+    F('Units', 'Float', default=0.0, sized=True),
+    F('Barrier_Dates', 'Table', default='null', convention=True, row=Row([F('Date', 'Date')]),
+      description="The put barrier's observation dates, each a coupon date or a price fixing in a "
+                  "coupon's window, the put paying on that coupon's date"),
+    F('Autocall_Coupons', 'DateValueList', default='null', row=Row([
+        F('Date', 'Date', settles=Cash('Payoff_Currency')), F('Value', 'Float')])),
+    F('Coupon_Observations', 'Table', default='null', convention=True,
+      row=Row([F('Coupon', 'Date'), F('Observation', 'Date')]),
+      description='Which price fixing each coupon is observed on, one row per coupon; absent, a '
+                  'coupon observes every fixing after its predecessor up to and including its own '
+                  'date'),
+    F('Autocall_Thresholds', 'DateValueList', default='null', row=Row([F('Date', 'Date'), F('Value', 'Float')])),
+    F('Payoff_Type', 'Text', default='Standard', convention=True, values=['Standard', 'Quanto', 'Compo']),
+    F('FixFXRate', 'Float', default=1.0, convention=True,
+      description='The fixed rate a quanto converts its payoff at, payoff currency per unit of '
+                  "the underlying's currency, read under a Quanto Payoff_Type alone"),
+    F('Barrier_Observation', 'Text', default='Spot', convention=True, values=['Spot', 'Average'],
+      description="Where the put barrier is observed - the barrier date's own spot, or the "
+                  "arithmetic average of the coupon window it falls in")
+])
+
+QEDI_CUSTOMSWAP = Group('QEDI_CustomSwap.Fields', 'Swap leg', [
+    F('Forecast_Rate', 'Text', default=REQUIRED, factors=['InterestRate']),
+    F('Floating_Margin', 'Basis', default=0.0, convention=True),
+    F('Reset_Frequency', 'Period', default='3M', convention=True),
+    F('Autocall_Floating', 'DateValueList', default='null', convention=True,
+      row=Row([F('Date', 'Date'), F('Value', 'Float')]),
+      description="The swap leg's payment dates, a period's amount read only once it has started - "
+                  'a later period is forecast off Forecast_Rate plus Floating_Margin')
+])
+
+ADMIN = Group('Admin', 'Admin', [
+    F('Object', 'Text', default=REQUIRED,
+      description='The deal TYPE this block is, spelled as the engine names it'),
+    F('Reference', 'Text', default='', convention=True),
+    F('MtM', 'Text', default='', convention=True),
+    F('Sales_Margin', 'Float', default=0.0, convention=True,
+      description='What the desk charged for this ticket over the mid, in Sales_Margin_Currency '
+                  'and positive when the desk earns it, a RECORD nothing is priced off'),
+    F('Sales_Margin_Currency', 'Text', default='', convention=True,
+      description='The currency Sales_Margin is stated in, which need not be one this deal '
+                  'settles or discounts in'),
+    F('Product_Class', 'Text', default='', convention=True,
+      description='The ISDA SIMM product class this trade is margined under, RatesFX, Credit, '
+                  'Equity or Commodity; blank is the one class its factors are of, which the SIMM '
+                  'calculation reads off its walk, and a trade whose factors span two states one')
+])
+
+#: What a deal is priced in: the currency it settles and the curve it discounts on.
+PRICING = Group('Pricing', 'Pricing', [
+    F('Currency', 'Text', default=REQUIRED, factors=['FxRate']),
+    F('Discount_Rate', 'Text', default=REQUIRED, factors=['InterestRate'])
+])
+
+#: How a floating index fixes: its tenor, the calendars it is read and published on, the offset to
+#: the fixing and whether it resets in advance or in arrears.
+FLOATING_INDEX = Group('FloatingIndex', 'Floating index', [
+    F('Index_Tenor', 'Period', default='3M', convention=True),
+    F('Index_Calendars', 'Text', default='', convention=True),
+    F('Index_Publication_Calendars', 'Text', default='', convention=True,
+      description='The calendar the index is published on, a reset reading the rate published on or '
+                  'before its day so that the days of a daily index reading one rate are one reset, '
+                  'and blank publishing every day'),
+    F('Index_Offset', 'Integer', default=0, convention=True),
+    F('Reset_Type', 'Text', default='Standard', convention=True, values=['Standard', 'Advance', 'Arrears'],
+      description="Standard fixes each reset on its day, Arrears one reset period later (a period's end "
+                  "where it holds one reset) and Advance one reset period earlier (the previous "
+                  "period's start, the first period's a leg period before its own)")
+])
+
+#: When a coupon pays, the one statement of a leg's `Payment_Timing` and a swap's `Pay_Timing` and
+#: `Receive_Timing`.
+TIMING = ("End pays a period's amount at its end, Begin at its start, and Discounted at its start "
+          'discounted over the period at its own rate, the fixing on a floating leg and the fixed '
+          'rate on a fixed one')
+
+#: How a coupon schedule is built: the accrual basis and calendars, when and how a coupon pays, the
+#: stub dates and the amortisation.
+COUPON_SCHEDULE = Group('CouponSchedule', 'Coupon schedule', [
+    F('Accrual_Day_Count', 'Text', default='ACT_365', convention=True, values=DAY_COUNTS),
+    F('Accrual_Calendars', 'Text', default='', convention=True),
+    F('Payment_Calendars', 'Text', default='', convention=True),
+    F('Payment_Timing', 'Text', default='End', convention=True, values=['End', 'Begin', 'Discounted'],
+      description=TIMING),
+    F('Payment_Offset', 'Integer', default=0, convention=True),
+    F('First_Coupon_Date', 'Date', default='', convention=True),
+    F('Penultimate_Coupon_Date', 'Date', default='', convention=True),
+    F('Amortisation', 'DateList', default='null', convention=True,
+      row=Row([F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')]))
+])
+
+#: What a cap and a floor both are - every term but the strike, which each names (`optionlet`).
+CAP_FLOOR = Group('CapFloor', 'Cap/floor terms', [
+    F('Buy_Sell', 'Text', default='Buy', values=['Buy', 'Sell'], side=True),
+    F('Forecast_Rate', 'Text', default=REQUIRED, factors=['InterestRate']),
+    F('Known_Rates', 'DateList', default='null', convention=True,
+      row=Row([F('Date', 'Date'), F('Amount', 'Float')])),
+    F('Maturity_Date', 'Date', default=''),
+    F('Effective_Date', 'Date', default=''),
+    F('Averaging_Method', 'Text', default='Average_Rate', convention=True,
+      values=['Average_Interest', 'Average_Rate', 'Pre_Aggregation', 'Post_Aggregation']),
+    F('Payment_Interval', 'Period', default='3M', convention=True),
+    F('Reset_Frequency', 'Period', default='3M', convention=True),
+    F('Discount_Rate_Volatility', 'Text', default='', convention=True, factors=['InterestRateVol']),
+    F('Forecast_Rate_Volatility', 'Text', default='', convention=True, factors=['InterestRateVol']),
+    F('Principal', 'Float', default=1000000.0, convention=True, sized=True)
+])
+
+FX_ADMIN = Group('FXAdmin', 'FX conventions', [
+    F('Trade_Date', 'Date', default='', convention=True),
+    F('Delivery_Date', 'Date', default=REQUIRED, description='The day the payoff is paid',
+      settles=Cash('Payoff_Currency')),
+    F('Structure_Reference', 'Text', default='', convention=True)
+])
+
+#: The FX conventions of a strip settling on its own schedule, which never reads its delivery date.
+FX_STRIP_ADMIN = Group('FXStripAdmin', 'FX conventions', [
+    FX_ADMIN.fields[0], F('Delivery_Date', 'Date', default='', convention=True,
+                          settles=Cash('Payoff_Currency', otherwise='Expiry_Date')), FX_ADMIN.fields[2]])
 
 
 def option_date_info(deal, base_date):

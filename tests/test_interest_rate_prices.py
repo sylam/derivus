@@ -1406,7 +1406,7 @@ def test_no_deal_type_declares_an_index_day_count():
     any other type: an index accrues in its leg's own day count, a property of the index and not of
     the trade.
 
-    Killing mutation: the declaration back in `schema.FLOATING_INDEX`.
+    Killing mutation: the declaration back in `instruments.FLOATING_INDEX`.
     """
     store = schema.mapping['Instrument']
     assert sorted(name for name, sections in store['types'].items() if 'FloatingIndex' in sections) == [
