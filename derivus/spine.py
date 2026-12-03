@@ -60,7 +60,7 @@ from .calculation import BaseValuation, Diary, calculation_class
 from . import schema
 from .schema import (declared_fields, flipped, index_named, instrument_of, job_children, mapping,
                      netting_sets, stated_messages, tables_of, walk_job_deals, without_clocks,
-                     REQUIRED, Answer, F)
+                     REQUIRED, Answer, F, deal_class)
 from .config import Config, as_json, decode_wire
 from .structures import base_currency, market_of
 
@@ -1002,8 +1002,8 @@ def scaled(node, quantity):
     one unit whatever the position, and refuses too.
     """
     deal = node['Instrument']['.Deal']
-    cls = getattr(instruments, str(deal.get('Object')), None)
-    declared = declared_fields(cls) if isinstance(cls, type) else {}
+    cls = deal_class(deal.get('Object'))
+    declared = declared_fields(cls)
     sides = [field for field in declared.values() if field.side]
     flip = quantity < 0 and bool(sides)
     factor = -quantity if flip else quantity

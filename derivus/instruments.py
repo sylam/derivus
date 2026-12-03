@@ -373,7 +373,7 @@ def became(source, deal_type, calendars, valuation_options, **overrides):
     under that type's OWN valuation block - so it prices as its own document rather than as a
     branch inside the deal it replaced.
     """
-    cls = globals()[deal_type]
+    cls = deal_class(deal_type)
     declared = {f.key for group in cls.fields for f in group.fields}
     field = dict(source.field)
     field.update(overrides)
@@ -8092,14 +8092,6 @@ class EnergySingleOption(Deal):
         return pricing.pv_energy_option(shared, time_grid, deal_data, self.field['Volume'])
 
 
-def accepts_children(deal_type):
-    """Whether a deal of this type breaks down into simpler instruments.
-
-    A container prices its children in `post_process`; a leaf cannot. The engine recurses on
-    `Children` being PRESENT and never on the type, so this is an AUTHORING question: a UI that
-    offers a leaf children builds a tree the pricer will not read.
-    """
-    return getattr(globals().get(deal_type), 'accepts_children', False)
 
 
 def construct_instrument(param, all_valuation_options):

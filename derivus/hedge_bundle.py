@@ -15,8 +15,8 @@ from typing import Any, Dict, Mapping, Optional
 import pandas as pd
 import torch
 
-from . import instruments, utils
-from .schema import DealFields
+from . import utils
+from .schema import DealFields, deal_class
 
 
 # rows in the trailing window of the realised vol the utility scale and the step vol read
@@ -93,7 +93,7 @@ def _instrument_metadata(entry, hedge):
     # _flatten_deals already deep-copied `params` per entry
     meta = {"currency": params.get("Currency"), "params": params}
     if hedge:
-        fields = DealFields(params, getattr(instruments, entry["deal_type"]))
+        fields = DealFields(params, deal_class(entry["deal_type"]))
         meta["contract_size"], meta["maturity"] = float(fields["Contract_Size"]), fields["Maturity_Date"]
     return meta
 

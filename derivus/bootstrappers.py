@@ -27,7 +27,8 @@ import torch
 # Internal modules
 from . import utils, pricing, instruments, riskfactors, stochasticprocess, schema
 from .schema import (DAY_COUNTS, F, PRICES_KEY, REQUIRED, Row,
-                     completed, declared_defaults, leaf_deals, partition_market_price, quote_table)
+                     completed, deal_class, declared_defaults, leaf_deals, partition_market_price,
+                     quote_table)
 from ._version import __version__
 
 import scipy.optimize
@@ -5070,7 +5071,7 @@ def author_quote(block, quote, discount_rate, quote_type):
     """
     for _, leg in schema.walk([block]):
         leg['Discount_Rate'] = discount_rate
-        declared = getattr(instruments, leg['Object'], None)
+        declared = deal_class(leg['Object'])
         if declared is not None and declared.quoted:
             declared.quote(leg, quote, quote_type)
 

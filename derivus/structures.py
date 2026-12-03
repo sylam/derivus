@@ -253,8 +253,7 @@ class Loads(collections.namedtuple('Loads', 'document context')):
 def crossed(deal_type, block):
     """`block` read from the other side of the pair: its option sense and barrier direction flipped
     under `deal_type`'s own declarations, every other field as written. In/Out never moves."""
-    from . import instruments
-    declared = schema.declared_fields(getattr(instruments, deal_type))
+    declared = schema.declared_fields(schema.deal_class(deal_type))
     return {key: schema.flipped(declared[key], value) if key in ('Option_Type', 'Barrier_Type')
             else value for key, value in block.items()}
 
@@ -1286,7 +1285,6 @@ def materialize(structure, params, book, reference=None):
     way; one the book quotes no surface for refuses here, naming the pairs it does. A notional is a
     positive amount - which side the desk is on is the structure's own statement, not the sign.
     """
-    from . import instruments
     params = declared(structure, params)
     base, quote_ccy = split_pair(params['pair'])
     named = str(params['notional_currency']).upper()
@@ -1321,7 +1319,7 @@ def materialize(structure, params, book, reference=None):
             raise ValueError('{}: the runner furnishes {} and the accrual deals {}, not {}'.format(
                 leg.role, ', '.join(t for t in furnished if not accrues(t)),
                 ', '.join(t for t in furnished if accrues(t)), leg.deal_type))
-        takes = schema.declared_fields(getattr(instruments, leg.deal_type))
+        takes = schema.declared_fields(schema.deal_class(leg.deal_type))
         # an option is ON its notional, which is its underlying; a type declaring no
         # Underlying_Amount is PAID in its notional, which then settles it
         underlying = named if 'Underlying_Amount' in takes else (
@@ -1431,14 +1429,13 @@ def furnish_accrual(structure, deal, params, book, base_date, underlying, invert
     for this leg's PAIR, and hands back the note where it does not; a type whose `spot_models`
     admit no such model has nothing to pin and no note.
     """
-    from . import instruments
     if inverted and deal['Object'] == 'FXTARFOptionDeal':
         raise ValueError(
             'a target redemption forward is quoted on the pair\'s BASE currency: the target is '
             'an accrual cap in the pair\'s own units, the deal accrues on the axis its notional '
             'puts it on, and a sum of differences has no reading on the reciprocal - '
             '{} would cap a move nobody quoted'.format(underlying))
-    cls = getattr(instruments, deal['Object'])
+    cls = schema.deal_class(deal['Object'])
     takes = schema.declared_fields(cls)
     schedule = fixing_grid(base_date, params['expiry'], params['fixing_frequency'], convention)
     table = schema.OBSERVES[deal['Object']].table

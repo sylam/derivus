@@ -78,9 +78,11 @@ def test_a_hedge_book_leg_that_fails_to_compile_kills_the_run():
     Measured before the guard: an APS leg whose basis law could not state its projection dropped n*
     from -44.8 to -22.1 with nothing but an ERROR log. Both roles raise, naming the leg, under a
     document dropping such a deal and under the fixture's own `No`, which keeps it at zero - a leg
-    kept at zero is a leg that did not compile.
+    kept at zero is a leg that did not compile. A tradable filed under a type that is no deal's is
+    refused at the compile naming that type, before the hedge runtime reads its contract size.
 
-    Killing mutation: the hedge book's compile check dropped, the leg skipped and the solve run.
+    Killing mutations: the hedge book's compile check dropped, the leg skipped and the solve run;
+    the compile's refusal of a node naming no deal type dropped (`Calculation.set_deal_structures`).
     """
     for role, block, patch in (
             ('liability', 'Liabilities', {'Currency': 'XXX'}),
@@ -95,6 +97,13 @@ def test_a_hedge_book_leg_that_fails_to_compile_kills_the_run():
         for document in (copy.deepcopy(cfg), _skipping(cfg)):
             with pytest.raises(Exception, match=f'{role} legs failed to compile.*BROKEN_LEG'):
                 _run(document, f'broken_{role}')
+
+    cfg = _cfg(t_min=113)
+    hp = cfg['Calc']['Calculation']['Hedging_Problem']
+    hp['Tradable_Instruments']['FloatingEnergyDeel'] = {'MISTYPED_LEG': copy.deepcopy(
+        hp['Liabilities']['FloatingEnergyDeal']['PLAT_JUL29'])}
+    with pytest.raises(ValueError, match="names no deal type - Object is 'FloatingEnergyDeel'"):
+        _run(cfg, 'mistyped')
 
 
 # --------------------------------------------------------------------------------------------
