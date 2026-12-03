@@ -6173,36 +6173,19 @@ def bootstrap_selection(market, outcome, patch, families=()):
 
 def market_edit(document, quotes, patch, bootstrap=None, authored=(), reading=Context, retire=(),
                 families=()):
-    """The market tick as ONE edit closure over a wire document, for `Book.mutate`: quote blocks
-    installed or value-updated, a values patch applied, the bootstrap run, `(write, outcome)` back.
+    """The market write as ONE edit closure over a wire document, for `Book.mutate`, the one every
+    market verb rides: each path of `retire` deleted from the explicit block (its system date
+    first stated back to the file's day, `curve_edit`), the quote blocks installed or value-updated
+    - those named `authored` dropped and installed anew - the `Price Factors` patch applied
+    (`QUOTE_NOT_A_PATCH`), and the bootstrap run, `(write, outcome)` back.
 
-    `/book/market` and `/book/bloomberg` differ only in where the quotes came from, so the whole
-    install-and-refuse semantic lives here once rather than twice: a bootstrap that reports an
-    ERROR writes NOTHING and hands its messages back, because a book must never carry a market its
-    own bootstrap complained about. `bootstrap` is `'Yes'`/`'No'`, or None for the default - run it
-    iff quotes arrived, or an entry was retired from a market that declares a bootstrapper.
-
-    A RETIRED ENTRY IS THE FILE'S AGAIN: each path of `retire` names an entry the explicit block
-    states, its section first and every key below it, and the entry is deleted, a section left
-    stating nothing with it, so the market reads the file's entry where the file carries one and
-    the bootstrap covers the whole market. The block's system date retired is stated back to the
-    file's day first (`curve_edit`), the calculation's date with it and every curve block
-    re-authored there.
-
-    `patch` is the `Price Factors` half of `patch_market` here and nothing else: a quote IS a
-    patchable value to the engine, but on the live book it moves through `quotes`, which
-    bootstraps. See `QUOTE_NOT_A_PATCH`.
-
-    THE WRITE-BACK IS WHAT MOVED: the explicit block gains the factors the patch states and the
-    ones the bootstrap changed, and never a factor of the file's that stood still. A quote block
-    the market carries is ticked as the book's own wherever it is held, unless the caller names it
-    `authored` - re-authored here, so installed whatever the market carries under its name.
-
-    THE BOOTSTRAP COVERS WHAT MOVED (`bootstrap_selection`) and names it under `bootstrapped`
-    where it was narrowed, so a tick or a block of one curve costs that curve and its dependents
-    rather than the whole market; `families` names those whose every block it covers too - a
-    family whose entry the write added (`configure`), whose blocks nothing solved before.
-    `reading` makes the contexts it loads on (`spine.reading`).
+    `bootstrap` is `'Yes'`/`'No'`, or None to run it iff quotes arrived or an entry was retired
+    from a market declaring a bootstrapper. It covers what moved (`bootstrap_selection`), named
+    under `bootstrapped` where narrowed, and every block of `families`, whose entries the write
+    added (`configure`); a bootstrap that reports an error writes nothing and answers its messages
+    under `refused`. The explicit block gains the factors the patch states and the bootstrap
+    changed, and no factor of the file's that stood still. `reading` makes the contexts it loads
+    on (`spine.reading`).
     """
     market = explicit(document)
     dated = 'Base_Date' in market.get('System Parameters', {})
@@ -6267,22 +6250,14 @@ def book_market(request: dict):
     """`{quotes?: {name: block}, patch?: {factor: {field: value}}, retire?: [[section, key, ...]],
     bootstrap?: 'Yes'|'No'}`.
 
-    The practical tick path: a quote source posts `Market Prices` blocks, and an update may move
-    only each point's `Quoted_Market_Value`, its two-way sides and its `Timestamp` - structure is a
-    re-authoring, refused by name. `patch` is the values delta as `patch_market` takes it, less the
-    `Market Prices` half. The bootstrap (default: run iff quotes arrived) turns the quotes into the
-    price factors the pricers read, all in one atomic write - a bootstrap that reports an error
-    writes NOTHING and hands the messages back. It covers the blocks that moved, ticked or
-    arriving authored, and every block that READS one of them, answered under `bootstrapped`; a
-    patch naming a factor a family reads, or nothing moved at all re-solves the whole market.
-
-    `retire` deletes entries the book's explicit block states, each named by its path from the
-    section down, so the file's entry stands again, and re-bootstraps the whole market where it
-    declares a bootstrapper; a path the block does not state refuses by name. The system date
-    retired moves both the book's dates to the file's, as `POST /book/date` moves them.
-
-    A `patch` naming a `Market Prices` block is refused with the remedy, the one place the book is
-    stricter than the engine: see `QUOTE_NOT_A_PATCH`. `actor` is the seat writing it (`marking`).
+    Quote blocks are installed, or ticked where an update moves only each point's
+    `Quoted_Market_Value`, two-way sides and `Timestamp` - a moved structure refuses by name -
+    `patch` is the values delta `patch_market` takes, less the `Market Prices` half
+    (`QUOTE_NOT_A_PATCH`), and `retire` deletes each entry the explicit block states by its path
+    from the section down, so the file's stands again. The bootstrap (by default, iff quotes
+    arrived) runs in the same atomic write (`market_edit`); one that reports an error writes
+    nothing and answers its messages. `written` is the write. `actor` is the seat writing it
+    (`marking`).
     """
     marking(request, 'market_tick')
     live = live_book()
@@ -6754,25 +6729,16 @@ def authored_curve(document, request):
 
 def curve_edit(document, curves, base_date, quotes=None, patch=None, held=(), stated=False,
                reading=Context, families=()):
-    """Curve blocks installed as ONE edit closure for `Book.mutate`, then what moved bootstrapped
-    through `market_edit` where the book declares a `Bootstrapper Configuration`, with every block
-    of the `families` whose entry the caller added, and of every other configured family where the
-    book's date moves or is `stated` - a book declaring none moves its dates and blocks and solves
-    nothing.
+    """Curve blocks installed as ONE edit closure for `Book.mutate`, with `quotes` and the values
+    `patch` riding the same write, then bootstrapped through `market_edit` where the book declares
+    a `Bootstrapper Configuration`: what moved, every block of the `families` the caller added, and
+    every other configured family where the book's date moves.
 
-    A block whose PLAN moved - a rolled date, a row held out - is dropped and re-installed, a
-    structural change never being a value tick; one whose plan stands moves its values alone, so
-    the written factors keep their identity through a tick. `quotes` is whatever else rides the
-    same atomic write, which is what makes a tick's surfaces and its curves one write and one
-    bootstrap, and `patch` the values half riding it - the book's own spots, on a tick.
-
-    `base_date` is the day the blocks handed in were authored on, stamped onto the book before they
-    land, so the curves and the calculation are dated together or not at all: where it moves the
-    book, or is `stated` by a desk, every other block is re-authored on it from its own rows and
-    conventions (`curve_quotes`), one it cannot read named under `held_out` beside `held`, what the
-    caller held out itself. A SNAP NEVER ROLLS A BOOK BACK: a date behind the book's refuses by
-    name, a book rolling while the terminal priced the rows being the one window where it could,
-    and only a `stated` date goes anywhere. `reading` makes the contexts it loads on
+    A block whose plan moved is authored again (`authored`); one whose plan stands moves its values
+    alone. `base_date`, the day the blocks were authored on, is stamped onto both of the book's
+    dates, and where it moves the book, or is `stated`, every other curve block is re-authored on
+    it (`curve_quotes`), one it cannot read named under `held_out` beside `held`. A date behind the
+    book's refuses by name unless `stated`. `reading` makes the contexts it loads on
     (`spine.reading`).
     """
     if not stated:
@@ -6820,22 +6786,12 @@ def held_rows(name, rows):
 
 
 def curve_quotes(source, document, base_date=None, reading=Context):
-    """Every `InterestRatePrices` block the book carries, re-authored with its used rows re-priced
-    off `source` - `(blocks, held out, date)`.
-
-    THE BLOCK IS THE CURVE'S DEFINITION, so its own conventions are what a rolled date is re-rolled
-    under and nothing is read off the seed (`desk_seed`) but the print scale. A row whose print
-    the screen refuses keeps the number it had, is held out with `Use` No and is NAMED - one dead ticker is
-    one knot fewer where a refused strip is no curve at all - and `POST /book/curve` is what puts
-    it back. A block this emitter cannot read, an older book's among them, is named and left
-    exactly as it stands rather than taking the tick down with it.
-
-    THE SNAP SETS THE DATE: the rows are screened against the book's own day and the blocks
-    authored on the latest print the terminal answered with where that is later than `base_date`,
-    the book's day unless the rest of the trip snapped a later one, so every block of one write is
-    dated alike. No source is the same walk with no terminal at all - the rows exactly as they
-    stand, re-rolled onto `base_date`, a day a desk STATED. `reading` makes the contexts it loads
-    on (`spine.reading`).
+    """Every `InterestRatePrices` block the book carries, re-authored under its own conventions with
+    its used rows re-priced off `source` - `(blocks, held out, date)`: a row the screen refuses
+    held out by name, a block this emitter cannot read named and left as it stands, and the blocks
+    authored on the latest print where that is later than `base_date`, the book's day unless the
+    trip snapped a later one. No `source` re-rolls the rows as they stand onto `base_date`, a day a
+    desk stated. `reading` makes the contexts it loads on (`spine.reading`).
     """
     from derivus_bloomberg import ir_curve
     from derivus_bloomberg.errors import BloombergFXError
@@ -6878,30 +6834,20 @@ def book_curve(request: dict):
     `calendar`, `spot_days`, `compounding`, both leg frequencies, the three day counts,
     `near_interpolation`, `near_tenor`.
 
-    `interpolation` is THIS CURVE'S OWN SCHEME, stated as a rule in `Price Factor Interpolation`
-    rather than on the block, in the same write and before the solve - so the curve is solved under
-    what it will be read under. Blank removes the rule and the routed type's own default applies;
-    a request that leaves it out leaves the rule as it stands, so re-stating a curve's rows never
-    changes the scheme it was solved under. The near split stays a convention of the block.
+    `interpolation` is this curve's own scheme, stated as a `Price Factor Interpolation` rule in
+    the same write and before the solve, blank removing it; left out, the rule stands as it is.
 
-    THE ROWS ARE THE BENCHMARKS and a tenor says what each one IS: `ON` and the curve's declared
-    front are deposits, `1Mx4M` a FRA, `6M1M` a swap starting in six months, anything else a spot
-    swap, all of them rolled against the book's own calendar file. A row carries its own `quote`,
-    or a `security` this workstation's terminal prices it off; an unquoted row refuses by name,
-    since a benchmark with no number identifies no knot.
+    A tenor says what a row is: `ON` and the curve's declared front are deposits, `1Mx4M` a FRA,
+    `6M1M` a forward-starting swap, anything else a spot swap, rolled against the book's own
+    calendar file. A row carries its own `quote`, or a `security` this workstation's terminal
+    prices it off; an unquoted row refuses by name.
 
-    The block is AUTHORED and never ticked - dropped and re-installed, the `InterestRate`
-    bootstrapper entry added where the book configures none - and it and what reads it are then
-    re-bootstrapped in the same atomic write, so a bootstrap that complains writes NOTHING and
-    answers 422 in its own words. The answer names the date it was authored on, the block, the
-    knots it solved on, and the price factors the run rewrote.
-
-    THE SNAP SETS THE DATE. Rows priced off the terminal carry the print's own clock, and where
-    that is later than the book's own day the book rolls onto it - both its dates - and every other
-    curve block is re-authored there too, in the same write. Rows a desk states by hand carry no
-    print and are authored as of the day the book already stands at. A book that rolled PAST that
-    day while the terminal was answering refuses by name rather than going back, and only
-    `POST /book/date` moves it anywhere else. `actor` is the seat writing it (`marking`).
+    The block is authored, never ticked, the `InterestRate` entry added where the book configures
+    none, and it and what reads it re-solved in one atomic write; a bootstrap that complains writes
+    nothing and answers 422 in its own words. Prints later than the book's day roll the book onto
+    them (the snap sets the date), and a book that rolled past them meanwhile refuses by name.
+    Answers the day authored on, the block, its knots and the factors rewritten. `actor` is the
+    seat writing it (`marking`).
     """
     marking(request, 'curve')
     live = live_book()
@@ -7024,33 +6970,19 @@ def terminal_status():
 
 @app.get('/book/status', summary='The desk in one read - book, market, models, terminal')
 def book_status():
-    """What this desk is set up with, composed from the readers beside it - the first call a client
-    makes, and the one that says what every other verb has to work with.
+    """What this desk is set up with - the first call a client makes: the market's `base_date`
+    (what its curves roll off) and `base_currency`; the calculation, its `Base_Date` the day the
+    book is valued as of and the inner path count a simulated deal is priced on, named with the
+    remedy where the book states fewer than the declaration; how many deals it holds, as
+    `file_positions` reads the file's trades, and its netting sets; each curve with its knots,
+    scheme, latest print and held-out benchmarks; each vol surface's quote stamp; the spot models
+    fitted; the last XVA per set, trimmed to its staleness columns; and `terminal`.
 
-    The book's `base_date` - its MARKET's day, `System Parameters.Base_Date`, what its curves roll
-    off - its `base_currency`, and its calculation, whose `Base_Date` is the day the book is VALUED
-    as of, the other wherever the book states the two apart, and which names the inner path count a
-    simulated deal is priced on and, where the book states fewer than the declaration, says so with
-    the remedy; how many deals it holds - a structure one with its legs, a netting set none, as
-    `file_positions` reads the file's trades - and which netting sets; each interest-rate curve
-    the market holds with the knots it solved on, the scheme it is built under, the latest print
-    its rows carry and any benchmark held out, one no quote block solved by name with no knots;
-    each vol surface with its own quote stamp; the spot models calibrated onto it; the
-    last XVA per set, trimmed to the columns a desk reads staleness off.
-
-    Under a configured home `spine` says which LSN the file was hydrated at and how far the record
-    has moved since - in events, and in the fills and amendments among them - and `paper`, the LSN
-    of the last entity or agreement declaration standing, which moves when the paper does, and
-    `close`, the market designated for the P&L, whether a close stands on it and whether the book
-    is marked on it for its base day. What
-    the two disagree ABOUT is `/book/reconcile`, which folds the record and is asked for on purpose.
-
-    A POLL WITH NOTHING MOVED IS A LOOKUP: the answer is kept on the book under its `poll_key`
-    over the XVA file (`polled`), and `terminal` is read beside it on every poll.
-
-    ORIENTATION, NOT NUMBERS: the mark is `/book/risk`, the projection `/book/xva`, the curve
-    definitions `/book/curve`. Every field here answers what is set up and how old it is. A
-    sandboxed desk reads `terminal.present` False and prices on the market it last snapped.
+    Under a home `spine` says the LSN the file was hydrated at and how far the record has moved
+    since, `paper` the LSN of the last entity or agreement declaration, and `close` the market the
+    P&L is closed on, whether a close stands and whether the book is marked on it; what the two
+    disagree about is `/book/reconcile`. Kept on the book under its `poll_key` over the XVA file
+    (`polled`), `terminal` read beside it on every poll.
     """
     return dict(polled(live_book(), 'status', status_of, xva_path()), terminal=terminal_status())
 
@@ -7131,23 +7063,12 @@ def book_market_view(stamp: str = None):
 
 @app.post('/book/date', summary="Set the book's calculation date - curves re-rolled, re-solved")
 def book_date(request: dict):
-    """`{base_date}` - an ISO day, or the wire `{'.Timestamp': ...}` the book answers with.
-
-    THE BOOK CARRIES THE DATE TWICE and this moves both: `System Parameters.Base_Date`, what a
-    curve's benchmarks roll off, and `Calculation.Base_Date`, what the pricers run on. Every
-    `InterestRatePrices` block is re-authored on the new day from its own rows and conventions -
-    the same benchmarks on new dates, the quotes exactly as they stand - and they and every block
-    of every other configured family are re-bootstrapped in the same atomic write, the credit and
-    inflation curves and the option fits reading the day whatever curve they discount on, so a
-    bootstrap that
-    complains writes NOTHING and answers 422 in its own words; a declared family with no quote
-    block yet has nothing to fit and passes. A surface is quoted in years from the day and reads
-    nothing else, so it solves as it did. A block authored before it carried its conventions has
-    nothing to re-roll under: it is named in `held_out` and left standing, as the tick leaves it.
-
-    THIS IS THE VERB THAT GOES ANYWHERE - back as readily as forward. The curve verb and the tick
-    roll the date FORWARD onto the day their quotes were snapped and never off it. `actor` is the
-    seat writing it (`marking`).
+    """`{base_date}` - an ISO day, or the wire `{'.Timestamp': ...}` the book answers with - set as
+    both the book's dates, `System Parameters.Base_Date` and `Calculation.Base_Date`, back as
+    readily as forward (`curve_edit`, `stated`). Every curve block is re-authored on the new day
+    from its own rows, one it cannot read named in `held_out`, and every configured family
+    re-solved in the same atomic write; a bootstrap that complains writes nothing and answers 422
+    in its own words. `actor` is the seat writing it (`marking`).
     """
     marking(request, 'base_date')
     live = live_book()
@@ -7282,17 +7203,10 @@ class Progressing:
 class BloombergJob(Progressing):
     """A terminal round trip as ONE unit of queued work: the security map provisioned, every
     requested surface fetched and checked, every curve block the book carries re-valued off its own
-    rows, the book's own spots re-crossed, and the lot installed and bootstrapped in one write.
-
-    `derivus_bloomberg` is imported INSIDE `run`: blpapi lives only on a terminal workstation
-    and the service must serve every other verb on a machine that has never heard of it.
-
-    The outcome is a book WRITE rather than tables, so it rides the run's Stats under `Bloomberg`,
-    as a solve's coordinates ride `Solved`, and progress rides the running result (`Progressing`).
-
-    `routine` is the metronome's mode: the interactive verb PROVISIONS a workstation that has no
-    security map and a cadence must not, so a routine job checks for the map before opening a
-    session at all - which keeps that refusal reachable with no terminal.
+    rows, the book's own spots re-crossed, and the lot installed and bootstrapped in one write, the
+    outcome under `stats.Bloomberg`. `derivus_bloomberg` is imported INSIDE `run`, blpapi living
+    only on a terminal workstation. `routine` is the metronome's mode, which checks for the map
+    before opening a session and never provisions one.
     """
 
     #: What a poller reads off `stats.Bloomberg`, and the metronome logs a landed tick by: every
@@ -7367,36 +7281,19 @@ def submit_bloomberg(scope, routine=False, actor=None):
 @app.post('/book/bloomberg', summary="Fetch the desk's surfaces and curve rows and tick the book")
 def book_bloomberg(request: dict):
     """`{pairs?: [PAIR], expiries?: [LABEL], pillars?: [DELTA], actor?}` - the whole tick,
-    terminal to book, as one queued job.
+    terminal to book, as one queued job (`BloombergJob`): the job `DV_Service --tick SECONDS`
+    submits on a cadence, which this forces between beats, provisioning the security map where the
+    workstation has none, which a beat never does.
 
-    `DV_Service --tick SECONDS` submits this same job on a cadence, so on a ticking service this
-    verb is what FORCES a refresh between beats - and what provisions the workstation, since the
-    metronome deliberately will not.
+    The scope defaults to every `fx_vol` pair the map carries, at the expiries it verified and the
+    pillars `security_map.fx_vol_definition` defaults to. The surfaces, every curve block's rows and
+    every routed `FxRate.<ccy>.Spot` are fetched on one trip and land in one atomic write through
+    the seam `/book/market` uses; a late print refuses the whole tick by name.
 
-    The scope defaults to the desk's own: every `fx_vol` pair the security map carries, at the
-    expiries it verified and the delta pillars `security_map.fx_vol_definition` defaults to. The
-    map is provisioned first, then every requested surface is checked for staleness and fetched,
-    and what came back is installed and bootstrapped through the seam `/book/market` uses, in ONE
-    atomic write. A quote whose last print is late refuses the whole tick BY NAME and writes
-    nothing: a dead series keeps answering with a plausible number.
-
-    THE CURVES AND THE SPOTS RIDE THE SAME TRIP. Every `InterestRatePrices` block the book carries
-    has its used rows re-priced off the securities they name and moved as VALUES; a block whose
-    base date has rolled is re-authored from its own rows and conventions first, and a row the
-    screen refuses is held out by name in `held_out` rather than refusing the tick. Every
-    `FxRate.<ccy>.Spot` whose currency routes to a verified `fx_spot` pair against the base is
-    re-crossed onto the engine's axis in the same write and answered under `spots`; a currency the
-    map verified no pair for keeps the spot it had and is named under `unrouted`.
-
-    THE SNAP SETS THE DATE. Where the prints came back later than the day the book stands at, both
-    its dates roll onto the latest of them and every curve block is re-authored there, in the same
-    write - so a book ticked with today's quotes is dated today. A tick never rolls it back.
-
-    Answers `{result_id, status}` like `/execute`, a terminal round trip being minutes of work:
-    `/results/{result_id}` carries `progress` while it runs and the outcome under `stats.Bloomberg`.
-    The id names the ACT rather than the numbers, so two ticks are two fetches. `actor` is the seat
-    the queue admits it under, as for every job a request queues, and first the seat writing the
-    market (`marking`).
+    Answers `{result_id, status}` like `/execute`, the outcome under `stats.Bloomberg`: the write's
+    own keys beside `held_out`, the curve rows the screen refused, `spots` re-crossed and
+    `unrouted` the currencies no verified pair routes. `actor` is the seat writing the market
+    (`marking`) and the one the queue admits the job under.
     """
     marking(request, 'terminal_tick')
     return submit_bloomberg(
@@ -7692,25 +7589,13 @@ def book_securities_verify(request: dict):
     """`{block?, key?, securities?, actor?}` - the named scope re-verified against THIS
     workstation's terminal, as one queued job admitted under the seat `actor`.
 
-    Every entry the map already carries in that scope is re-probed and answered under `verified`,
-    anything that has DRIFTED - renamed, unpriced, gone stale, gone entirely - named under
-    `drifted` by its own path in the map. Every candidate the scope's seed spells that the map has
-    never heard of is probed once and lands under `added` with its verdict, the live ones as
-    entries and the rest on the ledger. Every REJECTED name in scope is asked again too - a
-    rejection is one day's answer - and one that prices now moves off the ledger into the map under
-    `revived`, by the path its seed spells; nothing already VERIFIED is re-asked, so a seed that
-    gained a curve costs the terminal that curve's names and its own ledger alone. The map is
-    rewritten atomically.
-
     The scope is a `block`, a `key` inside it - a curve, a currency or a pair - or the `securities`
-    to re-ask about by name, which re-verifies those entries and grows nothing; a ticker the map
-    does not carry is answered under `unknown`. With nothing stated the whole vocabulary is
-    re-verified, which is minutes of terminal time.
-
-    Answers `{result_id, status}` like `/execute`: `/results/{result_id}` carries `progress` while
-    it runs and the outcome under `stats.Securities`. A workstation with no terminal refuses by
-    name HERE - the map is evidence and only a terminal writes one - after the seat writing it
-    (`marking`).
+    to re-ask about by name, which grows nothing; nothing stated is the whole vocabulary. Answers
+    `{result_id, status}` like `/execute`, the outcome under `stats.Securities`: `verified` the
+    entries re-probed, `drifted` those renamed, unpriced, stale or gone, by their paths, `added`
+    each candidate the map had never heard of with its verdict, `revived` each rejected name that
+    prices now, and `unknown` a ticker the map does not carry; the map is rewritten atomically.
+    A workstation with no terminal refuses by name, after the seat writing it (`marking`).
     """
     from derivus_bloomberg.errors import BloombergFXError
 
@@ -8038,28 +7923,10 @@ def seeded_strip(source, seed, curve, conventions, as_of):
 class SetupJob(Progressing):
     """The market a trade needs, built as ONE unit of queued work: the want-list walked, only the
     names the map has never heard of discovered, the surface, each new currency's spot and each new
-    curve fetched, and the lot installed and bootstrapped in one atomic write.
-
-    `derivus_bloomberg` is imported INSIDE `run`, the `BloombergJob` precedent. The outcome is
-    a book WRITE rather than tables, so it rides the run's Stats under `Setup`, and progress rides
-    the running result the way a tick's does.
-
-    NOTHING IS INSTALLED THAT WAS NOT WANTED and nothing is probed that the map already holds: the
-    walk names the factors, the seed names the securities each is spelled by, and the map says
-    which of them a terminal has answered for. The install goes through the curve verb's own edit,
-    so a bootstrap that complains writes NOTHING and hands its messages back verbatim.
-
-    NOTHING LANDS THAT WOULD DEPEND ON A BLOCK THE BOOK WILL NOT CARRY AFTER THE WRITE. A curve
-    nothing can supply - no seed entry, no conventions, a strip the screen leaves under the
-    emitter's floor - is a `not_supplied` row carrying the reason; a NEW CURRENCY IS A PAIR, its
-    spot and its curve held with each other, and a surface either leg is held on is held the same
-    way. Everything whose dependencies the write completes lands, and `written` is true iff
-    something did.
-
-    THE ANSWER'S TWO LISTS MEAN DIFFERENT THINGS. `refused` is what refused the WRITE and only ever
-    travels with `written: false` - a late print, a dead ticker, the bootstrap's own words.
-    `not_supplied` is what could not be filled, reported beside a write that still lands everything
-    it could, and `installed` is exactly what was written.
+    curve fetched, and the lot installed and bootstrapped in one atomic write through the curve
+    verb's edit (`install`), what could not be filled named under `not_supplied`.
+    `derivus_bloomberg` is imported inside `run`, as `BloombergJob` imports it, and the outcome
+    rides the run's Stats under `Setup`.
     """
 
     #: Every answer carries these seven keys; a write adds the edit's own.
@@ -8264,39 +8131,20 @@ class SetupJob(Progressing):
 @app.post('/book/setup', summary='Build the market a trade needs - discovered, installed, solved')
 def book_setup(request: dict):
     """`{pair?, deal?, parent_reference?, deal_path?}` - one of the three, or none of them for
-    everything the book lacks, built end to end as one queued job.
+    everything the book lacks, built end to end as one queued job (`SetupJob`).
 
-    THE WANT-LIST IS `GET /book/dependencies`. For a `pair` it is that surface, both legs' spots
-    and the curve each discounts on; for a `deal` or a `deal_path` it is the walk of that subtree.
-    Nothing missing writes nothing and asks no terminal.
+    The want-list is `GET /book/dependencies`'s: for a `pair` its surface, both legs' spots and the
+    curve each discounts on, for a `deal` or a `deal_path` the walk of that subtree; nothing
+    missing writes nothing and asks no terminal. In one trip every supplying seed entry is
+    discovered scoped and the map rewritten, every wanted print checked for freshness before any is
+    fetched, and the lot installed and bootstrapped in one atomic write of the book.
 
-    Then, in one trip: every supplying seed entry is DISCOVERED SCOPED - only the names the map has
-    never heard of, with its rejected ledger asked again - and the map rewritten atomically. THE
-    MAP IS EVIDENCE AND IS WRITTEN AS IT IS GATHERED, before the book write, so a refused set-up
-    leaves a grown map and an unmoved book; the "one atomic write" below is the BOOK's. Then every
-    wanted print is checked for freshness FIRST, one late or dead security refusing the whole trip
-    by name with nothing fetched and nothing written, as the tick refuses one; then the surface is
-    fetched, each new currency's spot is fetched and crossed onto the ENGINE's axis, one unit of it
-    in the book's base, and each new curve's seeded benchmarks are priced, a row the screen refuses
-    held out by name.
-
-    EVERYTHING LANDS IN ONE ATOMIC WRITE - the `FxRate` blocks, the `InterestRatePrices` and
-    `FXVolPrices` blocks, the entries that solve them, and the bootstrap of what was installed and
-    what reads it. What lands is ORDINARY blocks: the Curves and Market Prices screens edit them in
-    place from then on, and `check` names what a trader should look at there.
-
-    THE ANSWER'S THREE FACTS. `written` says whether the book moved; `installed` is exactly the
-    factors that were written; `refused` is what refused the WRITE - a late print, a strip too
-    short to solve, the bootstrap's own words - and is only ever non-empty with `written: false`.
-    `not_supplied` is the honest residue: `{factor, reason}` for every want that could not be
-    filled - one this desk's vocabulary spells nothing for, and one HELD because what it stands on
-    is not coming - reported beside a write that still lands everything it could.
-
-    Answers `{result_id, status}` like `/execute`; `/results/{result_id}` carries `progress` while
-    it runs and the outcome under `stats.Setup`. Refused 422 AT SUBMISSION where this workstation
-    has no terminal, where the book declares no `Bootstrapper Configuration`, where the request
-    names a pair this desk's vocabulary does not spell, and where a `deal` is one the booking verb
-    would itself refuse, in its words - each after the seat writing it (`marking`).
+    Answers `{result_id, status}` like `/execute`, the outcome under `stats.Setup`: `written`,
+    `installed` the factors written, `refused` what refused the write (only with `written: false`),
+    `not_supplied` `{factor, reason}` for each want not filled, and `check` what a trader should
+    look at. Refused 422 at submission, after the seat writing it (`marking`), where this
+    workstation has no terminal, the book declares no `Bootstrapper Configuration`, the pair is one
+    this desk's vocabulary does not spell, or the `deal` one the booking verb would refuse.
     """
     from derivus_bloomberg.errors import BloombergFXError
 
@@ -8353,19 +8201,10 @@ def spot_model_block(document, pair, family):
 
 def spot_model_edit(document, pair, family):
     """The calibration as ONE edit closure over a wire document, for `Book.mutate`: the quote block
-    authored off the book's own built surface, installed through the `/book/market` seam,
-    bootstrapped, and the fitted factor landing with it in a single atomic write.
-
-    A RE-CALIBRATION IS A RE-AUTHORING, so the block is dropped before it is installed rather than
-    ticked over: its structure is a function of the surface - the delta-neutral straddle strike
-    moves with the ATM vol, the 25 delta strikes with the whole smile - so re-emitting it after a
-    tick legitimately moves the strikes, which `update_market_quote` refuses by name.
-
-    THE FAMILY ENTRY IS BORROWED FOR THIS RUN AND HANDED BACK: every market tick is a bootstrap, so
-    a book left declaring this family would refit on every tick. It is added if missing and removed
-    once the fit has run; a book declaring the family itself keeps it. Families run in
-    `bootstrap_order`, what each writes before what reads it, so `FXVol` rebuilds
-    the surface before the fit reads it.
+    authored off the book's own built surface and installed through `market_edit`, `authored`
+    since its strikes move with the surface, and the fitted factor landing with it in one atomic
+    write. The family's entry is borrowed for the run where the book declares none and handed
+    back after, since a book left declaring it would refit on every tick.
     """
     market = explicit(document)
     bootstraps(market_of(document))
@@ -8422,27 +8261,16 @@ class SpotModelJob(Progressing):
 
 @app.post('/book/model', summary="Calibrate one pair's spot model off its built surface")
 def book_model(request: dict):
-    """`{pair, family}` - fit one FX pair's spot-model parameters against the vega-weighted vols
-    that family's own ladder reads off the surface the book already carries, and land them in it.
-    `family` defaults to `structures.Structure.spot_model`, the model an accrual leg is pinned to,
-    so a desk that calibrates and a runner that pins cannot name two different models.
+    """`{pair, family?}` - fit one FX pair's spot-model parameters against the vega-weighted vols
+    the family's own ladder, its `Bootstrapper Configuration` entry, reads off the surface the book
+    carries, and land them in it (`spot_model_edit`). `family` defaults to
+    `structures.Structure.spot_model`, the model an accrual leg is pinned to.
 
-    ON REQUEST, NEVER ON THE TICK. The fit is minutes of work, so it is queued at the heavy cost
-    class and a desk's quotes keep jumping it. A market tick moves the surface and leaves these
-    parameters where they were, STRUCTURALLY, the family being borrowed into `Bootstrapper
-    Configuration` for this run and handed back. Call it after a re-tick, before quoting the
-    accrual strips.
-
-    The quote ladder is the book's: its `Bootstrapper Configuration` entry for the family, every
-    dial the entry leaves out standing at that family's own declared default.
-
-    Answers `{result_id, status}` like `/execute`; the outcome arrives under `stats.SpotModel`.
-    There is no GET side: the written factor IS the projection and `GET /book` serves it.
-
-    REFUSED HERE, on the request thread, on a pair the book carries no built surface for and on a
-    family that calibrates nothing off one, each after the seat writing it (`marking`). The job
-    re-authors the block against the document it locks, so a book that moved between the check and
-    the write is fitted as it is rather than as it was.
+    On request, never on the tick: queued at the heavy cost class, the family borrowed into the
+    configuration for the run and handed back. Answers `{result_id, status}` like `/execute`, the
+    outcome under `stats.SpotModel`, the id keyed on the book and the desk's vocabulary. Refused
+    on the request thread, after the seat writing it (`marking`), on a pair the book carries no
+    built surface for and a family that calibrates nothing off one.
     """
     marking(request, 'spot_model')
     live = live_book()
@@ -8467,22 +8295,11 @@ def book_model(request: dict):
 
 
 class Metronome:
-    """`DV_Service --tick SECONDS` - the background market ticker, as a thread that SUBMITS.
-
-    It owns no fetching: every beat goes through `submit_bloomberg`, the seam `/book/bloomberg`
-    rides, so a tick is the same job class on the same queue. What the thread adds is a clock and
-    three disciplines.
-
-    NEVER STACK. A terminal round trip can outlast an interval and two ticks never coalesce, so a
-    beat that finds its predecessor `queued` or `running` is skipped - read off the executor's own
-    store rather than off bookkeeping of the metronome's.
-
-    NEVER PROVISION. An unprovisioned `DV_HOME` refuses by name and the cadence carries on:
-    verifying a workstation's vocabulary stays the interactive verb's act.
-
-    NEVER DIE. A failed tick is one warning line naming the cause, and the book is untouched by
-    construction since a job that refuses writes nothing. Three failures in a row stretch the
-    interval fivefold until one succeeds.
+    """`DV_Service --tick SECONDS` - the background market ticker, a thread that submits every beat
+    through `submit_bloomberg`, the seam `/book/bloomberg` rides, and adds a clock: a beat whose
+    predecessor is still queued or running is skipped, as the executor's own store says; a routine
+    beat never provisions; and a failed one is a warning line naming the cause, `TICK_FAILURES` in
+    a row stretching the interval `TICK_STRETCH`-fold until one succeeds.
     """
 
     def __init__(self, interval, scope=None):

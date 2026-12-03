@@ -321,7 +321,9 @@ edits landing together each keep the others'. **Held by**
 
 **Set-up.** The want-list is the dependency walk; for a pair a vanilla on it is walked, so each leg's
 spot reads the curve its own `FxRate` discounts on. The map is written as it is gathered, before the
-book, so a refused set-up leaves a grown map and an unmoved book. Where the prints roll the date, the
+book, so a refused set-up leaves a grown map and an unmoved book. Every wanted print is screened for
+freshness before any is fetched, as the tick's are, and a new currency's spot lands on the engine's
+axis, one unit of it in the book's base. Where the prints roll the date, the
 market already carried is re-priced in the same session (`market_fetch`), so the book never holds
 two days of quotes. **Nothing lands that depends on a block the write will not carry**: a new
 currency's spot and curve land together or not at all, the curve's fit reading the `FxRate` that
