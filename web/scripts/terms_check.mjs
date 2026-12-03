@@ -22,9 +22,9 @@ const schema = JSON.parse(execFileSync('python', ['-X', 'dvjob', '-c', [
   'print(json.dumps(dict(as_json(service.mapping), Act=service.acts(), docs=None), default=str))',
 ].join('\n')], { cwd: ROOT, env: { ...process.env, CUDA_VISIBLE_DEVICES: '-1', PYTHONPATH: ROOT },
                  maxBuffer: 1 << 28 }).toString());
-const { declared } = await load('state');
-const { HEADS, RECORD_HEADS, HEAD_TERMS } = await load('blotter');
-const { marksHeads } = await load('desk');
+const { declared } = await load('state', SRC);
+const { HEADS, RECORD_HEADS, HEAD_TERMS } = await load('blotter', SRC);
+const { marksHeads } = await load('desk', SRC);
 
 /** Every `.tsx`/`.ts` file under `src`, by its path under it, with its text. */
 function sources(dir, under = '') {

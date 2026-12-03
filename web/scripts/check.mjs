@@ -2,10 +2,13 @@
 // naming the mutation it kills, the tally that fails a run on any miss, and the fixtures more than
 // one script states.
 
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
+// a copy of the source outside `web` resolves its packages here
+const PACKAGES = fileURLToPath(new URL('../node_modules/', import.meta.url));
 
 /** What `entry` names, bundled with what it imports, as its exports. */
 async function bundled(entry) {
@@ -15,8 +18,9 @@ async function bundled(entry) {
     Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 }
 
-/** `web/src/<name>.ts`, bundled, as its exports. */
-export const load = (name) => bundled({ entryPoints: [`${SRC}${name}.ts`] });
+/** `<src>/<name>.ts`, bundled, as its exports: `src` is `web/src` unless a copy of it is named. */
+export const load = (name, src = SRC) => bundled(
+  { entryPoints: [join(src, `${name}.ts`)], nodePaths: [PACKAGES] });
 
 // no chart is drawn in a check, so the chart library a component reaches is left out of its bundle
 const NO_CHARTS = { name: 'no-charts', setup(run) {
