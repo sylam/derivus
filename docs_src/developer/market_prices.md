@@ -146,11 +146,9 @@ and the reading by `test_credit_prices.py::test_the_solver_knobs_are_read_off_th
 `test_service.py::test_a_credit_curve_is_read_back_as_its_family_reads_its_quotes`.
 
 **Keyed by what a family writes** (`InterestRate`, `FXVol`, `LogVar2FJModelParameters`), the
-family's class name, so a section reads as the factors a run writes. The loader files an entry keyed
-`InterestRateCurveParameters` or `FXVolSurfaceParameters` under `InterestRate` or `FXVol`
-(`config.family_entries`), logged naming both, and so does the service's read of its book, whose
-next write carries the family's name. **Held by**
-`test_interest_rate_prices.py::test_a_book_keying_a_family_by_its_retired_name_writes_the_same_factors`,
+family's class name, so a section reads as the factors a run writes, and an entry keyed by a name no
+family owns refuses the bootstrap by name (`bootstrappers.family_class`). **Held by**
+`test_interest_rate_prices.py::test_an_entry_keyed_by_a_name_no_family_owns_is_refused_by_name`,
 `test_service.py::test_a_configured_dial_re_bootstraps_the_factor_it_sizes`. `Prices` is the
 stem of the `Market Prices` type an entry routes on: `derivus_bootstrap` routes blocks to workers
 off it and refuses an entry without it, while in process a missing one is a warning, the family

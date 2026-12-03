@@ -302,29 +302,26 @@ def keyed_job(families):
         cls=CustomJsonEncoder)
 
 
-def test_a_book_keying_a_family_by_its_retired_name_writes_the_same_factors(caplog):
-    """A book written before the curve and FX surface families took the names of the types they
-    write keys them `InterestRateCurveParameters` and `FXVolSurfaceParameters`. The loader files
-    each entry under `InterestRate` and `FXVol` and logs both spellings, so the job bootstraps the
-    same curve and surface, bit for bit, as the one keyed by the families' names.
+def test_an_entry_keyed_by_a_name_no_family_owns_is_refused_by_name():
+    """An entry is keyed by its family, named for the factor it writes, so one keyed
+    `InterestRateCurveParameters` or `FXVolSurfaceParameters` beside the curve and FX surface
+    families' own names no family: its bootstrap is refused in the sentence a name nothing ever
+    owned is, the eight families listed, and no factor is written.
 
-    Killing mutation: the loader's table of retired keys dropped - the bootstrap refuses
-    `InterestRateCurveParameters` as no price family."""
-    written = []
-    for families in (('InterestRate', 'FXVol'),
-                     ('InterestRateCurveParameters', 'FXVolSurfaceParameters')):
-        caplog.clear()
-        with caplog.at_level(logging.INFO):
-            config = derivus.Context().load_json((keyed_job(families), 'keyed')).current_cfg
+    Killing mutation: the two names read as `InterestRate` and `FXVol` at load, which solves the
+    curve and the surface."""
+    said = {}
+    for stray in ('NoSuchFamily', 'InterestRateCurveParameters', 'FXVolSurfaceParameters'):
+        job = keyed_job(('InterestRate', 'FXVol', stray))
+        config = derivus.Context().load_json((job, 'keyed')).current_cfg
+        with pytest.raises(ValueError) as refusal:
             config.bootstrap()
-        assert list(config.params['Bootstrapper Configuration']) == ['InterestRate', 'FXVol']
-        written.append(json.dumps(config.params['Price Factors'], cls=CustomJsonEncoder,
-                                  sort_keys=True))
-
-    assert {'InterestRate.ZAR-JIBAR-3M', 'FXVol.USD.ZAR'} <= set(config.params['Price Factors'])
-    assert written[1] == written[0], 'the retired keys wrote other factors'
-    assert 'InterestRateCurveParameters is read as InterestRate' in caplog.text
-    assert 'FXVolSurfaceParameters is read as FXVol' in caplog.text
+        assert set(config.params['Price Factors']) == {'FxRate.ZAR'}, stray
+        said[stray] = str(refusal.value).replace(stray, '<entry>')
+    assert said['NoSuchFamily'].startswith(
+        'Bootstrapper Configuration names <entry>, which is no price family; the families are '
+        'CSForwardPriceModelParameters, FXVol, '), said['NoSuchFamily']
+    assert set(said.values()) == {said['NoSuchFamily']}, said
 
 
 def test_the_blocks_are_solved_in_dependency_order():

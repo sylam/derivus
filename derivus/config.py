@@ -124,21 +124,6 @@ def correlation_names(pairs):
     return nested
 
 
-#: Retired `Bootstrapper Configuration` keys and the family each names, so a book written before
-#: the families took the names of what they write reads as it did, for one release
-RETIRED_FAMILY_KEYS = {'InterestRateCurveParameters': 'InterestRate',
-                       'FXVolSurfaceParameters': 'FXVol'}
-
-
-def family_entries(section):
-    """A `Bootstrapper Configuration` section with each entry under a retired key filed under its
-    family's name, logged naming both."""
-    for key in sorted(RETIRED_FAMILY_KEYS.keys() & section.keys()):
-        logging.info('Bootstrapper Configuration: {} is read as {}'.format(
-            key, RETIRED_FAMILY_KEYS[key]))
-    return {RETIRED_FAMILY_KEYS.get(key, key): entry for key, entry in section.items()}
-
-
 class CustomJsonEncoder(json.JSONEncoder):
     def default(self, obj):
         if isinstance(obj, utils.Curve):
@@ -1372,11 +1357,8 @@ class Config(object):
 
     def merge_section(self, name, data):
         """One loaded section merged onto the section of that name: `Correlations` re-keyed by the
-        `(name, name)` pair the cholesky looks it up under, `Bootstrapper Configuration` by
-        `family_entries`, a `ModelParams` by its own last-wins verb. Both load sites read it, the
-        market-data file and a job's explicit block."""
-        if name == 'Bootstrapper Configuration':
-            data = family_entries(data)
+        `(name, name)` pair the cholesky looks it up under, a `ModelParams` by its own last-wins
+        verb. Both load sites read it, the market-data file and a job's explicit block."""
         self.params[name].update(correlation_pairs(data) if name == 'Correlations' else data)
 
     def parse_json(self, filename, data=None):

@@ -1873,17 +1873,15 @@ def test_a_configured_dial_re_bootstraps_the_factor_it_sizes(tmp_path):
     re-bootstrapped in the same atomic write, and the answer naming what moved.
 
     `Grid_Tolerance` sizes the log-moneyness grid the FX surface is refined to, so it is the one
-    dial whose effect is countable on the file. The book keys the entry by the retired
-    `FXVolSurfaceParameters`, and the service reads it as `FXVol`: the dial lands in that one entry
-    and the write carries the family's name. A family the book carries no quotes for writes no
-    price factor and refuses in the bootstrap's own words, the file untouched.
+    dial whose effect is countable on the file, and it lands in the one entry the book keys `FXVol`.
+    A family the book carries no quotes for writes no price factor and refuses in the bootstrap's
+    own words, the file untouched.
 
-    Killing mutations: the verb's own check dropped, which writes an entry nothing fits now that the
-    bootstrap passes over a family with no quote block; the book read without
-    `config.family_entries`, which leaves the retired entry beside a second one.
+    Killing mutation: the verb's own check dropped, which writes an entry nothing fits now that the
+    bootstrap passes over a family with no quote block.
     """
     path = tmp_path / 'book.json'
-    configured_book(path, {'FXVolSurfaceParameters': {}})
+    configured_book(path, {'FXVol': {}})
     try:
         fine = CLIENT.post('/book/configure', json={
             'section': 'Bootstrapper Configuration', 'entry': 'FXVol',

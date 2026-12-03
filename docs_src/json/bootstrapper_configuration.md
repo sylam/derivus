@@ -32,9 +32,8 @@ only if an entry names it.
 | `CSForwardPriceModelParameters` | `CSForwardPriceModel` | `CSForwardPriceModelPrices.<name>` | `CSForwardPriceModelParameters.<name>` | `ForwardPrice`, `ForwardPriceVol`, `InterestRate` |
 | `LogVar2FJModelParameters` | `LogVar2FJModel` | `LogVar2FJModelPrices.<name>` | `LogVar2FJModelParameters.<name>` | `CommodityPrice`, `CommodityPriceVol`, `DividendRate`, `EquityPrice`, `EquityPriceVol`, `FXVol`, `FuturesPrice`, `FxRate`, `InterestRate` |
 
-An entry is keyed by the family, which is named for the factor it writes; an entry keyed
-`InterestRateCurveParameters` or `FXVolSurfaceParameters` loads as `InterestRate` or `FXVol`. A block
-writes its family's factor under the block's own name. The four `*Parameters` factors are what the
+An entry is keyed by the family, which is named for the factor it writes. A block writes its
+family's factor under the block's own name. The four `*Parameters` factors are what the
 implied models read (see [Price Models](price_models.md#implied-models)). Every field an entry may
 carry, per family, is on the family's page under this section.
 

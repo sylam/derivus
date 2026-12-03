@@ -89,7 +89,7 @@ from .schema import (EXPOSURES, PRICES_KEY, mapping, ancestors, completed, deal_
                      tenor_fields, update_market_quote, validate_instrument, value_message, walk,
                      walk_job_deals, Answer, F, emit_answers, holds, read_row, deal_class)
 from ._version import __version__
-from .config import Config, ModelParams, as_json, family_entries
+from .config import Config, ModelParams, as_json
 from .instruments import construct_instrument
 from .calculation import SACCR, Diary, calculation_class
 from .spine import (AGREEMENT_STATE, HOLDING_AMOUNTS, SETTLED, SETTLES, Collateral, PnL, book_name,
@@ -671,12 +671,6 @@ class Book:
         # the parse the moved text was checked with, where no reader has taken it, else a new one
         document = fresh[1] if fresh and fresh[0] is text else json.loads(text)
         job_children(document)  # a text that is no job is refused by name before it is read
-        # a retired family key reads under the family's name: every verb sees one spelling, and
-        # the next write carries it
-        market = document['Calc'].get('MergeMarketData', {}).get('ExplicitMarketData') or {}
-        if 'Bootstrapper Configuration' in market:
-            market['Bootstrapper Configuration'] = family_entries(
-                market['Bootstrapper Configuration'])
         return document, etag
 
     def read(self):

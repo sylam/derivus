@@ -1404,8 +1404,6 @@ def test_the_configuration_is_declared_and_one_dial_is_set(tmp_path):
     the declarations with the menu it NAMES resolved beside it, one dial set on the live book, and
     a dial that will not build refused by name with the file untouched. A family's entry is
     published under its name and carries its dials alone, the curve family's under `InterestRate`.
-    The book keys the FX surface family by the retired `FXVolSurfaceParameters` and the dial lands
-    under `FXVol`.
 
     Killing mutations: `configure_book` posting no dials, which re-bootstraps the entry as it stood;
     the store publishing `aliases` beside an entry's dials.
@@ -1413,7 +1411,7 @@ def test_the_configuration_is_declared_and_one_dial_is_set(tmp_path):
     from test_service import configured_book, surface_nodes
 
     path = tmp_path / 'book.json'
-    configured_book(path, {'FXVolSurfaceParameters': {}})
+    configured_book(path, {'FXVol': {}})
     try:
         declared = mcp_server.describe_configuration()
         families = declared['sections']['Bootstrapper Configuration']['types']
