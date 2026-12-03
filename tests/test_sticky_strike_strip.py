@@ -409,8 +409,9 @@ def test_the_fx_averages_and_the_extendable_forward_read_the_smile_where_the_fx_
     transition vol at its extension strike, both through `calc_moneyness`. On the Skew above the
     double Asian reads 15% at the 1.25 spot and the forward `0.15 + 0.5 log(1.28 / 1.25)` at every
     fixing; on a Malz smile, 10% at the money and 30% from |x| = 0.5, the double Asian reads
-    `0.1 + 0.4 log(F(t) / S)` at each sample's own tenor `t`, its forward the 2% carry between spot
-    dates - each within an ulp of the deal on a grid flat in moneyness at that vol, tenor by tenor.
+    `sqrt(0.01 + 0.16 log(F(t) / S))` (linear in variance) at each sample's own tenor `t`, its
+    forward the 2% carry between spot dates - each within an ulp of the deal on a grid flat in
+    moneyness at that vol, tenor by tenor.
 
     Killing mutation: the double Asian's read back to its own ratio, which lands on the Malz
     wing's 30%.
@@ -424,8 +425,8 @@ def test_the_fx_averages_and_the_extendable_forward_read_the_smile_where_the_fx_
     samples = [row[0] for deal in deals if deal['Reference'] == 'FXDASN'
                for key in ('Sampling_Data_1', 'Sampling_Data_2') for row in deal[key]]
     on_samples = {'Surface_Type': 'Explicit', 'Moneyness_Rule': 'Sticky_Moneyness', 'Surface': utils.Curve(
-        [], [[m, (d - base).days / 365.0, 0.1 + 0.4 * (book.R_USD - book.R_EUR) * (
-            (d - base).days + lag(d, 2) - lag(base, 2)) / 365.0] for m in (0.6, 1.0, 1.4) for d in samples])}
+        [], [[m, (d - base).days / 365.0, float(np.sqrt(0.01 + 0.16 * (book.R_USD - book.R_EUR) * (
+            (d - base).days + lag(d, 2) - lag(base, 2)) / 365.0))] for m in (0.6, 1.0, 1.4) for d in samples])}
 
     def mark(surface, reference):
         return float.fromhex(book.marks(deals, {'FXVol.EUR.USD': surface})[0][reference])

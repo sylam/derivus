@@ -201,3 +201,55 @@ def test_an_fx_delta_surface_keeps_the_premium_adjusted_delta():
     Killing mutation: the FX default flipped to `No` - the plain placement reads 0.3919 there.
     """
     assert implied_vol(fx, malz(), SPOT, ADJUSTED_X) == pytest.approx(SIGMA, abs=5e-4)
+
+
+def test_a_malz_surface_prices_the_same_on_row_zero_under_monte_carlo_as_base_valuation():
+    """A Malz surface interpolates total variance across both expiry and moneyness, so row 0 of a
+    multi-date `CreditMonteCarlo` reads the same vol and MTM as `BaseValuation` even when shorter
+    expiry pillars introduce denser adaptive moneyness knots into the union grid.
+
+    Killing mutation: taking `torch.sqrt` in `VolSurface._flat` before `VolSurface._moneyness`
+    interpolates along moneyness - the concave `sqrt` lifts the finer CMC union grid above the
+    coarser BV grid, moving row 0 of the OTM digital call off `BaseValuation`.
+    """
+    short_smile = [(0.1, 0.20), (0.25, 0.16), (0.5, 0.12), (-0.25, 0.10), (-0.1, 0.095)]
+    surface = {
+        'Surface_Type': 'Malz', 'Moneyness_Rule': 'Sticky_Moneyness',
+        'Delta_Surface': utils.Curve([], [
+            [d, t, v] for t in (1 / 365, 7 / 365, 30 / 365, 95 / 365, 182 / 365)
+            for d, v in short_smile])}
+    expiry = BASE + pd.DateOffset(days=96)
+    factors = {
+        'FxRate.USD': {'Domestic_Currency': None, 'Interest_Rate': 'USD', 'Spot': 1.0},
+        'FxRate.ZAR': {'Domestic_Currency': None, 'Interest_Rate': 'ZAR', 'Spot': 1.0 / 16.5},
+        'InterestRate.USD': {
+            'Currency': 'USD', 'Day_Count': 'ACT_365', 'Sub_Type': None, 'Curve': flat(0.04)},
+        'InterestRate.ZAR': {
+            'Currency': 'ZAR', 'Day_Count': 'ACT_365', 'Sub_Type': None, 'Curve': flat(0.08)},
+        'FXVol.USD.ZAR': surface}
+    deal = {
+        'Object': 'FXBinaryOption', 'Reference': 'DIGI', 'Currency': 'ZAR',
+        'Underlying_Currency': 'USD', 'Payoff_Currency': 'ZAR', 'Discount_Rate': 'ZAR',
+        'FX_Volatility': 'USD.ZAR', 'Buy_Sell': 'Buy', 'Option_Type': 'Call',
+        'Payoff': 1_000_000.0, 'Payoff_Style': 'Cash', 'Settlement_Style': 'Cash',
+        'Expiry_Date': expiry, 'Settlement_Date': expiry, 'Delivery_Date': expiry,
+        'Strike_Price': 17.0}
+    job = {'Calc': {
+        'Calculation': {'Object': 'BaseValuation', 'Base_Date': BASE, 'Currency': 'ZAR'},
+        'Deals': {'Reference': 'malz_row0', 'Deals': {'Children': [{'Instrument': {'.Deal': deal}}]}},
+        'MergeMarketData': {'MarketDataFile': '', 'ExplicitMarketData': {
+            'System Parameters': {'Base_Currency': 'USD', 'Base_Date': BASE},
+            'Model Configuration': {'.ModelParams': {'modeldefaults': {'FxRate': 'GBMAssetPriceModel'}, 'modelfilters': {}}},
+            'Price Models': {'GBMAssetPriceModel.ZAR': {'Vol': 0.12, 'Drift': 0.0}},
+            'Valuation Configuration': {}, 'Price Factors': factors}}}}
+    context = derivus.Context()
+    context.load_json((json.dumps(job, cls=CustomJsonEncoder), 'malz_row0'))
+    _, bv_out = context.Base_Valuation()
+    bv = float(bv_out['Results']['mtm'].loc[bv_out['Results']['mtm']['Reference'] == 'DIGI', 'Value'].iloc[0])
+    _, cmc_out = context.Credit_Monte_Carlo(overrides={
+        'Batch_Size': 16, 'Simulation_Batches': 1, 'Time_Grid': '0d 2d 1w(1w) 3m(1m)',
+        'Dynamic_Scenario_Dates': 'Yes'})
+    cmc0 = float(cmc_out['Results']['mtm'].iloc[0, 0])
+    assert bv > 0.0
+    assert cmc0 == pytest.approx(bv, rel=2e-4)
+

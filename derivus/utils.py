@@ -5352,13 +5352,14 @@ class VolSurface:
                 return flat_surface.index_select(0, idx.reshape(-1)).reshape(*idx.shape, -1)
 
             if terms is not None:
-                # interpolate along variance for term
+                # interpolate total variance across both expiry and moneyness; _moneyness takes
+                # sqrt after the moneyness blend so extra knots from other expiries cannot shift it
                 term_prior, term_post, t_expiry = terms
                 var_prior = term_prior * read(tenor_money_indices) ** 2
                 var_post = term_post * read(tenor_money_indices_next) ** 2
-                var_surface = time_modifier * torch.sum(torch.lerp(
-                    var_prior * tenor_money_alpha, var_post * tenor_money_alpha_next, alpha), dim=1)
-                surface = torch.sqrt(var_surface / t_expiry)
+                surface = torch.sum(torch.lerp(
+                    var_prior * tenor_money_alpha, var_post * tenor_money_alpha_next, alpha),
+                    dim=1) / t_expiry
             else:
                 # interpolate along volatility
                 surface = time_modifier * torch.sum(torch.lerp(
@@ -5485,7 +5486,12 @@ class VolSurface:
             vol_index_next = torch.clamp(vol_index + 1, 0, surface.shape[0] - 1)
             # each path's node off its own surface
             path = torch.arange(surface.shape[-1], device=shared.one.device)
-            return torch.lerp(surface[vol_index, path], surface[vol_index_next, path], alpha)
+            val = torch.lerp(surface[vol_index, path], surface[vol_index_next, path], alpha)
+            if rate_code[FACTOR_INDEX_SubType][0] == 'Malz':
+                val = torch.sqrt(val)
+                if key_code[-1]:
+                    val = val * shared.one.new(np.sqrt(expiry).reshape(-1, 1))
+            return val
 
     @staticmethod
     def rate(code, moneyness, expiry, shared, calc_std=False):

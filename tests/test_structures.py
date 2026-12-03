@@ -974,7 +974,7 @@ def test_a_book_that_never_states_use_quotes_rather_than_raising(book):
     assert pillars_of(quoted) == {'ATM 0.25', 'ATM 1'}, 'a pillar this block does not quote'
     # the charged pass re-solves a bracket seeded on the mid root, so the cap is pinned to the
     # solve's own tolerance rather than to the bit
-    assert cap_of(quoted) == pytest.approx(19.171481557, rel=1e-9), cap_of(quoted)
+    assert cap_of(quoted) == pytest.approx(19.171587125, rel=1e-9), cap_of(quoted)
     assert cap_of(quoted) == cap_of(structures.quote(stated, COLLAR, ask))
 
 
