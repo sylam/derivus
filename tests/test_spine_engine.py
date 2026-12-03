@@ -7220,6 +7220,39 @@ def test_a_seat_s_own_credit_calculation_goes_over_the_policy(recorded, credit_h
     assert CLIENT.get('/book/calculations').json() == standing
 
 
+def test_a_recalc_in_flight_is_read_while_the_desk_remaps_where_it_reads_its_files(unrecorded,
+                                                                                tmp_path):
+    """A RECALC IN FLIGHT IS THE QUEUE'S, NOT THE SERVED BOOK'S. A set's recalc waiting behind a
+    running job reads under its row's `recalc` as queued; the desk replaces where it reads the
+    files a job names, which serves the book anew, and the row still reads that recalc queued
+    under its id, and none once it has landed.
+
+    Killing mutation: the recalc in flight kept on the served book, which the remap replaces, so
+    the row reads no recalc while it still waits.
+    """
+    xva_book(tmp_path, [netting_set('NS_A', 'CPTY_A', [dict(VANILLA, Reference='OPT_A')])],
+             counterparties=('CPTY_A',))
+    try:
+        barrier = holding()
+        (asked,) = CLIENT.post('/book/xva', content=dump({'netting_sets': ['NS_A']}),
+                               headers=JSON).json()['queued']
+
+        def recalc_read():
+            return next(entry['recalc'] for entry in CLIENT.get('/book/xva').json()['sets']
+                        if entry['reference'] == 'NS_A')
+
+        waiting = {'result_id': asked['result_id'], 'status': 'queued'}
+        assert recalc_read() == waiting
+        assert CLIENT.post('/paths', json={'path_transform': {}, 'file_transform': {}}
+                           ).status_code == 200
+        assert recalc_read() == waiting, 'the remap forgot the recalc in flight'
+        barrier.released.set()
+        service.EXECUTOR.queue.join()
+        assert recalc_read() is None
+    finally:
+        service.BOOK = None
+
+
 def test_the_xva_view_names_the_curves_a_credit_run_would_fund_at_and_keeps_the_answer(
         recorded, credit_hub):
     """`GET /book/xva` answers, beside its rows, the curves a recalc asked now funds its FVA at,

@@ -720,7 +720,8 @@ an official close `stands` declared on it (`service.spine_block`), and whether t
 what a read of a marked close needs, as fields, so a client tells "no close stands" and "not
 marked" without reading a refusal's words.
 `GET /book/xva` keeps its answer under the same key over the XVA file's stamp (`service.xva_view`),
-so a poll with nothing moved parses no file, each set's `recalc` read beside it: the rows, and
+so a poll with nothing moved parses no file, each set's `recalc` read beside it off the queue
+(`ComputeExecutor.xva_pending`), which a book served anew still reads: the rows, and
 `funding`, the two curves a recalc asked
 now would fund its FVA at (`service.funded`), read through `spine.official_calculation` as the run
 reads them, a null for one the calculation does not state. The view does not go down with the
@@ -752,7 +753,8 @@ nothing is to act on only where every set's run is done. **Held by**
 `test_spine_engine.py::test_a_status_poll_is_answered_anew_once_the_record_moves_and_the_paper_has_its_own_stamp`,
 `::test_the_status_says_which_market_the_p_and_l_reads_and_whether_a_close_stands_on_it`,
 `::test_a_risk_poll_with_nothing_moved_is_a_lookup_and_a_frame_that_moves_no_number_runs_nothing`,
-`::test_the_consolidated_risk_and_the_explain_ask_the_queue_s_question`.
+`::test_the_consolidated_risk_and_the_explain_ask_the_queue_s_question`,
+`::test_a_recalc_in_flight_is_read_while_the_desk_remaps_where_it_reads_its_files`.
 
 Credit sees what a client has not paid: each row of `GET /book/xva` carries `overdue`
 (`service.overdue`), what that set's client owes the bank past its due date on the book's day -

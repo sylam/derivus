@@ -392,6 +392,9 @@ class ComputeExecutor:
         self.standing = {}
         # result_id -> the job documents a run of the book loaded (`Job.ran`), for `result_job`
         self.ran = {}
+        # the recalc in flight per netting set, `{Reference: result_id}`, as `POST /book/xva`
+        # queued it: the queue's, so a book served anew still reads it (`recalc_of`)
+        self.xva_pending = {}
         self.lock = threading.Lock()
         self.queue = queue.PriorityQueue()
         # arrival order breaks ties within a cost class, so the queue never compares two Jobs
@@ -601,10 +604,8 @@ class Book:
         # kept as long as the book is served
         self.folds = {}
         # the diary of each deal tree by `diary_etag` (`diary_of`), the explain's three runs by
-        # what they read (`explaining`), each marks job's day (`PnL.marked`), and the recalc in
-        # flight per netting set, `{Reference: result_id}`, as `POST /book/xva` filed it
-        self.diaries, self.explains, self.days, self.xva_pending = (
-            utils.LRUCache(8), utils.LRUCache(8), {}, {})
+        # what they read (`explaining`) and each marks job's day (`PnL.marked`)
+        self.diaries, self.explains, self.days = utils.LRUCache(8), utils.LRUCache(8), {}
         # each file the book names parsed once per content, for every context a request builds
         # over it (`load`): the newest of the market data and the calendar and the ones before
         self.parses = utils.LRUCache(4)
@@ -5455,7 +5456,7 @@ def book_xva(request: dict):
         status = EXECUTOR.submit(
             Job(result_id, run, stamp, spine.CURIOSITY, actor=request.get('actor'),
                 book=book_name(document), ran=jobs), HEAVY)
-        live_book().xva_pending[reference] = result_id
+        EXECUTOR.xva_pending[reference] = result_id
         # a run still to land writes its own row; one already run is written here only where its
         # row is missing or names another run. The file is read once for the request, and again
         # only for a row that read did not find, which the worker may have landed since
@@ -5583,7 +5584,7 @@ def projection_entry(row, **book):
 def recalc_of(reference):
     """`{result_id, status}` of the recalc of the set `reference` still queued or running, else
     None: a row names the run that PRODUCED it, never one still running, whose id is the book's."""
-    pending = live_book().xva_pending.get(reference)
+    pending = EXECUTOR.xva_pending.get(reference)
     outcome = EXECUTOR.result(pending) if pending is not None else None
     return ({'result_id': pending, 'status': outcome['status']}
             if outcome is not None and outcome['status'] in ('queued', 'running') else None)
