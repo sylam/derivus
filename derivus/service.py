@@ -5792,17 +5792,18 @@ def limit_usage(limit, draws):
     `clients` is the entities the usage covers, the limit's own among them (`credit_limits`).
     `usage` is the sum of the peaks, each floored at nothing: exposure nets inside a netting set
     and adds across sets, so a set that owes the desk nothing takes none of another's away. `sets`
-    counts the sets summed and `unrun` those with no peak, which are not guessed at: `headroom`,
-    the limit less the usage, is stated only where there is none. Where every set is unrun nothing
-    is measured and no usage or breach is stated; an entity with no set uses nothing. `breached` is
-    usage above the limit. A peak in another currency than the limit's is not converted: the entry
-    states no usage, and `not_comparable` says so naming both."""
+    counts the sets summed and `unrun` those with no peak or one that is not a number, which are
+    not guessed at: `headroom`, the limit less the usage, is stated only where there is none. Where
+    every set is unrun nothing is measured and no usage or breach is stated; an entity with no set
+    uses nothing. `breached` is usage above the limit. A peak in another currency than the limit's
+    is not converted: the entry states no usage, and `not_comparable` says so naming both."""
     stated = limit['limit']
-    peaks = [max(peak, 0.0) for _, peak, _ in draws if peak is not None]
+    counted = [(peak, currency) for _, peak, currency in draws
+               if peak is not None and not math.isnan(peak)]
+    peaks = [max(peak, 0.0) for peak, _ in counted]
     entry = dict(limit, sets=len(peaks), unrun=len(draws) - len(peaks), usage=None,
                  headroom=None, breached=None, not_comparable=None)
-    other = sorted({currency for _, peak, currency in draws if peak is not None}
-                   - {stated['currency']})
+    other = sorted({currency for _, currency in counted} - {stated['currency']})
     if other:
         return dict(entry, not_comparable=NOT_COMPARABLE.format(
             stated['currency'], ', '.join(other)))

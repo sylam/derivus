@@ -7151,6 +7151,8 @@ def test_a_limit_on_an_entity_with_no_set_uses_nothing(group_hub):
                                                headroom=10_000.0, breached=False)}
 
 
+
+
 def test_the_limits_are_kept_under_the_poll_s_key_and_a_restated_one_is_read_at_once(group_hub):
     """What `GET /book/xva`'s `limits` reads of the record - each limit, its entity's name and
     the entities under it - is kept on the book under the poll's key, so a poll with nothing
@@ -7248,6 +7250,30 @@ def test_a_credit_charge_holds_each_limit_its_set_draws_on_against_the_usage_wit
 
     assert policy_posted('limits', {'CPTY_B': child}).status_code == 200
     assert 'limits' not in charged('NS_A')[0]
+
+
+def test_a_set_whose_peak_is_not_a_number_is_unrun_against_the_limit_a_charge_reads(
+        group_hub, tmp_path):
+    """A run whose peak exposure came out not a number measured nothing: a credit charge into
+    another set of the same client counts that set unrun against the limit both draw on, and
+    states the usage of the charged set alone, `w` with the trade and `wo` without, and no
+    headroom. NS_C's row is the projection's own file as such a run leaves it.
+
+    Killing mutation: a peak that is not a number summed with the others (`limit_usage`), which
+    states a usage that is not a number, so the answer reads no usage a reader can parse.
+    """
+    entity_declared('CPTY_B')
+    child = usd(40_000.0)
+    assert policy_posted('limits', {'CPTY_B': child}).status_code == 200
+    (tmp_path / service.XVA_FILE).write_text(json.dumps({'sets': {'NS_C': {
+        'status': 'done', 'currency': 'USD',
+        'peaks': {'PFE_95': {'value': float('nan'), 'day': '2024-12-27'}}}}}))
+    answer = answered(deal=SHORT_CALL, parent_reference='NS_B')
+    w, wo = answer['PFE_95']['with']['value'], answer['PFE_95']['without']['value']
+
+    assert answer['limits'] == [dict(
+        held_to('CPTY_B', child, usage=w, sets=1, unrun=1, breached=w > 40_000.0),
+        usage_without=wo, breached_without=wo > 40_000.0)]
 
 
 def misdeclared(home, folder):

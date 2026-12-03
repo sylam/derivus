@@ -935,7 +935,8 @@ agreement's terms write as its entity. The rules:
 
 - A peak below nothing counts as nothing: a set that owes the desk nothing takes none of another
   set's exposure away.
-- A set with no run that is done is not guessed at. `sets` counts the sets summed and `unrun` the
+- A set with no run that is done, or whose run's peak is not a number, is not guessed at. `sets`
+  counts the sets summed and `unrun` the
   rest, and `headroom`, the limit less the usage, is stated only where `unrun` is nothing. Where
   every set is unrun nothing is measured: `usage` and `breached` are null too. An entity with no
   set at all uses 0.0.
@@ -959,6 +960,7 @@ named and answered as it was. No tier reads a limit: a breach is reported and
 `::test_a_limit_on_an_entity_with_no_set_uses_nothing`,
 `::test_the_limits_are_kept_under_the_poll_s_key_and_a_restated_one_is_read_at_once`,
 `::test_a_credit_charge_holds_each_limit_its_set_draws_on_against_the_usage_with_the_trade`,
+`::test_a_set_whose_peak_is_not_a_number_is_unrun_against_the_limit_a_charge_reads`,
 `test_service.py::test_a_desk_that_keeps_no_record_declares_no_credit_limit_and_claims_none`.
 
 ## Tiers and tickets {#tiers}
