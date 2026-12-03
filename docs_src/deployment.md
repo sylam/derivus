@@ -180,6 +180,10 @@ DV_HOME/                      ~/.derivus unless DV_HOME names another
 | `paths.json` | the folder and file-name maps every context reads a named file through | restate them through `POST /paths`; without the file a job's paths are read as written |
 | `inbox/` | the documents opened as the book, with the edits made to them | open them again from the system that wrote them |
 
+A `calculations.json`, `xva.json` or `paths.json` that is there and will not read is refused by
+every verb reading it, naming what it holds and never where it sits: restore it, or remove it to
+start again without it.
+
 ### The spine home
 
 ```

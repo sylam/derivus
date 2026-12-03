@@ -1839,15 +1839,11 @@ CALCULATIONS_FILE = 'calculations.json'
 
 
 def read_calculations():
-    """`{name: Calculation block}` - what this workstation saved, empty where it saved nothing. A
-    file that is there and not JSON refuses by name: "none saved" and "the file is broken" are two
-    different facts."""
-    try:
-        return desk_file(CALCULATIONS_FILE, {'calculations': {}})['calculations']
-    except (ValueError, KeyError) as error:
-        raise HTTPException(422, 'the desk\'s saved calculations are not readable ({}): the file '
-                                 'that keeps them is damaged, which the operator puts '
-                                 'right'.format(error))
+    """`{name: Calculation block}` - what this workstation saved, empty where it saved nothing,
+    and a damaged file refused by name (`desk_file`)."""
+    with refusals():
+        return desk_file(CALCULATIONS_FILE, {'calculations': {}},
+                         'saved calculations')['calculations']
 
 
 @app.get('/calculations', summary="The desk's own named calculations")
@@ -3428,8 +3424,10 @@ def file_paths():
     row per file the served book names (`Context.named`): the `name` the job writes, the `folder`
     and the `file` the maps are looked up by (`Context.split_path`), the `path` this box reads it
     at and the sha256 of what it holds (`Context.digest`), or, where it will not read, the OS's
-    refusal as `unread`. `named` is empty where no book is served."""
-    context = Context()
+    refusal as `unread`. `named` is empty where no book is served, and a damaged map refused by
+    name (`desk_file`)."""
+    with refusals():
+        context = Context()
     answer = {'path_transform': context.path_map, 'file_transform': context.file_map, 'named': []}
     for key, name in (Context.named(BOOK.read()[0]) if BOOK is not None else {}).items():
         if name is None:
@@ -5285,14 +5283,10 @@ def xva_path():
 
 def read_projection():
     """The projection as it stands on disk - `{'sets': {Reference: row}}`, empty where no recalc
-    has ever run. A fresh parse every time, the worker thread writing this file and the request
-    thread reading it. A file that is there but not JSON refuses BY NAME: "no XVA at all" and "the
-    file is broken" are different facts."""
-    try:
-        return desk_file(XVA_FILE, {'sets': {}})
-    except ValueError as error:
-        raise HTTPException(422, "the desk's XVA projection, {}, is not readable as one ({}), so "
-                                 'no XVA row is read from it'.format(XVA_FILE, error))
+    has ever run, and a damaged file refused by name (`desk_file`). A fresh parse every time, the
+    worker thread writing this file and the request thread reading it."""
+    with refusals():
+        return desk_file(XVA_FILE, {'sets': {}}, 'XVA projection')
 
 
 def write_row(reference, row):
@@ -5796,7 +5790,7 @@ def xva_view(document, _):
     says (`moved_since`), the curves a recalc asked now funds at
     (`funded`), the credit limits declared (`credit_limits`), and what refused the walk of the
     sets' gaps, null where it was asked."""
-    rows = read_projection().get('sets') or {}
+    rows = read_projection()['sets']
     entries, moved = xva_entries(document, rows), moved_since(document, rows)
     reads, refused = terms_read(document, [node['Instrument']['.Deal']
                                            for _, node in netting_sets(document)])
@@ -6239,7 +6233,7 @@ def xva_entries(document, rows=None):
     """The projection's rows joined with `document`'s own set list (`projection_entry`): every set
     the book carries, in its order, then each row whose set has left it. Nothing is loaded. `rows`
     is the projection's `sets` where the caller has read it, the file read here where not."""
-    rows = (read_projection().get('sets') or {}) if rows is None else rows
+    rows = read_projection()['sets'] if rows is None else rows
     entries, seen = [], set()
     for deal_path, node in netting_sets(document):
         deal = node['Instrument']['.Deal']
@@ -6316,7 +6310,7 @@ def book_xva_profile(reference: str):
     """`{reference, result_id, as_of, profile}` - the exposure profile the netting set's last run
     filed on its row, `{columns, index, data}`, every day `YYYY-MM-DD`, under the run it came from.
     404 where the set has no run that completed, or its row was filed before rows kept a profile."""
-    row = (read_projection().get('sets') or {}).get(reference) or {}
+    row = read_projection()['sets'].get(reference) or {}
     if not row.get('profile'):
         raise HTTPException(404, 'no exposure profile is filed for {!r}: it has no run that '
                                  'completed, or its row was filed before rows kept one - recalc '

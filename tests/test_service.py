@@ -441,9 +441,9 @@ def test_every_path_the_web_client_names_is_a_route_this_service_declares():
     assert sorted(called - declared) == []
 
 
-#: The modules a desk is refused or noted in: the service, its seam onto the record, the record's
-#: own refusals and the notes on a quote.
-SPOKEN = ('derivus/service.py', 'derivus/spine.py', 'derivus/structures.py',
+#: The modules a desk is refused or noted in: the service, the read of the desk's own files, its seam
+#: onto the record, the record's own refusals and the notes on a quote.
+SPOKEN = ('derivus/service.py', 'derivus/__init__.py', 'derivus/spine.py', 'derivus/structures.py',
           'derivus_spine/log.py', 'derivus_spine/capability.py', 'derivus_spine/tiers.py',
           'derivus_spine/policy.py', 'derivus_spine/verbs.py')
 
@@ -7393,16 +7393,38 @@ def test_a_calculation_its_declarations_refuse_leaves_the_gaps_unread_and_says_w
     assert (row['lacks'], row['held']) == (None, {'currency': 'USD', 'balance': 0.0})
 
 
-def test_a_projection_file_that_does_not_parse_refuses_by_name(desk_xva, tmp_path):
-    """A BROKEN PROJECTION IS NOT NO PROJECTION: an `xva.json` that does not parse is refused, 422
-    naming the file, rather than read as no XVA at all.
+def test_a_damaged_desk_file_is_refused_by_its_role_and_never_read_as_none(desk_xva, tmp_path):
+    """A DAMAGED DESK FILE IS NOT AN ABSENT ONE. An `xva.json` that does not parse, or parses
+    holding no `sets`, is refused 422 naming the XVA projection - by the view and by a recalc,
+    which queues nothing - never read as no XVA and never a 500; a `calculations.json` and a
+    `paths.json` holding none of what their readers read are refused the same way, by the
+    calculations read and the paths read. No refusal names the file or where it sits, and every
+    file's bytes stand.
 
-    Killing mutation: the parse's `ValueError` left unanswered, a 500.
+    Killing mutations: the desk file handed back holding none of the keys its reader holds, which
+    the view reads as no XVA and the recalc, the calculations read and the paths read each answer
+    with a 500; the parse's own error left unanswered.
     """
-    (tmp_path / 'xva.json').write_text('{"sets": ', newline='\n')
-    answer = CLIENT.get('/book/xva')
-    assert answer.status_code == 422 and answer.json()['detail'].startswith(
-        "the desk's XVA projection, xva.json, is not readable as one"), answer.text
+    queued = dict(service.EXECUTOR.results)
+    for text in ('{"sets": ', '{"rows": {}}', '[]'):
+        (tmp_path / 'xva.json').write_text(text, newline='\n')
+        for answer in (CLIENT.get('/book/xva'),
+                       CLIENT.post('/book/xva', content=dump({}), headers=JSON)):
+            said = answer.json()['detail']
+            assert answer.status_code == 422 and "the desk's XVA projection" in said, answer.text
+            assert 'xva.json' not in said and str(tmp_path) not in said, said
+        assert (tmp_path / 'xva.json').read_text() == text
+    assert dict(service.EXECUTOR.results) == queued, 'a recalc over a damaged projection queued'
+    for name, path, role in (('calculations.json', '/calculations', 'saved calculations'),
+                             ('paths.json', '/paths', 'where it keeps the files a job names')):
+        for text in ('{"rows": {}}', '[]'):
+            (tmp_path / name).write_text(text, newline='\n')
+            answer = CLIENT.get(path)
+            said = answer.json()['detail']
+            assert answer.status_code == 422 and role in said, answer.text
+            assert name not in said and str(tmp_path) not in said, said
+            assert (tmp_path / name).read_text() == text
+        os.remove(tmp_path / name)
 
 
 def test_a_credit_curve_is_read_back_as_its_family_reads_its_quotes(book):

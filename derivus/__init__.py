@@ -255,19 +255,33 @@ def dv_home():
 PATHS_FILE = 'paths.json'
 
 
-def desk_file(name, absent):
-    """The JSON the home keeps under `name`, or `absent` where there is no such file."""
+#: What a desk file that will not read is refused in: the part it plays for the desk, and why.
+DAMAGED = ("the desk's {} will not read ({}), so nothing is taken from it: the operator restores "
+           'the file, or removes it to start again without it')
+
+
+def desk_file(name, absent, role):
+    """The JSON the home keeps under `name`, or `absent` where there is no such file. One there
+    that does not parse, or does not hold each key of `absent` as what `absent` holds there, is
+    refused naming its `role` and never read as none kept (`DAMAGED`)."""
     try:
         with open(os.path.join(dv_home(), name), encoding='utf-8') as handle:
-            return json.load(handle)
+            stated = json.load(handle)
     except FileNotFoundError:
         return absent
+    except ValueError as error:
+        raise ValueError(DAMAGED.format(role, error))
+    for key, value in absent.items():
+        if not isinstance(stated, dict) or not isinstance(stated.get(key), type(value)):
+            raise ValueError(DAMAGED.format(role, 'it holds no {}'.format(key)))
+    return stated
 
 
 def home_paths():
     """`{path_transform, file_transform}` as `dv_home()/paths.json` states them, both empty where
     the file does not exist."""
-    return desk_file(PATHS_FILE, {'path_transform': {}, 'file_transform': {}})
+    return desk_file(PATHS_FILE, {'path_transform': {}, 'file_transform': {}},
+                     'map of where it keeps the files a job names')
 
 
 class Context:
