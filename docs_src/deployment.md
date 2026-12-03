@@ -3,7 +3,8 @@
 This page is for whoever installs and runs derivus: what each component is, how it starts, what it
 reads from the environment, what it keeps on disk, who may write what, how it is secured, backed up
 and upgraded, and what hardware it wants. [Getting Started](getting_started.md) is the same stack
-from a user's side; the developer pages linked below hold the design behind each rule.
+from a user's side; [Founding a Bank](founding_a_bank.md) takes a new book of record from an empty
+folder to its first marked days; the developer pages linked below hold the design behind each rule.
 
 ## Components
 
@@ -97,7 +98,9 @@ answer as JSON on stdout; a refusal prints the library's sentence on stderr and 
 | `declare`, `policy`, `portfolio` | declare a policy, report those in force, declare a node of the desk's tree |
 | `file` | declare a market data file or a calendar a job names, by its bytes |
 
-The verbs' flags are on [The Spine](developer/spine.md#the-cli).
+The verbs' flags are on [The Spine](developer/spine.md#the-cli). The order a new record is founded
+in - the book file, the record, the policies, the first day - is
+[Founding a Bank](founding_a_bank.md), every document in it shown whole.
 
 ### Bloomberg
 

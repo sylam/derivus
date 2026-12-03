@@ -92,6 +92,7 @@ class ConstructMarkdown(object):
     #: `generate_*` method writes is listed once written; either absent, the entry is left out.
     TOP_PAGES = (('Home', 'index.md'), ('Requirements', 'require.md'),
                  ('Getting Started', 'getting_started.md'), ('Deployment', 'deployment.md'),
+                 ('Founding a Bank', 'founding_a_bank.md'),
                  ('Jupyter Workbench', 'running_calcs.md'), ('Understanding Output', 'output.md'),
                  ('API Overview', 'api_overview.md'), ('HTTP API', 'http_api.md'),
                  ('Validating Derivus', 'validating.md'), ('Model Inventory', 'model_inventory.md'),
