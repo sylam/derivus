@@ -8207,45 +8207,55 @@ def test_an_xva_row_keeps_its_peaks_and_one_set_s_profile_is_read_by_itself(desk
         404, unrun.format('NS_OLD'))
 
 
-def test_the_cva_column_reads_the_same_whether_or_not_fva_ran(desk_xva):
-    """One run serving both adjustments must not make the credit one a different number.
+def credit_job(document, node, cva, fva):
+    """The book `document` over the netting set `node` alone as a credit Monte Carlo against the
+    set's counterparty, the CVA and the FVA each switched on as `cva` and `fva` say."""
+    counterparty = node['Instrument']['.Deal']['Credit_Support_Amounts']['Counterparty']
+    calculation = dict(document['Calc']['Calculation'], Object='CreditMonteCarlo')
+    calculation['Credit_Valuation_Adjustment'] = {'Calculate': cva, 'Counterparty': counterparty}
+    calculation['Funding_Valuation_Adjustment'] = dict(
+        calculation.get('Funding_Valuation_Adjustment') or {}, Calculate=fva,
+        Counterparty=counterparty)
+    return {'Calc': dict(document['Calc'], Calculation=calculation, Deals=dict(
+        document['Calc']['Deals'], Deals={'Children': [node]}))}
 
-    `Funding_Valuation_Adjustment.Calculate` sets `CMC_State.scale_survival`, so every set reports
-    its MTM already multiplied by the counterparty's survival probability. That factor is positive
-    and deterministic per bucket, so `relu` commutes with it and the CVA integrand divides it back
-    out. Both of the projection's sets, 1024 paths, on the book's own seeds: 0 ULP. Un-divided the
-    same two runs read 124.026 against 125.264 (-0.988%, 2% hazard) and 301.023 against 308.532
-    (-2.434%, 5% hazard), tracking the hazard as a survival scaling must.
 
-    `fva` is the other half and is NOT compared, because there is nothing to compare it against: a
-    CVA-only run reports no `fva` key at all. It keeps the scaled cube it is defined on.
+def test_a_set_s_exposure_is_its_cva_run_s_unweighted_by_survival_and_its_fva_its_funding_run_s(
+        desk_xva):
+    """THE DESK'S EXPOSURE IS NOT WEIGHTED BY SURVIVAL. A credit run with the FVA on reports each
+    set's value multiplied by its counterparty's survival, the profile summarised off it. Each
+    row's `peaks`, `after_collateral` and profile are, to the bit, those of a credit Monte Carlo of
+    its set with the CVA alone on, and each peak stands above that of the run with both on, by
+    the survival at its day: 2% and 5% hazards. Its `cva` is the run with both on's, to the bit,
+    the CVA integrand taking the survival back out, and its `fva` the run with the FVA alone on's,
+    which is the run with both on's to the bit. A credit charge of the trade NS_A holds, by its
+    path, reads the row's peaks as its `with`.
 
-    And a book naming no market data file prices its sets on the executor's long-lived context
-    exactly as a fresh context over the same document does: both columns of every row to the bit.
-    Killing mutation: a set run on the context's last load rather than its own, which files NS_A's
-    numbers under NS_B.
+    Killing mutation: the FVA switched on in a set's first run (`xva_document`), where every peak
+    and the profile are the run with both on's.
     """
     with open(service.BOOK.path) as handle:
         document = json.load(handle)
     recalc()
     rows = xva_rows()
+    held = answered(deal_path='0/0', reference='OPT_A')
     for node in document['Calc']['Deals']['Deals']['Children']:
-        deal = node['Instrument']['.Deal']
-        both = service.xva_document(document, node, deal['Credit_Support_Amounts']['Counterparty'])
-        both['Calc']['Calculation'].update(Batch_Size=1024, Simulation_Batches=1)
-        off = json.loads(json.dumps(both))
-        off['Calc']['Calculation']['Funding_Valuation_Adjustment']['Calculate'] = 'No'
-
-        on_results = in_process(both).run_job()[1]['Results']
-        off_results = in_process(off).run_job()[1]['Results']
-        assert float(on_results['cva']) == float(off_results['cva']), (
-            deal['Reference'], float(on_results['cva']), float(off_results['cva']))
-        assert float(on_results['cva']) > 0.0, (
-            'the set priced no credit exposure at all', deal['Reference'])
-        assert 'fva' in on_results and 'fva' not in off_results, (
-            'the FVA-off run reports an `fva` the gate would have to hold', deal['Reference'])
-        assert {'cva': rows[deal['Reference']]['cva'], 'fva': rows[deal['Reference']]['fva']} == \
-            service.XvaJob.adjustments(on_results), deal['Reference']
+        reference = node['Instrument']['.Deal']['Reference']
+        row, profile = rows[reference], CLIENT.get(
+            '/book/xva/{}/profile'.format(reference)).json()['profile']
+        ran = {name: in_process(credit_job(document, node, *switched)).run_job()[1]['Results']
+               for name, switched in (('credit', ('Yes', 'No')), ('both', ('Yes', 'Yes')),
+                                      ('funding', ('No', 'Yes')))}
+        credit, both = exposure_of(ran['credit']), exposure_of(ran['both'])
+        assert row['status'] == 'done', row['error']
+        assert (row['peaks'], row['after_collateral'], profile) == (
+            credit['peaks'], credit['after_collateral'], credit['profile']), reference
+        assert all(both['peaks'][column]['value'] < peak['value']
+                   for column, peak in row['peaks'].items()), (reference, both['peaks'])
+        assert row['cva'] == float(ran['both']['cva']) == float(ran['credit']['cva']) > 0.0
+        assert row['fva'] == float(ran['funding']['fva']) == float(ran['both']['fva']) > 0.0
+    assert {column: held[column]['with'] for column in rows['NS_A']['peaks']} == rows['NS_A'][
+        'peaks']
 
 
 def test_a_book_filing_its_curves_under_other_names_lands_both_columns(tmp_path, monkeypatch):
@@ -8490,20 +8500,32 @@ def exposure_of(results):
     return service.exposure(as_json(results['exposure_profile']))
 
 
+#: The adjustment a set's second run switches on alone (`xva_document`).
+FUNDING = 'Funding_Valuation_Adjustment'
+
+
+def funding_of(job):
+    """The credit job `job` with the FVA alone switched on: what it funds over the same set."""
+    calculation = job['Calc']['Calculation']
+    return dict(job, Calc=dict(job['Calc'], Calculation=dict(calculation, **{
+        name: dict(calculation[name], Calculate=switch) for name, switch in (
+            ('Credit_Valuation_Adjustment', 'No'), (FUNDING, 'Yes'))})))
+
+
 def test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0(tmp_path, monkeypatch):
     """A SET WITH A MARGIN PERIOD OF RISK IS FUNDED AT BOTH PERIODS 0. NS_L, collateralised over a
     `Liquidation_Period` of 10, and NS_S, over a `Settlement_Period` of 2 alone, each read `fva` off
-    their job (`xva_document`) at both periods 0, in process to the bit, and `cva`, `peaks` and
-    `after_collateral` off the job as written; the stamp names both plans. At zero thresholds and
-    both periods 0 a set holds its whole value from its first call, so it funds its value on the
-    base date over the grid's first step alone: under a tenth of what its closeout funds. NS_U,
-    uncollateralised, is one run under a stamp naming its plan alone. Recalced again with nothing
-    moved, nothing runs and the file stands to the byte; a row the file lost is written up from
-    the store as its run wrote it.
+    their funding job (`xva_document`) at both periods 0, in process to the bit, and `cva`, `peaks`
+    and `after_collateral` off their credit job as written; the stamp names both plans. At zero
+    thresholds and both periods 0 a set holds its whole value from its first call, so it funds its
+    value on the base date over the grid's first step alone: under a tenth of what its closeout
+    funds. NS_U, uncollateralised, funds as written, its stamp naming that job. Recalced again with
+    nothing moved, nothing runs and the file stands to the byte; a row the file lost is written up
+    from the store as its run wrote it.
 
     Killing mutations: the margin period read off `Liquidation_Period` alone, where NS_S funds its
-    closeout; the second job keeping the set's periods; the row's `cva` or `peaks` read off the
-    second run; a margined set stamped by its first plan alone.
+    closeout; the funding job keeping the set's periods; the row's `peaks` read off the funding
+    run; a set stamped by its first plan alone.
     """
     monkeypatch.setenv('DV_HOME', str(tmp_path))
     path = margined_book(tmp_path).parent / service.XVA_FILE
@@ -8537,29 +8559,30 @@ def test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0(tmp_pa
             'plan_hash'] == derivus.content_hash(written)
         filed_row = json.loads(filed)['sets'][reference]
         assert dict(landed[reference], as_of=None) == dict(filed_row, as_of=None), reference
+        closeout = service.xva_document(document, node, counterparty, FUNDING)
+        funds = float(in_process(closeout).run_job()[1]['Results']['fva'])
         if reference == 'NS_U':
-            assert set(stamp) == {'plan_hash', 'values_hash', 'engine_version', 'seed',
-                                  'quasi_seed'}, stamp
-            assert row['fva'] == float(ran['fva'])
+            assert stamp['funding_plan_hash'] == derivus.content_hash(closeout), stamp
+            assert row['fva'] == funds
             continue
         zeroed = service.xva_document(document, dict(node, Instrument={'.Deal': dict(
-            deal, Liquidation_Period=0, Settlement_Period=0)}), counterparty)
+            deal, Liquidation_Period=0, Settlement_Period=0)}), counterparty, FUNDING)
         funded = float(in_process(zeroed).run_job()[1]['Results']['fva'])
         assert stamp['funding_plan_hash'] == derivus.content_hash(zeroed), reference
-        assert row['fva'] == funded and 10.0 * funded < float(ran['fva']), (
-            reference, row['fva'], funded, float(ran['fva']))
+        assert row['fva'] == funded and 10.0 * funded < funds, (reference, funded, funds)
 
 
 def test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0(
         tmp_path, monkeypatch):
     """THE INCREMENT READS A MARGINED SET AS ITS ROW DOES. The seven-month call into NS_L, over a
-    `Liquidation_Period` of 10: `fva` with and without are, to the bit, those of the pair the book
-    with NS_L restated at both periods 0 composes (`xva_pair`), run in process, each under a tenth
-    of the closeout's; `cva` and every peak with and without are the pair's as written; and
-    booked, the set's row reads the increment's `with` - `cva`, `fva` and every peak.
+    `Liquidation_Period` of 10: `fva` with and without are, to the bit, those of the funding pair
+    the book with NS_L restated at both periods 0 composes (`xva_pair`), run in process, each under
+    a tenth of what the credit pair as written funds; `cva` and every peak with and without are
+    that credit pair's; and booked, the set's row reads the increment's `with` - `cva`, `fva` and
+    every peak.
 
-    Killing mutations: the increment's `fva` read off the runs as written; its `cva` or its peaks
-    read off the runs at both periods 0.
+    Killing mutations: the increment's `fva` read off the runs as written; its peaks read off the
+    runs at both periods 0.
     """
     monkeypatch.setenv('DV_HOME', str(tmp_path))
     margined_book(tmp_path)
@@ -8577,12 +8600,12 @@ def test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0
         json.dumps(document))
     deal_at(restated, '0')['Instrument']['.Deal']['Liquidation_Period'] = 0
     zeroed = service.xva_pair(restated, booked['deal_path'])[0]
-    assert (len(written), len(zeroed)) == (4, 2)
-    for side, ran, funded in zip(('with', 'without'), *(
+    assert (len(written), len(zeroed)) == (4, 4)
+    for side, ran, funded, closeout in zip(('with', 'without'), *(
             [in_process(job).run_job()[1]['Results'] for job in jobs]
-            for jobs in (written[:2], zeroed))):
-        assert answer['fva'][side] == float(funded['fva']) < 0.1 * float(ran['fva']), side
-        assert answer['cva'][side] == float(ran['cva']) != float(funded['cva']), side
+            for jobs in (written[:2], zeroed[2:], [funding_of(job) for job in written[:2]]))):
+        assert answer['fva'][side] == float(funded['fva']) < 0.1 * float(closeout['fva']), side
+        assert answer['cva'][side] == float(ran['cva']), side
         peaks = exposure_of(ran)['peaks']
         assert {column: answer[column][side] for column in peaks} == peaks, side
     assert (row['cva'], row['fva'], row['peaks']) == (
@@ -8620,7 +8643,7 @@ def test_the_increment_on_a_second_seed_moves_by_rounding_and_the_two_runs_by_mo
              'Credit_Valuation_Adjustment': dict(
                  service.XVA_CVA_BLOCK, Calculate='Yes', Counterparty='CPTY_A'),
              'Funding_Valuation_Adjustment': dict(
-                 service.XVA_FVA_BLOCK, Calculate='Yes', Counterparty='CPTY_A', **FUNDED)}
+                 service.XVA_FVA_BLOCK, Calculate='No', Counterparty='CPTY_A', **FUNDED)}
 
     def cva_of(response):
         assert response.status_code == 200, response.json()
@@ -9054,9 +9077,9 @@ def fresh_xva(book, only=None):
         deal = node['Instrument']['.Deal']
         if only is not None and deal['Reference'] not in only:
             continue
-        run = service.xva_document(document, node, deal['Credit_Support_Amounts']['Counterparty'])
-        out = in_process(run).run_job()[1]
-        fresh[deal['Reference']] = service.XvaJob.adjustments(out['Results'])
+        runs = service.xva_runs(document, node, service.set_terms(deal))
+        fresh[deal['Reference']] = service.XvaJob.adjustments(service.xva_results(
+            [in_process(run).run_job()[1]['Results'] for run in runs]))
     return fresh
 
 
@@ -9291,15 +9314,15 @@ def test_an_edit_to_either_named_file_is_a_new_run_and_the_request_parses_neithe
 
 def test_the_second_job_of_an_increment_is_loaded_over_the_market_the_first_read(
         tmp_path, monkeypatch):
-    """The two jobs of an increment are one market and one calculation under two deal trees, so
-    the second is loaded over the market the first read (`beside`) and its replay tuple is the
+    """The jobs of an increment are one market under two deal trees and two calculations, so each
+    after the first is loaded over the market the first read (`beside`) and its replay tuple is the
     first's with its own plan. On a book naming a market data file and a calendar, NS_3 with its
-    first deal beside its mirror: that context has the plan hash, the values hash and the files of
-    the same job loaded on its own, its values hash is the first job's, and it runs to the same
-    CVA and FVA to the bit.
+    first deal beside its mirror, and each funded: each such context has the plan hash, the values
+    hash and the files of the same job loaded on its own, its values hash is the first job's, and
+    it runs to the same adjustment to the bit.
 
-    Killing mutations: the copy left holding the first job's deals, where its plan hash is the
-    first's; the files it read not carried over, where it names no market data file.
+    Killing mutations: the copy left holding the first job's deals or calculation, where its plan
+    hash is the first's; the files it read not carried over, where it names no market data file.
     """
     monkeypatch.setenv('DV_HOME', str(tmp_path))
     named_book(tmp_path)
@@ -9307,17 +9330,16 @@ def test_the_second_job_of_an_increment_is_loaded_over_the_market_the_first_read
         document = service.BOOK.read()[0]
         at = next(path for path, node in service.netting_sets(document)
                   if node['Instrument']['.Deal']['Reference'] == 'NS_3')
-        (held, mirrored), _ = service.xva_pair(document, at + '/0')
-        first = service.load(held)
-        over, apart = service.beside(first, mirrored), service.load(mirrored)
-        assert over.plan_hash() == apart.plan_hash() != first.plan_hash()
-        assert over.values_hash() == apart.values_hash() == first.values_hash()
-        assert over.current_cfg.files == apart.current_cfg.files
-        assert all(over.current_cfg.files.values()), over.current_cfg.files
-        numbers = [context.run_job()[1]['Results'] for context in (over, apart)]
-        assert [float(numbers[0][name]) for name in ('cva', 'fva')] == [
-            float(numbers[1][name]) for name in ('cva', 'fva')]
-        assert float(numbers[0]['cva']) > 0.0
+        jobs, _ = service.xva_pair(document, at + '/0')
+        first = service.load(jobs[0])
+        for job, name in zip(jobs[1:], ('cva', 'fva', 'fva')):
+            over, apart = service.beside(first, job), service.load(job)
+            assert over.plan_hash() == apart.plan_hash() != first.plan_hash()
+            assert over.values_hash() == apart.values_hash() == first.values_hash()
+            assert over.current_cfg.files == apart.current_cfg.files
+            assert all(over.current_cfg.files.values()), over.current_cfg.files
+            numbers = [float(context.run_job()[1]['Results'][name]) for context in (over, apart)]
+            assert numbers[0] == numbers[1] > 0.0, (name, numbers)
     finally:
         service.BOOK = None
 

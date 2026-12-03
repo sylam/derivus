@@ -53,7 +53,8 @@ $$\mathrm{EE}(t_i)=\frac1N\sum_k\max\big(V_k(t_i),0\big),\qquad
 $Q_q$ the empirical $q$-th percentile (linear interpolation) of the **signed** value, one column per
 entry of `Percentile` (default `95`). With FVA on, every set's value is multiplied by its
 counterparty's survival $S(0,t)$ before it reaches `mtm` (see FVA), so the profile is then
-survival-weighted.
+survival-weighted. A run with FVA off reports the unweighted profile, the one to read an exposure
+or a PFE off.
 
 ### Credit valuation adjustment
 
@@ -121,11 +122,13 @@ before anything prices (`CreditMonteCarlo.update_factors`). **Held by**
 `tests/test_credit_json.py::test_a_set_at_a_zero_period_funds_its_value_less_the_collateral_it_holds`
 (no threshold and a received one, by hand, and no warning) and
 `::test_a_run_funding_a_set_at_its_closeout_says_so_once`; **Not gated:** one warning across
-workers, which no test runs. The service's XVA table and its XVA increment run a set the warning
-names (`NettingCollateralSet.margined`) twice, as written and at both periods 0
-(`service.xva_runs`), and read its FVA off the second and every other number off the first.
+workers, which no test runs. The service's XVA table and its XVA increment run every set twice
+(`service.xva_runs`): as written with the CVA alone on, off which they read every number but the
+FVA, so the exposure they show is not survival-weighted, and with the FVA alone on, off which they
+read the FVA, a set the warning names (`NettingCollateralSet.margined`) at both periods 0.
 **Held by**
-`tests/test_service.py::test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0`
+`tests/test_service.py::test_a_set_s_exposure_is_its_cva_run_s_unweighted_by_survival_and_its_fva_its_funding_run_s`,
+`::test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0`
 and `::test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0`.
 
 FVA weights the exposure by the

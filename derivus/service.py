@@ -5158,7 +5158,7 @@ XVA_CVA_BLOCK = {'Calculate': 'Yes', 'Counterparty': '', 'Bank': '',
                  'Deflate_Stochastically': 'No', 'Stochastic_Hazard_Rates': 'No',
                  'Gradient': 'No'}
 
-#: The FVA block a recalc switches on beside the CVA one - the projection's second column.
+#: The FVA block a recalc switches on in a set's second run - the projection's second column.
 #: `Calculate` and `Counterparty` are decided per set, the funding and risk-free curves are the
 #: book calculation's own to state, and the rest is the CVA block's posture.
 XVA_FVA_BLOCK = {'Calculate': 'Yes', 'Counterparty': '', 'Bank': '',
@@ -5211,20 +5211,17 @@ def set_terms(deal):
     return support.get('Counterparty') or '', spine.package().projections.CSA.collateralised(deal)
 
 
-def xva_document(document, node, counterparty):
-    """A `CreditMonteCarlo` job over the book carrying ONE netting set's subtree, priced for BOTH
-    adjustments the projection carries; a set's XVA reads one or two of these (`xva_runs`).
+def xva_document(document, node, counterparty, adjustment='Credit_Valuation_Adjustment'):
+    """A `CreditMonteCarlo` job over the book carrying ONE netting set's subtree, with the one
+    `adjustment` block switched on and the other off; a set's XVA reads two of these (`xva_runs`).
 
     The book's market data, calendars, bootstrappers and report currency travel WHOLE - the CVA
-    reads the counterparty's `SurvivalProb` block off them - and four things are decided here: the
-    deal tree becomes that set alone, the calculation becomes a CMC, and the CVA and FVA blocks are
-    both switched on against the counterparty the SET names.
+    reads the counterparty's `SurvivalProb` block off them - and three things are decided here: the
+    deal tree becomes that set alone, the calculation becomes a CMC, and each adjustment block is
+    switched on or off against the counterparty the SET names.
 
-    THE CUBE IS THE ONE A CVA-ONLY RUN SEES. `Funding_Valuation_Adjustment.Calculate` sets
-    `CMC_State.scale_survival`, so a netting set under that flag reports its MTM already multiplied
-    by the counterparty's survival probability; that factor is positive and deterministic per
-    bucket, so the CVA integrand divides it back out and the `cva` column reads the same either
-    way, 0 ULP on both of the gate's sets. FVA keeps the scaled cube it is defined on.
+    A job with the CVA alone on reports the exposure unweighted by survival, which a job with the
+    FVA on would multiply by the counterparty's survival (`CMC_State.scale_survival`).
 
     The synthesized fields are a FLOOR: an authored adjustment block keeps every field but
     `Calculate` and the counterparty. No path count or batching is written, the engine's declared
@@ -5246,38 +5243,40 @@ def xva_document(document, node, counterparty):
     # the pin moves on a booking into any set, so one set's plan does not carry it
     run.pop(SPINE_PIN, None)
     calculation = dict(run['Calc']['Calculation'], Object='CreditMonteCarlo')
-    for adjustment, floor in (('Credit_Valuation_Adjustment', XVA_CVA_BLOCK),
-                              ('Funding_Valuation_Adjustment', XVA_FVA_BLOCK)):
-        calculation[adjustment] = {**floor, **(calculation.get(adjustment) or {}),
-                                   'Calculate': 'Yes', 'Counterparty': counterparty}
+    for name, floor in (('Credit_Valuation_Adjustment', XVA_CVA_BLOCK),
+                        ('Funding_Valuation_Adjustment', XVA_FVA_BLOCK)):
+        calculation[name] = {**floor, **(calculation.get(name) or {}), 'Counterparty': counterparty,
+                             'Calculate': 'Yes' if name == adjustment else 'No'}
     run['Calc']['Calculation'] = calculation
     return run
 
 
 def xva_runs(document, node, terms):
-    """The jobs one netting set's XVA reads (`xva_document`), against the counterparty its `terms`
-    name (`set_terms`): the set as written, and where it has a margin period of risk
-    (`NettingCollateralSet.margined`) the set at both periods 0, whose FVA funds what its
-    collateral leaves rather than its closeout (`xva_results`)."""
-    deal = node['Instrument']['.Deal']
-    jobs = [xva_document(document, node, terms[0])]
+    """`[credit, funding]`, the two jobs one netting set's XVA reads (`xva_document`) against the
+    counterparty its `terms` name (`set_terms`): the set as written with the CVA alone on, and with
+    the FVA alone on, at both periods 0 where it has a margin period of risk
+    (`NettingCollateralSet.margined`), so its FVA funds what its collateral leaves rather than its
+    closeout (`xva_results`)."""
+    deal, funded = node['Instrument']['.Deal'], node
     # a set not stating `Collateralized` reads uncollateralised here and is refused in its run
     if terms[1] and instruments.NettingCollateralSet.margined(completed(deal)):
-        jobs.append(xva_document(document, dict(node, Instrument=dict(node['Instrument'], **{
-            '.Deal': dict(deal, Liquidation_Period=0, Settlement_Period=0)})), terms[0]))
-    return jobs
+        funded = dict(node, Instrument=dict(node['Instrument'], **{
+            '.Deal': dict(deal, Liquidation_Period=0, Settlement_Period=0)}))
+    return [xva_document(document, node, terms[0]),
+            xva_document(document, funded, terms[0], 'Funding_Valuation_Adjustment')]
 
 
 def xva_results(results):
-    """What one set's XVA reads off the `Results` of its runs (`xva_runs`): the first's, with the
-    FVA of the last. A gradient its calculation asks for stays the first's."""
-    return dict(results[0], fva=results[-1]['fva'])
+    """What one set's XVA reads off the `Results` of its two runs (`xva_runs`): the credit run's,
+    its exposure and a CVA gradient its calculation asks for among them, with the funding run's
+    FVA."""
+    return dict(results[0], fva=results[1]['fva'])
 
 
 def funding_plan(plans):
     """`{funding_plan_hash}`, the second of the plans of a set's runs (`xva_runs`), the one its FVA
-    is read from, for a stamp naming the first as `plan_hash` - empty where it runs one."""
-    return {'funding_plan_hash': plans[1]} if plans[1:] else {}
+    is read from, for a stamp naming the first as `plan_hash`."""
+    return {'funding_plan_hash': plans[1]}
 
 
 def exposure(profile):
@@ -5301,9 +5300,9 @@ class XvaJob:
     """One netting set's CVA and FVA as ONE unit of queued work - the runs `xva_runs` composes -
     and the projection row it lands as.
 
-    TWO COLUMNS, ONE UNIT. The row carries both under one `as_of` and one replay tuple, every
-    column off the run of the set as written but, for a set with a margin period of risk, its FVA
-    off the run at both periods 0 (`xva_results`). There is no KVA column, not even a null one:
+    TWO COLUMNS, ONE UNIT. The row carries both under one `as_of` and one replay tuple, its FVA
+    off the set's funding run and every other column off its credit run (`xva_results`). There is
+    no KVA column, not even a null one:
     nothing in the engine computes a capital charge, and a null would read as "not run yet" when
     the fact is "not implemented".
 
@@ -5333,9 +5332,9 @@ class XvaJob:
     def row(self, **fields):
         """The set's row: who it is against, what was run, and what came back - the replay tuple
         included, so a number on the blotter can be reproduced from the row alone: `plan_hash` the
-        content hash of the set's document, `values_hash` that of the digests of the market data
-        and calendar files it names, and `currency` the one the run reported in. The plan a
-        margined set's FVA is read from is on the stamp its `result_id` names (`funding_plan`).
+        content hash of the set's credit run, `values_hash` that of the digests of the market data
+        and calendar files it names, and `currency` the one the run reported in. The plan its FVA
+        is read from is on the stamp its `result_id` names (`funding_plan`).
 
         Both adjustment columns, `peaks`, `profile` (`exposure`) and `missing` (`failed`) are in
         the BASE dict as nulls, so a row is never filed missing one: a failure path states its error

@@ -6955,12 +6955,13 @@ def test_the_job_a_result_ran_is_handed_out_whole_and_prices_its_numbers_alone(r
     """AN OFFICIAL NUMBER IS REPRODUCIBLE FROM WHAT THE BANK KEEPS. On a recording desk whose market
     is a file the book names, its credit run's calculation declared as policy and 1,000 dollars of
     collateral held under a collateralised set's agreement, the job a valuation of the book ran and
-    the job the set's XVA recalc ran are each handed out by the result's id: the market file read
-    in and named no more, the policy's batches and funding curves in the calculation and the set
-    opening on the balance the record holds, each answer carrying what its declaration names. With
-    the market file gone and no service, each loaded into the engine alone prices its result's
-    numbers to the bit: every cell of the valuation's `mtm`, and the set's CVA, FVA and exposure
-    profile.
+    the two jobs the set's XVA recalc ran, its credit run and its funding run (`xva_runs`), are
+    handed out by the result's id: the market file read in and named no more, the policy's batches
+    and funding curves in the calculation and the set opening on the balance the record holds, each
+    answer carrying what its declaration names. With the market file gone and no service, each
+    loaded into the engine alone prices its result's numbers to the bit: every cell of the
+    valuation's `mtm`, the set's CVA and exposure profile off its credit job, and its FVA off its
+    funding job.
 
     Killing mutations: the job handed out naming its market file (`standalone` answering the
     document), which loads nothing once the file is gone; and the jobs a run loaded not kept when
@@ -6997,14 +6998,14 @@ def test_the_job_a_result_ran_is_handed_out_whole_and_prices_its_numbers_alone(r
     finally:
         service.BOOK = None
     assert unheld({'ResultJob': handed}) == []
-    (valuation,), (credit,) = (answer['jobs'] for answer in handed)
-    for job in (valuation, credit):
+    (valuation,), (credit, funding) = (answer['jobs'] for answer in handed)
+    for job in (valuation, credit, funding):
         assert job['Calc']['MergeMarketData']['MarketDataFile'] == '', 'the job names its file'
     calculation = credit['Calc']['Calculation']
     assert (calculation['Simulation_Batches'], calculation['Funding_Valuation_Adjustment'][
         'Funding_Cost_Interest_Curve']) == (2, 'FUND')
-    assert [node['Instrument']['.Deal']['Opening_Balance']
-            for _, node in service.netting_sets(credit)] == [1_000.0]
+    assert [node['Instrument']['.Deal']['Opening_Balance'] for job in (credit, funding)
+            for _, node in service.netting_sets(job)] == [1_000.0, 1_000.0]
     market.unlink()
 
     def alone(job):
@@ -7018,7 +7019,8 @@ def test_the_job_a_result_ran_is_handed_out_whole_and_prices_its_numbers_alone(r
 
     assert alone(valuation)['mtm']['.DataFrame']['data'] == cells(priced['result_id'], 'mtm')
     ran = alone(credit)
-    assert (float(ran['cva']), float(ran['fva'])) == (cva, fva) and fva != 0.0, (cva, fva)
+    assert (float(ran['cva']), float(alone(funding)['fva'])) == (cva, fva) and fva != 0.0, (
+        cva, fva)
     assert ran['exposure_profile']['.DataFrame']['data'] == cells(xva_id, 'exposure_profile')
 
 

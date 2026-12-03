@@ -226,9 +226,11 @@ model neither reads an old CVA as live nor runs a simulation to answer a delta. 
 each row with its peaks and, asked for one set by `reference`, answers that row with its exposure
 profile; the list never says where the projection sits on the server. What one trade adds
 to its client's XVA is `xva_increment`, never a difference against a row: the row's run draws on
-another grid. Its runs are one market under other deal trees, so each after the first is loaded
-over the market the first read (`service.beside`); a set with a margin period of risk reads its
-FVA, in the row and the increment alike, off a run at both periods 0 (`service.xva_runs`). Asked
+another grid. Its runs are one market under other deal trees and calculations, so each after the
+first is loaded over the market the first read (`service.beside`); a set reads its FVA, in the
+row and the increment alike, off a run with the FVA alone on, at both periods 0 where it has a
+margin period of risk, and every other number off a run with the CVA alone on
+(`service.xva_runs`). Asked
 of a trade the book holds, by its `deal_path`, the run with the trade is the set as it prices and
 nothing is spliced, so the answer is the one the trade gave as a candidate. What a credit run of
 the book runs at is the book's calculation under, on a recording desk, the `calculation` policy

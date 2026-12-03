@@ -958,8 +958,10 @@ declaration stands whole. A document limiting a group on its parent and one memb
 sets the book carries against it and against every entity under it by the record's `parent` chain
 (`service.credit_limits`, the walk `service.clients_under` makes), of each set's peak in the
 highest-percentile `PFE_` column its standing XVA row carries (`service.draws_on`,
-`service.pfe_column`). A set is its counterparty's, the `Credit_Support_Amounts.Counterparty` an
-agreement's terms write as its entity. The rules:
+`service.pfe_column`), a peak off the set's run with the CVA alone on and so not weighted by its
+counterparty's survival, as a run with the FVA on weights it (`service.xva_runs`). A set is its
+counterparty's, the `Credit_Support_Amounts.Counterparty` an agreement's terms write as its
+entity. The rules:
 
 - A peak below nothing counts as nothing: a set that owes the desk nothing takes none of another
   set's exposure away.
@@ -989,7 +991,8 @@ named and answered as it was. No tier reads a limit: a breach is reported and
 `::test_the_limits_are_kept_under_the_poll_s_key_and_a_restated_one_is_read_at_once`,
 `::test_a_credit_charge_holds_each_limit_its_set_draws_on_against_the_usage_with_the_trade`,
 `::test_a_set_whose_peak_is_not_a_number_is_unrun_against_the_limit_a_charge_reads`,
-`test_service.py::test_a_desk_that_keeps_no_record_declares_no_credit_limit_and_claims_none`.
+`test_service.py::test_a_desk_that_keeps_no_record_declares_no_credit_limit_and_claims_none`,
+`::test_a_set_s_exposure_is_its_cva_run_s_unweighted_by_survival_and_its_fva_its_funding_run_s`.
 
 ## Tiers and tickets {#tiers}
 

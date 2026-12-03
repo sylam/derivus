@@ -382,10 +382,11 @@ swaption on its legs whose every child is ignored - reads as an empty book with 
 `tests/test_service.py::test_what_holds_trades_all_ignored_reads_as_an_empty_book`). XVA is per
 netting set and a CACHED PROJECTION: a credit Monte Carlo simulates the whole set and must never
 ride a tick, so `DV_HOME/xva.json` holds the last recalc of each set — written atomically, one row
-at a time — and a desk asks for a FULL or PARTIAL recalc when it wants the file to move. A
-collateralised set with a margin period of risk is run twice, as written and at both periods 0,
-and its row reads its FVA off the second, which funds what its collateral leaves rather than its
-closeout, and every other number off the first; its increment reads it the same way. The
+at a time — and a desk asks for a FULL or PARTIAL recalc when it wants the file to move. Every
+set is run twice: as written with the CVA alone on, off which its row reads every number but the
+FVA, its exposure and peaks unweighted by survival, and with the FVA alone on, off which it reads
+the FVA, a collateralised set with a margin period of risk at both periods 0 so it funds what its
+collateral leaves rather than its closeout; its increment reads it the same way. The
 projection is a mosaic on purpose: each row carries its own `as_of`, a partial recalc moves only
 the rows it names, and staleness is data rather than a failure. Each row carries `held`, what its
 set's terms say the bank holds as they state it - its `Opening_Balance` in its `Balance_Currency`,
@@ -396,6 +397,7 @@ row `missing`, the price factor its run wanted with what supplies it, as `/book/
 answers one. **Held by**
 `tests/test_service.py::test_a_set_holds_what_its_terms_state_as_they_state_it`,
 `::test_a_set_s_exposure_after_collateral_is_its_run_s_expected_exposure_on_its_first_day`,
+`::test_a_set_s_exposure_is_its_cva_run_s_unweighted_by_survival_and_its_fva_its_funding_run_s`,
 `::test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0`,
 `::test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0`.
 What ONE trade does to a set's
@@ -415,8 +417,9 @@ container it states replacing the file's whole. That is the OFFICIAL calculation
 keeps no record it comes with the document - and the recalc, the increment and every other credit
 run of the live book start from it, while a credit job posted whole to `/execute` or `/prepare`
 states its own and reads no policy; a recalc lays its own floor under both - deterministic
-deflation and hazard rates, no gradient - and switches each adjustment on against the set's
-counterparty over both, and one stating no path count runs at the engine's declared default,
+deflation and hazard rates, no gradient - and switches on, against the set's counterparty, the
+one adjustment each of its two runs reads, and one stating no path count runs at the engine's
+declared default,
 1,024 paths in one batch. `POST /book/calculations` `{calculations, actor}`
 declares the policy under `admin`, each block judged against its type's declarations before
 anything is filed, and `GET /book/calculations` answers the one in force with its `blob` and
