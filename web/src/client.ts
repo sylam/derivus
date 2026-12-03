@@ -450,7 +450,8 @@ export function fixedBy(missing: XvaSet['missing']): string {
 }
 
 /** What is wrong under a client's lines, worst first - a set that has left the book reads its last
- * run and asks for nothing. */
+ * run and asks for nothing, and a set the service says never ran asks for its run whatever is on
+ * it; an agreement with no set asks only where the record holds trades under it. */
 export function wrongWith(lines: CreditLine[]): Wrong[] {
   const order = Object.keys(WRONG);
   return lines.filter((line) => !line.run?.note).flatMap(({
@@ -462,7 +463,7 @@ export function wrongWith(lines: CreditLine[]): Wrong[] {
       text: `${plural(trades, 'trade')} under ${reference}, which no agreement in force covers` },
     pending > 0 && { kind: 'pending' as const, reference, who: 'another seat signs on the Back Office',
       text: `${plural(pending, 'trade')} under it waiting on a second seat` },
-    trades > 0 && (!run || run.status === 'never run') && {
+    (run ? run.status === 'never run' : trades > 0) && {
       kind: 'unrun' as const, reference, text: 'no XVA run yet', who: RECALC },
   ].filter((wrong): wrong is Exclude<typeof wrong, false> => !!wrong))
     .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));

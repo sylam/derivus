@@ -485,14 +485,18 @@ check("a failed set's line names who puts it right off the factor its row says i
       ['SurvivalProb.KES: the CVA desk writes it from its spread']);
 
 check("what is wrong under a client's sets, worst first: a failed run, trades no agreement covers, "
-      + 'trades waiting on a second seat, trades never run - nothing of a set that left the book or of '
+      + 'trades waiting on a second seat, a set the service says never ran, with or without a trade '
+      + 'on it - nothing of a set that left the book, of an agreement nothing is booked under, or of '
       + 'a desk keeping no record that it cannot tell',
       "the flags in the sets' order rather than the kinds'; a set that left the book flagged; a "
-      + 'never-run set with nothing on flagged; or a set on a desk keeping no record called unpapered',
+      + 'never-run set with nothing on left unflagged, which reads "every set has a run that is '
+      + 'done" over a set that never ran; an agreement with no set flagged; or a set on a desk '
+      + 'keeping no record called unpapered',
       [client.wrongWith(KES_LINES).map((wrong) => [wrong.kind, wrong.reference]),
-       client.wrongWith(client.creditLines('KES', PLAIN)).map((wrong) => [wrong.kind, wrong.reference])],
+       client.wrongWith(client.creditLines('KES', PLAIN)).map((wrong) => [wrong.kind, wrong.reference]),
+       client.wrongWith([{ ...KES_LINES[1], trades: 0 }]).map((wrong) => [wrong.kind, wrong.reference])],
       [[['failed', 'KES-OLD'], ['unpapered', 'KES-OLD'], ['pending', 'ISDA-KES'], ['unrun', 'CSA-KES']],
-       [['failed', 'KES-OLD'], ['unrun', 'CSA-KES']]]);
+       [['failed', 'KES-OLD'], ['unrun', 'CSA-KES']], [['unrun', 'CSA-KES']]]);
 
 check('trades booked under a set since its run are a fact of its run, never something to act on: '
         + 'they neither list it as wrong nor sort its client first',
