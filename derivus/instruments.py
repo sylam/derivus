@@ -1104,8 +1104,18 @@ class NettingCollateralSet(Deal):
     #: no minimum transfer and no independent amount.
     ZERO_SUPPORT = {'.CreditSupportList': [[1, 0.0]]}
     #: The two haircuts every collateral row declares, a row stating neither cutting nothing.
-    HAIRCUTS = (F('Haircut_Posted', 'Percent', default=0.0, convention=True),
-                F('Haircut_Received', 'Percent', default=0.0, convention=True))
+    HAIRCUTS = (F('Haircut_Posted', 'Percent', default=0.0, convention=True,
+                  description='The haircut on the asset where the bank posts it, a percentage of '
+                              'its face value under 100, the bank delivering face over one less '
+                              'the haircut for each unit of collateral it owes'),
+                F('Haircut_Received', 'Percent', default=0.0, convention=True,
+                  description='The haircut on the asset where the bank holds it, a percentage of '
+                              'its face value under 100 that the bank is not credited with'))
+    #: The rating column of every credit support table, its first, as a row travels.
+    CREDIT_RATING = F('Credit Rating', 'Integer',
+                      description="The counterparty's credit rating the row's amount applies at, "
+                                  'which no calculation reads: the first row applies whatever '
+                                  'the rating')
     #: The column weighing each collateral table's asset in the collateral the balance counts.
     WEIGHTS = {'Cash_Collateral': 'Amount', 'Bond_Collateral': 'Principal', 'Equity_Collateral': 'Units'}
     fields = [ADMIN, own('NettingCollateralSet', [
@@ -1121,9 +1131,23 @@ class NettingCollateralSet(Deal):
         F('Collateral_Assets', 'Container',
           convention=True, sub_fields=[
               F('Cash_Collateral', 'Table', default='null', row=Row([
-                  F('Currency', 'Text', factors=['FxRate']), F('Amount', 'Float'), *HAIRCUTS,
-                  F('Collateral_Rate', 'Text', factors=['InterestRate']),
-                  F('Funding_Rate', 'Text', factors=['InterestRate']), F('Liquidation_Period', 'Integer')])),
+                  F('Currency', 'Text', factors=['FxRate'],
+                    description='The currency the cash collateral is held in'),
+                  F('Amount', 'Float',
+                    description='The amount of this currency the collateral holds beside its '
+                                'other assets, read as its weight among them since the balance '
+                                'sets the size, positive, and one where it is the sole asset'),
+                  *HAIRCUTS,
+                  F('Collateral_Rate', 'Text', factors=['InterestRate'],
+                    description='The curve the cash collateral earns interest at, the spread '
+                                'between it and Funding_Rate being what the collateral valuation '
+                                'adjustment prices, blank where it earns none'),
+                  F('Funding_Rate', 'Text', factors=['InterestRate'],
+                    description='The curve the bank funds the cash collateral at, required where '
+                                'Collateral_Rate is stated'),
+                  F('Liquidation_Period', 'Integer',
+                    description="Declared and not read, the set's own Liquidation_Period being "
+                                'the one a closeout reads')])),
               F('Bond_Collateral', 'Table', default='null', row=Row([
                   *HAIRCUTS, F('Liquidation_Period', 'Integer'),
                   F('Issuer', 'Text'), F('Currency', 'Text', factors=['FxRate']),
@@ -1148,30 +1172,40 @@ class NettingCollateralSet(Deal):
               F('Counterparty', 'Text', default='', factors=['SurvivalProb'],
                 description='Counterparty: the entity the agreement is with'),
               F('Independent_Amount', 'CreditSupportList', default=ZERO_SUPPORT, convention=True,
-                row=Row([F('Credit Rating', 'Integer'), F('Independent Amount', 'Float')]),
+                row=Row([CREDIT_RATING, F('Independent Amount', 'Float')]),
                 description='Independent amount the bank receives, in the agreement currency'),
               F('Received_Threshold', 'CreditSupportList', default=ZERO_SUPPORT, convention=True,
-                row=Row([F('Credit Rating', 'Integer'), F('Threshold Amount', 'Float')]),
-                description='The level of the set\'s value above which the bank receives collateral, '
-                            'in the agreement currency: zero or positive, and one no value '
-                            'reaches, such as ten trillion, where the bank never receives'),
+                row=Row([CREDIT_RATING, F('Threshold Amount', 'Float')]),
+                description="The level of the set's value to the bank above which the bank "
+                            'receives collateral, the excess over it, in the agreement currency, '
+                            'zero or positive - a level no value reaches, such as ten trillion, '
+                            'writing an annex under which the bank never receives'),
               F('Posted_Threshold', 'CreditSupportList', default=ZERO_SUPPORT, convention=True,
-                row=Row([F('Credit Rating', 'Integer'), F('Threshold Amount', 'Float')]),
-                description='The level of the set\'s value below which the bank posts collateral, '
-                            'in the agreement currency: zero or negative, and one no value '
-                            'reaches, such as minus ten trillion, where the bank never posts'),
+                row=Row([CREDIT_RATING, F('Threshold Amount', 'Float')]),
+                description="The level of the set's value to the bank below which the bank posts "
+                            'collateral, the shortfall under it, in the agreement currency, zero '
+                            'or negative - a level no value reaches, such as minus ten trillion, '
+                            'writing a one-way annex under which the bank never posts'),
               F('Minimum_Received', 'CreditSupportList', default=ZERO_SUPPORT, convention=True,
-                row=Row([F('Credit Rating', 'Integer'), F('Minimum Amount', 'Float')]),
-                description='Minimum transfer the bank receives, in the agreement currency'),
+                row=Row([CREDIT_RATING, F('Minimum Amount', 'Float')]),
+                description='The smallest transfer the bank calls when it is owed collateral, a '
+                            'positive amount in the agreement currency, a smaller call moving '
+                            'nothing'),
               F('Minimum_Posted', 'CreditSupportList', default=ZERO_SUPPORT, convention=True,
-                row=Row([F('Credit Rating', 'Integer'), F('Minimum Posted', 'Float')]),
-                description='Minimum transfer the bank posts, in the agreement currency')]),
+                row=Row([CREDIT_RATING, F('Minimum Posted', 'Float')]),
+                description='The smallest transfer the bank posts when it owes collateral, a '
+                            'positive amount in the agreement currency, a smaller call moving '
+                            'nothing')]),
         F('Funding_Rate', 'Text', default='', convention=True, factors=['InterestRate']),
         F('Liquidation_Period', 'Integer', default=0, convention=True,
-          description='Liquidation period, in calendar days, of the closeout the CVA and the FVA '
+          description='The calendar days from a defaulting counterparty\'s last call to the '
+                      'closeout of its trades, over which the exposure moves unmargined, which '
+                      'with Settlement_Period is the margin period of risk the CVA and the FVA '
                       'alike read the set at, so a run reading the funding FVA states 0'),
         F('Settlement_Period', 'Integer', default=0, convention=True,
-          description='Settlement period, in calendar days'),
+          description='The calendar days a collateral call takes to settle, over which the '
+                      'collateral lags the exposure it was called on, which with '
+                      'Liquidation_Period is the margin period of risk'),
         F('Post_Regulations', 'Text', default='', convention=True,
           description='The regulatory regimes initial margin is POSTED under this agreement by, as '
                       'the CRIF carries them (comma-separated where several), blank where none is '

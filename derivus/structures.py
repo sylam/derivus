@@ -531,9 +531,11 @@ class RangeAccrual(Structure):
                                         'blank is the unknown'),
         F('cap', 'Float', description='The tier\'s upper level in MARKET terms; blank is the '
                                       'unknown'),
-        F('coupon', 'Float', description='Percent a year on the notional, earned in full where '
-                                         'every fixing lands inside the tier; blank is the '
-                                         'unknown')]),
+        F('coupon', 'Float', description='The coupon a year the tier earns, a percentage of the '
+                                         'notional - 5 meaning five percent a year - earned in '
+                                         'full where every fixing lands inside the tier and '
+                                         'apportioned equally over the fixings, blank where it '
+                                         'is the unknown')]),
         description='One row per tier, nested; the innermost pays the most')
     #: A tier's cells, in the order a row states them.
     CELLS = tuple(f.key for f in TIERS.row.fields)
@@ -542,9 +544,10 @@ class RangeAccrual(Structure):
                 description='How often the strip fixes - 1M, 3M - the k-th fixing the expiry of a '
                             'vanilla k periods long'),
               F('premium', 'Float', default=0.0, convention=True,
-                description='What the client pays for the structure, in notional_currency; blank '
-                            'quotes it, stated it is the target the one blank tier parameter is '
-                            'solved to'),
+                description='What the client pays for the structure, in notional_currency, '
+                            'positive where the client pays: stated, the target the one blank '
+                            'tier cell is solved to, and blank or nought - which reads as blank - '
+                            'to have the premium quoted'),
               TIERS]
     legs = [Leg('tier_{}'.format(k), 'FXRangeAccrualDeal', {'Buy_Sell': 'Buy'})
             for k in (1, 2, 3, 4)]
