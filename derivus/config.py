@@ -187,42 +187,62 @@ class CustomJsonEncoder(json.JSONEncoder):
         return return_value
 
 
+#: What each wire tag but `.Deal` holds, as the refusal of one holding anything else states it.
+WIRE_FORMS = {
+    '.Curve': '{"meta": [...], "data": [[point, value], ...]}', '.Percent': 'a number of percent',
+    '.Basis': 'a number of basis points', '.Descriptor': 'a value',
+    '.DateList': '[[date, value], ...]', '.DateEqualList': '[[date, value, ...], ...]',
+    '.CreditSupportList': '[[rating, amount], ...]', '.DateOffset': 'a period such as "3M"',
+    '.Grid': 'a list of periods, each one period or a pair of them',
+    '.Timestamp': 'a date such as "2024-06-28"',
+    '.ModelParams': '{"modeldefaults": {...}, "modelfilters": {...}}'}
+
+
 def decode_wire(dct, deal):
-    """One wire tag as the object it names - the `object_hook` of both loaders.
+    """One wire tag as the object it names - the `object_hook` of both loaders - and a tag holding
+    what it does not read refused by name, saying what it holds (`WIRE_FORMS`).
 
     `deal` is the `.Deal` adapter the caller supplies: a constructed instrument where the
     `Valuation Configuration` is known, a `utils.DeferredDeal` where a job's merged market data is
     not loaded yet. Every other tag reads the same on both paths.
     """
-    if '.Curve' in dct:
-        return utils.Curve(dct['.Curve']['meta'], dct['.Curve']['data'])
-    elif '.Percent' in dct:
-        return utils.Percent(dct['.Percent'])
-    elif '.Deal' in dct:
+    if '.Deal' in dct:
         return deal(dct['.Deal'])
-    elif '.Basis' in dct:
-        return utils.Basis(dct['.Basis'])
-    elif '.Descriptor' in dct:
-        return utils.Descriptor(dct['.Descriptor'])
-    elif '.DateList' in dct:
-        return utils.DateList({Timestamp(date): val for date, val in dct['.DateList']})
-    elif '.DateEqualList' in dct:
-        return utils.DateEqualList([[Timestamp(values[0])] + values[1:] for values in dct['.DateEqualList']])
-    elif '.CreditSupportList' in dct:
-        return utils.CreditSupportList(dct['.CreditSupportList'])
-    elif '.DateOffset' in dct and '.Offset' in dct:
-        return [utils.parse_period(dct['.DateOffset']), utils.parse_period(dct['.Offset'])]
-    elif '.DateOffset' in dct:
-        # ONE wire spelling read two ways: every producer writes the STRING ('3M'), the kwargs
-        # dict is what old bytes on disk carry - both read, only one written
-        period = dct['.DateOffset']
-        return utils.parse_period(period) if isinstance(period, str) else DateOffset(**period)
-    elif '.Grid' in dct:
-        return utils.Offsets([(x if isinstance(x, list) else [x]) for x in dct['.Grid']])
-    elif '.Timestamp' in dct:
-        return Timestamp(dct['.Timestamp'])
-    elif '.ModelParams' in dct:
-        return ModelParams((dct['.ModelParams']['modeldefaults'], dct['.ModelParams']['modelfilters']))
+    try:
+        if '.Curve' in dct:
+            return utils.Curve(dct['.Curve']['meta'], dct['.Curve']['data'])
+        elif '.Percent' in dct:
+            return utils.Percent(dct['.Percent'])
+        elif '.Basis' in dct:
+            return utils.Basis(dct['.Basis'])
+        elif '.Descriptor' in dct:
+            return utils.Descriptor(dct['.Descriptor'])
+        elif '.DateList' in dct:
+            return utils.DateList({Timestamp(date): val for date, val in dct['.DateList']})
+        elif '.DateEqualList' in dct:
+            return utils.DateEqualList([[Timestamp(values[0])] + values[1:]
+                                        for values in dct['.DateEqualList']])
+        elif '.CreditSupportList' in dct:
+            return utils.CreditSupportList(dct['.CreditSupportList'])
+        elif '.DateOffset' in dct and '.Offset' in dct:
+            return [utils.parse_period(dct['.DateOffset']), utils.parse_period(dct['.Offset'])]
+        elif '.DateOffset' in dct:
+            # ONE wire spelling read two ways: every producer writes the STRING ('3M'), the kwargs
+            # dict is what old bytes on disk carry - both read, only one written
+            period = dct['.DateOffset']
+            return utils.parse_period(period) if isinstance(period, str) else DateOffset(**period)
+        elif '.Grid' in dct:
+            return utils.Offsets([(x if isinstance(x, list) else [x]) for x in dct['.Grid']])
+        elif '.Timestamp' in dct:
+            return Timestamp(dct['.Timestamp'])
+        elif '.ModelParams' in dct:
+            return ModelParams((dct['.ModelParams']['modeldefaults'],
+                                dct['.ModelParams']['modelfilters']))
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        tag = next(key for key in WIRE_FORMS if key in dct)
+        stated = json.dumps(dct[tag], cls=CustomJsonEncoder)
+        raise ValueError('a {} tag holds {}, not {}'.format(
+            tag, WIRE_FORMS[tag], stated if len(stated) <= 60 else stated[:57] + '...'))
     return dct
 
 

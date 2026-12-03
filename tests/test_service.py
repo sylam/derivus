@@ -1335,6 +1335,38 @@ def test_a_saved_calculation_is_judged_as_a_run_reads_its_wire_tags(tmp_path, mo
     assert answer['written'] is False and 'Base_Date' in answer['refused'][0], answer
 
 
+def test_a_wire_tag_holding_what_it_does_not_read_is_refused_saying_what_it_holds(
+        book, monkeypatch):
+    """A `.Grid`, a `.Curve` and a `.Percent` holding what none of them reads are each refused by
+    name, the sentence saying what the tag holds: a calculation saved holding one answers unwritten
+    with that sentence, and a run of one a hand edit left in the desk's file is refused with it,
+    the file and the book standing still.
+
+    Killing mutation: the tags decoded bare (`config.decode_wire`), where the saves answer 500 and
+    the runs 500 or the key a curve lacks named bare.
+    """
+    monkeypatch.setenv('DV_HOME', str(book.parent))
+    malformed = {'grid': {'.Grid': {}}, 'curve': {'.Curve': {}}, 'percent': {'.Percent': None}}
+    said = {'grid': 'a .Grid tag holds a list of periods, each one period or a pair of them, '
+                    'not {}',
+            'curve': 'a .Curve tag holds {"meta": [...], "data": [[point, value], ...]}, not {}',
+            'percent': 'a .Percent tag holds a number of percent, not null'}
+    before = book.read_bytes()
+    saved = {name: CLIENT.post('/calculations', json={'name': name, 'calculation': {
+        'Object': 'BaseValuation', 'Base_Date': tag}}).json() for name, tag in malformed.items()}
+
+    assert saved == {name: {'written': False, 'name': name, 'refused': [said[name]]}
+                     for name in malformed}
+    assert not (book.parent / service.CALCULATIONS_FILE).exists()
+    (book.parent / service.CALCULATIONS_FILE).write_text(json.dumps({'calculations': {
+        name: {'Object': 'BaseValuation', 'Base_Date': tag} for name, tag in malformed.items()}}))
+    ran = {name: CLIENT.post('/calculations/run', json={'name': name}) for name in malformed}
+
+    assert {name: (answer.status_code, answer.json()['detail']) for name, answer in ran.items()} \
+        == {name: (422, sentence) for name, sentence in said.items()}
+    assert book.read_bytes() == before
+
+
 def test_a_calculation_stating_no_currency_is_refused_by_validate():
     """`/validate` says what a job's `Calculation` block's own declarations say against it under
     `calculation`, and walks no factor for a block stating no `Currency`, the walk having no report
@@ -3046,6 +3078,30 @@ def test_a_pair_with_no_built_surface_refuses_at_the_verb(tmp_path):
         for spelling in ('EURUSD', 'EUR/USD'):
             other = CLIENT.post('/book/model', json={'pair': spelling})
             assert other.status_code == 422 and 'FXVol.EUR.USD' in other.json()['detail'], spelling
+        assert path.read_bytes() == before
+    finally:
+        service.BOOK = None
+
+
+def test_a_book_leaving_out_what_a_calibration_reads_is_refused_saying_so(tmp_path, monkeypatch):
+    """A key the book leaves out that a calibration reads is refused saying it is not stated, never
+    as the bare key, and nothing is queued or written: a calibration on a book whose rand states no
+    spot.
+
+    Killing mutation: the verb answering the `KeyError` itself, which says `'Spot'`.
+    """
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
+    path = built_surface(tmp_path / 'book.json', desk_smile())
+    try:
+        document = json.loads(path.read_text())
+        del document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
+            'FxRate.ZAR']['Spot']
+        path.write_text(json.dumps(document, indent=2), newline='\n')
+        before = path.read_bytes()
+        answer = CLIENT.post('/book/model', json={'pair': 'USDZAR'})
+
+        assert (answer.status_code, answer.json()['detail']) == (
+            422, "'Spot' is not stated, and nothing is done without it")
         assert path.read_bytes() == before
     finally:
         service.BOOK = None

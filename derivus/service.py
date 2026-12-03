@@ -1886,12 +1886,10 @@ def run_calculation(request: dict):
         raise HTTPException(422, 'no calculation is saved as {!r} - this workstation keeps '
                                  '{}'.format(name, ', '.join(sorted(saved)) or 'none'))
     document = priced(live_book().read()[0], saved[name].get('Object'))
-    try:
+    with refusals():
         with_overrides(document, saved[name])
         if request.get('deal_path') is not None:
             job_children(document)[:] = [deal_at(document, request['deal_path'])]
-    except (ValueError, KeyError, IndexError) as error:
-        raise HTTPException(422, str(error))
     context = load(document)
     stamp = replay(context)
     return dict(queued(Job(content_hash(stamp), context, stamp, spine.CURIOSITY,
@@ -8433,15 +8431,13 @@ def book_model(request: dict):
     pair, family = request.get('pair'), request.get('family') or structures.Structure.spot_model
     if not pair:
         raise HTTPException(422, 'a calibration names the pair it fits, e.g. {"pair": "USDZAR"}')
-    try:
+    with refusals():
         # one pair grammar across the verbs: the quote verbs' USDZAR / USD/ZAR and the factor's
         # own USD.ZAR all name the surface FXVol.USD.ZAR
         pair = '{}.{}'.format(*structures.split_pair(pair))
         # the pre-flight IS the emitter, run on the read copy and thrown away: every refusal it
         # names is a fact about the book a desk must hear now rather than poll for
         block_name = spot_model_block(document, pair, family)[1]
-    except (ValueError, KeyError) as error:
-        raise HTTPException(422, str(error))
     # content addressed on the book it fits and the vocabulary its prior is read from: the same
     # calibration over both unmoved is one execution, and asking again after a tick refits
     result_id = content_hash({'book': etag, 'model': [family, pair],
