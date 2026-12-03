@@ -116,6 +116,10 @@ TICK_STRETCH = 5
 #: there must cost a salesperson nothing they can feel.
 SPOT_TIMEOUT_MS = 2000
 
+#: How long a session that prints the market waits on the terminal for each answer: a tick, a
+#: verification, a set-up and a curve's unquoted rows, each a trip a desk asked for and waits on.
+TERMINAL_TIMEOUT_MS = 30000
+
 #: And the cost is paid once: a failure that reached the terminal is remembered process-wide for
 #: this long, so consecutive quotes skip the attempt. A plain clock and no thread machinery - the
 #: worst a race can do is one extra request.
@@ -6853,7 +6857,7 @@ def live_rows(rows, as_of, conventions):
     if not blank:
         return rows
     try:
-        with BloombergSession(timeout_ms=30000) as session:
+        with BloombergSession(timeout_ms=TERMINAL_TIMEOUT_MS) as session:
             priced = {row.label: row for row in price_rows(session, blank, as_of, conventions)}
     except BloombergFXError as error:
         raise InvalidQuote(
@@ -7457,7 +7461,7 @@ class BloombergJob(Progressing):
             if self.routine and discover.provisioned() is None:
                 return self.outcome(refused=[UNPROVISIONED.format('a routine tick')])
             self.note('provisioning the security map')
-            with BloombergSession(timeout_ms=30000) as session:
+            with BloombergSession(timeout_ms=TERMINAL_TIMEOUT_MS) as session:
                 def on_batch(done, total):
                     self.note('verifying securities', done, total)
 
@@ -7797,7 +7801,7 @@ class VerifyJob(Progressing):
         seeded = scoped_seed(desk_seed(), block, key)
         covered = sorted(entry['security'] for entry in scoped['blocks'].values())
         self.note('re-verifying {} entries'.format(len(covered)))
-        with BloombergSession(timeout_ms=30000) as session:
+        with BloombergSession(timeout_ms=TERMINAL_TIMEOUT_MS) as session:
             drifted = discover.recheck(
                 scoped, session, as_of,
                 on_batch=lambda done, total: self.note('re-verifying the map', done, total))
@@ -8236,7 +8240,7 @@ class SetupJob(Progressing):
             if not wanted:
                 return self.outcome(not_supplied=not_supplied)
             strips, routes, definitions = {}, {}, []
-            with BloombergSession(timeout_ms=30000) as session:
+            with BloombergSession(timeout_ms=TERMINAL_TIMEOUT_MS) as session:
                 for step, ((block, key), _) in enumerate(sorted(wanted.items())):
                     self.note('discovering {} {}'.format(block, key), step, len(wanted))
                     scoped = scoped_seed(seed, block, key)
