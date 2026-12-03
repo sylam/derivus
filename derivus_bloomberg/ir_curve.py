@@ -1071,7 +1071,9 @@ def seeded_rows(seed, curve):
 
 
 def reauthor(market_prices, name, block):
-    """Drop this block and re-install it - the route a block takes when a re-tick is a RE-AUTHORING.
+    """Drop this block from a `Market Prices` section and install it again - a re-quote that is a
+    RE-AUTHORING, for a caller holding the section itself. The service's market verbs do the same
+    through their own edit (`service.market_edit`, naming the block `authored`) and never call this.
 
     One spelling for both emitters, `swaption_vol` reaching it too, the mechanism being one thing
     and only the reason differing:

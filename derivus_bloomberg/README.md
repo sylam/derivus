@@ -312,8 +312,9 @@ fix. What ships:
   `POST /book/model` does. **A curve strip needs it too, for a weaker reason:** that family *does*
   have a values half and a same-day re-tick passes as *updated*, but `Effective_Date` and
   `Maturity_Date` are structure — so the next day's strip of the same benchmarks refuses, rightly,
-  and reaches the book through `reauthor`. One function, exported as
-  `derivus_bloomberg.reauthor`, reached by both emitters.
+  and is authored again. `derivus_bloomberg.reauthor` drops and re-installs a block in a
+  `Market Prices` section a caller holds, for both emitters; the service's verbs do it in their own
+  edit, naming the block `authored` to `service.market_edit`.
 - **V1 scope:** a self-discounting single curve (blank `Discount_Rate`), the declared front point
   and the swap strip as seeded. No FRAs, no FX-forward outrights, no cross-currency, no projection
   curve; `ACT_365` and `ACT_360` accruals only. No `/book` verb for either emitter yet.
