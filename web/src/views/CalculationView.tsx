@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import {
-  failure, getCalculations, getTable, postExecute, runCalculation, saveCalculation,
+  failure, getCalculations, getTable, postExecute, runCalculation, saveCalculation, saveFile,
   tableCsv,
 } from '../api';
 import { rowsByPath, toRows } from '../blotter';
@@ -312,6 +312,8 @@ function Results({ doc }: { doc: JobDoc }) {
   const tables = run.summary?.tables ?? {};
   const listed = Object.keys(tables).filter((name) => !isScalar(tables[name])).sort();
   const whole = run.table ? tables[run.table] : undefined;
+  // what the service said refusing the whole table's download, until one is saved
+  const [unsaved, setUnsaved] = useState<string | null>(null);
   // the sets the book's description says a run collateralises, of those this run priced
   const priced = new Set([...rowsByPath(toRows(doc.Calc.Deals.Deals.Children, [], undefined))
     .values()].map((row) => row.reference));
@@ -369,9 +371,12 @@ function Results({ doc }: { doc: JobDoc }) {
             <span>first {run.page.columns.length} of {whole.columns.length} columns</span>
           )}
           {whole && run.resultId && (
-            <a className="ghost" href={tableCsv(run.resultId, run.table!)} download
-               title="the whole table, every number at full precision">download CSV</a>
+            <button className="ghost" title="the whole table, every number at full precision"
+                    onClick={() => saveFile(tableCsv(run.resultId!, run.table!)).then(
+                      () => setUnsaved(null), (error) => setUnsaved(failure(error).error))}>
+              download CSV</button>
           )}
+          {unsaved && <span className="refusal">{unsaved}</span>}
         </div>
       )}
       {reading && (

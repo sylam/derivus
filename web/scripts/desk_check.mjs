@@ -815,6 +815,44 @@ check('a refusal is told apart by the code the service sends beside its sentence
        { status: 500, code: null, error: 'Internal Server Error' },
        { status: 422, code: null, error: UNPARSED }]);
 
+// --- a file the service answers is asked as the client's own signed request, never as a link
+const NAMED = { '/book/document': 'attachment; filename="book.json"',
+                '/results/r1/Exposure?format=csv': 'attachment; filename="Exposure.r1.csv"',
+                '/book/quote/q1/sheet': "attachment; filename*=utf-8''quote%20q1.xlsx" };
+const fetched = [];
+const saved = [];
+globalThis.localStorage = { getItem: (key) => (key === 'derivus.token' ? 'ID' : null) };
+globalThis.fetch = async (url, options) => {
+  fetched.push([url, options?.headers?.authorization ?? null]);
+  return { ok: true, blob: async () => new Blob(['x']),
+           headers: new Headers({ 'content-disposition': NAMED[url] }) };
+};
+globalThis.document = { createElement: () => {
+  const link = { click: () => saved.push(link.download) };
+  return link;
+} };
+for (const path of Object.keys(NAMED)) await api.saveFile(path);
+check('a file the service answers - the served job, a table whole, a quote sheet - is asked with '
+      + 'the token this browser signed in with, and saved under the name the answer gives it',
+      'the request sent without the token, which a deployment checking tokens refuses 401; or the '
+      + "answer's name left unread, which saves the job under a blob's random name",
+      [fetched, saved],
+      [Object.keys(NAMED).map((path) => [path, 'Bearer ID']),
+       ['book.json', 'Exposure.r1.csv', 'quote q1.xlsx']]);
+delete globalThis.document;
+const linked = (folder) => readdirSync(new URL(`../src/${folder}/`, import.meta.url))
+  .flatMap((file) => {
+    const text = readFileSync(new URL(`../src/${folder}/${file}`, import.meta.url), 'utf8');
+    const named = (/import \{([^}]*)\} from '\.\.\/api'/.exec(text)?.[1] ?? '').match(/\w+/g) ?? [];
+    return [...text.matchAll(/href=\{([^}]*)\}/g)]
+      .filter((hit) => named.some((name) => new RegExp(`\\b${name}\\b`).test(hit[1])))
+      .map((hit) => `${file} ${hit[1]}`);
+  });
+check('no screen opens a path of the service as a link, which carries no token',
+      "the job's download or a table's CSV a plain link again, which a deployment checking "
+      + 'tokens answers 401',
+      [...linked('components'), ...linked('views')], []);
+
 const NETTED = { Calc: { Deals: { Deals: { Children: [
   { Instrument: { '.Deal': { Object: 'NettingCollateralSet', Credit_Support_Amounts: {
     Counterparty: 'KESTREL' } } }, Children: [{ Instrument: { '.Deal': { Object: 'FXOptionDeal' } } },

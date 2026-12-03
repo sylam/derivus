@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { BOOK_DOCUMENT, failure, getBook, openBook } from '../api';
+import { BOOK_DOCUMENT, failure, getBook, openBook, saveFile } from '../api';
 import { BACK_TO_BOOK, fileName, leavingAsks, recordedCopy } from '../desk';
 import { bookLoaded, useApp } from '../state';
 import type { JobDoc } from '../types';
@@ -76,9 +76,11 @@ export function DocumentLoader() {
               {BACK_TO_BOOK}
             </button>
           )}
-          <a className="ghost" href={BOOK_DOCUMENT} download
-             title="the served document as the file it is, every edit made to it included">
-            download job</a>
+          <button className="ghost"
+                  title="the served document as the file it is, every edit made to it included"
+                  onClick={() => saveFile(BOOK_DOCUMENT).catch(
+                    (error) => dispatch({ type: 'DOC_FAILED', error: failure(error).error }))}>
+            download job</button>
         </>
       )}
       {state.source?.kind === 'local' && (

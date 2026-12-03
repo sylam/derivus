@@ -8,6 +8,7 @@
 // block and what an amount is a size of (`sizeOf`). A type nobody anticipated therefore still
 // fills what columns it can and renders the rest in its expander, rather than raising.
 
+import { saveBlob } from './api';
 import { closed, netOf, type Position } from './positions';
 import { formatNumber, isBlank, isObject, sharedSections, token, type Kind } from './tokens';
 import type { TreeNode } from './tree';
@@ -666,9 +667,5 @@ export const EXPORTS = 'the rows as shown, in the columns shown, every number as
 /** `rows`, their heads first, saved as `<name>.csv` - with a byte-order mark, so a spreadsheet
  * reads the dots and dashes of a row's terms as written. */
 export function saveCsv(name: string, rows: unknown[][]): void {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob(['﻿', csvText(rows)], { type: 'text/csv' }));
-  link.download = `${name}.csv`;
-  link.click();
-  URL.revokeObjectURL(link.href);
+  saveBlob(`${name}.csv`, new Blob(['﻿', csvText(rows)], { type: 'text/csv' }));
 }

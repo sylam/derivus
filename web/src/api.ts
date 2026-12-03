@@ -260,7 +260,26 @@ export const getTable = (id: string, table: string, offset = 0, limit?: number,
     width === undefined ? '' : `&width=${width}`}`);
 // ---- what the seat asking may do, and over which nodes ----
 export const getSeat = () => call<SeatGrants>('GET', '/book/seat');
-// two paths a link opens rather than a call: the service answers each as the file a browser
-// saves, a table whole at full precision and the served book byte for byte
+// two paths the service answers as the file a browser saves, a table whole at full precision and
+// the served book byte for byte, each asked through `saveFile`
 export const tableCsv = (id: string, table: string) => `/results/${id}/${table}?format=csv`;
 export const BOOK_DOCUMENT = '/book/document';
+
+/** `blob` saved as the file `name`, as a browser saves a download. */
+export function saveBlob(name: string, blob: Blob): void {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+/** The file the service answers at `path`, asked as this client's own signed request - a link
+ * carries no token, which a deployment checking tokens refuses - and saved under the name the
+ * answer gives it. */
+export async function saveFile(path: string): Promise<void> {
+  const answer = await send('GET', path);
+  const named = /filename\*=utf-8''([^;]+)|filename="([^"]+)"/i.exec(
+    answer.headers.get('content-disposition') ?? '');
+  saveBlob(named?.[1] ? decodeURIComponent(named[1]) : named?.[2] ?? '', await answer.blob());
+}

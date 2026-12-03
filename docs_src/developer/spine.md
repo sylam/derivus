@@ -263,7 +263,10 @@ set a thread-pool copy). `spine.reader` answers that subject, refusing another n
 name, for a read and an act alike; `spine.actor` reads it, else, with no capabilities document, `DV_SPINE_ACTOR`; under one, an unnamed act refuses
 rather than file a name nobody chose. **Held by**
 `test_spine_engine.py::test_a_bearer_token_names_the_seat_and_nothing_else_does`,
-`::test_a_read_naming_a_seat_its_token_does_not_prove_is_refused`.
+`::test_a_read_naming_a_seat_its_token_does_not_prove_is_refused`. The web client signs every
+request it sends (`web/src/api.ts`), and asks a file the service answers - the served job, a table
+whole, a quote sheet - the same way, saving it under the name the answer gives (`saveFile`): a
+link carries no token. **Held by** `web/scripts/desk_check.mjs`.
 
 **Capabilities.** A canonical blob under the reserved name `capabilities`, each declaration a
 complete replacement, folded at an LSN so "could X do Y in March" replays: `{"grants": [{subject,

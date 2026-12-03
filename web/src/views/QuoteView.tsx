@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { acceptQuote, failure, getQuoteSheet, quoteStructure } from '../api';
+import { acceptQuote, failure, getQuoteSheet, quoteStructure, saveBlob } from '../api';
 import { Gated, Waiting } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import { DescriptorPanel } from '../components/FieldView';
@@ -386,11 +386,7 @@ function Sheet({ id, quote }: { id: string; quote: Quote }) {
   async function save() {
     setSaid(null);
     try {
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(await getQuoteSheet(id));
-      link.download = `quote ${id.slice(0, 8)}.xlsx`;
-      link.click();
-      URL.revokeObjectURL(link.href);
+      saveBlob(`quote ${id.slice(0, 8)}.xlsx`, await getQuoteSheet(id));
     } catch (error) {
       setSaid(failure(error).error);
     }
