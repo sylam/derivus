@@ -1393,11 +1393,15 @@ def walk_job_deals(children, descend=None):
     return walk(job_children(children) if isinstance(children, dict) else children, descend)
 
 
+def is_set(node):
+    """Whether a wire-form node is a `NettingCollateralSet`."""
+    return node['Instrument']['.Deal'].get('Object') == 'NettingCollateralSet'
+
+
 def netting_sets(document):
     """`[(deal_path, node)]` for every `NettingCollateralSet` a wire-form job carries, in book
     order, however deep a container nests it."""
-    return [(deal_path, node) for deal_path, node in walk_job_deals(document)
-            if node['Instrument']['.Deal'].get('Object') == 'NettingCollateralSet']
+    return [(deal_path, node) for deal_path, node in walk_job_deals(document) if is_set(node)]
 
 
 def leaves(nodes):

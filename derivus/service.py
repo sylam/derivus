@@ -82,10 +82,10 @@ from . import (PATHS_FILE, Context, bootstrappers, content_hash, desk_file, dv_h
                riskfactors, solve_deal_field, spine, structures, utils)
 from .schema import (EXPOSURES, PRICES_KEY, mapping, completed, deal_at, declared_block,
                      declared_defaults, declared_factors, declared_fields, declared_settlements,
-                     explicit, instrument_of, job_children, live_deals, netting_sets, quote_plan,
-                     quote_stamps, quote_table, remove_deal, settlement_days, sniff_indent, splice_deal,
-                     stated_messages, tables_of, tenor_fields, update_market_quote,
-                     validate_instrument, value_message, walk, walk_job_deals)
+                     explicit, instrument_of, is_set, job_children, live_deals, netting_sets,
+                     quote_plan, quote_stamps, quote_table, remove_deal, settlement_days,
+                     sniff_indent, splice_deal, stated_messages, tables_of, tenor_fields,
+                     update_market_quote, validate_instrument, value_message, walk, walk_job_deals)
 from .schema import REQUIRED, Answer, F, emit_answers
 from ._version import __version__
 from .config import Config, ModelParams, as_json, family_entries
@@ -1273,9 +1273,9 @@ def enclosing_set(document, deal_path):
     """
     positions = str(deal_path).split('/')
     for depth in range(len(positions) - 1, 0, -1):
-        deal = deal_at(document, '/'.join(positions[:depth]))['Instrument']['.Deal']
-        if deal.get('Object') == 'NettingCollateralSet':
-            return deal
+        node = deal_at(document, '/'.join(positions[:depth]))
+        if is_set(node):
+            return node['Instrument']['.Deal']
     return None
 
 
@@ -1285,7 +1285,7 @@ def held_structure(document, deal_path):
     segments, held = str(deal_path).split('/'), None
     for depth in range(1, len(segments)):
         node = deal_at(document, '/'.join(segments[:depth]))
-        if node['Instrument']['.Deal'].get('Object') == 'NettingCollateralSet':
+        if is_set(node):
             continue
         if held is None:
             held = {row['instrument'] for row in spine.positions_of(
@@ -1379,8 +1379,7 @@ def spine_fill(document, deal_path, quantity, execution_reference, actor=None, a
             'what makes a retry the same fact by construction and two legitimately identical clips '
             'two facts by construction - post the venue exec id or the ticket id')
     parent = deal_path.rsplit('/', 1)[0] if '/' in str(deal_path) else None
-    if parent and deal_at(document, parent)['Instrument']['.Deal'].get(
-            'Object') != 'NettingCollateralSet':
+    if parent and not is_set(deal_at(document, parent)):
         before = deepcopy(document)
         remove_deal(before, deal_path)
         holder = held_structure(before, deal_path)
@@ -2405,9 +2404,8 @@ def file_positions(document, known):
     containers, found = mapping['Instrument']['containers'], {}
 
     def frame(node):
-        deal = node['Instrument']['.Deal']
         return spine.instrument_address(node) not in known and (
-            deal.get('Object') == 'NettingCollateralSet' or deal.get('Object') in containers
+            is_set(node) or node['Instrument']['.Deal'].get('Object') in containers
             and any(spine.instrument_address(inner) in known
                     for _, inner in walk_job_deals(node.get('Children', []))))
 
