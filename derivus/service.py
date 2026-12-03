@@ -158,13 +158,9 @@ JOB_SKELETON = {'Calc': {
                 'Currency': 'USD', 'Day_Count': 'ACT_365', 'Sub_Type': None,
                 'Curve': {'.Curve': {'meta': [], 'data': [[0.0, 0.02], [5.0, 0.02]]}}}}}}}}
 
-#: What the worker needs off the request thread: the id to file under, the Context to run, the replay
-#: tuple that id was hashed from, and - under a configured spine home - the attestation LANE, the job
-#: document it is checkable from, and the seat and book the QUEUE admits it under. All default to
-#: None, so an existing caller mints nothing and asks for the firm-level scope. A verb that takes an
-#: `actor` states it; the POLL PATHS state `spine.hub()`, because the metronome and the diary are
-#: the deployment's own and `DV_SPINE_ACTOR` is the whole of the name they have. `ran` is the job
-#: documents a run of the book loads, which `result_job` hands out by the id.
+#: What the worker needs off the request thread: the id to file under, the Context to run, the
+#: replay tuple the id hashes, the lane, evidence, seat and book the queue admits it under, and
+#: `ran` the job documents `result_job` hands out - each None where its caller states none.
 Job = namedtuple('Job', 'result_id context replay lane evidence actor book ran',
                  defaults=(None, None, None, None, None))
 
@@ -369,31 +365,16 @@ RAN = 64
 
 
 class ComputeExecutor:
-    """One worker thread over one priority queue, and the result store it alone writes.
-
-    There is no cpu lane: a base valuation IS a Monte Carlo for an autocall or a TARF book, so every
-    priced job takes the same road and device selection stays in the engine. What the queue orders
-    is COST CLASS - a base valuation jumps a simulation among the jobs still waiting, within a class
-    it is first in first out, and a running job is never preempted.
-
-    A job is filed under the hash of its replay tuple, so submitting the same job twice is one
-    execution and one result - dedupe and retry-idempotency are the same feature. A submission
-    arriving while the first is queued or running coalesces onto it, the store being checked and
-    written under the lock that enqueues.
-
-    COALESCING DEDUPES NUMBERS AND NOT LANES: a standing submission landing on a run still in flight
-    is PROMOTED onto it in `submit`, and `finish` attests the promotion when the numbers land. An
-    arrival after the result is published finds `done` and attests on its own thread.
-
-    A stored result holds the run's tables under `tables`, keyed by path - what the two result
-    endpoints project, one serving their shapes and the other one table a page at a time. A result
-    a replay tuple names is kept while the service runs, rows and marks citing it; one whose job
-    states none is an act's - a tick, a quote, a set-up - asked for by the caller it answered, and
-    the latest `ACTS` read are kept, a settled one dropped past them. Each result keeps the lane
-    and book its job was queued under, which a reader is admitted by (`kept_result`).
-
-    It also keeps the xVA tab's long-lived context (`session_for`), which its worker alone
-    touches.
+    """One worker thread over one priority queue ordered by cost class, and the result store it
+    alone writes, each result under the hash of its job's replay tuple (the API overview's one
+    compute lane): an identical submission coalesces onto it under the lock that enqueues, and a
+    standing one landing on a run still in flight is promoted (`submit`) and attested when the
+    numbers land (`finish`). A stored result holds the run's tables under `tables`, keyed by path.
+    A result a replay tuple names is kept while the service runs, rows and marks citing it; one
+    whose job states none is an act's - a tick, a quote, a set-up - read by the caller it answered,
+    and the latest `ACTS` read are kept. Each keeps the lane and book its job was queued under,
+    which a reader is admitted by (`kept_result`). It also keeps the xVA tab's long-lived context
+    (`session_for`), which its worker alone touches.
     """
 
     def __init__(self):
@@ -435,22 +416,12 @@ class ComputeExecutor:
         return self.session
 
     def submit(self, job, cost):
-        """File and enqueue the job unless its `result_id` is already known, and return the status
-        the caller sees immediately - `queued`, or wherever an identical earlier submission got to.
-
-        ADMISSION IS THE FIRST THING: every queued job passes here, so a verb that queues without
-        asking first is still asked - each verb asks before its own work, a load or a compile, and
-        this asks again of every job. A refused seat gets the record's own sentence and nothing is
-        filed, enqueued or served - a stored result the queue would not have run is a number this
-        seat was not admitted to.
-
-        A standing submission coalescing onto a run still in flight is PROMOTED here, this being
-        the only place that sees both: the job the worker dequeued carries the first caller's lane,
-        which for a what-if mints nothing. Taken under the lock the worker publishes under, so this
-        arm and `/execute`'s cannot both miss.
-
-        An `error` result is not promoted onto: there are no numbers, and the promotion would sit
-        here forever against a run that is never dequeued again.
+        """File and enqueue `job` unless its `result_id` is already known, answering the status
+        the caller sees - `queued`, or wherever an identical earlier submission got to. Every job is
+        admitted here first, a refused seat filing nothing (spine.md's queue admission). A
+        standing submission coalescing onto a run still in flight is promoted here, the one place
+        seeing both, under the lock the worker files under - and never onto an `error`, whose run
+        is never dequeued again.
         """
         # before this lock and never under it: `finish` takes this one and then the record's
         # writer, so a refusal appending its denial from inside would close the cycle
@@ -501,24 +472,17 @@ class ComputeExecutor:
             return self.results[result_id] if self.filing.wait_for(settled, seconds) else None
 
     def forget(self, result_id):
-        """Drop a stored result so the next submission of it RUNS again.
-
-        For a job whose failure is not a property of its inputs: a diary refused because the record
-        was missing a declaration re-runs the moment one is made, rather than answering the stale
-        refusal until the book file moves. A `done` result is never dropped - content addressing is
-        the point of the store.
-        """
+        """Drop a failed result so the next submission of it runs again: a diary refused for a
+        declaration the record lacked re-runs the moment it is made, rather than answering the
+        stale refusal until the book file moves. A done result is never dropped here."""
         with self.lock:
             if (self.results.get(result_id) or {}).get('status') == 'error':
                 self.dropped(result_id)
 
     def note(self, result_id, **fields):
-        """Add to a stored result from another thread. Answers the result as it now stands.
-
-        The worker is still the only thread that WRITES one: this adds to a finished result, under
-        the same lock, for the one caller that is the standing lane's attestation of numbers this
-        store already held. A result nobody is holding is left alone rather than conjured.
-        """
+        """Add `fields` to a finished result from another thread - the standing lane's attestation
+        of numbers the store already held - answering it as it stands; a result the store does not
+        hold is left alone."""
         with self.lock:
             stored = self.results.get(result_id)
             if stored is not None:
@@ -534,21 +498,13 @@ class ComputeExecutor:
                 'done': done, 'total': total, 'note': note}}
 
     def finish(self, job, result, canonical_result):
-        """Attest a finished run where the record is owed one, and publish it. ONE transition.
-
-        Attesting and publishing are one step under one lock: a standing run whose attestation was
-        refused has not acquired standing, so its numbers must not become readable first. That also
-        leaves `submit` no window - a standing submission either gets in before this block and is
-        attested here, or it finds a published `done` and attests on its own thread.
-
-        WHICH SUBMISSION IS ATTESTED is the job this thread dequeued wherever that one owes an
-        attestation, and the promoted one only where it does not: the evidence is a document rather
-        than a hash, and the run's own submitter is the one whose document actually ran.
-
-        `canonical_result` is a CALLABLE for the reason `attests` is asked before it. A refusal
-        leaves `self.results` as it found it and the worker records the error. The lock order is
-        this one then the spine's writer, never the reverse.
-        """
+        """Attest a finished run where the record is owed one, and file it, in ONE step under one
+        lock: a run whose attestation was refused has not acquired standing, so its numbers are
+        never readable first, and a standing submission either lands before this and is attested
+        here or finds the result `done` and attests on its own thread. The submission attested is
+        the job this thread dequeued where it owes one, its document being the one that ran, else
+        the promoted one. `canonical_result` is a callable, asked only where one is owed; a refusal
+        leaves the store as it was. The lock order is this one then the record's writer."""
         with self.lock:
             owed = self.standing.pop(job.result_id, None)
             if owed is None or attests(job):
@@ -745,19 +701,12 @@ class Book:
         return self._verdict[1]
 
     def mutate(self, edit):
-        """Read-modify-write, the EDIT RUNNING OUTSIDE THE LOCK. `edit(document, etag)` returns
-        `(write, outcome)`; a False first half leaves the file untouched - a refused booking is a
-        read, not a write.
-
-        A bootstrap is seconds and a read is milliseconds, so the lock is held for the read and for
-        the write and nothing in between. The write lands only if the file still carries the etag
-        the edit ran against; otherwise the edit is re-run on the document as it now stands, which
-        is what makes a booking landing mid-tick cost the tick one redo rather than costing the
-        booking the whole tick. The LAST PASS IS `transact` - the same act under the lock, so an
-        edit that keeps losing to shorter ones lands rather than refusing.
-
-        AN EDIT THAT APPENDS BEFORE IT WRITES TAKES `transact` INSTEAD: a redo is a second run of
-        the edit, and a fact the first run put on the record is not undone by losing the race.
+        """Read-modify-write, the EDIT RUNNING OUTSIDE THE LOCK: `edit(document, etag)` returns
+        `(write, outcome)`, a False first half leaving the file untouched. The lock is held for the
+        read and for the write and nothing between, and the write lands only where the file still
+        carries the etag the edit ran against, else the edit runs again on the document as it now
+        stands - a booking landing mid-tick costs the tick one redo - its last pass `transact`, so
+        an edit that keeps losing lands. An edit that appends before it writes takes `transact`.
         """
         for _ in range(REDOS - 1):
             with self.lock:
@@ -769,18 +718,10 @@ class Book:
         return self.transact(edit)
 
     def transact(self, edit):
-        """Read-modify-write with the EDIT UNDER THE LOCK - one pass, and no redo.
-
-        `mutate`'s last pass, which is this, made the whole act: an edit that APPENDS BEFORE IT
-        WRITES cannot be re-run on a document it did not append against. A redo caused by a write
-        that moved the PLAN meets the check the first pass already passed, refuses, and leaves the
-        record holding a quote and a fill for a write that never landed - the file without the
-        trade, and every retry answering "already booked" at a path that does not exist. With no
-        second pass the appends are on the attempt that writes by construction.
-
-        The price is the lock held for the length of the act rather than for a read and a write -
-        some forty times as long for a booking, longer for an acceptance - so an edit with
-        nothing to append, which is every edit with no home under it, keeps `mutate`.
+        """Read-modify-write with the EDIT UNDER THE LOCK, one pass and no redo, for an edit that
+        appends before it writes and so cannot run again on a document it did not append against
+        (spine.md's acceptance). The lock is held for the whole act, so an edit with nothing to
+        append, every edit with no home under it, keeps `mutate`.
         """
         with self.lock:
             self._current(strict=True)
@@ -1090,16 +1031,12 @@ def kept_result(result_id, actor):
 
 @app.get('/results/{result_id}', summary='Status, the replay tuple, and the shape of each table')
 def results(result_id: str, actor: str = None):
-    """`queued` / `running` while it waits, then the run's SUMMARY: the replay tuple its numbers
-    reproduce from, and every table it produced named with its row count and column labels.
-
-    No cells - a client reads the shapes here and fetches the one table it is showing from
-    `/results/{result_id}/{table}`. A failed run carries the message and `missing`, the price
-    factor it failed for want of, null where it failed for anything else (`missing_factor`).
-
-    A job that publishes its own progress carries it under `progress` while it runs
-    (`ComputeExecutor.progressed`), so one poll loop serves a cell that wants a number and a screen
-    that wants a bar.
+    """`queued` / `running` while it waits, then the run's summary: the replay tuple its numbers
+    reproduce from and every table it produced by its row count and column labels, never a cell,
+    which `/results/{result_id}/{table}` pages; a failed run carries the message and `missing`, the
+    price factor it failed for want of (`missing_factor`); a job publishing its own progress
+    carries it under `progress` while it runs (`ComputeExecutor.progressed`). The seat reading is
+    admitted as its job was, and a result not kept is a 404 (`kept_result`).
     """
     result = kept_result(result_id, actor)
     tables = result.get('tables')
@@ -5013,22 +4950,15 @@ WHO_DOES = 'this seat does not {}: a seat holding {} over {} does'
 
 @app.get('/book/seat', summary='What the seat asking may do, and at which nodes')
 def book_seat(actor: str = None):
-    """`{seat, verbs, demands, firm, may, sees}` - the seat this request's acts are filed under and,
-    for every verb a grant names - `book`, `approve`, `mark` and the rest - the nodes it holds that
-    verb at, each reaching every path under it: null where nothing narrows it, a grant over `*` or no
-    capabilities document in force, and empty where it holds it nowhere. The grants fold's own
-    answer (`spine.sight`). `demands` is the map in force, act -> the verb it demands
-    (`spine.demands`), so a control asked by the act it performs is one the record clears. `may`
-    is act -> node -> null where the seat may perform it there (`spine.may`), else why not in the
-    act's own words (`WHO_DOES`): every act the map has a seat's verb do and every run in `RUNS`,
-    at the book, each node the record declares or holds a position at, and each node above one,
-    and each write of `MARKET_WRITES` at the node it is judged at (`written`), the firm's keyed `*`
-    - kept on the served book under the poll's key.
-    `sees` is null where the seat is shown the whole book, a verb held at it or above
-    (`spine.reaches`), else the nodes whose positions it is shown, sorted. A request naming no
-    seat is refused as each of its acts would be. `firm` names the acts of the map the record judges
-    at the firm whatever node performs them, the firm's own facts (`capability.FIRM_TYPES`), a
-    narrower act by the type it narrows (`capability.NARROWS`). 404 where no home is configured.
+    """`SeatView` - the seat this request's acts are filed under, the nodes it holds each verb at
+    (`spine.sight`), the map in force (`spine.demands`), the acts judged at the firm whatever node
+    performs them (`capability.FIRM_TYPES`, a narrower act by the type it narrows), what it is
+    shown (`spine.reaches`), and `may`: act -> node -> null where the seat may perform it there
+    (`spine.may`), else why not in the act's own words (`WHO_DOES`), for every act the map has a
+    seat's verb do and every run in `RUNS` at the book, each node declared or holding a position
+    and each node above one, and every write of `MARKET_WRITES` where it is judged (`written`),
+    the firm keyed `*` - kept on the served book under the poll's key. A request naming no seat
+    is refused as each of its acts would be. 404 where no home is configured.
     """
     recorded()
     seat = spine.actor(actor)
