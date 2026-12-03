@@ -221,6 +221,26 @@ def test_a_reference_rolling_to_another_contract_before_the_expiry_is_refused_by
                for r in caplog.records)
 
 
+def test_a_spot_reference_settling_on_business_days_is_admitted(caplog):
+    """A spot reference settling T+2 business days skips weekends (+3 on Thursday, 0 on Saturday and
+    Sunday) without rolling between contracts: the barrier on it prices rather than being refused.
+
+    KILLING MUTATION: requiring `np.allclose(step, 1.0)` on every calendar day - the T+2 business
+    day curve is skipped as a rolling contract.
+    """
+    dates = pd.date_range(book.WORLD_BASE - pd.DateOffset(days=5), E + pd.DateOffset(days=5), freq='D')
+    bday = pd.offsets.BDay(2)
+    t_plus_2 = utils.Curve([], [[(d - utils.excel_offset).days, (d + bday - utils.excel_offset).days]
+                                for d in dates])
+    factors = touch.reference('SPOT2', t_plus_2)
+    deals = [barrier('CommodityBarrierOption', 'SPOT2_KO', 'Up_And_Out', LEVEL['Up'],
+                     Reference_Type='SPOT2', Reference_Volatility='SPOT2')]
+    with caplog.at_level(logging.ERROR):
+        marks, _ = book.marks(deals, factors)
+    assert 'SPOT2_KO' in marks and float.fromhex(marks['SPOT2_KO']) > 0.0
+    assert not [r for r in caplog.records if 'rolls from one delivery' in r.getMessage()]
+
+
 def test_under_a_credit_monte_carlo_the_knock_out_pays_its_rebate_on_the_grid_and_ends_at_its_expiry(caplog):
     """The trial's knock-out, up at 90 on the fuel reference with a 2,000 rebate, in a credit Monte
     Carlo with the discount curve simulated and the forward curve under a Clewlow-Strickland model:

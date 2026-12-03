@@ -5455,8 +5455,13 @@ class CommodityFixingWatch:
         reference_factor, forward_factor = get_reference_factor_objects(
             utils.check_rate_name(self.field['Reference_Type']), all_factors)
         base, expiry = ((d - utils.excel_offset).days for d in (base_date, self.field['Expiry_Date']))
-        step = np.diff(reference_factor.get_fixings(np.arange(base, expiry + 1)))
-        if step.size and not (np.allclose(step, 0.0) or np.allclose(step, 1.0)):
+        days = np.arange(base, expiry + 1)
+        fixings = reference_factor.get_fixings(days)
+        step, lag = np.diff(fixings), fixings - days
+        # single contract (constant delivery) or spot/T+N settlement (bounded weekend/holiday skips)
+        if step.size and not (
+                np.allclose(step, 0.0) or
+                (step.min() >= -1e-9 and step.max() <= 7.0 and (lag.max() - lag.min()) <= 7.0)):
             raise ValueError(
                 '{}: reference {} rolls from one delivery to another before the expiry {}, so the '
                 'fixing it watches jumps at the roll - state an option on the contract itself'.format(
