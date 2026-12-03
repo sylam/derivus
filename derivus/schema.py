@@ -188,7 +188,8 @@ class F(object):
     # on the value's row arity, never on the token.
     WIDGET = {'Text': 'Text', 'Float': 'Float', 'Integer': 'Integer', 'Date': 'DatePicker',
               'Percent': 'Float', 'Basis': 'Float', 'Period': 'Text', **dict.fromkeys(BLANK_TABLE, 'Table'),
-              'Container': 'Container', 'Curve': 'Curve', 'Surface': 'Surface', 'Space': 'Surface'}
+              'Container': 'Container', 'Curve': 'Curve', 'Surface': 'Surface', 'Space': 'Surface',
+              'Bool': 'Bool'}
 
     __slots__ = ('name', 'type', 'default', 'description', 'values', 'row', 'sub_fields', 'bind',
                  'convention', 'sized', 'side', 'settles', 'factors')
@@ -198,7 +199,7 @@ class F(object):
                  factors=()):
         self.name = name
         self.type = type
-        self.default = default if default is REQUIRED else offered(sub_fields) if (
+        self.default = default if default is REQUIRED else offered(children(sub_fields)) if (
             sub_fields is not None) else BLANK.get(type) if default is None else default
         self.description = description if description is not None else name.replace('_', ' ')
         self.values = values
@@ -258,8 +259,9 @@ class F(object):
                                 for f in self.row.fields if f.settles}
             if any(f.factors for f in self.row.fields):
                 d['factors'] = {f.name: list(f.factors) for f in self.row.fields if f.factors}
-        if self.sub_fields is not None:
-            # a container holds its children, rather than naming entries in a store beside it
+        if isinstance(self.sub_fields, type):
+            d['answer'] = self.sub_fields.__name__
+        elif self.sub_fields is not None:
             d['sub_fields'] = descriptors(self.sub_fields)
         return d
 
@@ -283,9 +285,15 @@ class Answer(object):
     """What the service answers a reader - a screen's table, a row of it, a verdict - declared as a
     subclass whose `fields` name each key one answer carries, REQUIRED where every answer of its
     kind carries the key and a null convention where one carries it only where it applies. A key
-    holding rows or an object of its own declares them as `sub_fields`; one keyed by data (a
-    currency, an act) declares none, and its sentence says what keys it."""
+    holding rows or an object of its own declares their keys as `sub_fields`, or names the answer
+    declaring them, which `/schema` publishes as its `answer`; one keyed by data (a currency, an
+    act) declares none, and its sentence says what keys it."""
     fields = []
+
+
+def children(held):
+    """The fields a field's `sub_fields` hold: its own list, or the keys of the answer it names."""
+    return held.fields if isinstance(held, type) else held
 
 
 class DealFields(dict):

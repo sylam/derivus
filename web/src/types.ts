@@ -1,6 +1,8 @@
 // The wire contract, as the service publishes it. Descriptors are a tagged union on `widget`;
 // values are the job document's own JSON, wire tokens (`.Curve`, `.Timestamp`, ...) included.
 
+import type * as answers from './answers';
+
 export type Descriptor = {
   widget: string;
   description: string;
@@ -21,6 +23,8 @@ export type Descriptor = {
   col_names?: string[];
   sub_types?: unknown[];
   sub_fields?: Record<string, Descriptor>;
+  /** Answer only: the answer whose keys this key holds, as its rows or as one object. */
+  answer?: string;
   /** Structure only: which way a structure is dealt, chosen rather than filled - `required` where
    * no level tells its variations apart. */
   selector?: 'required' | 'optional';
@@ -352,10 +356,7 @@ export type DealMark = {
 /** One position the record holds on a priced deal, at its own share of the deal's mark by the
  * record's share rule - `unit` a unit's, `value` its `quantity`'s, the positions on a deal adding
  * to its mark - both none where the deal has no mark or nets to nothing. */
-export type PositionMark = {
-  deal_path: string; portfolio: string; agreement: string | null; quantity: number;
-  unit: number | null; value: number | null;
-};
+export type PositionMark = answers.PositionMark;
 
 export type BookRisk = {
   /** When the RUN happened - a warm hit returns the cached stamp unchanged. */
@@ -448,7 +449,7 @@ export type Overdue = { amounts: Record<string, number>; days: number | null };
 
 /** The two curves a credit run asked now funds its FVA at, null for one its calculation does not
  * state; `refused` the record's sentence, beside two nulls, where that calculation cannot be read. */
-export type Funding = { cost: string | null; benefit: string | null; refused?: string[] };
+export type Funding = answers.Funding;
 
 export type BookXva = {
   /** When THIS read happened. Each row's own `as_of` is when that row's run happened, and they
@@ -628,13 +629,7 @@ export type CloseVerdict = {
  * bank posted negative), the support required and the call - received positive - with whether the
  * bank calls or posts; `fx` the close's spots in that currency, and the worked fields null over
  * anything `unknown`. */
-export type CollateralCall = {
-  agreement: string; entity: string; currency: string; exposure: number | null;
-  fx: Record<string, number>; held: Record<string, number>; margin: Record<string, number>;
-  required: number | null; balance: number | null; call: number | null;
-  direction: 'call' | 'post' | null; minimum_transfer: number | null;
-  unknown: { instrument: string | null; what: string }[];
-};
+export type CollateralCall = answers.CollateralCall;
 
 /** `GET /book/collateral` - the calls on the close marked for `date`, the record read at `lsn`. */
 export type BookCollateral = { date: string; marks: number; lsn: number; calls: CollateralCall[] };

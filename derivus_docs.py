@@ -671,9 +671,10 @@ class ConstructMarkdown(object):
 
     #: What an answer's key holds, by its declared type, in a reader's words.
     ANSWER_TYPES = {'Text': 'text', 'Float': 'a number', 'Integer': 'a whole number',
-                    'Date': 'a day', 'Table': 'a list', 'Container': 'an object'}
+                    'Date': 'a day', 'Table': 'a list', 'Container': 'an object',
+                    'Bool': 'true or false'}
 
-    def _answer_lines(self, fields, path, owners, indent=''):
+    def _answer_lines(self, fields, path, indent=''):
         """One bullet per key `fields` declare, each under the anchor `path.key`: its sentence,
         whether every answer carries it, and the rows or object it holds - another answer's by a
         link to it, an object of its own by its keys nested under it."""
@@ -682,13 +683,13 @@ class ConstructMarkdown(object):
             anchor = '{}.{}'.format(path, f.key)
             carried = ('always shown' if f.default is schema.REQUIRED
                        else 'shown only where it applies')
-            held = owners.get(id(f.sub_fields))
+            held = f.sub_fields.__name__ if isinstance(f.sub_fields, type) else None
             shape = ', each as [`{0}`](#{0}) declares it'.format(held) if held else ''
-            kind = 'true or false' if f.values == [True, False] else self.ANSWER_TYPES[f.type]
+            kind = self.ANSWER_TYPES[f.type]
             lines.append(f'{indent}- <a id="{anchor}"></a>**`{f.key}`** - '
                          f'{f.description.rstrip(".")}. *{kind}, {carried}{shape}.*')
             if f.sub_fields and not held:
-                lines.extend(self._answer_lines(f.sub_fields, anchor, owners, indent + '    '))
+                lines.extend(self._answer_lines(f.sub_fields, anchor, indent + '    '))
         return lines
 
     def generate_answers(self):
@@ -703,7 +704,6 @@ class ConstructMarkdown(object):
             logging.warning(f"  No answer or act pages, the service does not import: {error}")
             return
         answers = {cls.__name__: cls for cls in schema.Answer.__subclasses__()}
-        owners = {id(cls.fields): name for name, cls in answers.items()}
         lines = ['# What each screen and answer shows', '',
                  'Every answer the service gives a screen or a model - a table, a row of it, a '
                  'verdict - and each key it carries, in the words of the person reading it. A key '
@@ -715,7 +715,7 @@ class ConstructMarkdown(object):
             said = re.sub(r'\s*\(`[^)]*`\)', '', ' '.join(
                 (inspect.getdoc(answers[name]) or '').split('\n\n')[0].split()))
             lines += ['', f'## `{name}` {{#{name}}}', '', said, '']
-            lines += self._answer_lines(answers[name].fields, name, owners)
+            lines += self._answer_lines(answers[name].fields, name)
         (self.doc_build_dir / 'answers.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
         lines = ['# What a seat may do', '',

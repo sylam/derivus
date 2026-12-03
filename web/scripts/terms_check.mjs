@@ -78,6 +78,12 @@ check('every term a view names in literal words is a key of an answer, an act or
       + 'and links nowhere',
       named.filter(([, of]) => declared(schema, of).says === null)
         .map(([path, of]) => `${path}: ${JSON.stringify(of)}`), []);
+check("a term through a key naming another answer reads that answer's key and links under it",
+      "the walk reading a key's own sub-fields alone, which finds no sentence past a reference",
+      [declared(schema, { answer: 'XvaView', name: 'sets.reference' }).says,
+       declared({ ...schema, docs: { answers: 'a', acts: 'b', types: {} } },
+                { answer: 'XvaView', name: 'sets.reference' }).href],
+      [schema.Answer.types.XvaRow.reference.description, 'a#XvaRow.reference']);
 check('the terms are read: views name declared terms in literal words',
       'the scan reading nothing, which passes every view vacuously',
       named.length > 100, true);

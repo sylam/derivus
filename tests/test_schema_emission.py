@@ -18,6 +18,7 @@ import ast
 import inspect
 import os
 import re
+import runpy
 import sys
 import textwrap
 import types
@@ -414,6 +415,19 @@ def test_a_containers_default_is_what_its_children_offer():
     wrong = {key: d['value'] for key, d in every_descriptor()
              if 'sub_fields' in d and d['value'] not in ('', offered(d['sub_fields']))}
     assert not wrong, wrong
+
+
+def test_the_web_reads_each_answer_as_its_declaration_generates_it():
+    """The web's answer types (`web/src/answers.ts`) are what `web/scripts/answer_types.py`
+    generates off the `Answer` store `/schema` serves, so a screen reads the keys an answer carries
+    off its one declaration: a key holding another answer names it, a true-or-false key is a
+    boolean, a key every answer carries is not optional.
+
+    Killing mutation: an answer's key declared and the types not generated again (`XvaRow.cva`'s
+    description moved), which the check names as stale."""
+    script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'web',
+                          'scripts', 'answer_types.py')
+    assert runpy.run_path(script)['main'](['--check']) == 0
 
 
 def test_a_key_holding_rows_is_declared_carried_always_as_a_scalar_is():
@@ -1227,10 +1241,12 @@ def test_the_descriptors_with_no_widget_are_exactly_these():
 
 
 def answer_keys(fields, path):
-    """`(path, F)` for every key an answer's `fields` declare, a key's own sub-fields after it."""
+    """`(path, F)` for every key an answer's `fields` declare, a key's own sub-fields after it; a
+    key naming another answer is that answer's to judge."""
     for f in fields:
         yield path + '.' + f.key, f
-        yield from answer_keys(f.sub_fields or (), path + '.' + f.key)
+        if not isinstance(f.sub_fields, type):
+            yield from answer_keys(f.sub_fields or (), path + '.' + f.key)
 
 
 #: Words a sentence a reader is shown never uses: a programmer's, or a name off the wire.
@@ -1247,8 +1263,8 @@ def one_sentence(description):
 
 def test_every_answer_is_the_emitted_view_and_says_each_key_in_one_sentence():
     """The `Answer` store `/schema` serves is what `emit_answers` builds off the declared answers;
-    every answer is one a gate drives a book to through the public verbs (`ANSWERED`), or held
-    inside one that is; and every key an answer declares, at any depth, says what it is in one
+    every answer is one a gate drives a book to through the public verbs (`ANSWERED`), or one
+    such an answer holds, named by a key of it at any remove; and every key an answer declares, at any depth, says what it is in one
     sentence of its own rather than its name, in a reader's words and never a programmer's.
 
     Killing mutations: a declaration left with no description (`XvaRow.cva`'s dropped), which
@@ -1262,10 +1278,14 @@ def test_every_answer_is_the_emitted_view_and_says_each_key_in_one_sentence():
     assert answers and service.mapping['Answer'] is schema.mapping['Answer']
     assert schema.mapping['Answer']['types'] == schema.emit_answers(schema.Answer)
     gated = {name for names in ANSWERED.values() for name in names}
-    held = {id(f.sub_fields) for name in gated
-            for _, f in answer_keys(answers[name].fields, name) if f.sub_fields}
+    held, holding = set(), [answers[name] for name in gated]
+    while holding:
+        for _, f in answer_keys(holding.pop().fields, ''):
+            if isinstance(f.sub_fields, type) and f.sub_fields not in held:
+                held.add(f.sub_fields)
+                holding.append(f.sub_fields)
     assert sorted(name for name, cls in answers.items()
-                  if name not in gated and id(cls.fields) not in held) == []
+                  if name not in gated and cls not in held) == []
     wrong = sorted(path for name, cls in answers.items()
                    for path, f in answer_keys(cls.fields, name)
                    if f.description == f.key.replace('_', ' ') or not one_sentence(f.description))

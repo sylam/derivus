@@ -490,11 +490,18 @@ export function declared(schema: Schema | null, of: TermOf): { says: string | nu
              href: docs && `${docs.acts}#${of.act}` };
   }
   if ('answer' in of) {
+    // a key naming another answer holds that answer's keys, documented under that answer
     const [first, ...rest] = of.name.split('.');
-    let found = schema?.Answer?.types[of.answer]?.[first];
-    for (const part of rest) found = found?.sub_fields?.[part];
+    let owner = of.answer;
+    let path = [first];
+    let found = schema?.Answer?.types[owner]?.[first];
+    for (const part of rest) {
+      if (found?.answer) [owner, path] = [found.answer, []];
+      path.push(part);
+      found = found?.answer ? schema?.Answer?.types[found.answer]?.[part] : found?.sub_fields?.[part];
+    }
     return { says: found?.description ?? null,
-             href: found ? docs && `${docs.answers}#${of.answer}.${of.name}` : null };
+             href: found ? docs && `${docs.answers}#${owner}.${path.join('.')}` : null };
   }
   const store = schema?.[of.store as keyof Schema] as
     { types?: Record<string, unknown>; sections?: Record<string, Record<string, Descriptor>> }

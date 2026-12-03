@@ -2325,7 +2325,7 @@ class SettlementRow(Answer):
         F('agreement', 'Text', default=REQUIRED,
           description="The agreement the row is due under, which its settlement names, blank where "
                       'the record declares none'),
-        F('held', 'Container', convention=True, sub_fields=Hold.fields,
+        F('held', 'Container', convention=True, sub_fields=Hold,
           description='On a row listed as held, the hold on its agreement that keeps it out of the '
                       'file')]
 
@@ -2473,10 +2473,10 @@ class Explain(Answer):
                       'first-order reading leaves unexplained'),
         F('reserves', 'Float', default=REQUIRED,
           description='Reserves, which the explain does not work out and shows blank'),
-        F('factors', 'Table', sub_fields=FactorMove.fields,
+        F('factors', 'Table', sub_fields=FactorMove,
           description='Each risk factor that moved and that the held positions are sensitive to, '
                       'largest part first'),
-        F('unknown', 'Table', sub_fields=Unknown.fields,
+        F('unknown', 'Table', sub_fields=Unknown,
           description='Each number of the explain nobody can know'),
         F('note', 'Text', default=REQUIRED,
           description="Why some quote blocks were read on their factors rather than their quotes, "
@@ -3291,7 +3291,7 @@ class CollateralCall(Answer):
         F('minimum_transfer', 'Float', default=REQUIRED,
           description='The minimum transfer the terms state for the side the call falls on, as '
                       'they state it'),
-        F('unknown', 'Table', sub_fields=Unknown.fields,
+        F('unknown', 'Table', sub_fields=Unknown,
           description='What the call cannot know - a mark, a spot, the currency - beside which '
                       'the worked figures read blank')]
 

@@ -556,7 +556,8 @@ def describe_factor_type(name: str) -> dict:
 def describe_answer(name: str) -> dict:
     """What every key of one answer means, by the answer's name (`XvaRow`, `Position`, `PnlRow`,
     `WorkRow`, ...): its sentence, whether every answer carries it, and the rows or object it
-    holds - the declarations the screens read, so what a tool answers is told in the desk's own
+    holds, by their keys or as the `answer` declaring them, which this describes by its name -
+    the declarations the screens read, so what a tool answers is told in the desk's own
     words. On a desk keeping a record an act a seat's `may` names (`fill`, `market_tick`, ...) is
     described by name too: the few words a screen names it by and its sentence. Any other name is
     refused with the answers there are."""

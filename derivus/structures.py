@@ -2070,7 +2070,7 @@ class Quote(Answer):
         F('netting_set', 'Text', default=REQUIRED,
           description="The client's netting set the trade books into, blank where it books at the "
                       "book's root"),
-        F('legs', 'Table', sub_fields=QuotedLeg.fields, description='One entry per leg'),
+        F('legs', 'Table', sub_fields=QuotedLeg, description='One entry per leg'),
         F('net_mid', 'Float', default=REQUIRED,
           description="The legs' premiums summed, the client's paper at mid, which is what the "
                       'trade marks at once booked'),
