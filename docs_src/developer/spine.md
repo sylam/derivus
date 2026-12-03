@@ -545,6 +545,18 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   policy's block over the document's own, the one write outside the deal tree
   ([the official calculation](#official-calculation)).
 
+**The job a result ran.** The book file is not what an official run prices, so the job is handed
+out by the result's id: `GET /results/{result_id}/job` (`service.result_job`, and the MCP's
+`fetch_table` naming the table `job`) answers each job document a valuation or a credit charge
+asked of the book, or one netting set's XVA recalc, loaded - kept when the run is queued
+(`Job.ran`), compiled as it ran, the policy's block and the record's balances written in - each
+standing alone (`service.standalone`): the market data file it names read in under its own block
+entry by entry as a load merges one (`service.merged_section`) and named no more, the calendar
+still named. Loaded alone into the engine it prices the result's numbers to the bit, on one build,
+stack and device ([replay](#replay)). The answer is declared as `service.ResultJob`. The jobs are
+held while the service runs; a job a seat posts whole is its own document. **Held by**
+`test_spine_engine.py::test_the_job_a_result_ran_is_handed_out_whole_and_prices_its_numbers_alone`.
+
 ## The diary, reconcile and the close {#the-diary}
 
 `spine.diary` runs the `Diary` calculation, reading what it bound through `utils.walk_schedules`

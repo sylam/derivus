@@ -692,6 +692,12 @@ and an expired deal nowhere, and neither fails the run. A request meeting a fail
 by name answers `500` with `{detail, code}`, `detail` naming the exception's type and message and
 `code` `error`, and the service logs it with its traceback.
 
+**The job behind a number.** `GET /results/{result_id}/job` answers `{result_id, jobs}` for a run
+of the book - a valuation or a credit charge asked of it, an XVA recalc of one netting set: each
+job document the run loaded, as it ran and standing alone, its market data file read in and named
+no more, so the JSON loaded into the engine with nothing else prices the result's numbers. A run
+whose job the service holds none of, a job posted whole among them, is a `404`.
+
 **A refusal names its kind.** Every refusal answers `{detail, code}`: its status, its sentence, and
 `code`, a short stable name a client branches on rather than the words — `no_actor` (an act no
 seat signs), `not_granted` (a seat without the grant the act asks), `unpriced` (`/book/risk` on a

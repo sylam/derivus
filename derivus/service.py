@@ -163,9 +163,10 @@ JOB_SKELETON = {'Calc': {
 #: document it is checkable from, and the seat and book the QUEUE admits it under. All default to
 #: None, so an existing caller mints nothing and asks for the firm-level scope. A verb that takes an
 #: `actor` states it; the POLL PATHS state `spine.hub()`, because the metronome and the diary are
-#: the deployment's own and `DV_SPINE_ACTOR` is the whole of the name they have.
-Job = namedtuple('Job', 'result_id context replay lane evidence actor book',
-                 defaults=(None, None, None, None))
+#: the deployment's own and `DV_SPINE_ACTOR` is the whole of the name they have. `ran` is the job
+#: documents a run of the book loads, which `result_job` hands out by the id.
+Job = namedtuple('Job', 'result_id context replay lane evidence actor book ran',
+                 defaults=(None, None, None, None, None))
 
 
 def load(job, context=None):
@@ -389,6 +390,8 @@ class ComputeExecutor:
         # result_id -> the STANDING submission that coalesced onto a run still in flight, held
         # until `finish` attests it
         self.standing = {}
+        # result_id -> the job documents a run of the book loaded (`Job.ran`), for `result_job`
+        self.ran = {}
         self.lock = threading.Lock()
         self.queue = queue.PriorityQueue()
         # arrival order breaks ties within a cost class, so the queue never compares two Jobs
@@ -434,6 +437,8 @@ class ComputeExecutor:
         # writer, so a refusal appending its denial from inside would close the cycle
         spine.admit(job.lane, job.actor, job.book)
         with self.lock:
+            if job.ran is not None:
+                self.ran.setdefault(job.result_id, job.ran)
             if job.result_id not in self.results:
                 self.results[job.result_id] = {'status': 'queued'}
                 self.queue.put((cost, next(self.arrival), job, MARKING.get()))
@@ -1029,6 +1034,65 @@ def results(result_id: str):
     tables = result.get('tables')
     return result if tables is None else dict(
         result, tables={name: shape(table) for name, table in tables.items()})
+
+
+def merged_section(name, filed, stated):
+    """The market section `name` a file holds as `filed` with a job's own `stated` laid over it,
+    entry by entry as `Config.merge_section` merges a load's - the correlations by pair and a
+    `ModelParams` section by factor - in the wire form both are written in."""
+    if not (filed and stated):
+        return stated or filed
+    if name == 'Correlations':
+        return dict(filed, **{rate: dict(filed.get(rate) or {}, **rows)
+                              for rate, rows in stated.items()})
+    if '.ModelParams' in stated and '.ModelParams' in filed:
+        filed, stated = filed['.ModelParams'], stated['.ModelParams']
+        return {'.ModelParams': {part: dict(filed.get(part) or {}, **(stated.get(part) or {}))
+                                 for part in dict(filed, **stated)}}
+    return dict(filed, **stated)
+
+
+def standalone(document):
+    """`document` standing alone: the market data file it names read and laid under its own
+    explicit market (`merged_section`), and named no more, so the document loads as it did with
+    nothing beside it but the calendar it names."""
+    merge = document['Calc'].get('MergeMarketData') or {}
+    if not merge.get('MarketDataFile'):
+        return document
+    filed = json.loads(Context().digest(merge['MarketDataFile'])[0]).get('MarketData', {})
+    stated = merge.get('ExplicitMarketData') or {}
+    market = {name: merged_section(name, filed.get(name), stated.get(name))
+              for name in dict(filed, **stated)}
+    return dict(document, Calc=dict(document['Calc'], MergeMarketData=dict(
+        merge, MarketDataFile='', ExplicitMarketData=market)))
+
+
+class ResultJob(Answer):
+    """`GET /results/{result_id}/job`: the job documents a run of the book loaded, standing
+    alone."""
+    fields = [
+        F('result_id', 'Text', default=REQUIRED,
+          description="The identifier the run's numbers are filed under"),
+        F('jobs', 'Table', default=REQUIRED,
+          description='Each job document the run loaded, in the order it ran them, its market data '
+                      "file read in, so that alone in the engine it prices the run's numbers")]
+
+
+@app.get('/results/{result_id}/job', summary='The job a run of the book loaded, standing alone')
+def result_job(result_id: str):
+    """`{result_id, jobs}` - the job documents the run filed under `result_id` loaded, in the
+    order it ran them: a valuation of the book or a credit charge asked of it, or one netting set's
+    XVA recalc, whose set with a margin period of risk runs twice and reads its FVA off the second
+    (`xva_results`). Each is the job as it ran - compiled from the record, the calculation policy
+    and the collateral balances written in (`priced`) - and stands alone (`standalone`), so loaded
+    into the engine with nothing else it prices the result's numbers. 404 for a run whose job this
+    service holds none of: a job a seat posted whole is its own document already."""
+    ran = EXECUTOR.ran.get(result_id)
+    if ran is None:
+        raise HTTPException(404, 'no job of result {} is held here - the jobs the book\'s own runs '
+                                 'loaded are held while the service runs: run it again to have '
+                                 'its job'.format(result_id))
+    return {'result_id': result_id, 'jobs': [standalone(job) for job in ran]}
 
 
 @app.get('/results/{result_id}/{table:path}', summary='One table of a finished run, paged')
@@ -1831,7 +1895,7 @@ def book_price(request: dict):
              'without': dict(stamp, plan_hash=plans[1], **funding_plan(plans[1::2]))},
             **({'limits': content_hash(limits)} if limits else {}))
     return queued(Job(content_hash(stamp), run, stamp, spine.CURIOSITY, actor=request.get('actor'),
-                      book=book_name(document)), cost_class(contexts[0]))
+                      book=book_name(document), ran=jobs), cost_class(contexts[0]))
 
 
 #: The desk's own named calculations in `DV_HOME` beside its book, `{"calculations": {name: block}}`
@@ -5382,7 +5446,7 @@ def book_xva(request: dict):
         run = XvaJob(jobs, reference, terms, result_id, stamp, reader.held)
         status = EXECUTOR.submit(
             Job(result_id, run, stamp, spine.CURIOSITY, actor=request.get('actor'),
-                book=book_name(document)), HEAVY)
+                book=book_name(document), ran=jobs), HEAVY)
         live_book().xva_pending[reference] = result_id
         # a run still to land writes its own row; one already run is written here only where its
         # row is missing or names another run. The file is read once for the request, and again

@@ -2243,7 +2243,11 @@ def fetch_table(result_id: str, table: str, offset: int = 0, limit: int = 50) ->
     """One table of a finished run, paged and CAPPED: at most 200 rows per call, and a table wider
     than 60 columns - a scenario cube, a wide book's `Greeks_Second` - is refused by name with
     nothing fetched, the refusal saying the desk downloads it whole. Table names come
-    from the result summary; a grouped table is a path (`cashflows/USD`)."""
+    from the result summary; a grouped table is a path (`cashflows/USD`). `table` 'job' answers
+    instead the job documents a run of the book loaded, whole and standing alone, so the number
+    can be reproduced off them by an engine with nothing else."""
+    if table == 'job':
+        return service().call('GET', '/results/{}/job'.format(result_id))
     shape = _raw_result(result_id).get('tables', {}).get(table)
     if shape is None:
         raise ToolError('result {} has no table {!r} - poll_result lists them'.format(

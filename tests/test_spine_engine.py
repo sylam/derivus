@@ -6946,6 +6946,82 @@ def test_the_policy_stands_over_the_book_file_which_stands_where_the_policy_says
     assert silent[0] != both[0] and silent[2] != both[2]
 
 
+#: Thresholds no exposure reaches either way: the balance a set opens on is all it ever holds.
+UNCALLED = ({'.CreditSupportList': [[0.0, 1e12]]}, {'.CreditSupportList': [[0.0, -1e12]]})
+
+
+def test_the_job_a_result_ran_is_handed_out_whole_and_prices_its_numbers_alone(recorded,
+                                                                               tmp_path):
+    """AN OFFICIAL NUMBER IS REPRODUCIBLE FROM WHAT THE BANK KEEPS. On a recording desk whose market
+    is a file the book names, its credit run's calculation declared as policy and 1,000 dollars of
+    collateral held under a collateralised set's agreement, the job a valuation of the book ran and
+    the job the set's XVA recalc ran are each handed out by the result's id: the market file read
+    in and named no more, the policy's batches and funding curves in the calculation and the set
+    opening on the balance the record holds, each answer carrying what its declaration names. With
+    the market file gone and no service, each loaded into the engine alone prices its result's
+    numbers to the bit: every cell of the valuation's `mtm`, and the set's CVA, FVA and exposure
+    profile.
+
+    Killing mutations: the job handed out naming its market file (`standalone` answering the
+    document), which loads nothing once the file is gone; and the jobs a run loaded not kept when
+    it is queued, which answers no job at all.
+    """
+    terms = dict(netting_set('NS_A', 'CPTY_A')['Instrument']['.Deal'], Collateralized='True')
+    terms['Credit_Support_Amounts'] = dict(terms['Credit_Support_Amounts'], **dict(zip(
+        ('Received_Threshold', 'Posted_Threshold'), UNCALLED)))
+    book = xva_book(tmp_path, [{'Instrument': {'.Deal': terms}, 'Children': [
+        {'Instrument': {'.Deal': dict(VANILLA, Reference='OPT_A')}}]}], counterparties=('CPTY_A',))
+    try:
+        market = tmp_path / 'market.json'
+        document = json.loads(book.read_text())
+        market.write_text(json.dumps({'MarketData': document['Calc']['MergeMarketData'][
+            'ExplicitMarketData']}))
+        document['Calc']['MergeMarketData'] = {'MarketDataFile': str(market),
+                                               'ExplicitMarketData': {}}
+        book.write_text(json.dumps(document, indent=2), newline='\n')
+        entity_declared('CPTY_A')
+        for path, body in (
+                ('/book/agreements', {'agreement': 'NS_A', 'entity': 'CPTY_A', 'terms': terms,
+                                      'kind': 'ISDA 2002 with CSA'}),
+                ('/book/transition', {'status': 'settled', 'subject': 'NS_A', 'amount': 1_000.0,
+                                      'asset': 'USD', 'kind': 'collateral', 'reference': 'COL-1',
+                                      'value_date': '2024-06-28'}),
+                ('/book/calculations', {'calculations': {'CreditMonteCarlo': OFFICIAL}})):
+            answer = CLIENT.post(path, content=dump(body), headers=JSON)
+            assert answer.status_code == 200, (path, answer.text)
+        priced = CLIENT.post('/book/price', json={}).json()
+        assert drained(priced)['status'] == 'done'
+        (_, xva_id, cva, fva), = credit_runs(['NS_A']).values()
+        handed = [CLIENT.get('/results/{}/job'.format(result_id)).json()
+                  for result_id in (priced['result_id'], xva_id)]
+    finally:
+        service.BOOK = None
+    assert unheld({'ResultJob': handed}) == []
+    (valuation,), (credit,) = (answer['jobs'] for answer in handed)
+    for job in (valuation, credit):
+        assert job['Calc']['MergeMarketData']['MarketDataFile'] == '', 'the job names its file'
+    calculation = credit['Calc']['Calculation']
+    assert (calculation['Simulation_Batches'], calculation['Funding_Valuation_Adjustment'][
+        'Funding_Cost_Interest_Curve']) == (2, 'FUND')
+    assert [node['Instrument']['.Deal']['Opening_Balance']
+            for _, node in service.netting_sets(credit)] == [1_000.0]
+    market.unlink()
+
+    def alone(job):
+        context = derivus.Context()
+        context.load_json((json.dumps(job), 'alone'))
+        return json.loads(json.dumps(utils.run_whole(context.run_job)[1]['Results'],
+                                     cls=CustomJsonEncoder))
+
+    def cells(result_id, table):
+        return CLIENT.get('/results/{}/{}'.format(result_id, table)).json()['data']
+
+    assert alone(valuation)['mtm']['.DataFrame']['data'] == cells(priced['result_id'], 'mtm')
+    ran = alone(credit)
+    assert (float(ran['cva']), float(ran['fva'])) == (cva, fva) and fva != 0.0, (cva, fva)
+    assert ran['exposure_profile']['.DataFrame']['data'] == cells(xva_id, 'exposure_profile')
+
+
 #: A one-factor Hull-White model for the dollar curve: with it the curve is simulated, so a credit
 #: run stating `Deflate_Stochastically: 'Yes'` has paths to deflate on.
 HULL_WHITE = {'Alpha': 0.05, 'Lambda': 0.0, 'Quanto_FX_Correlation': 0.0,
@@ -7500,7 +7576,8 @@ def test_the_xva_view_answers_its_rows_while_the_policy_in_force_cannot_be_read(
 #: service declares that no gate produces is one nothing holds to its declaration.
 ANSWERED = {
     'test_every_xva_answer_carries_what_its_declaration_names': (
-        'XvaView', 'XvaProfile', 'Increment', 'DeclaredLimits')}
+        'XvaView', 'XvaProfile', 'Increment', 'DeclaredLimits'),
+    'test_the_job_a_result_ran_is_handed_out_whole_and_prices_its_numbers_alone': ('ResultJob',)}
 
 #: Declared keys no gate's book carries, each with why: one a book comes to carry is struck off.
 UNREACHED = {}
