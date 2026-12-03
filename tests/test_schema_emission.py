@@ -421,10 +421,13 @@ def test_the_web_reads_each_answer_as_its_declaration_generates_it():
     """The web's answer types (`web/src/answers.ts`) are what `web/scripts/answer_types.py`
     generates off the `Answer` store `/schema` serves, so a screen reads the keys an answer carries
     off its one declaration: a key holding another answer names it, a true-or-false key is a
-    boolean, a key every answer carries is not optional.
+    boolean, a key every answer carries is not optional. A type `web/src/types.ts` still states by
+    hand states no key its answer does not declare, save the few the script pins as the client's
+    own, and leaves out no key every answer of its kind carries.
 
-    Killing mutation: an answer's key declared and the types not generated again (`XvaRow.cva`'s
-    description moved), which the check names as stale."""
+    Killing mutations: an answer's key declared and the types not generated again (`XvaRow.cva`'s
+    description moved), which the check names as stale; a carried key left off a hand type
+    (`Quote.valuation_configuration`)."""
     script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'web',
                           'scripts', 'answer_types.py')
     assert runpy.run_path(script)['main'](['--check']) == 0

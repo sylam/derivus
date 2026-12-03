@@ -106,6 +106,7 @@ export type QuotedLeg = {
   reference: string; role: string; deal_type: string; buy_sell: string | null;
   strike_market: number | null; barrier_market: number | null; premium: number;
   solved: Record<string, number> | null; note: string | null; spread_charge: number | null;
+  spread_source: 'surface' | 'lognormal reading' | null; spread: unknown[] | null;
 };
 
 /** The quote a structure answers with, every money in `currency`. */
@@ -119,6 +120,7 @@ export type Quote = {
   risk?: { note?: string | null; scale?: number | null };
   margin?: { amount: number; currency: string; value: number; pricing_currency: string };
   files?: { sheet: string | null; sheet_note?: string; quote: string };
+  valuation_configuration: Record<string, unknown> | null;
 };
 
 /** What a read of the desk's quotes says beside them: its own stamp, which where each stands is

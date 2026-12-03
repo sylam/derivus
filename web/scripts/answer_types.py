@@ -7,6 +7,7 @@ declarations generate.
 """
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,19 +61,77 @@ def generated(answers):
     return ''.join(parts)
 
 
+#: The answers a type of `types.ts` still states by hand, by its name there.
+HAND = {'QuotedLeg': 'QuotedLeg', 'Quote': 'Quote', 'Increment': 'Increment',
+        'CreditLimit': 'CreditLimit', 'GreekRow': 'FactorRisk', 'DealMark': 'DealMark',
+        'BookRisk': 'RiskView', 'XvaSet': 'XvaRow', 'BookXva': 'XvaView',
+        'XvaProfile': 'XvaProfile', 'ActivityRow': 'ActivityRow', 'ActivityPage': 'ActivityPage',
+        'WorkRow': 'WorkRow', 'CloseVerdict': 'CloseVerdict', 'BookCollateral': 'CollateralView',
+        'Worklist': 'WorklistView'}
+
+#: Keys a hand type states that its answer does not declare, each the client's own: an increment's
+#: peak columns keyed by percentile, and the quote a quote view's row is of (`desk.quoteView`).
+WIDER = {'Increment': {'[index]'}, 'GreekRow': {'quote'}}
+
+
+def hand_keys(text, name):
+    """The keys `export type <name> = { ... }` states at its top level, `[index]` for an index
+    signature; None where the type is not one object literal."""
+    found = re.search(r'^export type {}\b[^=]*=\s*\{{'.format(name), text, re.M)
+    if not found:
+        return None
+    text = re.sub(r'/\*.*?\*/|//[^\n]*', '', text[found.end():], flags=re.S)
+    depth, segment, keys = 0, '', set()
+    for char in text:
+        if char in '{([':
+            depth += 1
+        elif char in '})]':
+            if depth == 0:
+                break
+            depth -= 1
+        if depth == 0 and char in ';,\n':
+            stated = re.match(r'\s*(\[|\w+)\??\s*:', segment)
+            keys.update(['[index]' if stated.group(1) == '[' else stated.group(1)] if stated else [])
+            segment = ''
+        else:
+            segment += char
+    stated = re.match(r'\s*(\[|\w+)\??\s*:', segment)
+    return keys | ({'[index]' if stated.group(1) == '[' else stated.group(1)} if stated else set())
+
+
+def hand_drift(answers, text):
+    """Each hand type's keys against its answer's declaration: a key it states that the answer
+    does not declare, and a key every answer carries that it leaves out."""
+    drift = []
+    for hand, answer in sorted(HAND.items()):
+        keys = hand_keys(text, hand)
+        declared = answers[answer]
+        carried = {key for key, d in declared.items() if d.get('required')}
+        drift += ['{} states {}, which {} does not declare'.format(hand, key, answer)
+                  for key in sorted(keys - set(declared) - WIDER.get(hand, set()))]
+        drift += ['{} leaves out {}, which every {} carries'.format(hand, key, answer)
+                  for key in sorted(carried - keys)]
+    return drift
+
+
 def main(argv):
     sys.path.insert(0, os.path.join(HERE, '..', '..'))
     from derivus import service  # the service declares the answers it gives
-    text = generated(json.loads(json.dumps(service.mapping['Answer']['types'])))
-    # read with universal newlines, so a checkout's CRLF line ends read as the LF written
+    answers = json.loads(json.dumps(service.mapping['Answer']['types']))
+    text = generated(answers)
+    # read with universal newlines, so a checkout's line ends read as written
     standing = open(TARGET, encoding='utf-8').read() if os.path.exists(TARGET) else None
+    hand = open(os.path.join(HERE, '..', 'src', 'types.ts'), encoding='utf-8', newline='').read()
     if '--check' in argv:
+        drift = hand_drift(answers, hand)
         if standing != text:
-            print('web/src/answers.ts is not what the declarations generate: run '
-                  'python web/scripts/answer_types.py')
-            return 1
-        return 0
-    with open(TARGET, 'w', encoding='utf-8', newline='\n') as handle:
+            drift.insert(0, 'web/src/answers.ts is not what the declarations generate: run '
+                            'python web/scripts/answer_types.py')
+        print('\n'.join(drift))
+        return 1 if drift else 0
+    # the line ends of the source beside it, as a checkout writes them
+    with open(TARGET, 'w', encoding='utf-8',
+              newline='\r\n' if '\r\n' in hand else '\n') as handle:
         handle.write(text)
     return 0
 
