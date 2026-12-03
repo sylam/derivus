@@ -1,0 +1,102 @@
+// Holds the screens to what the service declares: every term a view names resolves to a key of an
+// answer, an act or a field the service's own declarations state, read off the store the schema
+// emits (`schema.mapping` and the acts, asked of the engine itself, never a copy kept here); every
+// column a table heads goes through `Term`, or is one of the headers waiting on a declaration
+// below; no view explains a declared term in its own words beside it; and every act a tab shows,
+// or holds a control back on, is declared.
+//
+//   node web/scripts/terms_check.mjs [src]   # src defaults to web/src; exits 1 on a miss
+
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { check, done, load } from './check.mjs';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const SRC = process.argv[2] ?? fileURLToPath(new URL('../src/', import.meta.url));
+
+/** The declarations as the service serves them: the emitted stores, `Answer` among them, and every
+ * act a seat's `may` names - read off the engine, as `GET /schema` reads them. */
+const schema = JSON.parse(execFileSync('python', ['-X', 'dvjob', '-c', [
+  'import json', 'from derivus import service', 'from derivus.config import as_json',
+  'print(json.dumps(dict(as_json(service.mapping), Act=service.acts(), docs=None), default=str))',
+].join('\n')], { cwd: ROOT, env: { ...process.env, CUDA_VISIBLE_DEVICES: '-1', PYTHONPATH: ROOT },
+                 maxBuffer: 1 << 28 }).toString());
+const { declared } = await load('state');
+
+/** Every `.tsx`/`.ts` file under `src`, by its path under it, with its text. */
+function sources(dir, under = '') {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => entry.isDirectory()
+    ? sources(`${dir}/${entry.name}`, `${under}${entry.name}/`)
+    : /\.tsx?$/.test(entry.name) ? [[`${under}${entry.name}`, readFileSync(`${dir}/${entry.name}`, 'utf8')]]
+      : []);
+}
+const files = sources(SRC.replace(/[\\/]$/, ''));
+
+/** Headers a table states in words no declaration covers yet, by file: each waits on the answer
+ * its columns come from being declared (the book file's rows, the record's markets, a market
+ * quote's points), and is struck off here once it goes through `Term`. */
+const UNDECLARED = {
+  'components/CreditCard.tsx': ['Tenor', 'Tenor', 'Spread, bp', 'Quote', 'As'],
+  'components/TicketCard.tsx': ['Terms', 'Strike', 'On', 'Ccy', 'Barrier', 'Amount'],
+  'views/ClientView.tsx': ['Type', 'Terms', 'Strike', 'On', 'Expiry', 'Desk side', 'Ccy',
+                           'Barrier', 'Amount'],
+  'views/MarketDataView.tsx': ['Values', 'Stands over', 'Official close', 'Market', 'LSN'],
+  'views/PnlView.tsx': ['Quantity'],
+  'views/RiskView.tsx': ['nodes'],
+  'views/TradeView.tsx': ['Terms', 'Strike', 'On', 'Leg', 'Expiry', 'Desk side', 'Ccy',
+                          'Barrier', 'Amount'],
+  'views/XvaView.tsx': ['Trades', 'Spread'],
+};
+
+// --- every term named in literal words resolves to a declaration
+const named = files.flatMap(([path, text]) => [...text.matchAll(/<Term\s+of=\{\{([^}]*)\}\}/g)]
+  .map((match) => {
+    const said = Object.fromEntries([...match[1].matchAll(/(\w+):\s*'([^']*)'/g)]
+      .map((part) => [part[1], part[2]]));
+    const whole = 'act' in said || ('answer' in said && 'name' in said)
+      || ('store' in said && 'type' in said && 'name' in said);
+    return whole ? [path, said] : null;
+  }).filter(Boolean));
+check('every term a view names in literal words is a key of an answer, an act or a field the '
+      + 'service declares',
+      'a term naming a key no answer declares (a misspelt or retired key), which shows no sentence '
+      + 'and links nowhere',
+      named.filter(([, of]) => declared(schema, of).says === null)
+        .map(([path, of]) => `${path}: ${JSON.stringify(of)}`), []);
+check('the terms are read: views name declared terms in literal words',
+      'the scan reading nothing, which passes every view vacuously',
+      named.length > 100, true);
+
+// --- a table heads its columns through Term, or waits on a declaration listed above
+const headed = Object.fromEntries(files.map(([path, text]) => [path, [...text.matchAll(
+  /<th\b[^>]*>([^<{}=()]*[A-Za-z][^<{}=()]*)</g)].map((match) => match[1].trim())])
+  .filter(([, heads]) => heads.length));
+check('every column a table heads in plain words is one waiting on a declaration, and no header '
+      + 'waiting is now declared',
+      'a column header written in plain words where its answer declares the key, which shows a '
+      + 'reader no meaning; or a header struck through Term and still listed',
+      Object.fromEntries(Object.entries(headed).map(([path, heads]) => [path, heads.sort()])),
+      Object.fromEntries(Object.entries(UNDECLARED).map(([path, heads]) => [path, [...heads].sort()])));
+
+// --- no view explains a declared term in its own words beside it
+check('no view explains a declared term in its own words beside it',
+      'a title restating what a key means on the element that names it through Term, a second '
+      + 'author beside the declaration',
+      files.flatMap(([path, text]) => text.split('\n').map((line, at) => [path, at + 1, line]))
+        .filter(([, , line]) => /<Term\b/.test(line) && /\btitle=(["']|\{["'`])/.test(line))
+        .map(([path, at]) => `${path}:${at}`), []);
+
+// --- every act a tab shows, or holds a control back on, is declared
+const registry = files.find(([path]) => path === 'registry.ts')[1];
+const acts = new Set([...registry.matchAll(/acts:\s*\[([^\]]*)\]/g)]
+  .flatMap((match) => [...match[1].matchAll(/'([^']+)'/g)].map((part) => part[1])));
+for (const [, text] of files) {
+  for (const match of text.matchAll(/(?:heldBack|clearsNone)\(\s*state,\s*'([^']+)'/g)) acts.add(match[1]);
+}
+check('every act a tab shows the seat, or holds a control back on, says what it does',
+      "an act a tab lists or a control is held on that no declaration names, whose chip and hold "
+      + 'explain nothing',
+      [...acts].filter((act) => !schema.Act[act]).sort(), []);
+
+done();
