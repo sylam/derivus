@@ -758,23 +758,28 @@ div.hint.signing { padding: 10px 0 12px; font-size: 12.5px; color: var(--text-mu
 .signfacts.moved { margin: 6px 0 2px; }
 
 /* ---- a declared term: its sentence on hover and on keyboard focus, the words staying readable ---- */
-.term { position: relative; border-bottom: 1px dotted var(--text-muted); cursor: help; }
+.term { border-bottom: 1px dotted var(--text-muted); cursor: help; }
 .term:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
+/* fixed where `place` puts it, flush to the term so a pointer crosses onto its link */
 .term-says {
-  display: none; position: absolute; z-index: 30; left: 0; top: 100%; margin-top: 4px;
+  display: none; position: fixed; z-index: 30;
   width: max-content; max-width: 36em; white-space: normal; text-align: left;
   background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
   border-radius: 6px; padding: 6px 9px; font-size: 12px; font-weight: 400; line-height: 1.45;
   text-transform: none; letter-spacing: normal;
 }
 .term:hover .term-says, .term:focus-within .term-says { display: block; }
+/* a sticky header paints over the one before it: the one holding an open sentence goes on top */
+table.data th:has(.term:hover, .term:focus-within) { z-index: 1; }
 
 /* ---- a control the seat may not use: there, disabled, the record's sentence beside it ---- */
 fieldset.gated { border: 0; margin: 0; padding: 0; min-width: 0; display: contents; }
 fieldset.gated .held { color: var(--text-muted); font-size: 12px; margin-left: 8px; }
-.mayhere { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px;
+.mayhere { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 18px;
            font-size: 11.5px; }
 .chip.held { background: color-mix(in srgb, var(--bad) 10%, transparent); color: var(--bad); }
 
 /* ---- a disabled button, whatever its kind: last, so no kind's own cursor outlives it ---- */
 button:disabled { opacity: 0.5; cursor: default; }
+/* at full ink while its term's sentence is open, which the fade would leave see-through */
+button:disabled:has(.term:hover, .term:focus-within) { opacity: 1; }

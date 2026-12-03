@@ -1,6 +1,6 @@
 // Shared desk primitives: back navigation, side/value/money cells, valuation strip, deal editor.
 
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { amendDeal } from '../api';
 import {
   cellText, describe, quoted, toRows, type Picked, type Quoted, type Size,
@@ -256,14 +256,28 @@ export function Term({ of, children }: { of: TermOf; children?: ReactNode }) {
   const { says, href } = declared(state.schema, of);
   const shown = children ?? ('act' in of ? of.act : of.name.split('.').pop());
   if (!says) return <>{shown}</>;
+  // a click on the sentence or its link is the reader's, never the control's the term names
   return (
-    <span className="term" tabIndex={0} aria-describedby={id}>
+    <span className="term" tabIndex={0} aria-describedby={id} onMouseEnter={place}
+          onFocus={place}>
       {shown}
-      <span className="term-says" role="tooltip" id={id}>
+      <span className="term-says" role="tooltip" id={id}
+            onClick={(event) => event.stopPropagation()}>
         {says}{href && <> <a href={href} target="_blank" rel="noreferrer">more</a></>}
       </span>
     </span>
   );
+}
+
+/** Opens a term's sentence (its last child) fixed to the window, so no scrolling table or card
+ * clips it: flush under the term, or over it where the window ends first, and never past the
+ * window's right edge. */
+function place(event: SyntheticEvent<HTMLElement>) {
+  const term = event.currentTarget.getBoundingClientRect();
+  const says = event.currentTarget.lastElementChild as HTMLElement;
+  const below = term.bottom + says.offsetHeight <= innerHeight;
+  says.style.left = `${Math.max(0, Math.min(term.left, innerWidth - says.offsetWidth))}px`;
+  says.style.top = `${below ? term.bottom : term.top - says.offsetHeight}px`;
 }
 
 /** What the open tab does, for the seat on screen at this book: each act it files and run it
