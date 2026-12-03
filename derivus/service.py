@@ -404,9 +404,9 @@ class ComputeExecutor:
         where `files`, the hash of `Context.files` the job was stamped with, or the explicit market
         less the factors' contents moved - a value restated merges over the last, a block withdrawn
         must not stay behind - and a new one takes each file from the book's parses (`load`)."""
-        explicit = dict(document['Calc']['MergeMarketData'].get('ExplicitMarketData') or {})
-        explicit['Price Factors'] = sorted(explicit.get('Price Factors') or {})
-        key = (files, content_hash(explicit))
+        stated = dict(document['Calc']['MergeMarketData'].get('ExplicitMarketData') or {})
+        stated['Price Factors'] = sorted(stated.get('Price Factors') or {})
+        key = (files, content_hash(stated))
         if key != self.keyed:
             self.session, self.keyed = Context(), key
         return self.session
@@ -6204,7 +6204,7 @@ def market_edit(document, quotes, patch, bootstrap=None, authored=(), reading=Co
     family whose entry the write added (`configure`), whose blocks nothing solved before.
     `reading` makes the contexts it loads on (`spine.reading`).
     """
-    market = document['Calc']['MergeMarketData']['ExplicitMarketData']
+    market = explicit(document)
     dated = 'Base_Date' in market.get('System Parameters', {})
     for path in retire:
         del reduce(getitem, path[:-1], market)[path[-1]]
