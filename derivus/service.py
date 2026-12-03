@@ -2813,6 +2813,12 @@ def recording():
     return live
 
 
+def recorded_at(filed, **fields):
+    """What an act the record `filed` answers: where the fact stands, `{lsn}` under `recorded`,
+    and then `fields`."""
+    return dict(recorded={'lsn': filed['lsn']}, **fields)
+
+
 class Refusal(HTTPException):
     """A refusal the service gives with `code`, the short stable name of its kind, beside its
     sentence."""
@@ -3360,8 +3366,7 @@ def book_market_declared(request: dict):
     """
     document, _ = recording().read()
     declared = load(document).declare_market(request.get('name'), actor=request.get('actor'))
-    return {'recorded': {'lsn': declared['lsn']}, 'name': declared['name'],
-            'values_hash': declared['values_hash']}
+    return recorded_at(declared, name=declared['name'], values_hash=declared['values_hash'])
 
 
 @app.get('/book/files', summary='The files the record declares, beside the two the book names')
@@ -3391,7 +3396,7 @@ def book_file_declared(request: dict):
         raise HTTPException(422, 'the file to declare is not readable here: {}'.format(unread))
     filed = spine.declare_file(request.get('name'), request.get('kind'), data,
                                actor_name=request.get('actor'))
-    return {'recorded': {'lsn': filed['lsn']}, 'name': filed['name'], 'blob': filed['blob']}
+    return recorded_at(filed, name=filed['name'], blob=filed['blob'])
 
 
 @app.get('/paths', summary='Where this workstation reads each file the served book names')
@@ -3486,9 +3491,8 @@ def book_transition(request: dict):
         kind=request.get('kind'), reference=request.get('reference'),
         agreement=request.get('agreement'), reason=request.get('reason'),
         effective_time=None if value_date is None else read_day(value_date) + MIDNIGHT)
-    return dict({'recorded': {'lsn': filed['lsn']}, 'subject': request.get('subject'),
-                 'status': request.get('status')},
-                **{field: request[field] for field in MOVED if request.get(field) is not None})
+    return recorded_at(filed, subject=request.get('subject'), status=request.get('status'), **{
+        field: request[field] for field in MOVED if request.get(field) is not None})
 
 
 #: What a settlement that moved money adds to a state, and the instant a value date stands for.
@@ -3514,7 +3518,7 @@ def book_lifecycle(request: dict):
     filed = spine.apply_lifecycle(request.get('event_type'), request.get('body'),
                                   actor_name=request.get('actor'), book_name=book_name(document),
                                   effective_time=request.get('effective_time'), folds=folds())
-    return {'recorded': {'lsn': filed['lsn']}, 'event_type': request.get('event_type')}
+    return recorded_at(filed, event_type=request.get('event_type'))
 
 
 #: What a movement of money settles, and so what its subject names.
@@ -4213,7 +4217,7 @@ def book_entity_declared(request: dict):
     recorded()
     filed = spine.declare_entity(request.get('entity'), request.get('name'),
                                  parent=request.get('parent'), actor_name=request.get('actor'))
-    return {'recorded': {'lsn': filed['lsn']}, 'entity': request.get('entity')}
+    return recorded_at(filed, entity=request.get('entity'))
 
 
 #: Who filed a declaration standing on the record, when it is true and where it stands.
@@ -4317,7 +4321,7 @@ def book_agreement_declared(request: dict):
     terms = agreement_terms(request.get('terms'), agreement, entity)
     filed = spine.declare_agreement(agreement, entity, request.get('kind'), terms,
                                     actor_name=request.get('actor'))
-    return {'recorded': {'lsn': filed['lsn']}, 'agreement': agreement, 'terms': filed['terms']}
+    return recorded_at(filed, agreement=agreement, terms=filed['terms'])
 
 
 @app.get('/book/agreements', summary="The record's agreements, each with its terms")
@@ -4355,7 +4359,7 @@ def policy_declared(declare, request, section):
         filed = declare(request.get(section), actor_name=request.get('actor'))
     except ValueError as refused:
         raise HTTPException(422, str(refused))
-    return {'recorded': {'lsn': filed['lsn']}, 'blob': filed['blob']}
+    return recorded_at(filed, blob=filed['blob'])
 
 
 def policy_read(name, section):
@@ -5010,7 +5014,7 @@ def book_portfolio_declared(request: dict):
     404 where no home is configured."""
     recorded()
     filed = spine.declare_portfolio(request.get('path'), actor_name=request.get('actor'))
-    return {'recorded': {'lsn': filed['lsn']}, 'path': request.get('path')}
+    return recorded_at(filed, path=request.get('path'))
 
 
 def close_verdict(rows, day):
@@ -5144,10 +5148,10 @@ def book_close(request: dict):
         market, actor=request.get('actor'), date=day, unsettled=[
             dict({field: value for field, value in row.items() if field not in ANSWERED},
                  state=Diary.DUE) for row in verdict['unsettled'] if row['key']])
-    return {'recorded': {'lsn': declared['lsn']}, 'market': market, 'date': day,
-            'values_hash': declared['values_hash'], 'supersedes_lsn': max(
-                (row['lsn'] for row in spine.closes(market)
-                 if row['date'] == day and row['lsn'] < declared['lsn']), default=None)}
+    return recorded_at(declared, market=market, date=day, values_hash=declared['values_hash'],
+                       supersedes_lsn=max((row['lsn'] for row in spine.closes(market)
+                                           if row['date'] == day and row['lsn'] < declared['lsn']),
+                                          default=None))
 
 
 class SettlementFile(Answer):
@@ -9695,8 +9699,8 @@ def decided(request, verb):
                                      ticket))
     portfolio = filed_at(placed)
     filed = verb(ticket, request, placed[0]['book'], portfolio)
-    return {'recorded': {'lsn': filed['lsn']}, 'ticket': ticket, 'portfolio': portfolio,
-            'status': next((entry['status'] for _, entry in carrying()), None)}
+    return recorded_at(filed, ticket=ticket, portfolio=portfolio,
+                       status=next((entry['status'] for _, entry in carrying()), None))
 
 
 @app.post('/book/approve', summary='Sign a ticket - the second pair of eyes')
