@@ -2536,11 +2536,11 @@ def reconciled(document):
         'in_record_not_in_file': [
             dict({key: row[key] for key in ('instrument', 'netting_set', 'quantity', 'last_lsn')},
                  reference=names.get(row['instrument'], {}).get('reference'),
-                 client=clients.get(row['counterparty'], row['counterparty']))
+                 client=clients(row['counterparty']))
             for row in lost],
         'in_file_not_in_record': [
             dict(node, instrument=key[0], netting_set=key[1],
-                 client=clients.get(node['client'], node['client']))
+                 client=clients(node['client']))
             for key in sorted(held, key=str) if key not in record for node in held[key]],
         'terms_mismatch': terms_moved(document)}
 
@@ -2566,8 +2566,17 @@ def named_trades(document, instruments):
 
 
 def client_names():
-    """`{entity: name}` for every legal entity the record declares."""
-    return {entity: row['name'] for entity, row in spine.declared_entities().items()}
+    """The name the record declares for a legal entity, as a lookup, one it declares none for
+    read as itself."""
+    names = {entity: row['name'] for entity, row in spine.declared_entities().items()}
+    return lambda entity: names.get(entity, entity)
+
+
+def trade_label(names, clients, instrument, counterparty):
+    """What a reader is told a trade is: its reference among `names` (`named_trades`), else the
+    head of its instrument's address, for the client its `counterparty` names (`client_names`)."""
+    return '{} for {}'.format(names.get(instrument, {}).get('reference') or instrument[:12],
+                              clients(counterparty))
 
 
 def terms_moved(document):
@@ -3298,9 +3307,7 @@ def telling(rows):
             return answer
         if instrument is not None:
             position = holders.get(instrument, {})
-            what = '{} for {}'.format(
-                names.get(instrument, {}).get('reference') or instrument[:12],
-                clients.get(position.get('counterparty'), position.get('counterparty')))
+            what = trade_label(names, clients, instrument, position.get('counterparty'))
             answer.update(deal_path=names.get(now[instrument], {}).get('deal_path'),
                           agreement=body.get('agreement') or body.get('netting_set')
                           or position.get('agreement'))
@@ -3337,7 +3344,7 @@ def telling(rows):
                         summary='{} agreement {} ({}) with {}'.format(
                             'restated' if body.get('supersedes') else 'declared',
                             body['agreement'], body['kind'],
-                            clients.get(body['entity'], body['entity'])))
+                            clients(body['entity'])))
         if kind == 'entity_declared':
             return dict(answer, entity=body['entity'], summary='{} {} ({}) as a legal entity{}'
                         .format('restated' if body.get('supersedes') else 'declared',
@@ -4773,10 +4780,9 @@ def book_worklist(actor: str = None):
 
     def traded(position, entry):
         # a restruck clip keeps the instrument it was filled on, which is not its position's
-        return '{}{} for {}'.format(
+        return '{}{}'.format(
             '' if entry['instrument'] == position['instrument'] else 'the restrike of ',
-            names.get(position['instrument'], {}).get('reference') or position['instrument'][:12],
-            clients.get(position['counterparty'], position['counterparty']))
+            trade_label(names, clients, position['instrument'], position['counterparty']))
 
     def ticket(position, entry):
         return entry['ticket']
@@ -4797,8 +4803,7 @@ def book_worklist(actor: str = None):
                 if waiting(position, entry, at):
                     found[at] = dict(
                         row(kind, '{} {}'.format(name(position, entry), what), at, entry['lsn'],
-                            entry['at']), client=clients.get(position['counterparty'],
-                                                             position['counterparty']),
+                            entry['at']), client=clients(position['counterparty']),
                         agreement=position['agreement'], booker=entry['actor'],
                         **names.get(position['instrument'], {'reference': None, 'deal_path': None}))
         return list(found.values())
