@@ -5151,18 +5151,12 @@ def book_settlements(request: dict):
 XVA_FILE = 'xva.json'
 XVA_LOCK = threading.Lock()
 
-#: The CVA block a recalc switches on, in the shape the engine's own CVA fixtures configure it.
-#: `Calculate` and `Counterparty` are decided per set; the rest is what a desk PROJECTION wants -
-#: deterministic deflation and hazard rates, no gradient.
-XVA_CVA_BLOCK = {'Calculate': 'Yes', 'Counterparty': '', 'Bank': '',
-                 'Deflate_Stochastically': 'No', 'Stochastic_Hazard_Rates': 'No',
-                 'Gradient': 'No'}
-
-#: The FVA block a recalc switches on in a set's second run - the projection's second column.
-#: `Calculate` and `Counterparty` are decided per set, the funding and risk-free curves are the
-#: book calculation's own to state, and the rest is the CVA block's posture.
-XVA_FVA_BLOCK = {'Calculate': 'Yes', 'Counterparty': '', 'Bank': '',
-                 'Deflate_Stochastically': 'No', 'Stochastic_Funding': 'No', 'Gradient': 'No'}
+#: The floor a recalc lays under each adjustment block it writes (`xva_document`), what a desk
+#: PROJECTION wants: deterministic deflation, hazard rates and funding, and no gradient. `Calculate`
+#: and `Counterparty` are decided per set, and the curves are the book calculation's to state.
+XVA_FLOOR = {'Bank': '', 'Deflate_Stochastically': 'No', 'Gradient': 'No'}
+XVA_CVA_BLOCK = dict(XVA_FLOOR, Stochastic_Hazard_Rates='No')
+XVA_FVA_BLOCK = dict(XVA_FLOOR, Stochastic_Funding='No')
 
 #: What a set's runs file on its row beside its status, each a null where they said nothing.
 XVA_COLUMNS = ('cva', 'fva', 'peaks', 'after_collateral', 'currency', 'as_of', 'result_id',
@@ -6170,11 +6164,11 @@ def stated_holding(terms):
     """`{currency, balance}` - what a netting set's own `terms` say the bank holds, as they state
     it: where they collateralise it, its `Opening_Balance`, at its declared convention where it
     states none, in its `Balance_Currency` (`CSA.balance_currency`); None where they do not."""
-    csa = spine.package().projections.CSA
-    if not csa.collateralised(terms):
+    if not set_terms(terms)[1]:
         return None
     stated = declared_defaults(instruments.NettingCollateralSet, terms)
-    return {'currency': csa.balance_currency(stated), 'balance': stated['Opening_Balance']}
+    return {'currency': spine.package().projections.CSA.balance_currency(stated),
+            'balance': stated['Opening_Balance']}
 
 
 class XvaProfile(Answer):
