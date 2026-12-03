@@ -6727,7 +6727,7 @@ def authored_curve(document, request):
     is authored on the latest of them where that is later than the book's date, and the caller
     rolls the book onto it. A block of rows a desk stated by hand is authored on the book's date.
 
-    `derivus_bloomberg` is imported HERE for the reason `BloombergJob` imports it inside `run_job`,
+    `derivus_bloomberg` is imported HERE for the reason `BloombergJob` imports it inside `run`,
     and its refusals are re-raised as the `ValueError` every /book verb answers 422 on.
     """
     from derivus_bloomberg import ir_curve
@@ -7253,9 +7253,14 @@ def market_fetch(source, mapped, document, pairs, note, surface={}, as_of=None):
 class Progressing:
     """A queued job minutes long, which says where it has got to on the result it runs under and
     answers what it did under `stats.<STATS>`: every key `BLANK` names, what the job adds over
-    them, and the trip's wall time since `run_job` `started`."""
+    them, and the trip's wall time since it `started`."""
 
     STATS, BLANK = None, {}
+
+    def run_job(self):
+        """The job run, its clock started for `outcome`."""
+        self.started = time.perf_counter()
+        return self.run()
 
     def note(self, note, done=0, total=0):
         EXECUTOR.progressed(self.result_id, note, done, total)
@@ -7278,7 +7283,7 @@ class BloombergJob(Progressing):
     requested surface fetched and checked, every curve block the book carries re-valued off its own
     rows, the book's own spots re-crossed, and the lot installed and bootstrapped in one write.
 
-    `derivus_bloomberg` is imported INSIDE `run_job`: blpapi lives only on a terminal workstation
+    `derivus_bloomberg` is imported INSIDE `run`: blpapi lives only on a terminal workstation
     and the service must serve every other verb on a machine that has never heard of it.
 
     The outcome is a book WRITE rather than tables, so it rides the run's Stats under `Bloomberg`,
@@ -7297,12 +7302,11 @@ class BloombergJob(Progressing):
     def __init__(self, book, scope, routine=False):
         self.book, self.scope, self.routine = book, scope, routine
 
-    def run_job(self):
+    def run(self):
         from derivus_bloomberg import discover
         from derivus_bloomberg.errors import BloombergFXError
         from derivus_bloomberg.session import BloombergSession
 
-        self.started = time.perf_counter()
         surface = {key: self.scope[key] for key in ('expiries', 'pillars') if key in self.scope}
         document, _ = self.book.read()
         try:
@@ -7437,10 +7441,15 @@ def desk_map():
             if path is None else security_map.load(path)), path
 
 
+#: The desk's own vocabulary under `DV_HOME`: its seed, the candidates it could quote, and its
+#: security map, what a terminal verified.
+SEED_FILE, MAP_FILE = 'seed.json', 'security_map.json'
+
+
 def vocabulary_files():
     """The paths of the desk's own vocabulary, its seed and its security map (`desk_seed`,
     `desk_map`), as a read keyed on them stamps them (`settled`)."""
-    return [os.path.join(dv_home(), name) for name in ('seed.json', 'security_map.json')]
+    return [os.path.join(dv_home(), name) for name in (SEED_FILE, MAP_FILE)]
 
 
 def curve_securities(document, mapped):
@@ -7524,9 +7533,7 @@ def seed_entry(block, key, entry):
 def keep_seed():
     """The seed a write is about to replace, kept beside it as `seed.json.bak_<stamp>` - a desk
     that cut its vocabulary too far has the file it cut back. None where there was none."""
-    from derivus_bloomberg import security_map
-
-    path = os.path.join(security_map.home(), 'seed.json')
+    path = os.path.join(dv_home(), SEED_FILE)
     if not os.path.isfile(path):
         return None
     backup = '{}.bak_{}'.format(path, time.strftime('%Y%m%d%H%M%S'))
@@ -7579,7 +7586,7 @@ def book_securities_entry(request: dict):
             raise HTTPException(422, str(error))
         backup = keep_seed()
         return {'written': True, 'block': block, 'key': key, 'candidates': candidates,
-                'backup': backup, 'seed': write_desk_file('seed.json', seed)}
+                'backup': backup, 'seed': write_desk_file(SEED_FILE, seed)}
 
 
 def scoped_map(mapped, block, key, securities):
@@ -7629,7 +7636,7 @@ class VerifyJob(Progressing):
     in scope re-probed for the drift its own evidence cannot show, every seed name the map has
     never heard of probed once and ledgered, and the map rewritten atomically.
 
-    `derivus_bloomberg` is imported INSIDE `run_job`, the `BloombergJob` precedent. The outcome is
+    `derivus_bloomberg` is imported INSIDE `run`, the `BloombergJob` precedent. The outcome is
     a FILE write rather than tables, so it rides the run's Stats under `Securities`, and progress
     rides the running result the way a tick's does.
 
@@ -7643,11 +7650,11 @@ class VerifyJob(Progressing):
     def __init__(self, scope):
         self.scope = scope
 
-    def run_job(self):
+    def run(self):
         from derivus_bloomberg import discover
         from derivus_bloomberg.session import BloombergSession
 
-        self.started, as_of = time.perf_counter(), datetime.date.today()
+        as_of = datetime.date.today()
         block, key = self.scope.get('block'), self.scope.get('key')
         named = set(self.scope.get('securities') or ())
         mapped, _ = desk_map()
@@ -7669,7 +7676,7 @@ class VerifyJob(Progressing):
                     on_batch=lambda done, total: self.note('probing new names', done, total))
         mapped['generated'] = mapped.get('generated') or as_of.isoformat()
         return self.outcome(
-            written=True, map=write_desk_file('security_map.json', mapped), verified=covered,
+            written=True, map=write_desk_file(MAP_FILE, mapped), verified=covered,
             drifted=drifted, revived=revived, unknown=sorted(named - set(covered)),
             added={item.candidate.security: item.verdict for item in verdicts})
 
@@ -8030,7 +8037,7 @@ class SetupJob(Progressing):
     names the map has never heard of discovered, the surface, each new currency's spot and each new
     curve fetched, and the lot installed and bootstrapped in one atomic write.
 
-    `derivus_bloomberg` is imported INSIDE `run_job`, the `BloombergJob` precedent. The outcome is
+    `derivus_bloomberg` is imported INSIDE `run`, the `BloombergJob` precedent. The outcome is
     a book WRITE rather than tables, so it rides the run's Stats under `Setup`, and progress rides
     the running result the way a tick's does.
 
@@ -8078,12 +8085,12 @@ class SetupJob(Progressing):
                 [{'factor': row['factor'], 'reason': row['note']} for row in rows
                  if row['status'] == 'missing' and not row['supply']])
 
-    def run_job(self):
+    def run(self):
         from derivus_bloomberg import discover, ir_curve, security_map
         from derivus_bloomberg.errors import BloombergFXError
         from derivus_bloomberg.session import BloombergSession
 
-        self.started, today = time.perf_counter(), datetime.date.today()
+        today = datetime.date.today()
         document, etag = self.book.read()
         dated, base = book_base_date(document), structures.base_currency(market_of(document))
         discovered, not_supplied = {'added': {}, 'revived': {}}, []
@@ -8107,7 +8114,7 @@ class SetupJob(Progressing):
                         discover.reprobe_rejected(mapped, scoped, session, today))
                 if discovered['added'] or discovered['revived']:
                     mapped['generated'] = mapped.get('generated') or today.isoformat()
-                    write_desk_file('security_map.json', mapped)
+                    write_desk_file(MAP_FILE, mapped)
                 for step, ((block, key), row) in enumerate(sorted(wanted.items())):
                     self.note('reading {} {}'.format(block, key), step, len(wanted))
                     try:
@@ -8402,8 +8409,7 @@ class SpotModelJob(Progressing):
     def __init__(self, book, pair, family, result_id):
         self.book, self.pair, self.family, self.result_id = book, pair, family, result_id
 
-    def run_job(self):
-        self.started = time.perf_counter()
+    def run(self):
         # minutes behind one result id, so the worker says what it is doing
         self.note('fitting {} to {} against its own vega-weighted ladder'.format(
             self.pair, self.family), 0, 1)

@@ -3223,7 +3223,7 @@ def canned_map():
 def bloomberg_seams(monkeypatch, provision=None, stale=None, refdata={}, answering=None):
     """Every seam between the verb and the terminal replaced, the session by a canned terminal
     answering `refdata` (`answering()` run as each request lands). The lazy imports inside
-    `BloombergJob.run_job` are what lets a patch reach the job: each name is bound off the package
+    `BloombergJob.run` are what lets a patch reach the job: each name is bound off the package
     when the WORKER runs. Returns the terminal, `fetched` on it the definitions the fetch was
     handed."""
     import derivus_bloomberg
