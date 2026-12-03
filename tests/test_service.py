@@ -1572,6 +1572,28 @@ def test_a_two_way_ticks_beside_the_mid_and_a_moved_pillar_still_refuses(book):
     assert book.read_bytes() == before
 
 
+def test_a_tick_says_written_where_it_writes_and_only_there(book):
+    """A tick's `written` is the write: one moving nothing answers `written: false` with the file
+    untouched, and a quote block installed with the bootstrap deferred lands and answers `written:
+    true`.
+
+    Killing mutation: the route answering `market_edit`'s own `written`, whose branch for a tick
+    that bootstraps nothing states `True`, so `{}` says it wrote what it did not.
+    """
+    before = book.read_bytes()
+    empty = CLIENT.post('/book/market', json={}).json()
+
+    assert (empty['written'], empty['installed'], empty['updated']) == (False, [], [])
+    assert book.read_bytes() == before
+
+    deferred = CLIENT.post('/book/market', content=dump({'quotes': fx_vol_quotes(),
+                                                         'bootstrap': 'No'}), headers=JSON).json()
+    on_disk = json.loads(book.read_text())['Calc']['MergeMarketData']['ExplicitMarketData']
+
+    assert (deferred['written'], deferred['installed']) == (True, ['FXVolPrices.USD.ZAR'])
+    assert 'FXVolPrices.USD.ZAR' in on_disk['Market Prices']
+
+
 def test_a_market_values_patch_reaches_the_file_and_a_structural_one_is_refused(book):
     """A spot tick lands in the file through the engine's own values seam; a structural key, a
     mistyped value and a name the market does not hold are refused by the engine's own raise, each

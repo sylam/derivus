@@ -6275,8 +6275,10 @@ def book_market(request: dict):
     live = live_book()
 
     def edit(document, etag):
-        return market_edit(document, request.get('quotes', {}), request.get('patch', {}),
-                           request.get('bootstrap'), retire=request.get('retire', ()))
+        # what was written is the write: `curve_edit` reads the edit's own `written` as unrefused
+        write, outcome = market_edit(document, request.get('quotes', {}), request.get(
+            'patch', {}), request.get('bootstrap'), retire=request.get('retire', ()))
+        return write, dict(outcome, written=write)
 
     with refusals():
         return live.mutate(edit)
