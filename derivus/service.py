@@ -622,7 +622,7 @@ class Book:
         self.parses = utils.LRUCache(4)
         # the market a document prices on by `market_key`, pickled as the parses are, what netting
         # sets' terms read in it (`terms_read`) by its `market_stamp` and the terms, and who
-        # supplies the factors failed runs wanted (`suppliers`) by that stamp and the vocabulary's
+        # supplies the factors failed runs wanted (`suppliers`) by its key and the vocabulary's
         self.markets, self.sets, self.supplies = (utils.LRUCache(4) for _ in range(3))
         # what each read was last answered, `{read: (poll_key, answer)}`
         self.polls = {}
@@ -5731,13 +5731,13 @@ def moved_since(document, rows):
 
 def suppliers(document, factors):
     """`{factor: row}` - who supplies each of `factors` (`dependency_answer`), kept on the book
-    (`Book.supplies`) under the document's `market_stamp`, the `settled` stamps of the desk's
+    (`Book.supplies`) under the document's `market_key`, the `settled` stamps of the desk's
     vocabulary (`vocabulary_files`) and `factors`, so a read whose market and vocabulary stand
     still builds no market and reads neither file. Worked out afresh, and not kept, while either
     file is inside a tick of its last write."""
     files = [settled(path) for path in vocabulary_files()]
     key = None if None in files else content_hash(
-        {'market': market_stamp(document), 'files': files, 'factors': factors})
+        {'market': market_key(document), 'files': files, 'factors': factors})
     kept = BOOK.supplies.get(key) if key else None
     if kept is None:
         kept = {row['factor']: row for row in dependency_answer(document, [], factors)['factors']}

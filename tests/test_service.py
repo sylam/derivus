@@ -10350,6 +10350,39 @@ def test_the_market_read_is_kept_by_what_it_is_read_from(file_book):
     assert patched['market']['Price Factors']['FxRate.ZAR']['Spot'] == 19.0
 
 
+def test_who_supplies_a_failed_run_s_factor_is_kept_by_the_market_it_is_read_from(
+        tmp_path, monkeypatch):
+    """Who supplies the factor a failed run wanted reads the book's market and the desk's
+    vocabulary and nothing of the calculation, so the book's calculation restated as a credit run
+    in rand on another day reads it off the one entry of `Book.supplies` the valuation's read kept,
+    and says the same.
+
+    Killing mutation: the supply kept by the calculation too (`market_stamp`), which keeps the
+    credit run's read of it beside the valuation's.
+    """
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
+    book = xva_book(tmp_path, [netting_set('NS_G', 'CPTY_A', [dict(
+        VANILLA, Reference='OPT_G', Discount_Rate='GATE')])])
+    # the projection stamped past a tick, on no whole second, so the read is kept
+    stamp = time.time_ns() - 10 ** 10 + 1
+    try:
+        recalc()
+        os.utime(tmp_path / 'xva.json', ns=(stamp, stamp))
+        wanted = xva_rows()['NS_G']['missing']
+        assert wanted['factor'] == 'InterestRate.GATE', wanted
+        assert len(service.BOOK.supplies.entries) == 1
+
+        restated = json.loads(book.read_text())
+        restated['Calc']['Calculation'] = dict(
+            restated['Calc']['Calculation'], Object='CreditMonteCarlo', Currency='ZAR',
+            Base_Date={'.Timestamp': '2024-07-01'})
+        book.write_text(json.dumps(restated, indent=2), newline='\n')
+        assert xva_rows()['NS_G']['missing'] == wanted
+        assert len(service.BOOK.supplies.entries) == 1, 'a credit run read the supply anew'
+    finally:
+        service.BOOK = None
+
+
 # --------------------------------------------------------------------------------------------
 # a quote is FOR someone, and it is firm for a WINDOW
 # --------------------------------------------------------------------------------------------
