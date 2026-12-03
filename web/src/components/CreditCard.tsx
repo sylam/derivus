@@ -8,11 +8,15 @@ import {
 } from '../desk';
 import { actingSeat, heldBack, heldSpreads, marketOf, useApp, written } from '../state';
 import { formatNumber } from '../tokens';
-import { Gated } from './Desk';
+import { Gated, Term } from './Desk';
 import { Whose } from './Whose';
 
 /** Prefix identifying a credit page id in the Curves navigator. */
 export const CREDIT = 'credit:';
+
+/** A label of a field of the credit quotes block, read as that field. */
+const QuotesField = ({ name, children }: { name: string; children: string }) => (
+  <Term of={{ store: 'MarketPrices', type: SURVIVAL_QUOTES, name }}>{children}</Term>);
 
 const HOLDS = {
   record: 'On this desk a curve is written for an entity the record declares, by a seat holding '
@@ -38,8 +42,11 @@ export function HeldCurve({ id }: { id: string }) {
   }
   return (
     <>
-      <div className="hint">Its quotes, struck in {held.currency} and discounting on{' '}
-        {held.discount_rate}, at a recovery of {formatNumber(100 * held.recovery, 'percent')}:</div>
+      <div className="hint">Its quotes,{' '}
+        <QuotesField name="Currency">struck in</QuotesField> {held.currency} and{' '}
+        <QuotesField name="Discount_Rate">discounting on</QuotesField> {held.discount_rate}, at
+        a <QuotesField name="Recovery_Rate">recovery</QuotesField> of{' '}
+        {formatNumber(100 * held.recovery, 'percent')}:</div>
       <table className="data">
         <thead><tr><th>Tenor</th><th className="n">Quote</th><th>As</th></tr></thead>
         <tbody>
@@ -135,7 +142,7 @@ export function CreditCard({ id, title, recording }: {
           </div>
         )}
         <div className="statusrow">
-          <span>recovery</span>
+          <span><QuotesField name="Recovery_Rate">recovery</QuotesField></span>
           <input value={form.recovery} inputMode="decimal"
                  onChange={(event) => edit({ recovery: event.target.value })} />
           <span className="hint">the quotes' convention is {
@@ -143,11 +150,11 @@ export function CreditCard({ id, title, recording }: {
           {refusal('recovery')}
         </div>
         <div className="statusrow">
-          <span>struck in</span>
+          <span><QuotesField name="Currency">struck in</QuotesField></span>
           <FactorPick field="Currency" value={form.currency} blank="a currency"
                       onPick={(currency) => edit({ currency })} />
           {refusal('currency')}
-          <span>discounting on</span>
+          <span><QuotesField name="Discount_Rate">discounting on</QuotesField></span>
           <FactorPick field="Discount_Rate" value={form.discount_rate} blank="a curve"
                       onPick={(discount_rate) => edit({ discount_rate })} />
           {refusal('discount_rate')}
@@ -189,7 +196,8 @@ export function CreditCard({ id, title, recording }: {
         )}
         <div className="statusrow">
           <button className="primary" onClick={() => void write()} disabled={saving}>
-            write {SURVIVAL}.{request.counterparty || '…'}
+            <Term of={{ act: 'survival_curve' }}>
+              write {SURVIVAL}.{request.counterparty || '…'}</Term>
           </button>
           {recording && actingSeat(state) && <span className="hint">as {actingSeat(state)}</span>}
           {saving && <span className="chip running">writing</span>}

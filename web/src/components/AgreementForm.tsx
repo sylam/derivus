@@ -8,7 +8,7 @@ import type { Agreement, Entity } from '../positions';
 import { clearsNone, useApp } from '../state';
 import { COLLATERAL, onPaper, statedOnly, termsMoved } from '../tokens';
 import type { Schema, SettlementState } from '../types';
-import { Gated } from './Desk';
+import { Gated, Term } from './Desk';
 import { DealPanels } from './FieldView';
 
 /** Declaration outcome: where it landed or the service's refusal sentence. */
@@ -74,7 +74,8 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
         <input placeholder="kind (ISDA 2002 with CSA)" value={named.kind}
                onChange={(event) => setNamed({ ...named, kind: event.target.value })} />
         <button className="ghost" onClick={declare}>
-          {held ? 'restate the agreement' : 'declare the agreement'}
+          <Term of={{ act: 'agreement_declared' }}>
+            {held ? 'restate the agreement' : 'declare the agreement'}</Term>
         </button>
       </div>
       {held && (
@@ -88,8 +89,9 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
       {said && <div className={said.refused ? 'error-box' : 'hint'}>{said.text}</div>}
       {unstated.fields.length + unstated.collateral_columns.length > 0 && (
         <div className="note">Paper states no {words(unstated.fields)}, nor a collateral row's{' '}
-          {words(unstated.collateral_columns)}: those are settlement state, which the record holds
-          from each collateral settlement the Back Office files.</div>
+          {words(unstated.collateral_columns)}: those are{' '}
+          <Term of={{ answer: 'AgreementsView', name: 'settlement_state' }}>settlement state</Term>,
+          which the record holds from each collateral settlement the Back Office files.</div>
       )}
       <AgreementTerms schema={schema} terms={terms} unstated={unstated} onChange={setTerms} />
       </Gated>

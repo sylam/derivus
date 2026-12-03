@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { declareEntity, failure } from '../api';
 import { entityText } from '../desk';
 import { openClient } from '../client';
-import { Gated } from '../components/Desk';
+import { Gated, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import { type Agreement, type Entity, NO_PAPER, noPaper } from '../positions';
 import { clearsNone, opened, spineOf, standing, useApp } from '../state';
@@ -35,7 +35,8 @@ export function PaperView() {
       <div className="panel">
         {paper.error && <div className="error-box">{paper.error}</div>}
         <section className="card">
-          <h3>Legal entities ({paper.entities.length})</h3>
+          <h3><Term of={{ answer: 'EntitiesView', name: 'entities' }}>Legal entities</Term>{' '}
+            ({paper.entities.length})</h3>
           <div className="tablewrap">
             <table className="data">
               <tbody>
@@ -43,7 +44,9 @@ export function PaperView() {
                   <tr key={row.entity} className={picked === row.entity ? 'selected' : ''}>
                     <td className="mono">{row.entity}</td>
                     <td>{row.name}</td>
-                    <td>{row.parent ? `under ${named(row.parent)}` : ''}</td>
+                    <td>{row.parent && <>
+                      <Term of={{ answer: 'Entity', name: 'parent' }}>under</Term>
+                      {' '}{named(row.parent)}</>}</td>
                     <td><button className="ghost" onClick={() => openClient(dispatch, row.entity)}>
                       open its page</button></td>
                   </tr>
@@ -54,7 +57,8 @@ export function PaperView() {
           <EntityForm entities={paper.entities} />
         </section>
         <section className="card">
-          <h3>Agreements ({paper.agreements.length})</h3>
+          <h3><Term of={{ answer: 'AgreementsView', name: 'agreements' }}>Agreements</Term>{' '}
+            ({paper.agreements.length})</h3>
           {paper.agreements.map((row) => {
             const { path, moved } = standing(state.doc, state.record.reconcile, row);
             return (
@@ -75,12 +79,12 @@ export function PaperView() {
                       opened(dispatch, state.doc, path);
                     }}>open its set</button>
                   )}
-                  {!hold && (
+                  <Gated hold={hold}>
                     <button className="ghost" onClick={(event) => {
                       event.preventDefault();
                       setAmending({ from: row, at: Date.now() });
-                    }}>amend</button>
-                  )}
+                    }}><Term of={{ act: 'agreement_declared' }}>amend</Term></button>
+                  </Gated>
                 </summary>
                 <AgreementTerms schema={schema} terms={row.terms} unstated={paper.unstated}
                                 bare={!row.collateralized} />
@@ -127,7 +131,8 @@ function EntityForm({ entities }: { entities: Entity[] }) {
           <option key={row.entity} value={row.entity}>{entityText(entities, row.entity)}</option>
         ))}
       </select>
-      <button className="ghost" onClick={declare}>declare the entity</button>
+      <button className="ghost" onClick={declare}>
+        <Term of={{ act: 'entity_declared' }}>declare the entity</Term></button>
       {said && <span className={said.refused ? 'refusal' : 'hint'}>{said.text}</span>}
     </div></Gated>
   );

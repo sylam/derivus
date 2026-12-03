@@ -5,7 +5,7 @@ import {
 } from '../blotter';
 import {
   CLIENT, RUNS, agreementsOf, fundedAt, heldUnder, readiness, ready, termsReading, touching,
-  type Held, type Line, type Term,
+  type Held, type Line, type Term as TermRead,
 } from '../client';
 import { EmptyState } from '../components/EmptyState';
 import { Navigator } from '../components/Navigator';
@@ -16,15 +16,15 @@ import {
   positionName, statusText, type Agreement, type Entity, type Position,
 } from '../positions';
 import {
-  bookRisk, heldSpreads, marketOf, opened, readAs, riskNow, standing, unread, useApp,
-  useRecordRows,
+  bookRisk, clearsNone, heldBack, heldSpreads, marketOf, opened, readAs, riskNow, standing,
+  unread, useApp, useRecordRows, type Act,
 } from '../state';
 import { formatNumber } from '../tokens';
 import { markOf, markShown, markText, noMark } from '../trade';
 import type { ActivityRow, Market, Schema, SettlementState } from '../types';
 import { AgreementForm } from '../components/AgreementForm';
 import { CreditCard, HeldCurve } from '../components/CreditCard';
-import { Amount, Back, TradeCells } from '../components/Desk';
+import { Amount, Back, Gated, Term, TradeCells } from '../components/Desk';
 import { RecordRow } from '../components/Record';
 import { CreditTable, useCredit } from './XvaView';
 
@@ -91,9 +91,13 @@ export function ClientView() {
   );
 }
 
-/** What a fix opens: Paper for an entity, Paper's agreement form, the Curves tab's credit form. */
-const FIXES = { entity: 'declare it on Paper', agreement: 'declare an agreement',
-                curve: 'state the curve' };
+/** What a fix opens - Paper for an entity, Paper's agreement form, the Curves tab's credit form -
+ * and the act that form files. */
+const FIXES: Record<NonNullable<Line['fix']>, [string, Act]> = {
+  entity: ['declare it on Paper', 'entity_declared'],
+  agreement: ['declare an agreement', 'agreement_declared'],
+  curve: ['state the curve', 'survival_curve'],
+};
 
 function ClientPage({ id, lines, own, reads, rows, market, schema }: {
   id: string; lines: Line[]; own: Agreement[]; reads: Reads; rows: Map<string, BlotterRow>;
@@ -115,6 +119,12 @@ function ClientPage({ id, lines, own, reads, rows, market, schema }: {
   const onPaper = () => opened(dispatch, state.doc, null, id);
   const fix = (line: Line) => (line.fix === 'entity' ? onPaper()
     : setForm(line.fix === 'curve' ? { curve: true } : { agreement: { entity: id } }));
+  // a fix is held as the form it opens is held
+  const holds = {
+    entity: clearsNone(state, 'entity_declared', 'declare entities'),
+    agreement: clearsNone(state, 'agreement_declared', 'declare agreements'),
+    curve: heldBack(state, 'survival_curve'),
+  };
 
   return (
     <div className="clientpage">
@@ -122,9 +132,12 @@ function ClientPage({ id, lines, own, reads, rows, market, schema }: {
         <Back />
         <h2>{entity?.name ?? id}</h2>
         {entity && <span className="mono">{id}</span>}
-        {entity?.parent && <span className="hint">under {entityText(entities!, entity.parent)}</span>}
+        {entity?.parent && <span className="hint">
+          <Term of={{ answer: 'Entity', name: 'parent' }}>under</Term>{' '}
+          {entityText(entities!, entity.parent)}</span>}
         {below.length > 0 && (
-          <span className="hint">over {below.map((row) => entityText(entities!, row.entity)).join(', ')}</span>
+          <span className="hint"><Term of={{ answer: 'Entity', name: 'parent' }}>over</Term>{' '}
+            {below.map((row) => entityText(entities!, row.entity)).join(', ')}</span>
         )}
         {entity && <button className="ghost" onClick={onPaper}>open on Paper</button>}
       </div>
@@ -138,14 +151,22 @@ function ClientPage({ id, lines, own, reads, rows, market, schema }: {
           {lines.map((line, at) => (
             <li key={at} data-tone={line.tone}>
               {line.text}
-              {line.fix && <button className="ghost" onClick={() => fix(line)}>{FIXES[line.fix]}</button>}
+              {line.fix && (
+                <Gated hold={holds[line.fix]}>
+                  <button className="ghost" onClick={() => fix(line)}>
+                    <Term of={{ act: FIXES[line.fix][1] }}>{FIXES[line.fix][0]}</Term></button>
+                </Gated>
+              )}
             </li>
           ))}
         </ul>
       </section>
 
       <section className="card">
-        <h3>{entities ? `Agreements (${own.length})` : `Netting sets naming ${id} (${own.length})`}</h3>
+        <h3>{entities
+          ? <Term of={{ answer: 'AgreementsView', name: 'agreements' }}>Agreements</Term>
+          : <><Term of={{ answer: 'XvaRow', name: 'counterparty' }}>Netting sets naming</Term>
+            {' '}{id}</>} ({own.length})</h3>
         {!entities && (
           <div className="note">This desk keeps no record: a netting set's own terms are the
             agreement, and they are amended on the set in the Portfolio.</div>
@@ -155,7 +176,7 @@ function ClientPage({ id, lines, own, reads, rows, market, schema }: {
             form here, with {id} chosen.</div>
         )}
         {own.map((row) => (
-          <AgreementCard key={row.agreement} agreement={row} schema={schema}
+          <AgreementCard key={row.agreement} agreement={row} schema={schema} hold={holds.agreement}
                          amend={entities ? () => setForm({ agreement: row }) : undefined} />
         ))}
       </section>
@@ -193,9 +214,9 @@ function ClientPage({ id, lines, own, reads, rows, market, schema }: {
 /** An agreement as a credit officer says a CSA, every term off the netting set's declaration: the
  * collateral - whether it is held, never which way it moves, which no term read here says - then
  * each term with the currency or unit its description names, a term at its convention marked so
- * and the rest of those folded away. */
-function AgreementCard({ agreement, schema, amend }: {
-  agreement: Agreement; schema: Schema; amend?: () => void;
+ * and the rest of those folded away; `amend` held where the seat may not restate it (`hold`). */
+function AgreementCard({ agreement, schema, amend, hold }: {
+  agreement: Agreement; schema: Schema; amend?: () => void; hold: string | null;
 }) {
   const { state, dispatch } = useApp();
   const read = termsReading(agreement, schema);
@@ -213,29 +234,39 @@ function AgreementCard({ agreement, schema, amend }: {
         {path !== null && (
           <button className="ghost" onClick={() => opened(dispatch, state.doc, path)}>open its set</button>
         )}
-        {amend && <button className="ghost" onClick={amend}>amend</button>}
+        {amend && (
+          <Gated hold={hold}>
+            <button className="ghost" onClick={amend}>
+              <Term of={{ act: 'agreement_declared' }}>amend</Term></button>
+          </Gated>
+        )}
       </div>
       <div className="csa">
-        {agreement.collateralized ? 'Collateralised' : 'Not collateralised'}
-        {agreement.collateralized && read.currency && `, every collateral amount in ${read.currency}`}.
+        <Term of={{ answer: 'Agreement', name: 'collateralized' }}>
+          {agreement.collateralized ? 'Collateralised' : 'Not collateralised'}</Term>
+        {agreement.collateralized && read.currency && <>,{' '}
+          <Term of={{ answer: 'Agreement', name: 'balance_currency' }}>every collateral amount
+            in</Term> {read.currency}</>}.
       </div>
-      <Terms terms={read.terms} />
+      <Terms terms={read.terms} type={String(agreement.terms.Object)} />
       {read.conventions.length > 0 && (
         <details className="fold">
           <summary>{plural(read.conventions.length, 'more term')} at {
             read.conventions.length === 1 ? 'its convention' : 'their conventions'}</summary>
-          <Terms terms={read.conventions} />
+          <Terms terms={read.conventions} type={String(agreement.terms.Object)} />
         </details>
       )}
     </div>
   );
 }
 
-function Terms({ terms }: { terms: Term[] }) {
+/** Each term in its declaration's words, a field of the agreement's `type` read as a field. */
+function Terms({ terms, type }: { terms: TermRead[]; type: string }) {
   return (
     <div className="fields">
       {terms.map((term) => [
-        <div key={`${term.key}k`} className="k" title={term.key}>{term.words}</div>,
+        <div key={`${term.key}k`} className="k" title={term.key}>
+          <Term of={{ store: 'Instrument', type, name: term.key }}>{term.words}</Term></div>,
         <div key={`${term.key}v`} className={`v${term.convention ? ' convention' : ''}`}>
           {term.value}{term.unit && ` ${term.unit}`}
           {term.convention && <span className="hint">its convention</span>}
@@ -247,12 +278,16 @@ function Terms({ terms }: { terms: Term[] }) {
 
 /** The client's credit curve as its quotes state it, read as the Curves tab reads it. */
 function CurveRead({ id, restate }: { id: string; restate: () => void }) {
-  const held = heldSpreads(useApp().state, `${SURVIVAL}.${id}`);
+  const { state } = useApp();
+  const held = heldSpreads(state, `${SURVIVAL}.${id}`);
   return (
     <section className="card credit">
       <h3>Credit curve — {SURVIVAL}.{id}</h3>
       <HeldCurve id={id} />
-      <div><button className="ghost" onClick={restate}>{held ? 'restate it' : 'state it'}</button></div>
+      <div><Gated hold={heldBack(state, 'survival_curve')}>
+        <button className="ghost" onClick={restate}>
+          <Term of={{ act: 'survival_curve' }}>{held ? 'restate it' : 'state it'}</Term></button>
+      </Gated></div>
     </section>
   );
 }
@@ -287,7 +322,8 @@ function OnBook({ own, reads, rows, market, schema }: {
               <span>{plural(trades.length - closed, 'trade')} on
                 {closed ? `, ${closed} closed` : ''}</span>
               <span>
-                {mark ? <>marked <b>{markText(mark.value, risk!.currency)}</b>, read {stampText(risk!.as_of)}</>
+                {mark ? <><Term of={{ answer: 'DealMark', name: 'value' }}>marked</Term>{' '}
+                  <b>{markText(mark.value, risk!.currency)}</b>, read {stampText(risk!.as_of)}</>
                   : `no mark${reads.risk.joiner}${noMark(reads.risk, mark, false, path === null
                     ? 'nothing is booked under it' : 'the risk names no row for its set')}`}
               </span>
@@ -297,13 +333,18 @@ function OnBook({ own, reads, rows, market, schema }: {
                 <table className="data desk blotter">
                   <thead>
                     <tr>
-                      <th>Reference</th><th>Type</th><th>Desk side</th><th>On</th>
+                      <th><Term of={{ answer: 'DealMark', name: 'reference' }}>Reference</Term></th>
+                      <th>Type</th><th>Desk side</th><th>On</th>
                       <th className="n">Amount</th><th>Ccy</th><th className="n">Strike</th>
                       <th className="n">Barrier</th><th>Terms</th><th>Expiry</th>
-                      {reads.positions && <><th className="n">Qty</th><th>Status</th></>}
-                      <th className="n"
-                          title="the trade's own mark, positive is worth that much to the desk">
-                        {MARKED}{risk?.currency ? ` (${risk.currency})` : ''}</th>
+                      {reads.positions && <>
+                        <th className="n">
+                          <Term of={{ answer: 'Position', name: 'quantity' }}>Qty</Term></th>
+                        <th><Term of={{ answer: 'Position', name: 'status' }}>Status</Term></th></>}
+                      <th className="n">
+                        <Term of={{ answer: reads.positions ? 'PositionMark' : 'DealMark',
+                                    name: 'value' }}>{MARKED}</Term>
+                        {risk?.currency ? ` (${risk.currency})` : ''}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -337,7 +378,8 @@ function TradeRow({ trade, market, schema, recording, mark }: {
         <td className="ref">{positionName(position!)}</td>
         <td colSpan={9} className="hint">booked under this agreement and not in the book file under
           its set, so nothing prices it</td>
-        <td className="n">{formatNumber(position!.quantity)}</td><td>{statusText([position!])}</td>
+        <td className="n">{formatNumber(position!.quantity)}</td>
+        <td><Term of={{ answer: 'Position', name: 'status' }}>{statusText([position!])}</Term></td>
         <td />
       </tr>
     );
@@ -356,7 +398,8 @@ function TradeRow({ trade, market, schema, recording, mark }: {
         <>
           <td className="n">{closed ? '0' : formatNumber(position!.quantity)}</td>
           <td title={closed ? 'the record holds nothing of it' : undefined}>
-            {closed ? 'closed' : statusText([position!])}</td>
+            {closed ? 'closed' : <Term of={{ answer: 'Position', name: 'status' }}>
+              {statusText([position!])}</Term>}</td>
         </>
       )}
       <Amount value={mark ?? null} kind="money" />
@@ -376,7 +419,9 @@ function XvaRows({ id }: { id: string }) {
       {!credit ? !state.xva.error && <div className="hint">Reading the projection…</div> : (
         <>
           <CreditTable clients={[credit.client(id)]} reads={credit.reads} />
-          <div className="note">In this table {RUNS}. {fundedAt(credit.view.funding)}</div>
+          <div className="note">In this table {RUNS}.{' '}
+            <Term of={{ answer: 'XvaView', name: 'funding' }}>{fundedAt(credit.view.funding)}</Term>
+          </div>
         </>
       )}
     </section>

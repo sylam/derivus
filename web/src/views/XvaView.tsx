@@ -2,24 +2,30 @@ import { useState, type ReactNode } from 'react';
 import { getBookCollateral, getXvaProfile } from '../api';
 import { EXPORTS, rowsByPath, saveCsv, toRows } from '../blotter';
 import {
-  LIMIT_USAGE, RUNS, WRONG, actionFirst, actsOf, actsText, agreementsOf, bookedText, closeRead,
+  RUNS, WRONG, actionFirst, actsOf, actsText, agreementsOf, bookedText, closeRead,
   creditExport, creditLines, fundedAt, limitOf, openClient, overdueText, paperText, runSum,
   summed, unmarked, wrongWith, type CreditLine, type LimitRead, type Wrong,
 } from '../client';
 import { EmptyState } from '../components/EmptyState';
 import { TimeSeriesChart } from '../components/TimeSeriesChart';
 import {
-  OPEN_FILE, PLUS, SURVIVAL, ageOf, reportCurrency, entityText, lagsBook, offBook,
-  peaks, plural, replayRows, stampText, tableReading, valuationDay, xvaTotals, type Peak,
+  OPEN_FILE, SURVIVAL, ageOf, reportCurrency, entityText, lagsBook, offBook,
+  peaks, plural, replayRows, stampText, valuationDay, xvaTotals, type Peak,
 } from '../desk';
 import {
-  bookRisk, clockOf, heldSpreads, marketOf, nothingWrong, spineOf, unread, useApp, useRead,
+  bookRisk, clockOf, heldSpreads, nothingWrong, spineOf, unread, useApp, useRead, type TermOf,
 } from '../state';
 import { formatNumber } from '../tokens';
-import { Amount, LimitLine, Money, OnStrip } from '../components/Desk';
+import { Amount, LimitLine, Money, OnStrip, Term } from '../components/Desk';
 
 /** What a cell says of a done run whose row keeps no peaks. */
 const UNKEPT = 'this row was filed before rows kept a run\'s peaks: a recalc keeps them';
+
+/** The declared key each kind of wrong is read off, none where no answer declares it. */
+const WRONG_OF: Partial<Record<Wrong['kind'], TermOf>> = {
+  failed: { answer: 'XvaRow', name: 'status' }, unrun: { answer: 'XvaRow', name: 'status' },
+  pending: { answer: 'Position', name: 'pending' },
+};
 
 /** A client as the screen holds it: its lines, what is wrong under them, its sums, and the credit
  * limit declared on it. */
@@ -82,9 +88,12 @@ export function XvaView() {
     <div className="main">
       <div className="panel">
         <OnStrip
-          computed={<>{RUNS}; the value to the desk
+          computed={<>{RUNS}; <Term of={{ answer: 'DealMark', name: 'value' }}>the value to the
+            desk</Term>
             {risk.data ? <> read {stampText(risk.data.as_of)}</> : ' unread'}
-            {recording && <>; collateral{collateral.data ? ' on the ' : ': '}{marked()}</>}</>}
+            {recording && <>;{' '}
+              <Term of={{ answer: 'CollateralView', name: 'date' }}>collateral</Term>
+              {collateral.data ? ' on the ' : ': '}{marked()}</>}</>}
           currency={currency} lagging={lagsBook(xva.clock, clock)} loading={xva.loading}
         />
         {risk.error && (
@@ -107,11 +116,15 @@ export function XvaView() {
           )}
           <span className="spacer" />
           <span className="hint">
-            {plural(clients.length, 'client')} · value to the desk <b>{amount(summed(
-              clients.map((client) => client.value)))}</b> {currency} · after collateral{' '}
+            {plural(clients.length, 'client')} ·{' '}
+            <Term of={{ answer: 'DealMark', name: 'value' }}>value to the desk</Term>{' '}
+            <b>{amount(summed(clients.map((client) => client.value)))}</b> {currency} ·{' '}
+            <Term of={{ answer: 'XvaRow', name: 'after_collateral' }}>after collateral</Term>{' '}
             <b>{amount(after.value)}</b> {after.currency ?? ''}
             {xvaTotals(view).sums.map((sum) => (
-              <span key={sum.currency ?? ''}> · CVA over the {sum.counted} run{' '}
+              <span key={sum.currency ?? ''}>
+                {' '}· <Term of={{ answer: 'XvaRow', name: 'cva' }}>CVA</Term>
+                {' '}over the {sum.counted} run{' '}
                 <b>{formatNumber(sum.cva, 'money')}</b>{' '}
                 {sum.currency ?? '(currency unknown)'}</span>
             ))}
@@ -129,8 +142,8 @@ export function XvaView() {
             + 'waiting on a second seat, and those booked under a set since its run, off the record.'
             : "This desk keeps no record: collateral is what each set's terms state it holds, no "
               + 'call is worked and no trade waits on a second seat.'}
-          <div>{fundedAt(view.funding)}</div>
-          {view.limits.length > 0 && <div>{LIMIT_USAGE}</div>}
+          <div>
+            <Term of={{ answer: 'XvaView', name: 'funding' }}>{fundedAt(view.funding)}</Term></div>
         </div>
 
         <CreditTable clients={clients} reads={reads} />
@@ -202,18 +215,27 @@ export function CreditTable({ clients, reads }: { clients: Client[]; reads: Read
       <table className="data desk xva credit">
         <thead>
           <tr>
-            <th>Client<div className="sub">its sets beneath it</div></th>
+            <th><Term of={{ answer: 'XvaRow', name: 'counterparty' }}>Client</Term>
+              <div className="sub">its sets beneath it</div></th>
             <th className="n">Spread<div className="sub">bp, its curve's first tenor</div></th>
-            <th>Paper<div className="sub">by the agreement's terms</div></th>
+            <th><Term of={{ answer: reads.recording ? 'Agreement' : 'XvaRow',
+                            name: 'collateralized' }}>Paper</Term></th>
             <th className="n">Trades<div className="sub">on · waiting on a second seat</div></th>
-            <th className="n">Value to the desk<div className="sub">{reads.currency} now · + the client owes</div></th>
-            <th className="n">Collateral held<div className="sub">{reads.heldOn}</div></th>
-            <th className="n">After collateral<div className="sub">run currency · its first day</div></th>
-            <th className="n">Peak EE<div className="sub">run currency · its day</div></th>
-            <th className="n">Peak PFE<div className="sub">its percentile · its day</div></th>
-            <th className="n">CVA<div className="sub">{PLUS.CVA}</div></th>
-            <th className="n">FVA<div className="sub">{PLUS.FVA}</div></th>
-            <th>Run<div className="sub">its age</div></th>
+            <th className="n">
+              <Term of={{ answer: 'DealMark', name: 'value' }}>Value to the desk</Term>
+              <div className="sub">{reads.currency} now</div></th>
+            <th className="n">
+              <Term of={reads.recording ? { answer: 'CollateralCall', name: 'balance' }
+                : { answer: 'XvaRow', name: 'held.balance' }}>Collateral held</Term>
+              <div className="sub">{reads.heldOn}</div></th>
+            <th className="n">
+              <Term of={{ answer: 'XvaRow', name: 'after_collateral' }}>After collateral</Term></th>
+            <th className="n"><Term of={{ answer: 'XvaRow', name: 'peaks' }}>Peak EE</Term></th>
+            <th className="n"><Term of={{ answer: 'XvaRow', name: 'peaks' }}>Peak PFE</Term></th>
+            <th className="n"><Term of={{ answer: 'XvaRow', name: 'cva' }}>CVA</Term></th>
+            <th className="n"><Term of={{ answer: 'XvaRow', name: 'fva' }}>FVA</Term></th>
+            <th><Term of={{ answer: 'XvaRow', name: 'as_of' }}>Run</Term>
+              <div className="sub">its age</div></th>
             <th />
           </tr>
         </thead>
@@ -267,7 +289,8 @@ function ClientRows({ client, reads, opened, onOpen }: {
               : <span className="hint">no agreement, nothing on</span>}</td>
             <td className="n">{own.reduce((sum, line) => sum + line.trades, 0)}
               {own.some((line) => line.pending) && <span className="badge pending">
-                {own.reduce((sum, line) => sum + line.pending, 0)} waiting</span>}</td>
+                {own.reduce((sum, line) => sum + line.pending, 0)}{' '}
+                <Term of={{ answer: 'Position', name: 'pending' }}>waiting</Term></span>}</td>
             <Amount value={client.value} absent={reads.riskError ?? 'a set is unread'} />
             {by}
             <Amount value={after.value} currency={after.currency}
@@ -298,7 +321,8 @@ function ClientRows({ client, reads, opened, onOpen }: {
         <tr key={line.reference} className={`node pick${line.run?.note ? ' muted' : ''}`}
             onClick={() => onOpen(line.reference)}>
           <td className="mono">{line.reference}
-            {line.run?.note && <span className="badge" title={line.run.note}>left the book</span>}</td>
+            {line.run?.note && <span className="badge" title={line.run.note}>
+              <Term of={{ answer: 'XvaRow', name: 'note' }}>left the book</Term></span>}</td>
           <td />
           <LineCells line={line} reads={reads} />
           {opener(line)}
@@ -310,7 +334,10 @@ function ClientRows({ client, reads, opened, onOpen }: {
             <ul className="facts">
               {client.wrong.map((wrong, at) => (
                 <li key={at} data-tone={wrong.kind === 'failed' || wrong.kind === 'unpapered' ? 'todo' : 'warn'}>
-                  <b>{WRONG[wrong.kind]}</b>{!one && <> under <span className="mono">{wrong.reference}</span></>}:
+                  <b>{WRONG_OF[wrong.kind]
+                    ? <Term of={WRONG_OF[wrong.kind]!}>{WRONG[wrong.kind]}</Term>
+                    : WRONG[wrong.kind]}</b>
+                  {!one && <> under <span className="mono">{wrong.reference}</span></>}:
                   {' '}{wrong.text} <span className="hint">— {wrong.who}</span>
                 </li>
               ))}
@@ -340,30 +367,41 @@ function LineCells({ line, reads }: { line: CreditLine; reads: Reads }) {
   const top = peaks(run?.peaks ?? null);
   const why = !run || run.status === 'never run' ? 'never run' : run.status === 'failed'
     ? 'run failed' : !run.peaks ? 'not kept' : 'no column';
+  // whether a set is collateralised is its agreement's on a desk that records, else its row's
+  const collateralOf = reads.recording && line.paper !== null ? 'Agreement' : 'XvaRow';
   const amount = (peak: Peak, day: string): ReactNode => (
     <div key={day}><Money value={peak.value} currency={run!.currency} kind="whole" />
       <div className="hint">{day}</div></div>);
   const peak = (values: ReactNode[]) => (
     <td className="n">{values.length ? values : (
-      <span className="hint" title={why === 'not kept' ? UNKEPT : undefined}>{why}</span>
+      <span className="hint" title={why === 'not kept' ? UNKEPT : undefined}>
+        <Term of={{ answer: 'XvaRow', name: run?.status === 'done' ? 'peaks' : 'status' }}>
+          {why}</Term>
+      </span>
     )}</td>);
   return (
     <>
       <td title={line.paper ?? undefined}>
         <span className={`chip${line.paper === null ? ' error' : line.collateralised ? ' on' : ''}`}>
-          {paperText(line)}</span></td>
+          {line.paper === null ? paperText(line) : (
+            <Term of={{ answer: collateralOf, name: 'collateralized' }}>{paperText(line)}</Term>
+          )}</span></td>
       <td className="n">{line.trades}
-        {line.pending > 0 && <span className="badge pending">{line.pending} waiting</span>}</td>
+        {line.pending > 0 && <span className="badge pending">{line.pending}{' '}
+          <Term of={{ answer: 'Position', name: 'pending' }}>waiting</Term></span>}</td>
       <Amount value={line.value} absent={reads.riskError ?? 'the risk marks top-level sets only'} />
       <td className="n">
-        {!line.collateralised ? <span className="hint">no CSA</span>
+        {!line.collateralised ? <span className="hint">
+          <Term of={{ answer: collateralOf, name: 'collateralized' }}>no CSA</Term></span>
           : call?.balance !== null && call?.balance !== undefined ? (
               <><Money value={call.balance} currency={call.currency} kind="whole" />
                 <div className={call.direction ? 'call' : 'hint'}>
+                  <Term of={reads.recording ? { answer: 'CollateralCall', name: 'call' }
+                    : { answer: 'XvaRow', name: 'held' }}>
                   {!reads.recording ? 'as its terms state'
                     : call.direction === 'call' ? `calls ${formatNumber(call.call!, 'whole')}`
                       : call.direction === 'post' ? `posts ${formatNumber(-call.call!, 'whole')}`
-                        : 'no call'}</div></>
+                        : 'no call'}</Term></div></>
             ) : <span className="hint" title={reads.collateralError ?? call?.unknown
               ?.map((row) => row.what).join('; ')}>{closeRead(undefined, reads.noClose)}</span>}
       </td>
@@ -376,11 +414,14 @@ function LineCells({ line, reads }: { line: CreditLine; reads: Reads }) {
       <Amount kind="money" value={run?.fva ?? null} currency={run?.currency ?? null}
               absent={run?.status === 'failed' ? 'its run failed' : 'no completed run'} />
       <td className={`age ${line.booked || run?.moved ? 'stale' : age?.tone ?? 'none'}`}
-          title={age?.title}>
-        {age ? age.text : 'no set booked'}
+          title={run?.as_of ? age?.title : undefined}>
+        {!age ? 'no set booked' : run?.as_of ? age.text
+          : <Term of={{ answer: 'XvaRow', name: 'status' }}>{age.text}</Term>}
         {!!line.booked && <div>{bookedText(line.booked)}</div>}
-        {run?.moved && <div title={run.moved}>the book has moved since</div>}
-        {run?.recalc && <span className="chip running">{run.recalc.status}</span>}
+        {run?.moved && <div title={run.moved}>
+          <Term of={{ answer: 'XvaRow', name: 'moved' }}>the book has moved since</Term></div>}
+        {run?.recalc && <span className="chip running">
+          <Term of={{ answer: 'XvaRow', name: 'recalc.status' }}>{run.recalc.status}</Term></span>}
       </td>
     </>
   );
@@ -390,25 +431,26 @@ function LineCells({ line, reads }: { line: CreditLine; reads: Reads }) {
  * and PFE as the run read them, net of the collateral its terms hold - or the service's sentence
  * for why there is none. */
 function Profiled({ line }: { line: CreditLine }) {
-  const { state } = useApp();
   const { run } = line;
   const read = useRead(run ? () => getXvaProfile(line.reference) : null,
                        [line.reference, run?.result_id, run?.as_of]);
   const page = read.data?.profile;
   return (
     <section className="card profile">
-      <h3>{line.reference} — {line.collateralised
-        ? 'collateralised: the exposure is net of the collateral its terms hold'
-        : 'uncollateralised'}{run?.as_of && <span className="hint"> · run {stampText(run.as_of)}</span>}</h3>
+      <h3>{line.reference} — <Term of={{ answer: 'XvaRow', name: 'collateralized' }}>
+        {line.collateralised ? 'collateralised' : 'uncollateralised'}</Term>
+        {run?.as_of && <span className="hint"> · <Term of={{ answer: 'XvaRow', name: 'as_of' }}>run
+        </Term> {stampText(run.as_of)}</span>}</h3>
       {run?.status === 'failed' && <div className="error-box">{run.error}</div>}
       {run?.moved && <div className="note">{run.moved}</div>}
       {page ? (
         <>
           <div className="tablenote">
-            <span>amounts in <b>{run?.currency}</b>, the run's report currency</span>
-            {tableReading('exposure_profile', page.columns, true, state.doc!, [],
-                          marketOf(state)).columns.map(([column, words]) => (
-              <span key={column}><b>{column}</b> {words}</span>
+            <span><Term of={{ answer: 'XvaRow', name: 'currency' }}>amounts in</Term>{' '}
+              <b>{run?.currency}</b></span>
+            {page.columns.map(String).map((column) => (
+              <b key={column}>
+                <Term of={{ answer: 'XvaProfile', name: 'profile.columns' }}>{column}</Term></b>
             ))}
           </div>
           <TimeSeriesChart page={page} />
