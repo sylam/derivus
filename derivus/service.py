@@ -5634,9 +5634,9 @@ def xva_view(document, _):
 #: where it priced the book of the same day before it moved, then where that cannot be told.
 MOVED_DAY = ('run on the book of {}, which now stands on {}: these numbers are not the book\'s as '
              'it stands, and a recalc prices the set on it')
-MOVED = ('the book has moved since this run - its market, its calculation, the trades under the '
-         'set or its collateral - so these numbers are not the book\'s as it stands, and a recalc '
-         'prices the set on it')
+MOVED_SINCE = ('the book has moved since this run - its market, its calculation, the trades under '
+               'the set or its collateral - so these numbers are not the book\'s as it stands, and '
+               'a recalc prices the set on it')
 MOVED_UNTOLD = ('whether the book has moved since this run is not known, the book as it stands '
                 'refusing a credit run: {}')
 
@@ -5645,7 +5645,7 @@ def moved_since(document, rows):
     """`{reference: sentence}` for each netting set `document` carries whose row among `rows`, the
     projection's, names a plan other than the one a recalc asked now would run (`book_xva`): the
     run's day where its profile's first day is not the book's (`MOVED_DAY`), and else that the book
-    has moved since (`MOVED`). A set with no row has nothing to say. Composed as the recalc
+    has moved since (`MOVED_SINCE`). A set with no row has nothing to say. Composed as the recalc
     composes it, over the book's official compile, and nothing runs; where that compile refuses,
     each row with a run says so in its words (`MOVED_UNTOLD`)."""
     if not rows:
@@ -5665,7 +5665,8 @@ def moved_since(document, rows):
                 xva_document(compiled, node, set_terms(deal)[0])):
             continue
         ran = ((row.get('profile') or {}).get('index') or [None])[0]
-        said[deal.get('Reference')] = MOVED_DAY.format(ran, day) if ran and ran != day else MOVED
+        said[deal.get('Reference')] = MOVED_DAY.format(ran, day) if ran and ran != day \
+            else MOVED_SINCE
     return said
 
 
