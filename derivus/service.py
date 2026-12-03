@@ -962,20 +962,15 @@ def lane_of(body):
 @app.post('/execute', summary='Submit a job, and get the id its numbers will be filed under')
 def execute(job: dict):
     """Submit a job - a document or a `plan_id` - optionally over a values `Patch`, a delta exactly
-    as `patch_market` takes it, and optionally in a declared `lane`.
+    as `patch_market` takes it, applied before the hashes are taken, in the `lane` it declares:
+    `telemetry | curiosity | standing`, `curiosity` where it declares none, inert without a spine
+    home.
 
-    The patch is applied BEFORE the hashes are taken, so `values_hash` describes what actually runs
-    and two clients patching to the same market get one execution. The answer is always
-    `{result_id, status}`, plus an `attested` block on the one path that can answer it here - a
-    standing run whose numbers this box had already computed. Otherwise the worker attests at
-    completion and the block arrives with the numbers at `/results/{result_id}`.
-
-    `lane` is `telemetry | curiosity | standing` and answers one question: will a fact cite these
-    numbers? Only standing appends anything; the default is curiosity. Without a spine home the
-    parameter is accepted and inert.
-
-    A STANDING run must post its DOCUMENT: an attestation carries the job the plan recompiles from
-    and `Context.save_json` is not a complete round trip, so a `plan_id` refuses with the remedy.
+    Answers `{result_id, status}`, plus `attested` on the one path that can answer it here - a
+    standing run whose numbers this box had already computed; otherwise the worker attests at
+    completion and the block arrives with the numbers at `/results/{result_id}`. A STANDING run
+    posts its DOCUMENT, the job its attestation carries, and one naming a `plan_id` - a parse,
+    which `Context.save_json` does not round-trip - refuses with the remedy.
     """
     return executed(job, book_name(job))
 
@@ -8639,13 +8634,9 @@ def book_solve(request: dict):
 
 
 def quote_dir():
-    """Where a pending trade waits for its approval: `DV_HOME/tmp`, which the first quote given
-    creates (`StructureJob`).
-
-    A quote is not a booking: `/book/structure` files the pending trade here under its `quote_id`
-    and `/book/quote` books it from here, so the two desks meet in a FILE - and the file stays
-    after the booking, being the audit trail of why the book carries what it carries.
-    """
+    """Where a pending trade waits for its acceptance: `DV_HOME/tmp`, which the first quote given
+    creates (`StructureJob`), each file staying after its booking as the trail of why the book
+    carries what it carries."""
     return os.path.join(dv_home(), 'tmp')
 
 
@@ -8690,11 +8681,9 @@ def unknown_quote(quote_id):
 
 
 def book_quote_pending(quote_id):
-    """The pending trade exactly as the runner filed it: the `quote` it answered with, the `deal`
-    that books it, `quoted_at` and any pins - the two hashes and the board's age, the values vector
-    itself kept apart under its hash (`pinned_values`). It stays after the approval, being the
-    audit trail of why the book carries what it carries, so this reads a quote given and a quote
-    booked alike. A file that will not read is refused by name."""
+    """The pending trade exactly as the runner filed it (`PendingQuote` less where it stands), a
+    quote given and a quote booked alike, the values vector its pins name kept apart under its hash
+    (`pinned_values`). A file that will not read is refused by name."""
     with open(pending_quote(quote_id), encoding='utf-8') as handle:
         try:
             return json.load(handle)
@@ -8857,14 +8846,10 @@ def book_quote_shown(quote_id: str, actor: str = None):
 
 @app.get('/book/quotes', summary='Every quote the desk has given, newest first')
 def book_quotes(actor: str = None):
-    """`{as_of, firm_seconds, policy_refused, quotes}` (`quote_read`) - one row per pending file
-    under `DV_HOME/tmp`, newest first: its `quote_id`, the `structure` and the `variation` it was
-    dealt as, the client's `netting_set`, the `net` in its `currency`, `quoted_at` and
-    `quoted_by`, the `portfolio` it books at, `accepted` and `booked` as the acceptance wrote them,
-    both null while it is only quoted, `booked` also naming the `reference` of the deal it booked,
-    which a path a node ahead of it moves does not - and where it stands at this read, `stands` and
-    `firm_until` (`quote_stands`). A file that will not read is its `quote_id` and the sentence why,
-    `unreadable`. `actor` is the seat reading, which is shown the quotes `quotes_shown` shows it."""
+    """`QuotesView` - one row per pending file, newest first, each where it stands at this read
+    (`quote_stands`) beside the read's own window (`quote_read`); a file that will not read is its
+    `quote_id` and the sentence why. `actor` is the seat reading, which is shown the quotes
+    `quotes_shown` shows it."""
     live, read, directory, shown = live_book(), quote_read(), quote_dir(), quotes_shown(actor)
     paths = [os.path.join(directory, name) for name in (
         os.listdir(directory) if os.path.isdir(directory) else ()) if name.endswith('.json')]
@@ -8964,15 +8949,10 @@ def firmness(pending, read):
 
 
 def board_age(document, quoted_at):
-    """How old the OLDEST stamped quote row of this book was at `quoted_at`, in seconds, or None
-    where no row carries a stamp.
-
-    The staleness a booking asks about is the BOARD's, so it is the oldest pillar rather than the
-    latest: a surface refreshed at one expiry and dead at another is as old as its deadest row. And
-    it is EVERY clock the board carries, quote rows and the surfaces a bootstrap wrote alike, which
-    is `schema.quote_stamps` - the one projection `values_hash` also takes the identity by, so a
-    book has an age for the same reason it has an identity.
-    """
+    """How old the board was at `quoted_at`, in seconds: its OLDEST clock - every one it carries,
+    quote rows and the surfaces a bootstrap wrote alike (`schema.quote_stamps`), the clocks
+    `values_hash` drops - or None where it carries none. A surface refreshed at one expiry and dead
+    at another is as old as its deadest row."""
     ages = [quote_age(structures.timestamp(stamp).isoformat(), quoted_at)
             for stamp in quote_stamps(market_of(document))]
     measured = [age for age in ages if age is not None]
