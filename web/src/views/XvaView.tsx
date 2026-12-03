@@ -9,7 +9,7 @@ import {
 import { EmptyState } from '../components/EmptyState';
 import { TimeSeriesChart } from '../components/TimeSeriesChart';
 import {
-  OPEN_FILE, SURVIVAL, ageOf, reportCurrency, entityText, lagsBook, offBook,
+  OPEN_FILE, SURVIVAL, ageOf, reportCurrency, entityText, lagsBook, offBook, pastDue,
   peaks, plural, replayRows, stampText, valuationDay, xvaTotals, type Peak,
 } from '../desk';
 import {
@@ -306,13 +306,18 @@ function ClientRows({ client, reads, opened, onOpen }: {
       {client.limit && (
         <tr className="limit"><td colSpan={13}><LimitLine read={client.limit} /></td></tr>
       )}
-      {lines.map((line) => {
-        const owed = line.run && overdueText(line.run.overdue);
-        return owed && (
-          <tr key={`overdue ${line.reference}`} className="limit">
-            <td colSpan={13} className={line.run?.overdue ? '' : 'hint'}>
-              {line.run?.overdue && <span className="chip error">overdue</span>}{' '}
-              {lines.length > 1 ? `${line.reference}: ` : ''}{owed}
+      {lines.map(({ reference, run }) => {
+        // a dash until the book's diary has compiled, nothing where nothing is overdue
+        const overdue = run?.overdue;
+        const owed = overdue && overdueText(overdue.amounts);
+        return run && (owed || overdue === null) && (
+          <tr key={`overdue ${reference}`} className="limit">
+            <td colSpan={13} className={owed ? '' : 'hint'}>
+              <span className={owed ? 'chip error' : undefined}>
+                <Term of={{ answer: 'XvaRow', name: 'overdue' }}>overdue</Term></span>{' '}
+              {lines.length > 1 ? `${reference}: ` : ''}{owed ?? '—'}
+              {overdue?.days != null && <>, <Term of={{ answer: 'XvaRow', name: 'overdue.days' }}>
+                the oldest</Term> {pastDue(overdue.days)}</>}
             </td>
           </tr>
         );

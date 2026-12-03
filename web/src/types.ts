@@ -615,11 +615,13 @@ export type SeatGrants = {
   sees: string[] | null;
 };
 
-/** `GET /book/close/check` - whether a close on `date` is legal, and the diary rows it waits on. */
+/** `GET /book/close/check` - whether a close on `date` is legal, the diary rows it waits on, and
+ * the payments and premiums due by it and not settled, which hold nothing. */
 export type CloseVerdict = {
   date: string; legal: boolean; due: number;
   outstanding: { kind: string; leg: string; due_date: string | null; instrument: string | null;
                  reason: string | null }[];
+  unsettled: { key: string | null; outstanding: number | null; age: number }[];
 };
 
 /** One agreement's call on a marked close, `GET /book/collateral`, every amount in its `currency`:

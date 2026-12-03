@@ -443,18 +443,12 @@ export function limitOf(id: string, limits: CreditLimit[]): LimitRead | undefine
   return entry && limitRead(entry, entry.clients.length - 1);
 }
 
-/** What a set's client owes the bank overdue, as its row states it (`XvaSet.overdue`): each
- * amount in its currency and the oldest age, said as shown beside the exposure and the limit and
- * added to neither; null where nothing is overdue, and where the service has not read it yet, the
- * sentence saying when it will. */
-export function overdueText(overdue: Overdue | null): string | null {
-  if (overdue === null) return "what the client owes the bank overdue is read once the book's "
-    + 'diary has compiled';
-  const owed = Object.entries(overdue.amounts).sort(([a], [b]) => a.localeCompare(b));
-  return owed.length && overdue.days !== null ? `owes the bank ${owed.map(([currency, amount]) =>
-    `${formatNumber(amount, 'money')} ${currency}`).join(', ')} overdue, the oldest ${
-    plural(overdue.days, 'day')} past due - shown beside the exposure and the limit, added to `
-    + 'neither' : null;
+/** The money a set's client owes the bank overdue (`XvaSet.overdue`), each amount in its
+ * currency, the currencies in order and never summed; null where nothing is. */
+export function overdueText(amounts: Overdue['amounts']): string | null {
+  const owed = Object.entries(amounts).sort(([a], [b]) => a.localeCompare(b));
+  return owed.length ? owed.map(([currency, amount]) =>
+    `${formatNumber(amount, 'money')} ${currency}`).join(', ') : null;
 }
 
 /** Who puts a failed run right, off the factor its row says it wanted (`XvaSet.missing`): the

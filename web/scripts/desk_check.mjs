@@ -978,19 +978,11 @@ check("a trade's cells read its side, what it is on, its amount then the currenc
         'n|', 'terms|'],
        ['|', '|USDZAR Call', 'n|'], 'n solved|18.25']);
 
-// --- paymentNotes
-const DUE = { kind: 'premium', what: 'X pays', key: 'k', lsn: null, since: '2024-06-28',
-              amount: -40000, currency: 'ZAR', agreement: 'CSA-1' };
-check('a payment the worklist lists says what it still owes and how long past due, and a hold '
-        + 'standing over it its reason and since when',
-      "the age read off the row's day by the web, which works out what the service states; the "
-        + "hold left off, which reads a payment the bank is holding as one it forgot; or a payment "
-        + 'due today called past due',
-      [desk.paymentNotes({ ...DUE, age: 2,
-                           held: { reason: 'the client disputes it', since: '2024-06-29' } }),
-       desk.paymentNotes({ ...DUE, age: 0 }), desk.paymentNotes({ ...DUE })],
-      [['-40,000 ZAR outstanding, 2 days past due',
-        'held since 2024-06-29: the client disputes it'],
-       ['-40,000 ZAR outstanding, due today'], []]);
+// --- pastDue
+check("money's age is said as the service states it, in days past due, and money due today is "
+        + 'not past due',
+      'a payment due today called past due; or one day said as days',
+      [desk.pastDue(2), desk.pastDue(1), desk.pastDue(0)],
+      ['2 days past due', '1 day past due', 'due today']);
 
 done();

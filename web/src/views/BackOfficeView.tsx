@@ -6,7 +6,7 @@ import { baseDateOf, rowsByPath, toRows, type BlotterRow } from '../blotter';
 import { paperLine } from '../client';
 import { Gated, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
-import { paymentNotes, stampText } from '../desk';
+import { pastDue, stampText } from '../desk';
 import { NO_PAPER } from '../positions';
 import { clientText, quoteAt, spreadText } from '../quote';
 import { noWork } from '../spine';
@@ -311,8 +311,16 @@ function Clearing({ list, act, row, day }: { list: List; act: Act; row: WorkRow;
   return (
     <tr>
       <td>
-        {row.held && <span className="chip error">held</span>} {row.what}
-        {paymentNotes(row).map((note) => <div key={note} className="hint">{note}</div>)}
+        {row.held && <span className="chip error">
+          <Term of={{ answer: 'WorkRow', name: 'held' }}>held</Term></span>} {row.what}
+        {typeof row.amount === 'number' && row.age !== undefined && (
+          <div className="hint">{formatNumber(row.amount, 'money')} {row.currency ?? ''}{' '}
+            <Term of={{ answer: 'WorkRow', name: 'amount' }}>outstanding</Term>,{' '}
+            <Term of={{ answer: 'WorkRow', name: 'age' }}>{pastDue(row.age)}</Term></div>)}
+        {row.held && (
+          <div className="hint">
+            <Term of={{ answer: 'WorkRow', name: 'held.since' }}>held since</Term>{' '}
+            {row.held.since}: {row.held.reason}</div>)}
         {row.unknown?.map((named) => <div key={named.what} className="hint">{named.what}</div>)}
       </td>
       <td className="mono" title={row.key}>{row.key.slice(0, 12)}</td>
@@ -384,7 +392,9 @@ function CloseCheck({ check }: { check: CloseVerdict }) {
             {check.outstanding.length}</>}
         </span>
         <span className="hint">{check.due}{' '}
-          <Term of={{ answer: 'CloseVerdict', name: 'due' }}>due by the day</Term></span>
+          <Term of={{ answer: 'CloseVerdict', name: 'due' }}>due by the day</Term>,{' '}
+          {check.unsettled.length}{' '}
+          <Term of={{ answer: 'CloseVerdict', name: 'unsettled' }}>unsettled</Term></span>
         <Gated hold={hold}>
           <button className="ghost" disabled={!check.legal || closing} onClick={close}>
             <Term of={{ act: 'official_close_declared' }}>declare the close</Term>
