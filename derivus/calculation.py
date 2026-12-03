@@ -29,7 +29,7 @@ import torch.multiprocessing as mp
 from queue import Empty
 from functools import partial, reduce
 
-from collections import namedtuple, defaultdict
+from collections import Counter, namedtuple, defaultdict
 from .riskfactors import construct_factor
 from .stochasticprocess import REVEAL_CONTINUOUS, SuppliedValuesModel, construct_process
 from .instruments import (Deal, barrier_monitoring_rows, get_fxrate_factor, get_survival_component,
@@ -397,12 +397,30 @@ class Calculation(object):
         """The block a run of `context` reads, each step over the last: its `runner_keys`, the
         job's `Calculation` block and `overrides` merged deeply - judged with every field a node
         holding children leaves unstated that its declarations require (`judged`, `Config.unstated`),
-        which every run passes before anything compiles; a leaf's, its compile skips and counts."""
+        which every run passes before anything compiles; a leaf's, its compile skips and counts. The
+        terms the book's deals state that the engine does not take are said once (`refused_terms`)."""
         block = context.deals['Calculation']
         params = dict(cls.runner_keys(block), **block)
         if overrides is not None:
             utils.update_dict(params, overrides)
+        cls.refused_terms(context)
         return cls.judged(params, context.unstated(holding=True))
+
+    @staticmethod
+    def refused_terms(context):
+        """Say in one line what the deals of `context` state that the engine does not take, which
+        validation refuses and a run prices as the engine reads it (`schema.refused_terms`): how
+        many deals, how many terms per type and field, and the deals by name where three or fewer."""
+        refused = schema.refused_terms(deal for deal in context.walk_deals() if isinstance(deal, Deal))
+        if refused:
+            # a term's field opens its sentence, a row's position dropped
+            counts = Counter('{}.{}'.format(deal.field['Object'], term.split(' ', 1)[0].rstrip(
+                ':').split('[')[0]) for deal, said in refused for term in said)
+            named = ' ({})'.format(', '.join(str(deal.field.get('Reference')) for deal, _ in refused))
+            logging.warning('{} deals state terms the engine does not take, run as it reads them: '
+                            '{}{}'.format(len(refused), ', '.join('{} {}'.format(*item) for item in
+                                                                  sorted(counts.items())),
+                                          named if len(refused) <= 3 else ''))
 
     @classmethod
     def run(cls, context, overrides=None):
@@ -1149,8 +1167,9 @@ class CreditMonteCarlo(Calculation):
                 description="The counterparty's survival curve, named as its price factor, whose "
                             'default probabilities and recovery rate the adjustment reads'),
               F('Bank', 'Text', default='',
-                description="The bank's own credit curve, which the unilateral adjustment does not "
-                            'read'),
+                description="The bank's own credit curve, accepted and not read: the adjustment "
+                            "is unilateral, with no weighting by the bank's survival and no "
+                            'benefit from its own default'),
               F('Deflate_Stochastically', 'Text', default='No', values=['Yes', 'No'],
                 description="Yes deflates each path's exposure along its own simulated discount "
                             "curve, which then needs a model; No deflates on today's curve"),
@@ -1177,8 +1196,9 @@ class CreditMonteCarlo(Calculation):
                 description="A survival curve the block adds to the run's market; each netting "
                             "set's own counterparty is what weights its exposure"),
               F('Bank', 'Text', default='',
-                description="The bank's own credit curve, which the funding adjustment does not "
-                            'read'),
+                description="The bank's own credit curve, accepted and not read: the adjustment "
+                            "is unilateral, the funding cost and benefit weighted by no survival "
+                            "of the bank's"),
               F('Risk_Free_Curve', 'Text', default='',
                 description='The curve the funding cost and benefit are spreads over, blank the '
                             'base currency\'s own; it has no part in the deflation'),
@@ -1191,10 +1211,10 @@ class CreditMonteCarlo(Calculation):
               F('Deflate_Stochastically', 'Text', default='No', values=['Yes', 'No'],
                 description="Yes deflates each path's exposure along its own simulated discount "
                             "curve, which then needs a model; No deflates on today's curve"),
-              F('Stochastic_Funding', 'Text', default='No', values=['Yes', 'No'],
-                description='Accepted and not read: the funding spreads follow '
-                            '`Deflate_Stochastically`, read along each path under Yes and off '
-                            "today's curves under No"),
+              F('Stochastic_Funding', 'Text', default='No', values=['No'],
+                description='Whether the funding spreads are read along each path, which the '
+                            'engine takes as No alone: they follow `Deflate_Stochastically`, along '
+                            "each path under Yes and off today's curves under No"),
               F('Gradient', 'Text', default='No', values=['Yes', 'No'],
                 description="Yes reports the adjustment's first derivatives to every market input "
                             'the run differentiates')],

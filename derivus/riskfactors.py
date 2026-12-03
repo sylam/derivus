@@ -813,12 +813,14 @@ class EquityPrice(Factor0D):
     risk_move = PERCENT
     fields = [
         F('Issuer', 'Text', default='',
-          description='The issuer the share belongs to, accepted and not read'),
+          description="The issuer the share belongs to, read by nothing, no share moving on "
+                      "its issuer's default"),
         F('Respect_Default', 'Text', default='Yes', values=['Yes', 'No'],
           description="Whether the share jumps on its issuer's default, accepted and not read"),
         F('Jump_Level', 'Percent', default=0.0,
-          description="The share's jump on default, as a percent of its price, accepted and not "
-                      'read'),
+          description="The share's jump on its issuer's default as a percent of its price, read "
+                      'by nothing: no share jumps on a default, so the exposure carries no '
+                      "wrong-way risk on the share"),
         F('Currency', 'Text', default='', description='The currency this factor is denominated in'),
         F('Interest_Rate', 'Text', default='', description='The equity repo curve, its currency\'s own where blank'),
         F('Spot', 'Float', default=0.0, bind='value',

@@ -295,7 +295,7 @@ printed mean at or above $h_jK$. Skipped by name: `Compo` under `LogVar2FJ`, `Qu
 without the `Correlation` factor, `LogVar2FJ` without its parameter factor, an equity with no model.
 
 - Logged and not refused: a threshold of zero or less is replaced by 1; a past fixing of 0 is priced as 0.
-- **Option_Type**, **Option_Style**, **Settlement_Style** and **Option_On_Forward** are accepted and not read.
+- **Option_Type**, **Option_Style** and **Settlement_Style** are accepted and not read; **Option_On_Forward** takes `No` alone.
 - Under `SpotModel: None` the trigger and put legs read different vol strips, one smile-less world per
   strike; the quanto adjustment reads one at-the-money pair at the expiry. Neither is measured against a
   joint smile model.
@@ -352,4 +352,4 @@ When $t\ge t_0$, the dividend payoff $H(t_0,t\wedge t_1)$ is calculated from **K
 and/or the simulated spot and forward prices along the current scenario path.
 
 Dividends are paid at the swaplet's payment date: the swaplet pays $\frac{AbH(t_0,t_1)}{S(t_0)^a}$ at $T$.
-**Dividend_Timing** `Continuous` is accepted and priced as `Terminal`.
+**Dividend_Timing** takes `Terminal` alone; a leg stating `Continuous` is refused by name.

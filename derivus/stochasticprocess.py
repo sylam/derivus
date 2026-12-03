@@ -887,8 +887,8 @@ class GBMAssetPriceTSModelImplied(StochasticProcess):
     factor_types = ('EquityPrice', 'FxRate')
     fields = [
         F('Risk_Premium', 'Curve', default=None,
-          description='A risk premium curve, declared and not read: no risk premium enters the '
-                      'simulation')
+          description='A risk premium curve, read by nothing: the implied model simulates '
+                      'risk-neutral drifts, so no real-world drift enters the exposure paths')
     ]
 
     def __init__(self, factor, param, implied_factor=None):
@@ -2182,9 +2182,9 @@ class PCAInterestRateModel(StochasticProcess):
           values=['Correlation', 'Covariance'],
           description='Whether the components came from the correlation or the covariance matrix, '
                       "kept for the calibration's record and not read"),
-        F('Distribution_Type', 'Text', default='Lognormal', values=['Lognormal', 'Normal'],
-          description="Kept for the calibration's record and not read: the model is lognormal "
-                      'whatever it says')
+        F('Distribution_Type', 'Text', default='Lognormal', values=['Lognormal'],
+          description='Whether the rates are simulated lognormal or normal, which the engine takes '
+                      'as Lognormal alone: the model simulates lognormal rates')
     ]
 
     def __init__(self, factor, param, implied_factor=None):
@@ -2350,7 +2350,7 @@ class PCAInterestRateCalibration(object):
         '',
         '| Field | Values | Effect |',
         '|---|---|---|',
-        '| `Distribution_Type` | `Lognormal`, `Normal` | Stamped only |',
+        '| `Distribution_Type` | `Lognormal` | Stamped only |',
         '| `Matrix_Type` | `Correlation`, `Covariance` | Stamped as `Princ_Comp_Source` only |',
         '| `Rate_Drift_Model` | `Drift_To_Forward`, `Drift_To_Blend` | Stamped; the process reads it |',
         '',
@@ -2367,8 +2367,9 @@ class PCAInterestRateCalibration(object):
         ])
     model_type = 'PCAInterestRateModel'
     fields = [
-        F('Distribution_Type', 'Text', values=['Lognormal', 'Normal'],
-          description='Whether the simulated rate is lognormal or normal'),
+        F('Distribution_Type', 'Text', values=['Lognormal'],
+          description='The distribution stamped on the model, which the engine takes as Lognormal '
+                      'alone: the model simulates lognormal rates'),
         F('Matrix_Type', 'Text', values=['Correlation', 'Covariance'],
           description='The matrix the principal components are taken of - written out as '
                       'Princ_Comp_Source'),

@@ -138,9 +138,9 @@ OPTION_STYLE = Group('OptionStyle', 'Exercise and settlement', [
     F('Settlement_Style', 'Text', default='Physical', values=['Physical', 'Cash'],
       description='Physical delivers the underlying on exercise and the diary asks the holder to '
                   "elect at expiry, Cash pays the option's value; the price is the same"),
-    F('Option_On_Forward', 'Text', default='No', values=['Yes', 'No'],
-      description='Whether the option is written on a forward rather than on spot; accepted and '
-                  'not read by any pricer')
+    F('Option_On_Forward', 'Text', default='No', values=['No'],
+      description='Whether the option is written on a forward rather than on spot, which the '
+                  'engine takes as No alone: every option is priced on spot')
 ])
 
 #: An FX option is exercised at expiry, the one style the FX pricers price; a section of its own
@@ -1578,9 +1578,9 @@ class NettingCollateralSet(Deal):
     fields = [ADMIN, own('NettingCollateralSet', [
         F('Agreement_Currency', 'Text', default='', factors=['FxRate'],
           description='Agreement currency, which every amount of the agreement is in'),
-        F('Apply_Closeout_When_Uncollateralized', 'Text', default='No', values=['Yes', 'No'],
-          description='Whether an uncollateralised set is read at a closeout as well; accepted and '
-                      'not built, only a collateralised set closes out'),
+        F('Apply_Closeout_When_Uncollateralized', 'Text', default='No', values=['No'],
+          description='Whether an uncollateralised set is read at a closeout as well, which the '
+                      'engine takes as No alone: only a collateralised set closes out'),
         F('Balance_Currency', 'Text', default='', factors=['FxRate'],
           description='Balance currency of the collateral, required where the set is collateralised'),
         F('Opening_Balance', 'Float', default=0.0,
@@ -1687,8 +1687,9 @@ class NettingCollateralSet(Deal):
                     description='Declared and not read, commodity collateral not being built and '
                                 "the set's own `Liquidation_Period` being the one a closeout "
                                 'reads')],
-                description='Commodities the collateral would be held in; accepted and not built, '
-                            'so no calculation reads these rows')],
+                description='Commodities the collateral would be held in, which the engine does '
+                            'not take: a set stating a row is refused, no calculation holding '
+                            'commodity collateral')],
           description='The assets collateral is held in, cash, bonds and shares, the balance being '
                       'cash in `Balance_Currency` where none is stated'),
         F('Collateral_Call_Frequency', 'Period', default='1D',
@@ -1697,9 +1698,9 @@ class NettingCollateralSet(Deal):
         F('Collateralized', 'Text', values=['True', 'False'],
           description='True margins the set under its credit support terms, False reports its '
                       'exposure as the uncollateralised net of its deals'),
-        F('Netted', 'Text', default='True', values=['True', 'False'],
-          description="Whether the set's deals net against each other; accepted and not built, "
-                      'every set netting its deals'),
+        F('Netted', 'Text', default='True', values=['True'],
+          description="Whether the set's deals net against each other, which the engine takes as "
+                      'True alone: every set nets its deals'),
         F('Credit_Support_Amounts', 'Container', default={}, parts=[
               F('Bank', 'Text', shown='',
                 description="Bank: the bank's own credit curve, which the set does not read"),
@@ -1760,8 +1761,9 @@ class NettingCollateralSet(Deal):
                       '`Agreement_Currency`, and the counterparty whose credit curve the set '
                       'reads'),
         F('Funding_Rate', 'Text', default='', factors=['InterestRate'],
-          description='A funding curve named for the whole set, which no calculation reads; the '
-                      "collateral adjustment funds at each cash row's own `Funding_Rate`"),
+          description='A funding curve named for the whole set, which the run loads and no '
+                      "calculation reads: the collateral adjustment funds at each cash row's own "
+                      '`Funding_Rate`'),
         F('Liquidation_Period', 'Integer', default=0,
           description='The calendar days from a defaulting counterparty\'s last call to the '
                       'closeout of its trades, over which the exposure moves unmargined, which '
@@ -1972,8 +1974,9 @@ class NettingCollateralSet(Deal):
         'The collateral portfolio may hold cash (**Amount** of a currency), equities (**Units** at the',
         'equity price) and fixed-coupon bonds (**Principal**, **Coupon_Rate** every **Coupon_Interval**',
         'to **Maturity** from the base date, valued on their **Discount_Rate**), so it is sensitive to',
-        'interest rates, FX and equity prices over the closeout period; **Commodity_Collateral** is',
-        'declared and not read. With none stated, the collateral is cash in the **Balance_Currency**.',
+        'interest rates, FX and equity prices over the closeout period; a set stating',
+        '**Commodity_Collateral** is refused by name. With none stated, the collateral is cash in the',
+        '**Balance_Currency**.',
         'The relative amounts of the assets are held constant, so each asset\'s share of the portfolio',
         'moves with its price; each amount is positive, and one of nothing or less is refused by name.',
         'The value of the portfolio is:',
@@ -2118,6 +2121,11 @@ class NettingCollateralSet(Deal):
             if row.get('Collateral_Rate') and not row.get('Funding_Rate'):
                 yield ('Collateral_Assets.Cash_Collateral[{}]: Collateral_Rate is set, so '
                        'Funding_Rate is required'.format(i))
+        # commodity collateral, which the engine does not take
+        commodities = (self.field.get('Collateral_Assets') or {}).get('Commodity_Collateral')
+        if isinstance(commodities, list) and commodities:
+            yield ('Collateral_Assets.Commodity_Collateral states {} rows, and the engine holds '
+                   'no commodity collateral'.format(len(commodities)))
 
     def meaningless(self):
         """Each term the set states that means nothing, in the one sentence `validate` names it in
@@ -3563,8 +3571,8 @@ class SwapInterestDeal(Deal):
     quoted = 'Swap_Rate'
     fields = [ADMIN, PRICING, FLOATING_INDEX, own('SwapInterestDeal', [
         F('Rate_Multiplier', 'Float', default=1.0,
-          description='A multiplier on the floating index, accepted and not read: the floating leg '
-                      'pays the index plus `Floating_Margin`'),
+          description='A multiplier on the floating index, which the engine takes as 1 alone: '
+                      'the floating leg pays the index plus `Floating_Margin`'),
         F('Known_Rates', 'DateList', default='null',
           parts=[
               F('Date', 'Date',
@@ -3591,8 +3599,8 @@ class SwapInterestDeal(Deal):
           description='Yes compounds the fixed coupons of periods sharing one payment date, No '
                       'adds them'),
         F('Rate_Constant', 'Percent', default=0.0,
-          description='A constant added to the floating rate, accepted and not read: the floating '
-                      'leg pays the index plus `Floating_Margin`'),
+          description='A constant added to the floating rate, which the engine takes as 0 alone: '
+                      'the floating leg pays the index plus `Floating_Margin`'),
         F('Compounding_Method', 'Text', default='None',
           values=['None', 'OIS', 'Include_Margin', 'Flat', 'Exclude_Margin'],
           description='How resets or periods paid on one date combine: `None` averages resets and '
@@ -3678,6 +3686,16 @@ class SwapInterestDeal(Deal):
         'An **Interest_Rate** curve in a currency other than **Currency** (a quanto swap) is not built:',
         'the deal is skipped. Booked over `Children`, its legs, it is their sum, revalued on their',
         'days, and builds no legs of its own.'])
+
+    def validate(self):
+        """A multiplier other than one or a constant other than zero on the floating rate, which
+        the engine does not take: the floating leg pays the index plus `Floating_Margin`."""
+        for key, honoured in (('Rate_Multiplier', 1.0), ('Rate_Constant', 0.0)):
+            # a value that is no number is its declaration's to name
+            value = self.field.get(key)
+            if isinstance(value, (int, float, utils.Scaled)) and float(value) != honoured:
+                yield ('{} is {}, and the engine takes {:g} alone: the floating leg pays the index '
+                       'plus Floating_Margin'.format(key, value, honoured))
 
     def reset(self, calendars):
         super(SwapInterestDeal, self).reset()
@@ -4236,16 +4254,21 @@ class YieldInflationCashflowListDeal(Deal):
               F('Months_Lag', 'Integer', shown=1,
                 description='How many months before each reference date the index print is read'),
               F('Quarters_Lag', 'Integer', shown=0,
-                description='A lag in quarters, accepted and not read: the lag is `Months_Lag`'),
+                description='A lag in quarters, which the engine takes as 0 alone: the lag is '
+                            '`Months_Lag`'),
               F('Quarter_Reference_Month', 'Integer', shown=1,
-                description='The month a quarterly index is referenced in, accepted and not read'),
+                description='The month a quarterly index is referenced in, read by nothing, the '
+                            'engine taking no lag in quarters'),
               F('Reference_Type', 'Text', shown='Interpolated', values=['Single', 'Interpolated', 'Average'],
                 description='Interpolated reads the lagged reference between the two monthly '
                             'prints around it; Single and Average read the one print'),
               F('Reference_Day', 'Integer', shown=1,
-                description='The day of the month a reference is read on, accepted and not read'),
+                description='The day of the month a reference is read on, which the engine takes '
+                            "as 1 alone, weighing an interpolation by the reference's own day"),
               F('Days_In_Period', 'Integer', shown=0,
-                description='The days an interpolation period counts, accepted and not read')],
+                description='The days an interpolation period counts, which the engine takes as '
+                            "0 alone, an interpolation counting the days of the reference's "
+                            'month')],
           description='How a reference date reads the index: the months it lags and whether it '
                       'interpolates between two monthly prints'),
         F('Cashflows', 'Container', shown={},
@@ -4352,6 +4375,13 @@ class YieldInflationCashflowListDeal(Deal):
                     yield ('Cashflows.Items[{}]: supply {}_Reference_Value or '
                            '{}_Reference_Date'.format(i, ref, ref))
         yield from forward_and_holding(self.field)
+        # a reference lags in months and interpolates over its own month, whatever these say
+        reference = self.field.get('Index_Reference') or {}
+        for key, honoured in (('Quarters_Lag', 0), ('Reference_Day', 1), ('Days_In_Period', 0)):
+            value = reference.get(key)
+            if isinstance(value, (int, float)) and value != honoured:
+                yield ('Index_Reference.{} is {}, and the engine takes {} alone'.format(
+                    key, value, honoured))
 
     def reference_rule(self):
         """`(months_lag, interpolated)`: how many months back an index reference reads, and whether
@@ -4730,6 +4760,15 @@ class SwaptionDeal(Deal):
         'reversion. Both at once, the duration-equivalent tenor read from the expiry, marks 1.7% high on the',
         'flat curve and 1.2% and 0.9% high on the sloped one. $\\rho$ is one number per surface, coarser',
         'than a correlation by expiry and the two tenors.'])
+
+    def validate(self):
+        """A schedule of fixed rates or floating margins, which the engine does not take: the
+        underlying swap pays `Swap_Rate` and `Floating_Margin` throughout."""
+        for key, flat in (('Rate_Schedule', 'Swap_Rate'), ('Margin_Schedule', 'Floating_Margin')):
+            rows = self.field.get(key)
+            if rows and rows != 'null':
+                yield ('{} is stated, and the engine takes no schedule: the swap pays {} '
+                       'throughout'.format(key, flat))
 
     def reset(self, calendars):
         super(SwaptionDeal, self).reset()
@@ -7512,9 +7551,10 @@ class EquitySwapLeg(Deal):
           values=['None', 'Modified_Following', 'Following', 'Preceding', 'Modified_Preceding'],
           description='The business-day convention the period dates roll by on the accrual '
                       'calendar, `None` leaving them unrolled'),
-        F('Dividend_Timing', 'Text', default='Terminal', values=['Continuous', 'Terminal'],
-          description="Whether dividends pay as they fall or at the period's end; accepted and not "
-                      "read, each period's dividends paid with its return"),
+        F('Dividend_Timing', 'Text', default='Terminal', values=['Terminal'],
+          description="Whether dividends pay as they fall or at the period's end, which the "
+                      "engine takes as Terminal alone: each period's dividends pay with its "
+                      'return'),
         F('Equity', 'Text', shown='', factors=['EquityPrice', 'DividendRate'],
           description='The share or index the deal is on, named as its price factor, its own '
                       'dividend curve read with it'),
@@ -9144,11 +9184,11 @@ class FloatingEnergyDeal(Deal):
           description='The sampling convention naming which business days of each period the '
                       'reference is sampled on: daily, or one bullet at its end'),
         F('FX_Sampling_Type', 'Text', default='', factors=['ForwardPriceSample'],
-          description='A sampling convention for the exchange rate, loaded and not read: the '
-                      'conversion reads no samples of its own'),
-        F('Average_FX', 'Text', default='No', values=['Yes', 'No'],
-          description='Whether the exchange rate is averaged over the period; accepted and not '
-                      'read'),
+          description='A sampling convention for an exchange-rate average, loaded and read by '
+                      'nothing, the engine taking no average of the rate (`Average_FX`)'),
+        F('Average_FX', 'Text', default='No', values=['No'],
+          description='Whether the exchange rate is averaged over the period, which the engine '
+                      'takes as No alone: a converted sample converts at its own day\'s rate'),
         F('Payer_Receiver', 'Text', shown='Payer', values=['Payer', 'Receiver'], side=True,
           description='Payer pays the floating energy payments, Receiver receives them'),
         F('Payments', 'Container', shown={},
@@ -9178,11 +9218,11 @@ class FloatingEnergyDeal(Deal):
                     description='The average of the samples already fixed in the period, which '
                                 'every sample behind the base date reads'),
                   F('FX_Period_Start', 'Date',
-                    description='The first day of an exchange-rate averaging period, accepted and '
-                                'not read'),
+                    description='The first day of an exchange-rate averaging period, read by '
+                                'nothing, the engine taking no average of the rate (`Average_FX`)'),
                   F('FX_Period_End', 'Date',
-                    description='The last day of an exchange-rate averaging period, accepted and '
-                                'not read'),
+                    description='The last day of an exchange-rate averaging period, read by '
+                                'nothing, the engine taking no average of the rate (`Average_FX`)'),
                   F('FX_Realized_Average', 'Float',
                     description='An average exchange rate already realised over the period, '
                                 'accepted and not read: the realised average is taken as stated')],
@@ -9361,11 +9401,11 @@ class EnergySingleOption(Deal):
           description='The sampling convention naming which business days of the period the '
                       'reference is sampled on: daily, or one bullet at its end'),
         F('FX_Sampling_Type', 'Text', default='', factors=['ForwardPriceSample'],
-          description='A sampling convention for the exchange rate, loaded and not read: the '
-                      'conversion reads no samples of its own'),
-        F('Average_FX', 'Text', default='No', values=['Yes', 'No'],
-          description='Whether the exchange rate is averaged over the period; accepted and not '
-                      'read'),
+          description='A sampling convention for an exchange-rate average, loaded and read by '
+                      'nothing, the engine taking no average of the rate (`Average_FX`)'),
+        F('Average_FX', 'Text', default='No', values=['No'],
+          description='Whether the exchange rate is averaged over the period, which the engine '
+                      'takes as No alone: a converted sample converts at its own day\'s rate'),
         F('Settlement_Date', 'Date', shown='', settles=Cash('Payoff_Currency'),
           description='The day the option pays, which the pricer also takes as its expiry'),
         F('Period_Start', 'Date', shown='',
@@ -9382,9 +9422,11 @@ class EnergySingleOption(Deal):
           description="Call pays the underlying's excess over the strike, Put its shortfall below "
                       'it'),
         F('FX_Period_Start', 'Date', shown='',
-          description='The first day of an exchange-rate averaging period, accepted and not read'),
+          description='The first day of an exchange-rate averaging period, read by nothing, the '
+                      'engine taking no average of the rate (`Average_FX`)'),
         F('FX_Period_End', 'Date', shown='',
-          description='The last day of an exchange-rate averaging period, accepted and not read'),
+          description='The last day of an exchange-rate averaging period, read by nothing, the '
+                      'engine taking no average of the rate (`Average_FX`)'),
         F('FX_Realized_Average', 'Float', shown=0.0,
           description='The average exchange rate already realised over the period, carried on '
                       'every sample behind the base date'),

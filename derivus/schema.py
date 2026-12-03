@@ -590,6 +590,23 @@ def validate_instrument(deal):
         list(own()) if own else [])
 
 
+def refused_terms(deals):
+    """`[(deal, sentences)]` for each of `deals` stating what the engine does not take, in the
+    sentences `validate_instrument` names it with: a value outside its field's menu, and what its
+    type's own rule (`validate`) says; never a field it leaves out. Each type's menus read once."""
+    menus, found = {}, []
+    for deal in deals:
+        kind = type(deal)
+        if kind not in menus:
+            menus[kind] = [f for f in declared_fields(kind).values() if f.values is not None]
+        own = getattr(deal, 'validate', None)
+        said = [message for f in menus[kind] for message in [value_message(
+            f, deal.field.get(f.name))] if message] + (list(own()) if own else [])
+        if said:
+            found.append((deal, said))
+    return found
+
+
 def declaring(module, attribute=None):
     """`[(name, class)]` for every class of `module` declaring its OWN `fields` list, and its own
     `attribute` where one is named - never a parent's, so a subclass inheriting a declaration is

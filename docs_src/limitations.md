@@ -189,8 +189,11 @@ Grouped by where a validator meets them.
   beside the lognormal; `Dividend_Timing` (equity swap leg) will price `Continuous` apart from
   `Terminal`; `Commodity_Collateral` (netting set) will join the collateral assets;
   `Settlement_Style` (TARF) will deliver a fixing's two amounts under `Physical`, where every
-  fixing pays its cash difference today. Until each is built a stated value prices as the default,
-  unrefused.
+  fixing pays its cash difference today. Until each is built a deal stating `Average_FX`,
+  `Dividend_Timing` or `Commodity_Collateral` other than as built is refused by name at validation
+  and at booking, and a run compiling it says so; a structure's `Net_Cashflows`, a model's
+  `Risk_Premium` or `Distribution_Type` and the TARF's `Settlement_Style` price as the default,
+  unrefused, no check reading a `Price Models` block against its menu.
 - **A factor read between scenario dates is interpolated** (2026-10-04). A fixing off the grid reads
   the factor linearly, 5e-7 of an FX level on a monthly grid; a price-index month in force on no
   scenario date reads between prints, a linker's payment row 1e-6 to 6e-6 high on a quarterly grid.

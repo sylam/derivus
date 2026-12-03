@@ -61,7 +61,7 @@ When an energy deal is specified in a currency other than the price factor curre
 sample must be converted to the native (deal) currency
 
 Each price sample is converted to deal currency at the spot FX rate of its own date; **Average_FX**
-`Yes` is accepted and not read, so it prices the same. A fixing price with $N$ samples is given in deal
+takes `No` alone, a deal stating `Yes` refused by name. A fixing price with $N$ samples is given in deal
 currency as:
 
 $$F^f(t,T^f)=\frac{1}{N}\sum_{i=1}^N F(t_i^s,T^f)X(t_i^s) $$

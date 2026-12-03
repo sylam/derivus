@@ -59,7 +59,8 @@ For the `CreditMonteCarlo` containers that is:
 | `Funding_Valuation_Adjustment.Risk_Free_Curve` | blank: the base currency's own curve, which the funding curves are then spreads over; under `Calculate: Yes` a block stating a funding curve and no risk-free curve is refused by name |
 | `Funding_Valuation_Adjustment`: the two funding curves | blank: the risk-free curve, so a blank one funds at no spread |
 | `Initial_Margin`: the weight files and currencies | blank, read under `Calculate: Yes` |
-| `Bank` (CVA and FVA), `Stochastic_Funding` (FVA) | read by nothing |
+| `Bank` (CVA and FVA) | read by nothing: both adjustments are unilateral |
+| `Stochastic_Funding` (FVA) | read by nothing, and offered as `No` alone: a saved or overriding calculation stating `Yes` is refused by name |
 
 `Hessian: Yes` without `Gradient: Yes` in the same CVA block is refused.
 

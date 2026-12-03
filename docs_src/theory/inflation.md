@@ -34,8 +34,9 @@ $$I_R(T)=I\big((T-\ell m)^{(1)}\big).$$
 A reference date at or before the last published period reads the published print; one after it
 and on or before the base date reads the base-date forward $I(\tau_0)F(\cdot)$ above; a later one
 reads the simulated index (or, with no index model, the inflation curve's forward under
-`NoModel: RiskNeutral`; see [Definitions](definitions.md)). **Quarters_Lag**,
-**Quarter_Reference_Month**, **Reference_Day** and **Days_In_Period** are accepted and not read.
+`NoModel: RiskNeutral`; see [Definitions](definitions.md)). **Quarters_Lag**, **Reference_Day**
+and **Days_In_Period** are read by nothing and take 0, 1 and 0 alone, a list stating another
+refused by name; **Quarter_Reference_Month** is accepted and not read.
 
 ## Inflation Rates
 

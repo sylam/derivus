@@ -819,6 +819,93 @@ def test_an_fx_option_offers_the_one_exercise_style_it_prices():
             'FXO': ["Option_Style is 'American', not one of European"]}, object_type
 
 
+def validated(deals):
+    """`Context.validate`'s messages per deal for a book of `deals`."""
+    context = derivus.Context()
+    context.load_json((json.dumps(book(deals), cls=CustomJsonEncoder), 'refused'))
+    return context.validate()['deals']
+
+
+def booked(document, body, tmp_path):
+    """The service's answer to one `/book/deals` request `body` on a live book of `document`."""
+    from fastapi.testclient import TestClient
+    from derivus import service
+
+    path = tmp_path / 'book.json'
+    path.write_text(json.dumps(document, cls=CustomJsonEncoder), newline='\n')
+    service.BOOK = service.Book(str(path))
+    try:
+        return TestClient(service.app).post(
+            '/book/deals', content=json.dumps(body, cls=CustomJsonEncoder),
+            headers={'content-type': 'application/json'}).json()
+    finally:
+        service.BOOK = None
+
+
+def test_a_netting_set_stating_it_is_not_netted_is_refused_by_name_and_a_run_says_so(
+        tmp_path, caplog):
+    """The engine nets every set's deals, so `Netted` offers `True` alone: a set stating `False`
+    is refused by name at validation and at booking. A run compiling it anyway, beside a swap
+    stating half the index and one leaving its rate blank, says so in one line counting the two
+    that state what the engine does not take and nothing of the blank one, and marks the book as
+    it marks the one stating neither, to the bit.
+
+    Killing mutations: `Netted` offering `False` again, under which validation and booking pass the
+    set and the line counts one deal; `Calculation.parameters` saying nothing of refused terms;
+    `schema.refused_terms` counting a field left out (`validate_instrument`), under which the line
+    counts the blank swap and names three deals."""
+    swap = rates_world.par_swap('SWAP', 'USD', 'USD-PROJ', 'USD', 3, 4.5)
+    netted = {'Object': 'NettingCollateralSet', 'Reference': 'NS', 'Collateralized': 'False',
+              'Children': [swap]}
+    said = "Netted is 'False', not one of True"
+
+    assert validated([dict(netted, Netted='False')]) == {'NS': [said]}
+    outcome = booked(book([netted]), {
+        'action': 'amend', 'deal_path': '0', 'fields': {'Netted': 'False'}}, tmp_path)
+    assert outcome['written'] is False and outcome['refused'] == [said]
+    blank = dict(swap, Reference='BLANK', Swap_Rate='')
+    plain = dict(netted, Children=[swap, dict(swap, Reference='HALF'), blank])
+    stating = dict(plain, Netted='False', Children=[
+        swap, dict(swap, Reference='HALF', Rate_Multiplier=0.5), blank])
+    with caplog.at_level(logging.WARNING):
+        assert marks([stating])[0] == marks([plain])[0]
+    assert [record.getMessage() for record in caplog.records
+            if 'the engine does not take' in record.getMessage()] == [
+        '2 deals state terms the engine does not take, run as it reads them: '
+        'NettingCollateralSet.Netted 1, SwapInterestDeal.Rate_Multiplier 1 (NS, HALF)']
+
+
+def test_a_swap_stating_a_rate_multiplier_other_than_one_is_refused_by_name(tmp_path):
+    """The floating leg pays the index plus `Floating_Margin`, so a swap stating a multiple of the
+    index other than one is refused by name at validation and at booking, and the full ticket
+    stating one passes.
+
+    Killing mutation: `SwapInterestDeal.validate` deleted, under which both pass the half-index
+    swap."""
+    swap = rates_world.par_swap('SWAP', 'USD', 'USD-PROJ', 'USD', 3, 4.5)
+    half = dict(swap, Reference='HALF', Rate_Multiplier=0.5)
+    said = ('Rate_Multiplier is 0.5, and the engine takes 1 alone: the floating leg pays the '
+            'index plus Floating_Margin')
+
+    assert validated([swap, half]) == {'HALF': [said]}
+    outcome = booked(book([swap]), {'action': 'add', 'deal': half}, tmp_path)
+    assert outcome['written'] is False and outcome['refused'] == [said]
+
+
+def test_an_option_stated_on_a_forward_is_refused_by_name(tmp_path):
+    """Every option is priced on spot, so `Option_On_Forward` offers `No` alone: an option stating
+    `Yes` is refused by name at validation and at booking rather than priced as the option on spot
+    it would silently have been.
+
+    Killing mutation: `Yes` offered again, under which both pass it."""
+    option = fx_leg('FXOptionDeal', 'FXO', Expiry_Date=WORLD_EXPIRY, Option_On_Forward='Yes')
+    said = "Option_On_Forward is 'Yes', not one of No"
+
+    assert validated([option]) == {'FXO': [said]}
+    outcome = booked(book([]), {'action': 'add', 'deal': option}, tmp_path)
+    assert outcome['written'] is False and outcome['refused'] == [said]
+
+
 def test_a_partial_time_barrier_paid_in_a_third_currency_reaches_its_rate():
     """A partial-time barrier on EUR/USD paid in sterling settles in sterling, so discovery reaches
     the pound's rate and its curve, as for every type declaring a `Payoff_Currency`; unreached, a
