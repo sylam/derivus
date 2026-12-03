@@ -386,7 +386,9 @@ at a time — and a desk asks for a FULL or PARTIAL recalc when it wants the fil
 set is run twice: as written with the CVA alone on, off which its row reads every number but the
 FVA, its exposure and peaks unweighted by survival, and with the FVA alone on, off which it reads
 the FVA, a collateralised set with a margin period of risk at both periods 0 so it funds what its
-collateral leaves rather than its closeout; its increment reads it the same way. The
+collateral leaves rather than its closeout; its increment reads it the same way. Where the
+calculation states no funding curve the set funds at no spread and is run once, with the CVA
+alone on, its FVA 0.0. The
 projection is a mosaic on purpose: each row carries its own `as_of`, a partial recalc moves only
 the rows it names, and staleness is data rather than a failure. Each row carries `held`, what its
 set's terms say the bank holds as they state it - its `Opening_Balance` in its `Balance_Currency`,
@@ -401,6 +403,7 @@ credit charge fails saying the same, and the view answers. **Held by**
 `::test_a_set_holds_what_its_terms_state_as_they_state_it`,
 `::test_a_set_s_exposure_after_collateral_is_its_run_s_expected_exposure_on_its_first_day`,
 `::test_a_set_s_exposure_is_its_cva_run_s_unweighted_by_survival_and_its_fva_its_funding_run_s`,
+`::test_a_set_funded_at_no_curve_is_run_once_and_reads_as_its_two_runs_to_the_bit`,
 `::test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0`,
 `::test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0`.
 What ONE trade does to a set's

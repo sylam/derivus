@@ -5235,27 +5235,30 @@ def xva_runs(document, node, terms):
     counterparty its `terms` name (`set_terms`): the set as written with the CVA alone on, and with
     the FVA alone on, at both periods 0 where it has a margin period of risk
     (`NettingCollateralSet.margined`), so its FVA funds what its collateral leaves rather than its
-    closeout (`xva_results`)."""
+    closeout (`xva_results`). The credit job alone where `document`'s calculation states no funding
+    curve (`funding_curves`): it funds at the risk-free curve, and its FVA is nought unrun."""
+    credit = xva_document(document, node, terms[0])
+    if not any(funding_curves(document['Calc']['Calculation']).values()):
+        return [credit]
     deal, funded = node['Instrument']['.Deal'], node
     # a set not stating `Collateralized` reads uncollateralised here and is refused in its run
     if terms[1] and instruments.NettingCollateralSet.margined(completed(deal)):
         funded = dict(node, Instrument=dict(node['Instrument'], **{
             '.Deal': dict(deal, Liquidation_Period=0, Settlement_Period=0)}))
-    return [xva_document(document, node, terms[0]),
-            xva_document(document, funded, terms[0], 'Funding_Valuation_Adjustment')]
+    return [credit, xva_document(document, funded, terms[0], 'Funding_Valuation_Adjustment')]
 
 
 def xva_results(results):
-    """What one set's XVA reads off the `Results` of its two runs (`xva_runs`): the credit run's,
-    its exposure and a CVA gradient its calculation asks for among them, with the funding run's
-    FVA."""
-    return dict(results[0], fva=results[1]['fva'])
+    """What one set's XVA reads off the `Results` of its runs (`xva_runs`): the credit run's, its
+    exposure and a CVA gradient its calculation asks for among them, with the funding run's FVA,
+    nought where it has none."""
+    return dict(results[0], fva=results[1]['fva'] if results[1:] else 0.0)
 
 
 def funding_plan(plans):
     """`{funding_plan_hash}`, the second of the plans of a set's runs (`xva_runs`), the one its FVA
-    is read from, for a stamp naming the first as `plan_hash`."""
-    return {'funding_plan_hash': plans[1]}
+    is read from, for a stamp naming the first as `plan_hash`; empty where it has no second."""
+    return {'funding_plan_hash': plans[1]} if plans[1:] else {}
 
 
 def exposure(profile):
@@ -5699,14 +5702,18 @@ def funded(document):
     the calculation that run reads (`spine.official_calculation`), None for one it does not
     state. Where the record refuses that calculation both are None beside `refused`, its sentence
     in the list a write's refusal answers."""
-    funding = dict.fromkeys(('cost', 'benefit'))
     try:
-        stated = spine.official_calculation(document, 'CreditMonteCarlo').get(
-            'Funding_Valuation_Adjustment') or {}
+        return funding_curves(spine.official_calculation(document, 'CreditMonteCarlo'))
     except spine.SpineRefused as refusal:
-        return dict(funding, refused=[str(refusal)])
+        return dict(funding_curves({}), refused=[str(refusal)])
+
+
+def funding_curves(calculation):
+    """`{cost, benefit}` - the curves a credit run of `calculation` funds its FVA at, None for one
+    it does not state."""
+    stated = calculation.get('Funding_Valuation_Adjustment') or {}
     return {leg: stated.get('Funding_{}_Interest_Curve'.format(leg.title())) or None
-            for leg in funding}
+            for leg in ('cost', 'benefit')}
 
 
 #: What a credit limit's entry says where the exposure against it is in another currency: the

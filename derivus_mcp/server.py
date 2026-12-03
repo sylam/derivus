@@ -828,7 +828,8 @@ async def xva_increment(deal: dict | None = None, parent_reference: str | None =
     last row instead, that noise can be as large as the trade. The paths remove the set's noise;
     the trade's own Monte Carlo error falls only with more paths. `fva` is read off a second pair
     with the funding adjustment alone on, at both periods 0 where the set has a margin period of
-    risk, and every other number off the first. `cva`, `fva` and, under `peaks`, the `EE` and
+    risk - 0.0 with no second pair where the calculation states no funding curve - and every other
+    number off the first. `cva`, `fva` and, under `peaks`, the `EE` and
     every `PFE_` column each come back `with`, `without` and `increment`, each side of a column
     its peak and the day it falls, `{value, day}`, in the `currency` named; `paths` says what both
     runs drew. Nothing is booked or recorded. A trade under no netting set, or one the booking

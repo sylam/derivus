@@ -8301,6 +8301,66 @@ def test_a_set_s_exposure_is_its_cva_run_s_unweighted_by_survival_and_its_fva_it
     assert {column: peak['with'] for column, peak in held['peaks'].items()} == rows['NS_A']['peaks']
 
 
+def test_a_set_funded_at_no_curve_is_run_once_and_reads_as_its_two_runs_to_the_bit(
+        tmp_path, monkeypatch):
+    """A CALCULATION STATING NO FUNDING CURVE FUNDS AT NO SPREAD, SO A SET IS RUN ONCE. Each row
+    is, to the bit in every column, what the set's run with the CVA alone on and its run with the
+    FVA alone on read, built by hand off the book, its `fva` exactly 0.0; its stamp names the first
+    and no funding plan, and a row the file lost is written up from the store as it stood. A
+    credit charge into NS_A reads an FVA of 0.0 with and without the trade, its stamps naming no
+    funding plan. The book restated to fund at `FUND`, each set is run twice again.
+
+    Killing mutations: a funding run made where nothing funds (`xva_runs`), whose plan the stamp
+    names; the funding run skipped where a funding curve is stated, where every FVA reads 0.0.
+    """
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
+    sets = [netting_set('NS_A', 'CPTY_A', [dict(VANILLA, Reference='OPT_A')]),
+            netting_set('NS_B', 'CPTY_B', [dict(VANILLA, Reference='OPT_B')])]
+    document = json.loads(xva_book(tmp_path, sets, funding=None).read_text())
+    filed = tmp_path / service.XVA_FILE
+    try:
+        recalc()
+        rows, lost = xva_rows(), json.loads(filed.read_text())
+        profiles = {reference: CLIENT.get('/book/xva/{}/profile'.format(reference)).json()[
+            'profile'] for reference in rows}
+        stamps = {reference: CLIENT.get('/results/{}'.format(row['result_id'])).json()
+                  for reference, row in rows.items()}
+        stood = lost['sets'].pop('NS_B')
+        filed.write_text(json.dumps(lost, indent=2), newline='\n')
+        recalc()
+        written_up = json.loads(filed.read_text())['sets']['NS_B']
+        charged = increment(deal=SHORT_CALL, parent_reference='NS_A')[1]
+        xva_book(tmp_path, sets)
+        recalc()
+        funded = xva_rows()
+        restamped = [CLIENT.get('/results/{}'.format(row['result_id'])).json()
+                     for row in funded.values()]
+    finally:
+        service.BOOK = None
+
+    for node in document['Calc']['Deals']['Deals']['Children']:
+        reference = node['Instrument']['.Deal']['Reference']
+        credit, funding = (in_process(credit_job(document, node, *switched)).run_job()[1][
+            'Results'] for switched in (('Yes', 'No'), ('No', 'Yes')))
+        read = exposure_of(credit)
+        row = rows[reference]
+        assert row['status'] == 'done', row['error']
+        assert (row['cva'], row['fva'], row['peaks'], row['after_collateral'],
+                profiles[reference]) == (float(credit['cva']), float(funding['fva']),
+                                         read['peaks'], read['after_collateral'], read['profile'])
+        assert repr(row['fva']) == repr(float(funding['fva'])) == '0.0', funding['fva']
+        stamp = {key: value for key, value in stamps[reference].items()
+                 if key not in ('status', 'tables', 'stats')}
+        assert 'funding_plan_hash' not in stamp and row['result_id'] == derivus.content_hash(
+            stamp), stamp
+    assert dict(written_up, as_of=None) == dict(stood, as_of=None)
+    assert charged['status'] == 'done', charged.get('error')
+    assert charged['stats']['Increment']['fva'] == {'with': 0.0, 'without': 0.0, 'increment': 0.0}
+    assert [side for side in ('with', 'without') if 'funding_plan_hash' in charged[side]] == []
+    assert [('funding_plan_hash' in stamp, row['fva'] > 0.0)
+            for stamp, row in zip(restamped, funded.values())] == [(True, True)] * 2
+
+
 def test_a_book_filing_its_curves_under_other_names_lands_both_columns(tmp_path, monkeypatch):
     """A book whose rates name `USD-OIS` and `ZAR-OIS` and which files no curve under a bare
     currency, its deals naming the dollar curve as the book files it, its sets leaving their funding

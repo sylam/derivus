@@ -125,9 +125,12 @@ before anything prices (`CreditMonteCarlo.update_factors`). **Held by**
 workers, which no test runs. The service's XVA table and its XVA increment run every set twice
 (`service.xva_runs`): as written with the CVA alone on, off which they read every number but the
 FVA, so the exposure they show is not survival-weighted, and with the FVA alone on, off which they
-read the FVA, a set the warning names (`NettingCollateralSet.margined`) at both periods 0.
+read the FVA, a set the warning names (`NettingCollateralSet.margined`) at both periods 0. A
+calculation stating no funding curve funds at no spread, so each set is run once, with the CVA
+alone on, and its FVA is 0.0.
 **Held by**
 `tests/test_service.py::test_a_set_s_exposure_is_its_cva_run_s_unweighted_by_survival_and_its_fva_its_funding_run_s`,
+`::test_a_set_funded_at_no_curve_is_run_once_and_reads_as_its_two_runs_to_the_bit`,
 `::test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0`
 and `::test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0`.
 
