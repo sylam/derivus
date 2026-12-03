@@ -249,13 +249,16 @@ export function DealEditor({ path, node }: { path: string; node: DealNode }) {
 
 /** A label, a column's header, a status word or an act's name as the service declares it: the
  * declared sentence on hover and on keyboard focus, and a link to its own section of the served
- * documentation, the words shown staying the way to read the value. Plain where nothing declares
- * it. */
-export function Term({ of, children }: { of: TermOf; children?: ReactNode }) {
+ * documentation, the words shown staying the way to read the value - an act's declared label
+ * where none are passed - and under the sentence, where the seat is held from the act, the
+ * record's sentence why (`held`). Plain where nothing declares it. */
+export function Term({ of, held, children }: {
+  of: TermOf; held?: string | null; children?: ReactNode;
+}) {
   const { state } = useApp();
   const id = useId();
-  const { says, href } = declared(state.schema, of);
-  const shown = children ?? ('act' in of ? of.act : of.name.split('.').pop());
+  const { says, href, label } = declared(state.schema, of);
+  const shown = children ?? label ?? ('act' in of ? of.act : of.name.split('.').pop());
   if (!says) return <>{shown}</>;
   // a click on the sentence or its link is the reader's, never the control's the term names
   return (
@@ -265,6 +268,7 @@ export function Term({ of, children }: { of: TermOf; children?: ReactNode }) {
       <span className="term-says" role="tooltip" id={id}
             onClick={(event) => event.stopPropagation()}>
         {says}{href && <> <a href={href} target="_blank" rel="noreferrer">more</a></>}
+        {held && <span className="held">{held}</span>}
       </span>
     </span>
   );
@@ -281,23 +285,22 @@ function place(event: SyntheticEvent<HTMLElement>) {
   says.style.top = `${below ? term.bottom : term.top - says.offsetHeight}px`;
 }
 
-/** What the open tab does, for the seat on screen at this book: each act it files and run it
- * asks, as allowed or held - the act's declared meaning on its name, and where held the record's
- * own sentence (`heldBack`). Nothing off a desk that records, or until the grants are read. */
+/** What the open tab does, for the seat on screen at this book, as a sentence: the acts it files
+ * and runs it asks that the seat may perform, then those it may not, each by its declared label -
+ * its meaning on hover and focus, and where held the record's own sentence under it (`heldBack`).
+ * Nothing off a desk that records, or until the grants are read. */
 export function MayHere({ acts }: { acts: Act[] }) {
   const { state } = useApp();
   if (!spineOf(state) || !grantsRead(state) || !acts.length) return null;
+  const held = acts.filter((act) => heldBack(state, act));
+  const named = (some: Act[]) => some.map((act, at) => (
+    <span key={act}>{at ? ', ' : ''}<Term of={{ act }} held={heldBack(state, act)} /></span>));
   return (
     <div className="mayhere">
-      <span className="hint">{grantsRead(state)?.read?.seat} here:</span>
-      {acts.map((act) => {
-        const hold = heldBack(state, act);
-        return (
-          <span key={act} className={hold ? 'chip held' : 'chip done'} title={hold ?? undefined}>
-            <Term of={{ act }} /> {hold ? 'held' : 'may'}
-          </span>
-        );
-      })}
+      <span className="hint">{grantsRead(state)?.read?.seat} here</span>
+      {held.length < acts.length && (
+        <span>you may: {named(acts.filter((act) => !held.includes(act)))}</span>)}
+      {held.length > 0 && <span className="held">not for this seat: {named(held)}</span>}
     </div>
   );
 }

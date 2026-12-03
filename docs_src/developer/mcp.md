@@ -65,7 +65,7 @@ structure takes it as `name`. **Held by**
 | `desk_status` | `GET /book/status`: date, currency, every curve the market holds and its surfaces with their snap times, models, netting sets, last XVA, terminal |
 | `list_instrument_types`, `describe_instrument_type` | `GET /schema`: the bookable types; one type's declared fields, a non-type answered with close matches |
 | `describe_structure`, `describe_calculation_type`, `describe_factor_type`, `describe_configuration` | `GET /schema`: a structure, calculation, price factor, or the bootstrap dials |
-| `describe_answer` | `GET /schema`: what each key of one answer the service gives means (`Answer`), or on a desk keeping a record what one act a seat's `may` names does (`Act`); a tool whose answer a reader asks about points here rather than restating its keys |
+| `describe_answer` | `GET /schema`: what each key of one answer the service gives means (`Answer`), or on a desk keeping a record what one act a seat's `may` names is called (`label`) and does (`description`) (`Act`); a tool whose answer a reader asks about points here rather than restating its keys |
 | `job_skeleton` | `GET /schema/job`: a minimal job that loads |
 | `read_book`, `read_deal` | `GET /book`: one row per deal with its `deal_path`, and the factors `GET /book/market` says the market carries; one deal verbatim |
 | `book_deal`, `amend_deal`, `delete_deal` | `POST /book/deals`: add, or take on a deal the file holds; merge fields at a path; remove |

@@ -67,8 +67,9 @@ export type Schema = {
   'Quote Policy'?: { fields: Section };
   /** Each answer the service gives, keyed by its name, each key's descriptor its declaration. */
   Answer: { types: Record<string, Section> };
-  /** On a desk keeping a record, what each act a seat's `may` names does. */
-  Act?: Record<string, { description: string }>;
+  /** On a desk keeping a record, the few words a screen names each act a seat's `may` names by
+   * and what it does. */
+  Act?: Record<string, { label: string; description: string }>;
   /** Where the served documentation explains each declaration, null where none is served. */
   docs: { answers: string; acts: string; types: Record<string, string> } | null;
   engine_version: string;

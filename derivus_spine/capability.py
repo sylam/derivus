@@ -84,13 +84,15 @@ RETIRED_VERBS = ('draft',)
 #: act -> the verb the vocabulary has it demand: a type's `EVENT_VERB`, and a transition's narrower
 #: acts, a `confirmed` status `confirm` and money held under paper, by its kind, `collateral`.
 ACT_VERB = dict(EVENT_VERB, **{CONFIRMED: CONFIRM}, **dict.fromkeys(HELD, COLLATERAL))
-#: act -> what it does: a type's own (`EVENT_MEANING`), and each narrower act of a transition's,
-#: the money held under paper - collateral, then margin - by its kind.
+#: act -> what a reader calls it and what it does: a type's own (`EVENT_MEANING`), and each narrower
+#: act of a transition's, the money held under paper - collateral, then margin - by its kind.
 ACT_MEANING = dict(EVENT_MEANING, **{
-    CONFIRMED: 'Confirms a trade, its counterparty having matched its terms'}, **dict(zip(HELD, (
-        'Files money moved as collateral under an agreement, the balance its call reads',
-        'Files money moved as margin under an agreement, a balance beside the collateral that '
-        'no call reads'))))
+    CONFIRMED: ('match a confirmation', 'Confirms a trade, its counterparty having matched its '
+                'terms')}, **dict(zip(HELD, (
+        ('record collateral', 'Files money moved as collateral under an agreement, the balance '
+         'its call reads'),
+        ('record margin', 'Files money moved as margin under an agreement, a balance beside the '
+         'collateral that no call reads')))))
 #: The acts a document's map moves: each demanding a seat's verb, governance aside, so no map
 #: moves the act that declares the next one.
 MAPPED = tuple(sorted(act for act, verb in ACT_VERB.items() if verb in VERBS and verb != ADMIN))

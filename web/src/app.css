@@ -775,9 +775,11 @@ table.data th:has(.term:hover, .term:focus-within) { z-index: 1; }
 /* ---- a control the seat may not use: there, disabled, the record's sentence beside it ---- */
 fieldset.gated { border: 0; margin: 0; padding: 0; min-width: 0; display: contents; }
 fieldset.gated .held { color: var(--text-muted); font-size: 12px; margin-left: 8px; }
-.mayhere { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 18px;
+.mayhere { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 6px 18px;
            font-size: 11.5px; }
-.chip.held { background: color-mix(in srgb, var(--bad) 10%, transparent); color: var(--bad); }
+.mayhere > .held { color: var(--bad); }
+/* the record's sentence why the seat may not, under the act's own */
+.term-says .held { display: block; margin-top: 4px; color: var(--bad); }
 
 /* ---- a disabled button, whatever its kind: last, so no kind's own cursor outlives it ---- */
 button:disabled { opacity: 0.5; cursor: default; }

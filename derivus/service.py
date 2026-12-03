@@ -841,8 +841,9 @@ def schema():
     What makes a front end thin: panels, tables and enums are rendered from the declarations rather
     than restated, so a new field or deal type reaches the UI by being declared on the class. An
     answer's keys are read under `Answer` as a field's are; on a desk keeping a record, whose seats
-    are what acts, `Act` says what each act a seat's `may` names does (`acts`). `docs` is where
-    the served documentation explains each of them, null where none is served (`documented`).
+    are what acts, `Act` says what each act a seat's `may` names is called and does (`acts`).
+    `docs` is where the served documentation explains each of them, null where none is served
+    (`documented`).
     """
     return dict(as_json(mapping), engine_version=__version__, docs=documented(),
                 **({'Act': acts()} if spine.configured() else {}))
@@ -4934,22 +4935,23 @@ def book_worklist(actor: str = None):
 #: and each P&L read that is a run (`PNL_RUNS`).
 RUNS = dict({'run': spine.CURIOSITY, 'standing': spine.STANDING},
             **dict.fromkeys(PNL_RUNS, spine.CURIOSITY))
-#: What each run of `RUNS` does, in one sentence.
+#: What each run of `RUNS` is called, in a few words, and what it does, in one sentence.
 RUN_MEANING = {
-    'run': 'Puts a what-if on the queue - a price, a calculation, a quote or a credit charge over '
-           'the book - which files nothing',
-    'standing': 'Runs a calculation whose numbers the record attests, such as the marks of a close',
-    'pnl_to_now': 'Reads the P&L from the last marks to the book as it stands, valuing the book '
-                  'now',
-    'pnl_explain': 'Reads why the positions a window started with made what they made, valuing the '
-                   'book again on both of its closes'}
+    'run': ('run a valuation', 'Puts a what-if on the queue - a price, a calculation, a quote or a '
+            'credit charge over the book - which files nothing'),
+    'standing': ('run an official calculation', 'Runs a calculation whose numbers the record '
+                 'attests, such as the marks of a close'),
+    'pnl_to_now': ('read the P&L to now', 'Reads the P&L from the last marks to the book as it '
+                   'stands, valuing the book now'),
+    'pnl_explain': ('explain the P&L', 'Reads why the positions a window started with made what '
+                    'they made, valuing the book again on both of its closes')}
 
 
 def acts():
-    """`{act: {description}}` - every act a seat's `may` is keyed by, the record's own beside the
-    runs and the market's writes, each in its one sentence: the `Act` section `/schema` serves on
-    a desk keeping a record."""
-    return {act: {'description': said} for act, said in dict(
+    """`{act: {label, description}}` - every act a seat's `may` is keyed by, the record's own
+    beside the runs and the market's writes, each in the few words a screen names it by and its one
+    sentence: the `Act` section `/schema` serves on a desk keeping a record."""
+    return {act: {'label': label, 'description': said} for act, (label, said) in dict(
         spine.package().capability.ACT_MEANING, **RUN_MEANING, **MARKET_MEANING).items()}
 
 
@@ -6485,22 +6487,29 @@ def book_market(request: dict):
 MARKET_WRITES = {name: 'no {} is written'.format(name.replace('_', ' ')) for name in (
     'base_date', 'curve', 'market_configuration', 'market_setup', 'market_tick', 'paths',
     'security_map', 'spot_model', 'survival_curve', 'terminal_tick', 'ticker_vocabulary')}
-#: What each write of `MARKET_WRITES` does to the market, in one sentence.
+#: What each write of `MARKET_WRITES` is called, in a few words, and does to the market, in one
+#: sentence.
 MARKET_MEANING = {
-    'base_date': "Moves the book's calculation date, its curves rolled and solved again",
-    'curve': 'Sets a curve up from its benchmark rows, solved and written to the book',
-    'market_configuration': "Sets one bootstrapping dial of the book's market, which is then "
-                            'bootstrapped again',
-    'market_setup': 'Builds the market a trade needs, its price factors found, installed and '
-                    'solved',
-    'market_tick': "Ticks the book's market: quotes in, values patched and bootstrapped",
-    'paths': 'Replaces where this workstation reads the files a job names',
-    'security_map': 'Rewrites the security map, each ticker verified against the terminal',
-    'spot_model': "Calibrates a currency pair's spot model off its built surface",
-    'survival_curve': "Writes a counterparty's credit curve, solved from its spreads",
-    'terminal_tick': "Fetches the desk's surfaces and curve rows from the terminal and ticks the "
-                     'book with them',
-    'ticker_vocabulary': "Sets one entry of the desk's ticker vocabulary"}
+    'base_date': ("move the book's date", "Moves the book's calculation date, its curves rolled "
+                  'and solved again'),
+    'curve': ('set up a curve', 'Sets a curve up from its benchmark rows, solved and written to '
+              'the book'),
+    'market_configuration': ('set a bootstrap dial', "Sets one bootstrapping dial of the book's "
+                             'market, which is then bootstrapped again'),
+    'market_setup': ("build a trade's market", 'Builds the market a trade needs, its price factors '
+                     'found, installed and solved'),
+    'market_tick': ('tick the market', "Ticks the book's market: quotes in, values patched and "
+                    'bootstrapped'),
+    'paths': ('set the file paths', 'Replaces where this workstation reads the files a job names'),
+    'security_map': ('verify the security map', 'Rewrites the security map, each ticker verified '
+                     'against the terminal'),
+    'spot_model': ('calibrate a spot model', "Calibrates a currency pair's spot model off its "
+                   'built surface'),
+    'survival_curve': ('state a credit curve', "Writes a counterparty's credit curve, solved from "
+                       'its spreads'),
+    'terminal_tick': ('tick from the terminal', "Fetches the desk's surfaces and curve rows from "
+                      'the terminal and ticks the book with them'),
+    'ticker_vocabulary': ('set a ticker entry', "Sets one entry of the desk's ticker vocabulary")}
 
 
 def book_served():

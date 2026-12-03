@@ -478,12 +478,15 @@ export type TermOf = { answer: string; name: string } | { act: string }
 
 /** The sentence `GET /schema` declares for what `of` names, and its section of the documentation
  * where the service serves it (`docs`): null where nothing declares it, and no link where nothing
- * is served. A pure read of the declarations: the client states no meaning of its own. */
+ * is served; for an act, the few words a screen names it by (`label`). A pure read of the
+ * declarations: the client states no meaning of its own. */
 export function declared(schema: Schema | null, of: TermOf): { says: string | null;
-                                                              href: string | null } {
+                                                              href: string | null;
+                                                              label?: string } {
   const docs = schema?.docs ?? null;
   if ('act' in of) {
-    return { says: schema?.Act?.[of.act]?.description ?? null,
+    const act = schema?.Act?.[of.act];
+    return { says: act?.description ?? null, label: act?.label,
              href: docs && `${docs.acts}#${of.act}` };
   }
   if ('answer' in of) {

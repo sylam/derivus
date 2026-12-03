@@ -7489,11 +7489,12 @@ def test_every_quote_answer_carries_what_its_declaration_names(recorded, quoting
 def test_every_act_the_seat_answers_for_says_what_it_does_in_one_sentence(recorded, desk):
     """`GET /book/seat` keys its `may` by every act a seat performs, run it puts on the queue and
     write of the market, and its `demands` by every act the record files. On a desk keeping a
-    record `/schema` serves `Act`: every act either names, with the one sentence saying what it
-    does, and no other.
+    record `/schema` serves `Act`: every act either names, with the few words a screen names it by
+    - never its key - and the one sentence saying what it does, and no other.
 
-    Killing mutation: an act's sentence dropped from the map that owns it (`EVENT_MEANING`'s
-    `fill`), which leaves the seat's booking unexplained.
+    Killing mutations: an act's sentence dropped from the map that owns it (`EVENT_MEANING`'s
+    `fill`), which leaves the seat's booking unexplained; an act with no label (`fill`'s blank);
+    a label that is its key in words (`market_tick`'s `market tick`), which the strip would show.
     """
     from test_schema_emission import one_sentence
 
@@ -7501,3 +7502,6 @@ def test_every_act_the_seat_answers_for_says_what_it_does_in_one_sentence(record
     acts = CLIENT.get('/schema').json()['Act']
     assert sorted(acts) == sorted(set(seat['may']) | set(seat['demands']))
     assert [act for act, entry in acts.items() if not one_sentence(entry['description'])] == []
+    assert [act for act, entry in acts.items()
+            if not 2 <= len(str(entry.get('label') or '').split()) <= 5
+            or entry['label'].replace(' ', '_') == act] == []

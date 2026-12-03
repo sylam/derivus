@@ -723,7 +723,8 @@ class ConstructMarkdown(object):
                  'perform the act at each node of the book and, where not, the sentence the record '
                  "would refuse it with - and under `demands`, the grant the act asks of a seat. A "
                  'capabilities document may map an act to another grant; the grant given here is '
-                 "the record's own. Each act is linked as `acts/#<act>`.", '']
+                 "the record's own. Each act is titled by the words a screen names it by and "
+                 'linked as `acts/#<act>`.', '']
         runs = {name: spine.admission(lane)[0] for name, lane in service.RUNS.items()}
         for title, said, demanded in (
                 ("The record's acts", capability.ACT_MEANING, capability.ACT_VERB),
@@ -731,8 +732,10 @@ class ConstructMarkdown(object):
                 ("Writes of the book's market", service.MARKET_MEANING,
                  dict.fromkeys(service.MARKET_MEANING, spine.MARK))):
             lines += ['', f'## {title}', '']
-            lines += [f'- <a id="{act}"></a>**`{act}`** - {said[act]}. *Asks `{demanded[act]}`.*'
-                      for act in sorted(said)]
+            for act in sorted(said):
+                label, meaning = said[act]
+                lines.append(f'- <a id="{act}"></a>**{label[:1].upper() + label[1:]}** (`{act}`) '
+                             f'- {meaning}. *Asks `{demanded[act]}`.*')
         (self.doc_build_dir / 'acts.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
         logging.info(f"  Generated: answers.md ({len(answers)} answers), acts.md")
 
