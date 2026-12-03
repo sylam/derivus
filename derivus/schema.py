@@ -1139,17 +1139,6 @@ def instrument_of(node):
     return deal
 
 
-def quote_plan(block):
-    """A `Market Prices` block less its value plane - the half a tick may NOT move, and what two
-    blocks are compared on to tell a re-quote from a re-authoring."""
-    instrument = dict(block['instrument'])
-    container, points = quote_rows(instrument)
-    if container is not None:
-        instrument[container] = [{key: value for key, value in point.items()
-                                  if key not in MARKET_QUOTE_VALUES} for point in points]
-    return instrument
-
-
 def update_market_quote(document, name, block):
     """Install or update one `Market Prices` block in a wire-form job document, in place.
 
@@ -1157,15 +1146,15 @@ def update_market_quote(document, name, block):
     `Quoted_Market_Value`, `Quoted_Bid`/`Quoted_Ask` and `Timestamp` must stand, because the pillar
     set, the expiries, the strikes, the conventions and the tolerances are STRUCTURE - a plan and a
     pinned grid hang off them, so a moved node is a re-authoring, never a tick. A two-way is
-    value-side for the reason the mid is. That line is `MARKET_QUOTE_VALUES` and which table
-    carries it is `quote_rows`, both read here rather than kept as a second copy of the split
-    `plan_hash` and `market_patch` take. Returns 'installed' or 'updated'.
+    value-side for the reason the mid is. The two blocks are compared on the split `plan_hash` and
+    `market_patch` take (`partition_market_price`). Returns 'installed' or 'updated'.
     """
     if not isinstance(block, dict) or 'instrument' not in block:
         raise ValueError('{}: a Market Prices block is {{"instrument": {{...}}}}'.format(name))
     prices = explicit(document).setdefault('Market Prices', {})
     if name in prices:
-        if quote_plan(prices[name]) != quote_plan(block):
+        plans = [partition_market_price(held)[0]['instrument'] for held in (prices[name], block)]
+        if plans[0] != plans[1]:
             raise ValueError('{}: structure differs from the installed block - a moved node is a '
                              'new plan; re-author it deliberately'.format(name))
         prices[name] = block

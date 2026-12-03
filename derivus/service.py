@@ -83,7 +83,7 @@ from . import (PATHS_FILE, Context, bootstrappers, content_hash, desk_file, dv_h
 from .schema import (EXPOSURES, PRICES_KEY, mapping, ancestors, completed, deal_at, declared_block,
                      declared_defaults, declared_factors, declared_fields, declared_settlements,
                      explicit, ignored, instrument_of, is_set, job_children, live_deals,
-                     netting_sets, quote_plan, quote_stamps, quote_table, remove_deal,
+                     netting_sets, partition_market_price, quote_stamps, quote_table, remove_deal,
                      settlement_days, sniff_indent, splice_deal, stated_messages, tables_of,
                      tenor_fields, update_market_quote, validate_instrument, value_message, walk,
                      walk_job_deals, REQUIRED, Answer, F, emit_answers, refuse_undeclared,
@@ -6786,7 +6786,8 @@ def curve_edit(document, curves, base_date, quotes={}, patch={}, held=(), stated
     market, loaded = explicit(document), market_of(document, reading())
     prices = market.setdefault('Market Prices', {})
     reauthored = [name for name in sorted(curves) if name in loaded['Market Prices']
-                  and quote_plan(loaded['Market Prices'][name]) != quote_plan(curves[name])]
+                  and partition_market_price(loaded['Market Prices'][name])[0]['instrument']
+                  != partition_market_price(curves[name])[0]['instrument']]
     for name in reauthored:
         reauthor(prices, name, curves[name])
     before = dict(market.get('Price Factors', {}))

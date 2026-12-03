@@ -50,7 +50,7 @@ from fastapi.testclient import TestClient
 import derivus
 from derivus import service, spine, structures, utils
 from derivus.config import CustomJsonEncoder, as_json
-from derivus.schema import deal_at
+from derivus.schema import deal_at, partition_market_price
 from test_bloomberg_session import canned_terminal
 
 BASE = pd.Timestamp('2024-06-28')
@@ -3499,8 +3499,8 @@ def test_the_tick_values_the_books_curve_rows_and_holds_a_dead_one_out(curve_des
     one knot fewer where a refused strip would be no curve at all.
     """
     prints = {row['security']: row['quote'] + 0.1 for row in CURVE_ROWS}
-    before = service.quote_plan(json.loads(curve_desk.read_text())['Calc']['MergeMarketData'][
-        'ExplicitMarketData']['Market Prices'][CURVE_BLOCK])
+    before = partition_market_price(json.loads(curve_desk.read_text())['Calc'][
+        'MergeMarketData']['ExplicitMarketData']['Market Prices'][CURVE_BLOCK])[0]['instrument']
 
     result, outcome, asked = curve_tick(monkeypatch, canned(prints))
     block = curve_block(curve_desk)
@@ -3511,7 +3511,8 @@ def test_the_tick_values_the_books_curve_rows_and_holds_a_dead_one_out(curve_des
     assert sorted(asked) == sorted(prints), 'the rows name what the tick asks about'
     assert [row['Quoted_Market_Value'] for row in block['Points']] == list(prints.values())
     assert all(row['Timestamp'] == {'.Timestamp': '2024-06-27'} for row in block['Points'])
-    assert service.quote_plan({'instrument': block}) == before, 'a value tick moved the plan'
+    assert partition_market_price({'instrument': block})[0]['instrument'] == before, (
+        'a value tick moved the plan')
     assert abs(par_residuals(curve_desk)).max() < 1e-6
 
     result, outcome, _ = curve_tick(monkeypatch, canned(prints, dead=['SASW5 BGN Curncy']))
