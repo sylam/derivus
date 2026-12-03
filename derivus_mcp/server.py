@@ -1709,8 +1709,9 @@ def book_diary(due_before: str | None = None, actor: str | None = None) -> dict:
     pricer's own line, and a floating coupon reads `amount: null` and `determined: false` until its
     resets fix, which is not the same as owing nothing. `state` is `due`, `observed`, `settled` or
     `expired` - a row whose settlements moved part of its money reads `due` with what is `settled`
-    and what is `outstanding` - `reason` says why the record cannot answer a row, and `key` is what
-    a settlement fact names the row by. A row due and not settled stays here after its day,
+    and what is `outstanding` - a payment of the bank's under an agreement a hold stands on carries
+    `held`, its reason and since when, `reason` says why the record cannot answer a row, and `key`
+    is what a settlement fact names the row by. A row due and not settled stays here after its day,
     carried by the official close, under its own key and due date until it is settled.
 
     `due_before='YYYY-MM-DD'` trims it to what falls due by a day. Cached on the book's own content
@@ -1844,11 +1845,12 @@ def declare_close(market: str | None = None, date: str | None = None,
 @MCP.tool()
 def file_status(subject: str, status: str, actor: str | None = None, amount: float | None = None,
                 asset: str | None = None, kind: str | None = None, reference: str | None = None,
-                value_date: str | None = None, agreement: str | None = None) -> dict:
+                value_date: str | None = None, agreement: str | None = None,
+                reason: str | None = None) -> dict:
     """Say that a payment settled, a confirmation matched, or collateral moved - the back office's
     half of the record, each act its own verb: `settled` with no money or with a `payment`, a
-    `premium` or a `fee` is the `settle` seat's, `confirmed` the `confirm` seat's, and
-    `collateral` or `margin` moved the `collateral` seat's.
+    `premium` or a `fee` is the `settle` seat's, as is a hold, `confirmed` the `confirm` seat's,
+    and `collateral` or `margin` moved the `collateral` seat's.
 
     `subject` is the row's own `key`, which `book_diary` carries on every row and
     `export_settlements` carries on every row it instructs: it is a 64-hex address, so paste the
@@ -1868,6 +1870,12 @@ def file_status(subject: str, status: str, actor: str | None = None, amount: flo
     less leaves it due with the rest outstanding, which another movement under its own reference
     settles, and `settled` with no amount settles it whole.
 
+    TO HOLD THE BANK'S PAYMENTS under an agreement, file `held` with the agreement as `subject`
+    and a `reason`; `export_settlements` then lists what the bank owes under it apart as held,
+    instructing none of it, while what the client owes is instructed as ever. `released`, with
+    its own `reason`, lets them go. A second hold restates the reason; a hold on an agreement the
+    record does not declare and a release with no hold standing are refused by name.
+
     A key the book no longer announces a row for is still RECORDED: the record holds what it was
     told and the reading is a fold, so a late settlement against a paid-away row is a fact rather
     than a refusal. `actor` is the seat it is filed under. Answers `{recorded: {lsn}, subject,
@@ -1876,7 +1884,7 @@ def file_status(subject: str, status: str, actor: str | None = None, amount: flo
     return service().call('POST', '/book/transition', json=dict(
         {'subject': subject, 'status': status},
         **_stated(actor=actor, amount=amount, asset=asset, kind=kind, reference=reference,
-                  value_date=value_date, agreement=agreement)))
+                  value_date=value_date, agreement=agreement, reason=reason)))
 
 
 @MCP.tool()
@@ -2017,7 +2025,8 @@ def worklist(actor: str | None = None) -> dict:
     `pending` tickets this seat may sign (`approve_ticket`) - never its own under four eyes, which
     with every ticket it is shown and may not sign are `elsewhere`, each with `may` saying why;
     `payments` due by the book's day not settled, each with the `amount` it still owes, `currency`
-    and the `agreement` it is due under where it is one, which a settle seat clears with
+    and the `agreement` it is due under where it is one - and `held`, the hold's reason and since
+    when, on a payment of the bank's a hold stands over - which a settle seat clears with
     `file_status` `settled`, kind `payment`;
     `unconfirmed` fills, which a confirm seat clears with `file_status` `confirmed` against the
     key; the collateral `calls` the day's marks make, keyed by agreement with the `amount` and
@@ -2192,7 +2201,9 @@ def export_settlements(due_before: str, actor: str | None = None) -> dict:
     it still owes - what is outstanding where part of it settled - and the `agreement` it is due
     under where it is one, and the totals by currency - each row a settle seat clears with
     `file_status` `settled` under the row's own kind, naming that agreement. A row nobody paid is
-    instructed again in every later day's file until what is outstanding has moved.
+    instructed again in every later day's file until what is outstanding has moved. What the bank
+    owes under an agreement a hold stands on is not instructed: it is listed under `held`, each
+    row naming the hold's `reason` and `since`, and no total counts it.
 
     `due_before` is required - a settlement file is struck FOR a day, and one carrying every future
     payment would instruct the whole book.

@@ -1247,6 +1247,19 @@ settlement (`PnL._breaks`). **Held by**
 `test_spine_oracle.py::test_a_row_settled_in_parts_is_one_settlement_and_one_in_part_names_what_is_outstanding`,
 `test_pnl.py::test_a_payment_settled_in_two_parts_is_one_settlement_and_breaks_nothing`.
 
+With no hold filed the bank pays as due. A hold is a fact a seat files: the status `held` against
+an agreement the record declares, with its `reason`, and `released`, with its own, lets it go
+(`verbs.transition`, `verbs.ON_HOLD`, `verbs.RELEASED`) - the `settle` seat's act at the book, as
+every settlement is, an agreement having no node of its own. A second hold restates the reason; a
+hold on paper nobody declared and a release with no hold standing refuse by name. While a hold
+stands (`spine.holds`), each payment or premium the bank owes under the agreement carries `held`,
+`{reason, since}`, on the diary and the worklist (`service.answered`), and the settlement file
+lists it apart under `held`, instructing none of it and counting it in no total
+(`spine.export_settlements`); what the client owes the bank under it is instructed as ever. The
+strip tells a hold and a release under the agreement, each with its reason (`verbs.moved_under`).
+**Held by**
+`test_diary.py::test_a_hold_keeps_the_bank_s_payments_under_an_agreement_out_of_the_file_until_released`.
+
 `costs` keeps the open `basis` at average cost and what reductions `realised`; a fill with no
 price leaves the basis unknown, never zero. **Held by**
 `test_spine_verbs.py::test_a_settlement_that_moved_money_says_how_much_and_the_cash_fold_keeps_it`,

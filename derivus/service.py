@@ -2620,9 +2620,10 @@ def answered(rows, lsn=None):
     reading what the filing standing against its key says (`verbs.settlement`): a bare `settled`
     settles it, money settles it once the movements in its currency reach its amount, and a row
     part paid reads `due` with what is `settled` and what is `outstanding`. One due under an
-    agreement is settled only by a payment naming it where a payment against its key names any; a
-    fixing the declared sources hold a print for carries the administrator that printed it, and an
-    expiry whose choice somebody elected needs nothing.
+    agreement is settled only by a payment naming it where a payment against its key names any,
+    and one the bank pays under an agreement a hold stands on carries the hold, `held`, `{reason,
+    since}` (`spine.holds`); a fixing the declared sources hold a print for carries the
+    administrator that printed it, and an expiry whose choice somebody elected needs nothing.
 
     ONE fold and one resolution for the whole diary, never one per row, and it asks for exactly the
     indices its own rows name. A READ REFUSES NOTHING: an index no `fixings` policy orders comes
@@ -2644,7 +2645,7 @@ def answered(rows, lsn=None):
     elections = {row['instrument']: row['elections'] for row in state['instruments']}
     observed, unresolved = spine.observations(
         lsn, {row['index'] for row in rows if row['index']})
-    answers = []
+    holds, answers = spine.holds(state['transitions']), []
     for row in rows:
         printed = observed.get((row['index'], row['due_date']))
         agreement = row['netting_set'] if row['netting_set'] in declared else None
@@ -2653,8 +2654,12 @@ def answered(rows, lsn=None):
         status, settled = (None, {}) if elsewhere else verbs.settlement(
             row['amount'], row['currency'], moved.get(row['key']), against.get(row['key'], ()),
             agreement)
+        owes = settled.get('outstanding', row['amount'])
+        held = holds.get(agreement) if row['kind'] in verbs.SETTLES and owes is not None \
+            and owes < 0 and (status or row['state']) != verbs.SETTLED else None
         answers.append(dict(
             row, agreement=agreement, state=status or row['state'], **settled,
+            **({'held': held} if held else {}),
             needs=None if elections.get(row['instrument']) else row['needs'],
             source=printed['source'] if printed else row['source'],
             reason=UNRESOLVED.format(row['index']) if row['index'] in unresolved else row['reason'],
@@ -3211,12 +3216,12 @@ def told(rows):
 
 
 def telling(rows):
-    """The strip's `rows`, each its `summary` naming the trade, agreement or client it is about,
-    `by` who did it - the refused seat on a denial, the tier on the hub's own approval - and the
-    `deal_path`, `agreement` and `entity` it opens, null where it names none. A restrike's
-    `changed` is the fields it moved (`restrike`), null on every other row and where this box's
-    store lacks either set of terms. A box serving no book names a trade off the record's own copy
-    of its terms, at no path."""
+    """The strip's `rows`, each its `summary` naming the trade, agreement or client it is about -
+    a refusal, a hold and a release with the reason it states - `by` who did it - the refused seat
+    on a denial, the tier on the hub's own approval - and the `deal_path`, `agreement` and
+    `entity` it opens, null where it names none. A restrike's `changed` is the fields it moved
+    (`restrike`), null on every other row and where this box's store lacks either set of terms. A
+    box serving no book names a trade off the record's own copy of its terms, at no path."""
     if not rows:
         return rows
     document = None if BOOK is None else BOOK.read()[0]
@@ -3316,8 +3321,9 @@ def telling(rows):
                                     body['parent']) if body.get('parent') else ''))
         if kind == 'status_transition':
             paper = moved_under(body)
-            return dict(answer, agreement=paper, summary='{} {}{}'.format(
-                body['status'], paper or body['subject'], money(body)))
+            return dict(answer, agreement=paper, summary='{} {}{}{}'.format(
+                body['status'], paper or body['subject'], money(body),
+                ': ' + body['reason'] if body.get('reason') else ''))
         return answer
 
     def money(body):
@@ -3430,8 +3436,8 @@ def file_paths_mapped(request: dict):
 
 @app.post('/book/transition', summary='Move the state a party put a subject in')
 def book_transition(request: dict):
-    """`{subject, status, actor, amount?, asset?, kind?, reference?, value_date?, agreement?}` -
-    file the operational state a party moved a subject to.
+    """`{subject, status, actor, amount?, asset?, kind?, reference?, value_date?, agreement?,
+    reason?}` - file the operational state a party moved a subject to.
 
     `subject` is an ADDRESS: the derived cashflow key `GET /book/diary` carries on every row, or
     the instrument a trade books under. This is what a settlement and a confirmation say, and what
@@ -3449,6 +3455,12 @@ def book_transition(request: dict):
     its diary row carries - which the P&L shares it within, and must where its key is due under
     more than one netting set, refused by name here otherwise, the diary being what knows where a
     row is due.
+
+    A HOLD ON THE BANK'S PAYMENTS: `held` against an agreement the record declares, with its
+    `reason`, keeps every payment the bank owes under it out of the settlement file, listed apart
+    as held, until `released` - with its own reason - lets them go; it is the `settle` seat's act,
+    as every settlement is. A second hold restates the reason; a hold on paper nobody declared and
+    a release with no hold standing refuse by name.
 
     A SUBJECT THE DIARY DOES NOT CARRY IS STILL A FACT. The record holds what it was told and a
     fold says what answers for it, so a state filed against a row the book has since paid away
@@ -3472,7 +3484,7 @@ def book_transition(request: dict):
         request.get('subject'), request.get('status'), actor=request.get('actor'),
         book=book_name(document), amount=request.get('amount'), asset=request.get('asset'),
         kind=request.get('kind'), reference=request.get('reference'),
-        agreement=request.get('agreement'),
+        agreement=request.get('agreement'), reason=request.get('reason'),
         effective_time=None if value_date is None else read_day(value_date) + MIDNIGHT)
     return dict({'recorded': {'lsn': filed['lsn']}, 'subject': request.get('subject'),
                  'status': request.get('status')},
@@ -4592,7 +4604,10 @@ class DiaryRow(Answer):
                       'amount, on a row paid in part and on every row a close names unsettled'),
         F('age', 'Integer', convention=True,
           description='On a row a close names unsettled, how many days past its due date it is on '
-                      'the day the close is asked about')]
+                      'the day the close is asked about'),
+        F('held', 'Container', convention=True, sub_fields=spine.Hold.fields,
+          description='On a payment or premium the bank pays under an agreement a hold stands on, '
+                      'the hold, which keeps it out of the settlement file')]
 
 
 class DiaryView(Answer):
@@ -4681,6 +4696,9 @@ class WorkRow(Answer):
           description='On a payment what is still owed of it, positive where the bank receives it; '
                       'on a call the call against every movement filed, positive where the bank '
                       'calls; null where it is not known'),
+        F('held', 'Container', convention=True, sub_fields=spine.Hold.fields,
+          description='On a payment the bank pays under an agreement a hold stands on, the hold, '
+                      'which keeps it out of the settlement file'),
         F('tier', 'Text', convention=True,
           description='The approval tier a pending ticket fell in'),
         F('fell_past', 'Table', convention=True,
@@ -4743,8 +4761,9 @@ def book_worklist(actor: str = None):
     second seat's approval - a fill's or a restrike's, one row each (`spine.standing`) - that the
     seat may sign, for `approve`; `payments` the payments and premiums due by the book's own day
     the record does not read settled, each row's `kind` its own (`close_verdict`'s `unsettled`,
-    listed on every later day until what is outstanding has moved - a fee settles nothing), for
-    `settle`; `unconfirmed` the clips no `confirmed`
+    listed on every later day until what is outstanding has moved - a fee settles nothing), and a
+    payment of the bank's a hold stands over its `held` (`answered`), for `settle`;
+    `unconfirmed` the clips no `confirmed`
     status filed since their own ticket stands against, keyed as they were filled
     (`spine.fill_key`) - so a restrike makes a re-confirmation due - for `confirm`; `calls` the
     collateral the marks of the book's day call for or post, keyed by agreement, every movement
@@ -4858,7 +4877,8 @@ def book_worklist(actor: str = None):
         'pending': [found for found in shown if found['may'] is None],
         'payments': [dict(row(entry['kind'], waiting_on(entry), entry['key'], None,
                               entry['due_date']), amount=entry['outstanding'],
-                         currency=entry['currency'], agreement=entry['agreement'])
+                         currency=entry['currency'], agreement=entry['agreement'],
+                         **({'held': entry['held']} if entry.get('held') else {}))
             for entry in close_verdict(announced(document), day)['unsettled']
             if see(entry['instrument'])],
         'unconfirmed': ticketed(demands[confirmed], 'unconfirmed', 'is not confirmed', confirming,
@@ -5139,8 +5159,12 @@ class SettlementFile(Answer):
           description='What the rows instruct summed by currency, keyed by the currency, positive '
                       'where the bank receives net'),
         F('rows', 'Table', sub_fields=spine.SettlementRow.fields,
-          description='Every payment and premium due by the day that is not settled, each at what '
-                      'it still owes'),
+          description='Every payment and premium due by the day that is not settled and not held, '
+                      'each at what it still owes'),
+        F('held', 'Table', sub_fields=spine.SettlementRow.fields,
+          description='Every payment and premium due by the day that the bank pays under an '
+                      'agreement a hold stands on, each with its hold, which the file does not '
+                      'instruct and no total counts'),
         F('count', 'Integer', default=REQUIRED, description='How many rows the file instructs'),
         F('market', 'Container',
           description='The market name the file was resolved under and where that name stands',

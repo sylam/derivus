@@ -2459,12 +2459,12 @@ def test_every_back_office_answer_carries_what_its_declaration_names(recorded, d
     quotes. Over two marked closes a fill is booked with no price, a payment settles at another
     amount than its diary's, another settles, a fee is filed, a trade is restruck, collateral
     moves and the two-year quote and the rand move; the book then rolls a day on to a payment due
-    and paid in part, and the second day's close is declared again on the moved market. Every
-    screen is read: the positions, the strip, the paper, the seat, the diary on both days, the
-    close's verdict, the cash, the calls, the worklist on both days, the marked days, the P&L with
-    its explanation and live, the risk and the settlement file. Every answer carries no key its
-    declaration does not name and every key it declares always, and every key declared is carried
-    by one of them.
+    and paid in part and one the bank owes under an agreement whose payments are held, and the
+    second day's close is declared again on the moved market. Every screen is read: the positions,
+    the strip, the paper, the seat, the diary on both days, the close's verdict, the cash, the
+    calls, the worklist on both days, the marked days, the P&L with its explanation and live, the
+    risk and the settlement file. Every answer carries no key its declaration does not name and
+    every key it declares always, and every key declared is carried by one of them.
 
     Killing mutations: an undeclared key added to a diary row (`announced`); a declared key no
     worklist row carries (`WorkRow`).
@@ -2524,6 +2524,12 @@ def test_every_back_office_answer_carries_what_its_declaration_names(recorded, d
     rolled(desk, THIRD, 17.5)
     settle({'subject': due('CF-T', '2024-07-02')['key'], 'amount': 4_000.0, 'asset': 'ZAR',
             'kind': 'payment', 'reference': 'PAY-T', 'value_date': '2024-07-02'})
+    booked(cashflow('CF-H', 20_000.0, THIRD), -1.0, 'EXEC-H', BOOK + '/Rates', parent=None,
+           agreement='CSA-B')
+    hold = CLIENT.post('/book/transition', content=dump({
+        'subject': 'CSA-B', 'status': 'held', 'reason': 'the client disputes the fee',
+        'actor': ACTOR}), headers=JSON)
+    assert hold.status_code == 200, hold.text
     produced['CloseVerdict'] = [read('/book/close/check', date='2024-07-02')]
     closed('2024-07-01')
     produced['WorklistView'].append(read('/book/worklist'))

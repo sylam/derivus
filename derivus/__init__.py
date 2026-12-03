@@ -629,9 +629,9 @@ class Context:
                       effective_time=effective_time)
 
     def transition(self, subject, status, actor=None, book=None, effective_time=None, amount=None,
-                   asset=None, kind=None, reference=None, agreement=None):
+                   asset=None, kind=None, reference=None, agreement=None, reason=None):
         """Move the operational state a party put a subject in - a settlement paid, a confirmation
-        matched.
+        matched, the bank's payments under an agreement held or released with their `reason`.
 
         `subject` is the derived cashflow key a diary row carries, or the instrument a trade books
         under. Whether the book still announces a row under that key is a FOLD's question: the
@@ -644,7 +644,7 @@ class Context:
 
         return record(subject, status, actor_name=actor, book_name=book,
                       effective_time=effective_time, amount=amount, asset=asset, kind=kind,
-                      reference=reference, agreement=agreement)
+                      reference=reference, agreement=agreement, reason=reason)
 
     def declare_market(self, name, actor=None, effective_time=None):
         """Point a market NAME at the values vector THIS context is carrying.

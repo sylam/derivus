@@ -534,8 +534,11 @@ the row `due` with what is `settled` and what is `outstanding`, which `/book/wor
 amount settles it whole. Money a party has not paid holds no close: `/book/close/check` names it
 under `unsettled` with what is `outstanding` and its `age` in days, and it stays on the diary -
 the official close carrying it once the book's day has passed it - on the worklist and in every
-later day's settlement file until it moves, each `/book/xva` row carrying what its client owes
-overdue (`overdue`) beside its exposure. A fill whose quantity or price is nothing,
+later day's settlement file until it moves, each `/book/xva` row carrying what its
+client owes overdue (`overdue`) beside its exposure. A `held` status filed against a declared
+agreement with a `reason` holds the bank's payments under it - `/book/settlements` lists them
+apart under `held` and instructs none of them - until `released`, with its own reason, lets them
+go. A fill whose quantity or price is nothing,
 or whose ticket is rejected, announces no premium; an accepted quote books what the client pays,
 its `premium`, in the currency it is paid in. The web client's Back Office
 workspace works `/book/worklist`, `/book/close/check` and `/book/close` under the acting seat, and

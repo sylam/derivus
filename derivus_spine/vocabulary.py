@@ -208,11 +208,12 @@ FACT_TYPES = {
         ('subject', TEXT), ('ruling', TEXT))),
     # A settlement that moved money says how much, of what, what kind of movement it was, the
     # settlement system's own reference and the agreement it was paid under where it names one; a
-    # body carrying none of them validates as it did.
+    # hold on the payments under an agreement, and its release, the reason; a body carrying none
+    # of them validates as it did.
     'status_transition': _validator('status_transition', (
         ('subject', TEXT), ('status', TEXT)),
         optional=(('amount', NUMBER), ('asset', TEXT), ('kind', TEXT), ('reference', TEXT),
-                  ('agreement', TEXT), SUPERSEDES)),
+                  ('agreement', TEXT), ('reason', TEXT), SUPERSEDES)),
     # A market is a name resolved by a fold over these; officialness is a property of the name.
     'market_declared': _validator('market_declared', (
         ('name', TEXT), ('values_hash', HASH)), optional=(SUPERSEDES,)),
@@ -389,7 +390,8 @@ EVENT_MEANING = {
     'quote_filed': 'Files a quote the client accepted, with the market values and the book plan '
                    'it was struck on',
     'status_transition': 'Moves the state a party put a subject in: a payment settled, a trade '
-                         'confirmed, money moved under an agreement',
+                         "confirmed, money moved under an agreement, the bank's payments under "
+                         'an agreement held or released',
     'approval': "Signs a trade's ticket, the second pair of eyes on it",
     'rejection': "Refuses a trade's ticket with the reason why, the trade still standing",
     'result_pinned': "Gives a run's numbers standing once the record has run them again and they "

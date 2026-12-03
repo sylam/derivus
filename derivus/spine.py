@@ -1511,23 +1511,52 @@ def apply_lifecycle(event_type, body, actor_name=None, book_name=None, effective
 
 
 def transition(subject, status, actor_name=None, book_name=None, effective_time=None,
-               amount=None, asset=None, kind=None, reference=None, agreement=None):
-    """Move the state a party put a subject in - a settlement paid, a confirmation matched. The
-    subject is a derived cashflow key or an instrument address; the diary's rows are a fold's
-    question and not this verb's. A settlement that moved money states the amount, the asset, its
-    kind, the settlement system's reference and the agreement it was paid under where it names
-    one - see `derivus_spine.verbs.transition`."""
+               amount=None, asset=None, kind=None, reference=None, agreement=None, reason=None):
+    """Move the state a party put a subject in - a settlement paid, a confirmation matched, the
+    bank's payments under an agreement held or released. The subject is a derived cashflow key, an
+    instrument address or, for a hold, an agreement; the diary's rows are a fold's question and not
+    this verb's. A settlement that moved money states the amount, the asset, its kind, the
+    settlement system's reference and the agreement it was paid under where it names one, and a
+    hold its `reason` - see `derivus_spine.verbs.transition`."""
     verbs = package().verbs
     with writing() as log:
         return verbs.transition(log, actor(actor_name, log), subject, status, book=book_name,
                                 effective_time=effective_time, amount=amount, asset=asset,
-                                kind=kind, reference=reference, agreement=agreement)
+                                kind=kind, reference=reference, agreement=agreement,
+                                reason=reason)
 
 
 def lifecycle(lsn=None):
     """The `lifecycle` fold at `lsn`: every print, election and ruling, and the status standing
     under each subject a transition names."""
     return _rows('lifecycle', lsn)
+
+
+def holds(transitions):
+    """`{agreement: {reason, since}}` - each hold standing on the bank's payments under an
+    agreement among the `lifecycle` fold's `transitions` rows (`verbs.ON_HOLD`): its reason and
+    the day it is true from, read off its own fact."""
+    standing = [row for row in transitions if row['status'] == package().verbs.ON_HOLD]
+
+    def read(log):
+        found = {}
+        for row in standing:
+            frame = log.frame_at(row['lsn'])
+            found[row['subject']] = {'reason': log.open_body(frame).get('reason'), 'since': (
+                frame['effective_time'] or frame['record_time'])[:10]}
+        return found
+
+    return folded(read) if standing else {}
+
+
+class Hold(Answer):
+    """A hold standing on the bank's payments under an agreement (`holds`)."""
+    fields = [
+        F('reason', 'Text', default=REQUIRED,
+          description='Why the payments are held, as the seat that filed the hold stated it'),
+        F('since', 'Date', default=REQUIRED,
+          description="The day the hold stands from, its filing's value date where it states one "
+                      'and the day it was filed otherwise')]
 
 
 def cash(lsn=None):
@@ -2207,7 +2236,9 @@ def export_settlements(rows, official_values_hash, due_before):
     UNDETERMINED refuses by name rather than exporting a zero: a floating amount is not known until
     its resets fix, and instructing a payment of 0.0 for one is a wrong payment rather than a
     missing one. A row carries its `kind`, which its settlement is filed under, and the `agreement`
-    the diary's row is due under, null where the record names none.
+    the diary's row is due under, null where the record names none. A row the bank pays under an
+    agreement a hold stands on (its `held`, `service.answered`) is not instructed: it is listed
+    apart under `held`, naming the hold's reason and since when, and no total counts it.
     """
     payments = [dict(row, amount=owed(row)) for row in rows if row['kind'] in SETTLES
                 and row['state'] != SETTLED and row['due_date'] and row['due_date'] <= due_before]
@@ -2230,17 +2261,20 @@ def export_settlements(rows, official_values_hash, due_before):
                 len(unnamed), ', '.join('{} {}[{}]'.format(row['key'], row['leg'],
                                                            row['schedule_index'])
                                         for row in unnamed[:8])))
-    totals = {}
+    totals, fields = {}, ('key', 'kind', 'instrument', 'leg', 'schedule_index', 'due_date',
+                          'currency', 'amount', 'agreement')
     for row in payments:
-        totals[row['currency']] = totals.get(row['currency'], 0.0) + row['amount']
+        if not row.get('held'):
+            totals[row['currency']] = totals.get(row['currency'], 0.0) + row['amount']
     return {'values_hash': official_values_hash, 'due_before': due_before, 'totals': totals,
-            'rows': [{field: row[field] for field in
-                      ('key', 'kind', 'instrument', 'leg', 'schedule_index', 'due_date',
-                       'currency', 'amount', 'agreement')} for row in payments]}
+            'rows': [{field: row[field] for field in fields}
+                     for row in payments if not row.get('held')],
+            'held': [dict({field: row[field] for field in fields}, held=row['held'])
+                     for row in payments if row.get('held')]}
 
 
 class SettlementRow(Answer):
-    """One payment or premium a settlement file instructs (`export_settlements`)."""
+    """One payment or premium of a settlement file, instructed or held (`export_settlements`)."""
     fields = [
         F('key', 'Text', default=REQUIRED,
           description="The row's settlement address, which the settlement clearing it is filed "
@@ -2263,7 +2297,10 @@ class SettlementRow(Answer):
                       'where it pays, in the currency named'),
         F('agreement', 'Text', default=REQUIRED,
           description="The agreement the row is due under, which its settlement names, null where "
-                      'the record declares none')]
+                      'the record declares none'),
+        F('held', 'Container', convention=True, sub_fields=Hold.fields,
+          description='On a row listed as held, the hold on its agreement that keeps it out of the '
+                      'file')]
 
 
 class Unknown(Answer):

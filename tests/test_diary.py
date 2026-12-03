@@ -821,6 +821,76 @@ def test_a_live_deal_s_unpaid_payment_stays_on_the_diary_after_its_day_until_it_
     assert coupon() == [], 'the next close carried a settled row'
 
 
+def test_a_hold_keeps_the_bank_s_payments_under_an_agreement_out_of_the_file_until_released(
+        recorded, tmp_path):
+    """A HOLD IS A FACT SOMEBODY FILES. Under the client's declared agreement the bank owes a
+    premium of 50,000 rand and the client one of 20,000, both due on the book's day, and with no
+    hold the file instructs both. A hold filed against the agreement with its reason takes the
+    bank's 50,000 out of the file - listed apart under `held` with the reason and the day it stands
+    from, out of the totals, and carried as `held` on its diary row and its worklist row - while
+    the client's 20,000 is instructed as ever; a second hold restates the reason; and the release
+    puts the 50,000 back. The agreement's strip tells each hold and the release with its reason. A
+    hold on an agreement nobody declared, a hold stating no reason and a release with no hold
+    standing are each refused by name, nothing filed.
+
+    Killing mutations: the file instructing what a hold stands over; the client's money held too,
+    which drops the 20,000; the release not read, which keeps the 50,000 held; a release filed
+    with no hold standing; the agreement not asked, which files a hold on paper nobody declared;
+    and a hold's line on the strip under no agreement, or stating no reason.
+    """
+    serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
+    struck(recorded)
+    for route, body in (('entities', {'entity': 'CPTY_A', 'name': 'Client A'}), (
+            'agreements', {'agreement': CLIENT_SET, 'entity': 'CPTY_A', 'kind': 'ISDA 2002',
+                           'terms': netting_set(CLIENT_SET, 'CPTY_A')['Instrument']['.Deal']})):
+        declared = CLIENT.post('/book/' + route, content=dump(body), headers=JSON)
+        assert declared.status_code == 200, declared.text
+    day = str(BASE.date())
+    for reference, price in (('PAID', 25_000.0), ('RECEIVED', -10_000.0)):
+        assert premium_booked(reference, price=price, value_date=day).json()['written'] is True
+    keys = {row['reference']: row['key'] for row in premiums(diary_rows()['rows'])}
+    paid, received = (keys['PAID'], -50_000.0), (keys['RECEIVED'], 20_000.0)
+
+    def filed(status, subject=CLIENT_SET, **said):
+        return CLIENT.post('/book/transition', content=dump(dict(
+            {'subject': subject, 'status': status, 'actor': ACTOR, 'value_date': day}, **said)),
+            headers=JSON)
+
+    def exported():
+        answer = CLIENT.post('/book/settlements', json={'due_before': day})
+        assert answer.status_code == 200, answer.text
+        file = answer.json()
+        return (sorted((row['key'], row['amount']) for row in file['rows']), file['totals'],
+                [(row['key'], row['amount'], row['held']) for row in file['held']])
+
+    assert exported() == (sorted([paid, received]), {'ZAR': -30_000.0}, [])
+    for reason in ('the client disputes the confirmation', 'standing instructions are awaited'):
+        assert filed('held', reason=reason).status_code == 200
+        hold = {'reason': reason, 'since': day}
+        assert exported() == ([received], {'ZAR': 20_000.0}, [paid + (hold,)])
+    rows = {row['reference']: row for row in premiums(diary_rows()['rows'])}
+    assert (rows['PAID'].get('held'), rows['RECEIVED'].get('held')) == (hold, None)
+    assert sorted((entry['key'], entry.get('held')) for entry in CLIENT.get(
+        '/book/worklist').json()['payments']) == sorted([(keys['PAID'], hold),
+                                                         (keys['RECEIVED'], None)])
+
+    assert filed('released', reason='the confirmation matched').status_code == 200
+    assert exported() == (sorted([paid, received]), {'ZAR': -30_000.0}, [])
+    assert [row['summary'] for row in CLIENT.get('/book/activity', params={
+        'agreement': CLIENT_SET}).json()['rows'] if row['event_type'] == 'status_transition'] == [
+        '{} {}: {}'.format(status, CLIENT_SET, reason) for status, reason in (
+            ('held', 'the client disputes the confirmation'),
+            ('held', 'standing instructions are awaited'),
+            ('released', 'the confirmation matched'))], "the strip lost a hold's reason"
+    head = at(recorded)
+    for refused, said in ((filed('released', reason='again'), 'nothing to release'),
+                          (filed('held'), 'reason is None'),
+                          (filed('held', subject='CSA-NOBODY', reason='a dispute'),
+                           'declare the agreement first')):
+        assert refused.status_code == 422 and said in refused.json()['detail'], refused.text
+    assert at(recorded) == head, 'a refused hold filed something'
+
+
 def test_a_premium_settled_in_part_is_due_for_the_rest_and_money_compares_in_minor_units(
         recorded, tmp_path):
     """A SETTLEMENT IS COMPLETE WHEN THE MONEY DUE HAS MOVED. A premium of 100,000 rand received,

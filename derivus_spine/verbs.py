@@ -72,6 +72,10 @@ MOVEMENTS = (PAYMENT, FEE, COLLATERAL, MARGIN, PREMIUM)
 HELD = (COLLATERAL, MARGIN)
 SETTLES = (PAYMENT, PREMIUM)
 SETTLED, CONFIRMED = 'settled', 'confirmed'
+#: A hold on the bank's payments under an agreement, and its release: statuses filed against the
+#: agreement, each stating its reason.
+ON_HOLD, RELEASED = 'held', 'released'
+HOLDS = (ON_HOLD, RELEASED)
 #: ISO 4217's minor units where a currency's are not two: the places its cash moves in.
 MINOR_UNITS = dict(
     dict.fromkeys(('BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', 'RWF', 'UGX',
@@ -106,8 +110,9 @@ def fill_key(instrument, execution_reference):
 
 def moved_under(body):
     """The agreement a transition's `body` moved under: the subject of a balance held under one
-    (`HELD`), else the agreement it names, or None."""
-    return body.get('subject') if body.get('kind') in HELD else body.get('agreement')
+    (`HELD`) or of a hold on its payments (`HOLDS`), else the agreement it names, or None."""
+    return body.get('subject') if body.get('kind') in HELD or body.get('status') in HOLDS else \
+        body.get('agreement')
 
 
 def minor(amount, currency):
@@ -307,7 +312,7 @@ def apply_lifecycle(log, actor, event_type, body, book=None, effective_time=None
 
 
 def transition(log, actor, subject, status, book=None, effective_time=None, amount=None,
-               asset=None, kind=None, reference=None, agreement=None):
+               asset=None, kind=None, reference=None, agreement=None, reason=None):
     """Move the operational state a party put a subject in - a settlement paid, a confirmation
     matched - and return the envelope.
 
@@ -326,10 +331,18 @@ def transition(log, actor, subject, status, book=None, effective_time=None, amou
     movements are two, and a corrected amount restates the one it corrects; and the `agreement` it
     was paid under, which the cash fold shares it within. See `_movement`.
 
+    A HOLD ON THE BANK'S PAYMENTS is the status `held` filed against an agreement the record
+    declares, with its `reason`, and `released` its release, with its own; a second hold restates
+    the reason, and a release with no hold standing refuses. See `_hold`.
+
     A state is keyed by its subject and a movement by its reference, each filed by `keyed`, and a
     confirmation over what it answers to (`confirmed_over`).
     """
     body = {'subject': subject, 'status': _name(status, 'status', 'transition')}
+    if reason is not None and status not in HOLDS:
+        raise MalformedEvent(
+            'transition: a reason is what a hold on payments and its release state, and this '
+            'says {!r} - file the state without one'.format(status))
     if amount is None:
         stated = [field for field, value in (('asset', asset), ('kind', kind),
                                              ('reference', reference), ('agreement', agreement))
@@ -339,7 +352,10 @@ def transition(log, actor, subject, status, book=None, effective_time=None, amou
                 'transition: {} describe money that moved and no amount was stated - file the '
                 'amount with them, or none of them for a state that moved no money'.format(
                     ', '.join(stated)))
-        body['subject'] = _pinned(subject, 'subject')
+        if status in HOLDS:
+            body.update(_hold(log, subject, status, reason))
+        else:
+            body['subject'] = _pinned(subject, 'subject')
         key = ('lifecycle', 'transitions', subject)
     else:
         body.update(_movement(log, subject, status, amount, asset, kind, reference,
@@ -845,6 +861,24 @@ def standing_under(log, projector, *key, state=False):
     for name in key:
         held = held.get(name) if isinstance(held, dict) else None
     return held['lsn'] if isinstance(held, dict) and not state else held
+
+
+def _hold(log, subject, status, reason):
+    """The field a hold on the bank's payments under an agreement, or its release, adds to its
+    body, asserted: its `reason`, the subject an agreement THE RECORD DECLARES, and for a release a
+    hold standing on it."""
+    from .projections import PROJECTORS, fold
+
+    if _name(subject, 'subject', 'transition') not in fold(log, PROJECTORS['agreements']):
+        raise MalformedEvent(
+            'transition: a hold is placed on the payments under an agreement, and {!r} is none '
+            'the record declares - declare the agreement first'.format(subject))
+    standing = standing_under(log, 'lifecycle', 'transitions', subject, state=True) or {}
+    if status == RELEASED and standing.get('status') != ON_HOLD:
+        raise MalformedEvent(
+            'transition: no hold stands on the payments under {!r}, so there is nothing to '
+            'release'.format(subject))
+    return {'reason': _name(reason, 'reason', 'transition')}
 
 
 def _movement(log, subject, status, amount, asset, kind, reference, effective_time, agreement):
