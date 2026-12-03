@@ -6752,7 +6752,7 @@ def authored_curve(document, request):
         raise ValueError(str(error))
 
 
-def curve_edit(document, curves, base_date, quotes={}, patch={}, held=(), stated=False,
+def curve_edit(document, curves, base_date, quotes=None, patch=None, held=(), stated=False,
                reading=Context, families=()):
     """Curve blocks installed as ONE edit closure for `Book.mutate`, then what moved bootstrapped
     through `market_edit` where the book declares a `Bootstrapper Configuration`, with every block
@@ -6796,7 +6796,8 @@ def curve_edit(document, curves, base_date, quotes={}, patch={}, held=(), stated
     # a credit or an inflation solve, or an option fit, reads the date, which no family declares;
     # the curves are re-authored here, a block that cannot be left standing as it is
     configured = loaded['Bootstrapper Configuration']
-    outcome = market_edit(document, dict(quotes, **curves), patch, 'Yes' if configured else 'No',
+    outcome = market_edit(document, dict(quotes or {}, **curves), patch or {},
+                          'Yes' if configured else 'No',
                           authored=reauthored, reading=reading, families=[
                               family for family in configured if family != CURVE_BOOTSTRAPPER]
                           if dated else families)[1]
@@ -7225,7 +7226,7 @@ def refusal(error):
 Snapped = namedtuple('Snapped', 'quotes curves spots held unrouted as_of late')
 
 
-def market_fetch(source, mapped, document, pairs, note, surface={}, as_of=None):
+def market_fetch(source, mapped, document, pairs, note, surface=None, as_of=None):
     """The market the book carries off ONE session: every named surface, every routed spot
     re-crossed (`fetch_quotes`) and every `InterestRatePrices` block re-valued off its own rows
     (`curve_quotes`) - as `Snapped`.
@@ -7242,7 +7243,7 @@ def market_fetch(source, mapped, document, pairs, note, surface={}, as_of=None):
     routes, unrouted = spot_routes(mapped, base, [name.split('.', 1)[1] for name in market.get(
         'Price Factors', {}) if name.startswith('FxRate.')])
     quotes, spots, late = fetch_quotes(source, [security_map.fx_vol_definition(
-        mapped, pair, **surface) for pair in pairs], routes, base, note)
+        mapped, pair, **(surface or {})) for pair in pairs], routes, base, note)
     if late:
         return Snapped({}, {}, {}, [], unrouted, None, late)
     note('valuing the curve rows', len(pairs), len(pairs))
@@ -7756,7 +7757,7 @@ def supply_of(factor, base_currency, seed, mapped):
         return None, '{} is the base currency and prices itself - the book declares its own ' \
                      'FxRate block'.format(named)
     else:
-        spellings = ([named.replace('.', '')] if block == 'fx_vol' else
+        spellings = ([security_map.pair_name(named)] if block == 'fx_vol' else
                      security_map.spot_pairs(named, base_currency))
         key = next((pair for pair in spellings if pair in
                     ((seed.get(block) or {}).get('pairs') or [])), None)
@@ -7941,8 +7942,10 @@ def setup_scope(request, document, baseline):
 def standing_pairs(document):
     """The pairs the book already carries a quoted surface for - what a roll re-prices, since what
     a set-up must not leave behind is the market the book was already valuing on."""
+    from derivus_bloomberg import security_map
+
     prices = market_of(document)['Market Prices']
-    return sorted(name.split('.', 1)[1].replace('.', '') for name in prices
+    return sorted(security_map.pair_name(name.split('.', 1)[1]) for name in prices
                   if name.startswith('FXVolPrices.'))
 
 
