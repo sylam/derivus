@@ -1031,6 +1031,33 @@ def test_amending_back_is_byte_identical(book):
     assert book.read_bytes() == before
 
 
+def test_a_booking_naming_what_is_no_deal_type_is_refused_as_a_misspelt_type_is(book):
+    """A name the deal module holds that is no deal, `Row`, names no deal type: a booking and an
+    amendment stating it are each answered as the same request stating a misspelt type is, the
+    verdict refusing it by name with nothing written, and the file stands still.
+
+    Killing mutations: the amendment's type looked up as a bare attribute of the deal module, which
+    reads `Row`'s declarations and answers a 500 `TypeError`; the constructor taking any name the
+    module holds, which builds a `Row` and answers the booking a 500 `TypeError`.
+    """
+    before = book.read_bytes()
+
+    def answered(name):
+        asked = [CLIENT.post('/book/deals', content=dump(body), headers=JSON) for body in (
+            {'action': 'add', 'deal': dict(BOOKED, Object=name)},
+            {'action': 'amend', 'deal_path': '0', 'fields': {'Object': name}})]
+        return [(answer.status_code, answer.json()['written'], [
+            sentence.replace(repr(name), '<type>') for sentence in answer.json()['refused']])
+            for answer in asked]
+
+    misspelt = answered('FixedCashflwDeal')
+    assert answered('Row') == misspelt
+    assert [(status, written) for status, written, _ in misspelt] == [(200, False)] * 2
+    assert all(any('names no deal type - Object is <type>' in sentence for sentence in refused)
+               for _, _, refused in misspelt), misspelt
+    assert book.read_bytes() == before
+
+
 def test_an_amendment_needs_a_real_path(book):
     """An unknown path is a 422 naming it; a NEGATIVE path refuses rather than resolving from the
     end, which would quietly amend a different deal."""

@@ -19,7 +19,7 @@ from . import utils, pricing
 from .schema import (
     Cash, DAY_COUNTS, F, Group, Observes, REQUIRED, Row, own, DealFields, declared_factors,
     declared_fields, declared_settlements, engine_default, Exposure, KNOWN_CASH, settlement_days,
-    unstated)
+    unstated, deal_class)
 
 import numpy as np
 import pandas as pd
@@ -8109,12 +8109,11 @@ def construct_instrument(param, all_valuation_options):
     is what `Config.nameless_deals` refuses it by - the payload goes, a misspelt type carrying no
     terms anyone can price.
     """
-    if param.get('Object') not in globals():
+    cls = deal_class(param.get('Object'))
+    if cls is None:
         logging.error('Instrument {0} not defined'.format(param.get('Object')))
         return {'Object': param.get('Object')}
-    else:
-        deal_options = all_valuation_options.get(param.get('Object'), {})
-        return globals().get(param.get('Object'))(param, deal_options)
+    return cls(param, all_valuation_options.get(param.get('Object'), {}))
 
 
 def deal_node(block, all_valuation_options):

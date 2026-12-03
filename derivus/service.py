@@ -86,7 +86,8 @@ from .schema import (EXPOSURES, PRICES_KEY, mapping, ancestors, completed, deal_
                      netting_sets, quote_plan, quote_stamps, quote_table, remove_deal,
                      settlement_days, sniff_indent, splice_deal, stated_messages, tables_of,
                      tenor_fields, update_market_quote, validate_instrument, value_message, walk,
-                     walk_job_deals, REQUIRED, Answer, F, emit_answers, refuse_undeclared)
+                     walk_job_deals, REQUIRED, Answer, F, emit_answers, refuse_undeclared,
+                     deal_class)
 from ._version import __version__
 from .config import Config, ModelParams, as_json, family_entries
 from .instruments import construct_instrument
@@ -1643,7 +1644,7 @@ def book_deals(request: dict):
             # an amendment names fields of the type the merge leaves; what they hold is the
             # verdict's to judge, as a booking's is
             named = str(dict(node['Instrument']['.Deal'], **request['fields']).get('Object'))
-            declared = declared_fields(getattr(instruments, named, None))
+            declared = declared_fields(deal_class(named))
             refused = declared and stated_messages(named, declared.values(), {
                 key: None for key in request['fields'] if key not in declared})
             if refused:

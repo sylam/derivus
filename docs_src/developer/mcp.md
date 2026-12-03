@@ -158,8 +158,10 @@ solve on an undeclared field, a `bounds` that is not a pair or an unreachable ta
 calculation override the calculation does not declare, which would otherwise be ignored, or one
 that is not what it declares; an amendment
 naming a field its deal's type does not declare, refused before it merges and files nothing, while
-a booking still carries one; a quote for a netting set the book never opened; a credit Monte Carlo
-with no model or no live deal; a node whose `Object` names no type, by walk position. **Held by**
+a booking still carries one; a quote for
+a netting set the book never opened; a credit Monte Carlo
+with no model or no live deal; a node whose `Object` names no type, by walk position, a name the
+deal module holds that is no deal's among them (`schema.deal_class`). **Held by**
 `test_an_amendment_naming_a_field_its_type_does_not_declare_is_an_answer_naming_it`,
 `test_spine_engine.py::test_an_amendment_naming_a_field_its_type_does_not_declare_is_refused_and_files_nothing`,
 `test_service.py::test_a_solve_refuses_a_field_and_a_bounds_the_deal_cannot_carry`,
@@ -167,6 +169,7 @@ with no model or no live deal; a node whose `Object` names no type, by walk posi
 `::test_a_calculation_override_is_judged_against_its_own_declarations`,
 `::test_a_credit_monte_carlo_this_book_cannot_frame_refuses_before_it_draws`,
 `::test_a_book_carrying_an_unnamed_deal_names_it_rather_than_dying`,
+`::test_a_booking_naming_what_is_no_deal_type_is_refused_as_a_misspelt_type_is`,
 `::test_a_quote_for_a_client_the_book_never_opened_refuses_at_the_ask`.
 
 A call whose arguments do not read, one left out or stated as what it does not take, runs nothing

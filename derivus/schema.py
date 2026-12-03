@@ -1027,12 +1027,19 @@ def leaf_deals(node):
     return [leaf['Instrument'] for leaf in leaves([node])]
 
 
+def deal_class(name):
+    """The deal type an `Object` names, or None where it names none - a name the deal module
+    holds that is no deal among them."""
+    cls = getattr(instruments, str(name), None)
+    return cls if isinstance(cls, type) and issubclass(cls, instruments.Deal) else None
+
+
 def completed(block):
     """A wire instrument tree that answers a read by name the way a constructed deal does, legs
     included: a block stating only its terms completed through the one seam a `default=` reaches a
     deal by. Completion answers a read, so the block still holds exactly the keys it was authored
     with."""
-    node = DealFields(block, getattr(instruments, block['Object'], None))
+    node = DealFields(block, deal_class(block['Object']))
     if block.get('Children'):
         node['Children'] = [completed(child) for child in block['Children']]
     return node
