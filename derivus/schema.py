@@ -33,16 +33,56 @@ from . import utils
 #: What a field declares where it states no `default` and no `shown` value: it must be stated.
 UNSET = object()
 
-#: The blank FORM of a shape-valued field: one degenerate knot, a curve having no empty value.
-BLANK = {
-    'Curve': '[{"label":"None", "data":[[0.0,0.0]]}]',
-    'Surface': '[[0.0,1.0], [1.0,0.0]]',
-    'Space': '{"0.0":[[0.0,0.0],[0.0,0.0]]}',
+#: What a declared `type` IS, every reading of a type off one row: the `widget` a front end draws
+#: it with; the `token` a table's column of it is published as (`obj`) and the `format` that column
+#: is drawn in; a shape's `blank`, the form a null declaration of it stands for, a curve having no
+#: empty value; the `cell` a blank column of it holds; `engine`, the loader's conversion of its wire
+#: form, a table's `'null'` its empty container; what a decoded value must be and the wire form to
+#: name where it is not (`authored`); whether that wire form is the `utils` token of its own name,
+#: which a field publishes as its `obj` (`wire`); and the `words` a reader is told it holds.
+Type = namedtuple('Type', 'widget token format blank cell engine authored wire words',
+                  defaults=(None, {}, None, None, None, None, False, None))
+NUMBER = {'type': 'numeric', 'numericFormat': {'pattern': '0,0.00'}}
+REAL = ((numbers.Real, utils.Scaled), 'a number')
+
+
+def _table(empty):
+    """The loader's reading of a table whose empty value is `empty()`: `'null'` that, else its rows."""
+    return lambda value: empty() if value == 'null' else copy.deepcopy(value)
+
+
+TYPES = {
+    'Text': Type('Text', 'Text', cell='', words='text'),
+    'Float': Type('Float', 'Float', NUMBER, cell=0.0, authored=REAL, words='a number'),
+    'Integer': Type('Integer', 'Integer', {'type': 'numeric', 'numericFormat': {'pattern': '0.'}},
+                    cell=0, authored=REAL, words='a whole number'),
+    'Date': Type('DatePicker', 'DatePicker', {'type': 'date', 'dateFormat': 'YYYY-MM-DD'}, cell='',
+                 authored=((pd.Timestamp,), '{".Timestamp": "2027-01-15"}'), words='a day'),
+    'Percent': Type('Float', 'Percent', {'type': 'numeric', 'numericFormat': {'pattern': '0.00 %'}},
+                    cell=0.0, engine=utils.Percent, wire=True),
+    'Basis': Type('Float', 'Basis', NUMBER, engine=utils.Basis, wire=True),
+    'Period': Type('Text', 'Period', engine=utils.parse_period, wire=True),
+    'Bool': Type('Bool', words='true or false'),
+    'Table': Type('Table', 'ResetArray', engine=_table(list), words='a list'),
+    'DateList': Type('Table', cell='null', engine=_table(lambda: utils.DateList({})), wire=True),
+    'DateEqualList': Type('Table', engine=_table(lambda: utils.DateEqualList([])), wire=True),
+    'CreditSupportList': Type('Table', cell='[[1,0]]', wire=True,
+                              engine=lambda value: utils.CreditSupportList(value['.CreditSupportList'])),
+    'DateValueList': Type('Table', engine=_table(list), wire=True),
+    'Container': Type('Container', 'Container', words='an object'),
+    # 'Surface' draws BOTH surface types (a Space is a tenor-keyed surface), so a renderer branches
+    # on the value's row arity, never on the widget
+    'Curve': Type('Curve', blank='[{"label":"None", "data":[[0.0,0.0]]}]'),
+    'Surface': Type('Surface', blank='[[0.0,1.0], [1.0,0.0]]'),
+    'Space': Type('Surface', blank='{"0.0":[[0.0,0.0],[0.0,0.0]]}'),
 }
 
 #: The types whose content is a coordinate grid plus ONE value column - `[[tenor, rate], ...]`,
 #: `[[moneyness, expiry, vol], ...]`. Only the last column is content, so `bind` splits the field.
-SHAPED = tuple(BLANK)
+SHAPED = tuple(name for name, kind in TYPES.items() if kind.blank)
+
+#: The table types: a plain `Table`, or the `utils` container it is carried as.
+TABLES = tuple(name for name, kind in TYPES.items() if kind.widget == 'Table')
 
 #: The day-count menu every rate field declares - the conventions the engine accrues, spelled
 #: once there.
@@ -62,40 +102,6 @@ MARKET_QUOTE_VALUES = ('Quoted_Market_Value', 'Quoted_Bid', 'Quoted_Ask', 'Times
 #: Which of those a row cannot be without: a mid is MOVED and never removed, so a patch clearing it
 #: refuses. Sides and stamp are absent whenever the source has no print for them.
 MARKET_QUOTE_REQUIRED = ('Quoted_Market_Value',)
-
-#: How `mapping` renders each type for Handsontable. Rendering only, derived on the way out.
-WIDGET_FORMAT = {
-    'Date': {'type': 'date', 'dateFormat': 'YYYY-MM-DD'},
-    'Float': {'type': 'numeric', 'numericFormat': {'pattern': '0,0.00'}},
-    'Basis': {'type': 'numeric', 'numericFormat': {'pattern': '0,0.00'}},
-    'Percent': {'type': 'numeric', 'numericFormat': {'pattern': '0.00 %'}},
-    'Integer': {'type': 'numeric', 'numericFormat': {'pattern': '0.'}},
-    'Text': {}, 'Period': {}, 'Table': {}, 'Container': {},
-}
-
-#: The `obj` token `mapping` uses per type, for a table declaring its columns positionally.
-OBJ_TOKEN = {'Date': 'DatePicker', 'Float': 'Float', 'Integer': 'Integer', 'Text': 'Text',
-              'Percent': 'Percent', 'Basis': 'Basis', 'Period': 'Period', 'Table': 'ResetArray',
-              'Container': 'Container'}
-
-#: A blank table by its type: a plain `Table`, or the `utils` container it is carried as. `'null'`
-#: is what a widget writes for an empty table, so it is the declared blank of every table on a deal.
-BLANK_TABLE = {'DateList': lambda: utils.DateList({}),
-               'DateEqualList': lambda: utils.DateEqualList([]),
-               'CreditSupportList': lambda: utils.CreditSupportList([]),
-               'DateValueList': list, 'Table': list}
-
-#: The types whose wire form is the `utils` token of the same name, a scalar's or a whole table's,
-#: which `mapping` publishes as the field's `obj`: the token a front end writes, a widget cannot say.
-TOKENS = ('Period', 'Percent', 'Basis') + tuple(name for name in BLANK_TABLE if name != 'Table')
-
-#: What one declared field's value must BE once `decode_wire` has run, and the wire form to name
-#: where it is not, keyed by its `type`; a type absent here, a Period among them, is checked by
-#: nothing but a menu, and a Text naming a price factor holds a name (`value_message`).
-AUTHORED = {'Date': ((pd.Timestamp,), '{".Timestamp": "2027-01-15"}'),
-            'Float': ((numbers.Real, utils.Scaled), 'a number'),
-            'Integer': ((numbers.Real, utils.Scaled), 'a number')}
-
 
 #: One payment a date settles - the `pricing.cash_settle` call its pricer makes: the field naming the
 #: `currency` (a blank one is the deal's own `Currency`), the field stating the `amount` where the
@@ -156,9 +162,9 @@ KNOWN_CASH = Exposure(None)
 class F(object):
     """One declared key, filed under its `name`, the key an author writes.
 
-    `type` says what the value IS - Text, Float, Integer, Date, one of `TOKENS`, a Table, a
-    Container or a shape (Curve/Surface/Space) - and the widget and `obj` token derive from it; a
-    menu, `Yes`/`No` among them, is a Text with `values`; `parts` are a table's columns in the order
+    `type` names what the value IS, its row of `TYPES` - Text, Float, Integer, Date, Bool, a
+    token, a Table, a Container or a shape - which the widget and `obj` token derive from; a menu is
+    a Text with `values`; `parts` are a table's columns in the order
     a row travels or a container's children, or name the answer declaring them.
     `default=X` says leaving the field out means X, which a read by name answers (`DealFields`);
     `shown=X` that it must be stated, a blank panel showing X, and neither that it must be stated
@@ -172,13 +178,6 @@ class F(object):
     on, one `Cash` per payment (`declared_settlements`); `factors` the price-factor types a value
     names, which discovery (`declared_factors`) and a front end's picker read, a table's per column.
     """
-    # 'Surface' covers BOTH shaped types (a Space is a tenor-keyed surface), so a renderer branches
-    # on the value's row arity, never on the token.
-    WIDGET = {'Text': 'Text', 'Float': 'Float', 'Integer': 'Integer', 'Date': 'DatePicker',
-              'Percent': 'Float', 'Basis': 'Float', 'Period': 'Text', **dict.fromkeys(BLANK_TABLE, 'Table'),
-              'Container': 'Container', 'Curve': 'Curve', 'Surface': 'Surface', 'Space': 'Surface',
-              'Bool': 'Bool'}
-
     __slots__ = ('name', 'type', 'default', 'shown', 'description', 'values', 'parts', 'bind',
                  'sized', 'side', 'settles', 'factors')
 
@@ -190,7 +189,7 @@ class F(object):
         # a container's `{}` is what its children offer, and a shape's null its blank form
         self.default, self.shown = (
             offered(self.parts) if holds(self) and value == {}
-            else BLANK.get(type) if value is None and type in BLANK else value
+            else TYPES[type].blank if value is None and TYPES[type].blank else value
             for value in (default, shown))
         self.description = description if description is not None else name.replace('_', ' ')
         self.values = values
@@ -203,11 +202,6 @@ class F(object):
         self.factors = tuple(factors)
 
     @property
-    def key(self):
-        """The key an author writes in the JSON, which is what the descriptor is filed under."""
-        return self.name
-
-    @property
     def offer(self):
         """What a block leaving this field out is completed with: its default, else the value it is
         shown at, else `UNSET`."""
@@ -217,7 +211,7 @@ class F(object):
         """This field as a `mapping[...]['fields']` entry: a table's columns as its `obj`,
         `col_names` and `sub_types`, a container's children as its `sub_fields`, or the `answer`
         naming the keys it holds."""
-        widget = 'Dropdown' if self.values is not None else self.WIDGET[self.type]
+        widget = 'Dropdown' if self.values is not None else TYPES[self.type].widget
         d = {'widget': widget, 'description': self.description,
              'value': '' if self.offer is UNSET else self.offer}
         if required(self):
@@ -234,7 +228,7 @@ class F(object):
             d['values'] = self.values
         if self.bind is not None:
             d['bind'] = self.bind
-        if self.type in TOKENS:
+        if TYPES[self.type].wire:
             d['obj'] = self.type
         if isinstance(self.parts, type):
             d['answer'] = self.parts.__name__
@@ -242,10 +236,10 @@ class F(object):
             d['sub_fields'] = descriptors(self.parts)
         elif self.parts is not None:
             if self.type == 'Table':
-                d['obj'] = [OBJ_TOKEN[f.type] for f in self.parts]
+                d['obj'] = [TYPES[f.type].token for f in self.parts]
             d['col_names'] = [f.name for f in self.parts]
             d['sub_types'] = [{'type': 'dropdown', 'source': f.values} if f.values is not None
-                              else dict(WIDGET_FORMAT[f.type]) for f in self.parts]
+                              else dict(TYPES[f.type].format) for f in self.parts]
             if any(f.settles for f in self.parts):
                 d['settles'] = {f.name: [cash._asdict() for cash in f.settles]
                                 for f in self.parts if f.settles}
@@ -293,7 +287,7 @@ def holds(field):
 def read_row(columns, row):
     """A table's `row` as `{column: cell}`, stated either by its `columns`' names or as its cells in
     their declared order."""
-    return row if isinstance(row, dict) else dict(zip([f.key for f in columns], row))
+    return row if isinstance(row, dict) else dict(zip([f.name for f in columns], row))
 
 
 class DealFields(dict):
@@ -340,7 +334,7 @@ def declared_fields(cls):
     """Every field a class declares, by the key an author writes - inherited declarations included,
     each of a deal's groups in turn or a calculation's flat list, which is the reading `mapping`
     composes a type's sections from."""
-    return {f.key: f for entry in getattr(cls, 'fields', [])
+    return {f.name: f for entry in getattr(cls, 'fields', [])
             for f in (entry.fields if isinstance(entry, Group) else [entry])}
 
 
@@ -352,9 +346,9 @@ def declared_factors(cls):
 
     def walk(fields, path):
         for f in fields:
-            key = path + (f.key,)
+            key = path + (f.name,)
             if f.factors:
-                found[key if path else f.key] = list(f.factors)
+                found[key if path else f.name] = list(f.factors)
             walk(parts_of(f), key)
     walk(declared_fields(cls).values(), ())
     return found
@@ -386,8 +380,8 @@ def declared_settlements(cls):
     the most specific group declaring any, so a type's own block stands in place of a shared one it
     lists - a binary's own settlement date in place of the expiry its option base declares."""
     for group in reversed(getattr(cls, 'fields', []) or []):
-        found = [(f.key, None, cash) for f in group.fields for cash in f.settles] + [
-            (f.key, position, cash) for f in group.fields if f.type in BLANK_TABLE
+        found = [(f.name, None, cash) for f in group.fields for cash in f.settles] + [
+            (f.name, position, cash) for f in group.fields if f.type in TABLES
             for position, column in enumerate(parts_of(f)) for cash in column.settles]
         if found:
             return found
@@ -450,7 +444,7 @@ def instrument_fields(deal_type):
 def offered(fields):
     """`{key: value}` for every field among `fields` that offers one (`F.offer`); a field declaring
     neither a default nor a value it is shown at offers nothing."""
-    return {f.key: f.offer for f in fields if f.offer is not UNSET}
+    return {f.name: f.offer for f in fields if f.offer is not UNSET}
 
 
 def declared_defaults(cls, params):
@@ -469,9 +463,9 @@ def declared_block(fields, block, nested=True):
         [f for f in fields if not (nested and holds(f))]).items()}
     merged.update(block)
     for f in fields if nested else ():
-        stated = block.get(f.key, None if required(f) else {})
+        stated = block.get(f.name, None if required(f) else {})
         if holds(f) and isinstance(stated, dict):
-            merged[f.key] = declared_block(f.parts, stated)
+            merged[f.name] = declared_block(f.parts, stated)
     return merged
 
 
@@ -479,20 +473,10 @@ def engine_default(field):
     """One declared default in the form the engine reads, converted as the loader converts the
     field's wire form - a blank table, a period, a rate, a credit support list - a container's its
     children's; a blank Text or Date stays blank."""
-    value = field.offer
+    value, convert = field.offer, TYPES[field.type].engine
     if holds(field):
-        return {child.key: engine_default(child) for child in field.parts if child.key in value}
-    if field.type == 'CreditSupportList':
-        return utils.CreditSupportList(value['.CreditSupportList'])
-    if field.type in BLANK_TABLE:
-        return BLANK_TABLE[field.type]() if value == 'null' else copy.deepcopy(value)
-    if field.type == 'Period':
-        return utils.parse_period(value)
-    if field.type == 'Percent':
-        return utils.Percent(value)
-    if field.type == 'Basis':
-        return utils.Basis(value)
-    return copy.deepcopy(value)
+        return {child.name: engine_default(child) for child in field.parts if child.name in value}
+    return convert(value) if convert else copy.deepcopy(value)
 
 
 def deal_defaults(cls):
@@ -501,8 +485,8 @@ def deal_defaults(cls):
     each container's children's defaults (`_child_defaults`)."""
     if '_defaults' not in cls.__dict__:
         fields = [f for group in getattr(cls, 'fields', []) or [] for f in group.fields]
-        cls._defaults = {f.key: engine_default(f) for f in fields if not required(f)}
-        cls._child_defaults = {f.key: {c.key: engine_default(c) for c in f.parts if not required(c)}
+        cls._defaults = {f.name: engine_default(f) for f in fields if not required(f)}
+        cls._child_defaults = {f.name: {c.name: engine_default(c) for c in f.parts if not required(c)}
                                for f in fields if holds(f) and not all(map(required, f.parts))}
     return cls._defaults
 
@@ -510,7 +494,7 @@ def deal_defaults(cls):
 def value_message(field, value, rows=None):
     """What one authored value gets wrong against its own declaration, or None: a value outside its
     `values`, a value not what its `type` is once decoded, a bool where a number belongs among them,
-    naming the wire form to write (`AUTHORED`), or a Text naming a price factor that is no name.
+    naming the wire form to write (`Type.authored`), or a Text naming a price factor that is no name.
     A value not `stated` is judged by nothing here: what it leaves out is `missing`'s. A shaped
     field's patch is its value column, `rows` numbers where its coordinates hold `rows`.
     """
@@ -519,17 +503,17 @@ def value_message(field, value, rows=None):
             isinstance(cell, numbers.Real) and not isinstance(cell, bool) for cell in value)
         return None if numbered else (
             '{} is patched as its value column, {} numbers - one for each row its coordinates '
-            'hold - not {}'.format(field.key, rows, reprlib.repr(value)))
+            'hold - not {}'.format(field.name, rows, reprlib.repr(value)))
     if not stated(value):
         return None
     if field.values is not None and value not in field.values:
-        return '{} is {!r}, not one of {}'.format(field.key, value, ', '.join(field.values))
-    wanted = AUTHORED.get(field.type)
+        return '{} is {!r}, not one of {}'.format(field.name, value, ', '.join(field.values))
+    wanted = TYPES[field.type].authored
     if field.type == 'Text' and field.factors:
         wanted = ((str,), 'the name of a price factor ({})'.format(', '.join(field.factors)))
     if wanted is None or (not isinstance(value, bool) and isinstance(value, wanted[0])):
         return None
-    return '{} must be {}, not {!r}'.format(field.key, wanted[1], value)
+    return '{} must be {}, not {!r}'.format(field.name, wanted[1], value)
 
 
 def unreadable(deal):
@@ -561,9 +545,9 @@ def missing(field, value):
     """What `value` leaves missing of `field` where its author must state it, or None: one it is
     `unstated` in is required, and one only `shown` is not stated where null or blank."""
     if unstated(field, value):
-        return '{} is required'.format(field.key)
+        return '{} is required'.format(field.name)
     if value in (None, '') and required(field):
-        return '{} is not stated'.format(field.key)
+        return '{} is not stated'.format(field.name)
     return None
 
 
@@ -578,7 +562,7 @@ def stated_messages(owner, fields, block, known=()):
     `known` admits, a blank where a menu wants a choice, a value that is not what its field
     declares, and a container's keys, or a table row's stated by its columns' names, against its
     children - the judge of a block laid over another, whose absences are the other's."""
-    declared = {f.key: f for f in fields}
+    declared = {f.name: f for f in fields}
     messages = ['{} declares no {} - it declares {}'.format(
         owner, key, ', '.join(sorted(set(declared).union(known))))
         for key in sorted(set(block).difference(declared, known))]
@@ -586,7 +570,7 @@ def stated_messages(owner, fields, block, known=()):
         field, value = declared[key], block[key]
         if holds(field) and isinstance(value, dict):
             messages += stated_messages(key, field.parts, value)
-        elif field.type in BLANK_TABLE and field.parts and isinstance(value, list):
+        elif field.type in TABLES and field.parts and isinstance(value, list):
             # a positional row (a list of cells) is its columns in order, not a block
             logging.debug('%s: %d row(s) judged by their columns', key, len(value))
             messages += [message for row in value if isinstance(row, dict)
@@ -619,7 +603,7 @@ def declaring(module, attribute=None):
 
 def descriptors(fields):
     """`{key: descriptor}` for `fields`, the form every store publishes a list of them in."""
-    return {f.key: f.descriptor() for f in fields}
+    return {f.name: f.descriptor() for f in fields}
 
 
 def emit_instrument(module):
@@ -650,7 +634,7 @@ def declarations(module, attribute):
 def factor_fields(module):
     """`{factor_type: {json_key: F}}` - each factor type's own declarations, which the partition
     and the emitted store both read, so neither can drift."""
-    return {factor_type: {f.key: f for f in cls.__dict__['fields']}
+    return {factor_type: {f.name: f for f in cls.__dict__['fields']}
             for factor_type, cls in declaring(module)}
 
 
@@ -743,7 +727,7 @@ def emit_structures(base):
     entries = {}
     for cls in base.__subclasses__():
         variations = cls.__dict__.get('variations')
-        own = [{f.key for f in variation.fields} for variation in (variations or {}).values()]
+        own = [{f.name for f in variation.fields} for variation in (variations or {}).values()]
         needed = any(one <= other for index, one in enumerate(own)
                      for other in own[index + 1:] + own[:index])
         fields = {}
@@ -752,7 +736,7 @@ def emit_structures(base):
             if f in base.SELECTORS:
                 published = dict({k: v for k, v in published.items() if k != 'value'},
                                  selector='required' if needed else 'optional')
-            fields[f.key] = published
+            fields[f.name] = published
         entry = {'vernacular': cls.__dict__['vernacular'], 'fields': fields,
                  'recipe': [step.describe() for step in cls.__dict__['recipe']]}
         if 'variations' in cls.__dict__:
@@ -1169,15 +1153,15 @@ from . import bootstrappers, calculation, instruments, riskfactors, stochasticpr
 from . import structures  # noqa: E402
 
 #: Each table a market-price family declares, by its key, and its columns.
-_quote_tables = [(f.key, parts_of(f)) for cls in bootstrappers.FAMILIES for f in cls.fields]
+_quote_tables = [(f.name, parts_of(f)) for cls in bootstrappers.FAMILIES for f in cls.fields]
 #: The tables whose rows travel the value plane: those whose row DECLARES every
 #: `MARKET_QUOTE_VALUES` key, whatever the table is called, so a family carrying only a mid stays
 #: plan-side and one growing the block joins by declaring it (`partition_market_price` reads it).
 MARKET_QUOTE_CONTAINERS = tuple(sorted({key for key, row in _quote_tables
-                                        if set(MARKET_QUOTE_VALUES) <= {c.key for c in row}}))
+                                        if set(MARKET_QUOTE_VALUES) <= {c.name for c in row}}))
 #: Which of those keys says WHEN a row was read rather than what it says: the one declared a `Date`.
-MARKET_QUOTE_CLOCKS = tuple(sorted({c.key for _, row in _quote_tables for c in row
-                                    if c.key in MARKET_QUOTE_VALUES and c.type == 'Date'}))
+MARKET_QUOTE_CLOCKS = tuple(sorted({c.name for _, row in _quote_tables for c in row
+                                    if c.name in MARKET_QUOTE_VALUES and c.type == 'Date'}))
 
 #: The registries the store and the partition read, each off its declarations - read at call time
 #: through this module, never bound by name at import, as the families import from here.
@@ -1196,17 +1180,9 @@ VALUE_CLOCKS = {type_name: tuple(sorted(key for key, f in declared.items()
                 for type_name, declared in FACTOR_FIELDS.items()}
 _process_types, _process_factor_map = emit_process(stochasticprocess, _factor_types)
 
-#: The blank value of a table COLUMN, keyed by its declared `obj` token. A shape is never a column,
-#: so a blank curve or surface is in `BLANK` instead, keyed by type.
-default = {
-    'Integer': 0,
-    'Float': 0.0,
-    'Percent': 0.0,
-    'Text': '',
-    'DateList': 'null',
-    'CreditSupportList': '[[1,0]]',
-    'DatePicker': ''
-}
+#: The blank value of a table COLUMN, keyed by the `obj` token it is published under. A shape is
+#: never a column, so a blank curve or surface is its type's `blank` instead.
+default = {kind.token or name: kind.cell for name, kind in TYPES.items() if kind.cell is not None}
 
 #: The `System Parameters` a job states, which `Config` reads.
 SYSTEM = [F('Base_Currency', 'Text', default='USD'), F('Base_Date', 'Date', default=''),
@@ -1239,7 +1215,7 @@ mapping = {
     'Process_factor_map': _process_factor_map,
     'Interpolation_factor_map': emit_interpolation(riskfactors),
     # its one "type" is a UI panel, and `System Parameters` is consumed by `Config`
-    'System': {'fields': descriptors(SYSTEM), 'types': {'Config': [f.key for f in SYSTEM]}},
+    'System': {'fields': descriptors(SYSTEM), 'types': {'Config': [f.name for f in SYSTEM]}},
     'Instrument': {
         # the create-deal menu, the one hand-kept part of the store; whether a type holds children
         # is `Deal.accepts_children`, emitted as `containers` below

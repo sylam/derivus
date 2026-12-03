@@ -283,8 +283,8 @@ def deal_classes():
 def declared(cls):
     """`{key: F}` for every field `cls` declares a default or a placeholder for, inherited
     declarations included."""
-    return {f.key: f for group in (getattr(cls, 'fields', []) or []) for f in group.fields
-            if schema.offered([f]).get(f.key) is not None}
+    return {f.name: f for group in (getattr(cls, 'fields', []) or []) for f in group.fields
+            if schema.offered([f]).get(f.name) is not None}
 
 
 def barrier_deal(barrier_type, barrier, strike, option_type, **extra):
@@ -1745,8 +1745,8 @@ def wire_default(field):
     """
     value = field.offer
     if schema.holds(field):
-        return {child.key: wire_default(child) for child in field.parts if child.key in value}
-    if schema.F.WIDGET[field.type] == 'Table' and value == 'null':
+        return {child.name: wire_default(child) for child in field.parts if child.name in value}
+    if field.type in schema.TABLES and value == 'null':
         tag = {'DateList': '.DateList', 'DateEqualList': '.DateEqualList',
                'CreditSupportList': '.CreditSupportList'}.get(field.type)
         return {tag: []} if tag else []

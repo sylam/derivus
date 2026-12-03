@@ -545,7 +545,7 @@ class Context:
                     if content is None and declared.type == 'Float':
                         # a patch replaces a value, and a number patched null leaves none
                         message = '{} must be {}, not null'.format(
-                            field, schema.AUTHORED[declared.type][1])
+                            field, schema.TYPES[declared.type].authored[1])
                     if message:
                         raise ValueError('{}: {}'.format(name, message))
                 factors[name] = schema.apply_values(

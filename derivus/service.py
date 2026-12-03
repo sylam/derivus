@@ -1497,10 +1497,10 @@ def deal_size(market, base, deal):
     def sized(field, value):
         # every amount `field` declares in `value`: itself, or its sub-fields' or its rows' cells
         if holds(field) and isinstance(value, dict):
-            return [cell for sub in field.parts for cell in sized(sub, value.get(sub.key))]
+            return [cell for sub in field.parts for cell in sized(sub, value.get(sub.name))]
         if field.parts and isinstance(value, list):
             return [cell for row in value for column in field.parts
-                    for cell in sized(column, read_row(field.parts, row).get(column.key))]
+                    for cell in sized(column, read_row(field.parts, row).get(column.name))]
         return [abs(value)] if field.sized and isinstance(value, (int, float)) else []
 
     cls = deal_class(deal.get('Object'))
@@ -6415,7 +6415,7 @@ def bootstrapper_entry(document, entry, fields):
     as text names the dial rather than the cast; constructing the family off the result is the rest
     of the validation, before a quote is read."""
     family = bootstrappers.family_class(entry)
-    declared = {f.key: f for f in family.fields}
+    declared = {f.name: f for f in family.fields}
     for field, value in sorted(fields.items()):
         message = value_message(declared[field], value) if field in declared else None
         if message:
@@ -8656,7 +8656,7 @@ class QuoteGiven(Answer):
                 description='Where the book file holds the trade'),
               F('reference', 'Text', default=None,
                 description="The booked trade's reference")])] + [
-        F(f.key, f.type, default=None, values=f.values, description=f.description)
+        F(f.name, f.type, default=None, values=f.values, description=f.description)
         for f in QUOTED + STANDS]
 
 

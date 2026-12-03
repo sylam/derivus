@@ -133,7 +133,7 @@ class Variation(object):
     def descriptor(self):
         """This variation as a `mapping['Structure'][...]['variations']` entry."""
         return {'buys': self.buys,
-                'fields': {f.key: f.descriptor() for f in self.fields},
+                'fields': {f.name: f.descriptor() for f in self.fields},
                 'legs': {leg.role: leg.descriptor() for leg in self.legs}}
 
 
@@ -537,7 +537,7 @@ class RangeAccrual(Structure):
                                          'is the unknown')],
         description='One row per tier, nested; the innermost pays the most')
     #: A tier's cells, in the order a row states them.
-    CELLS = tuple(f.key for f in TIERS.parts)
+    CELLS = tuple(f.name for f in TIERS.parts)
     fields = [*Structure.QUOTED,
               F('fixing_frequency', 'Text',
                 description='How often the strip fixes - 1M, 3M - the k-th fixing the expiry of a '
@@ -853,14 +853,14 @@ def client_buys(params, side):
     sides = {currency: name for name, currency in side.items()}
     buys = None
     for field, bought in ((Structure.BUY_CURRENCY, True), (Structure.SELL_CURRENCY, False)):
-        if not stated(params, field.key):
+        if not stated(params, field.name):
             continue
         # read as `split_pair` reads the pair it is checked against, off the same ticket
-        currency = str(params[field.key]).strip().upper()
+        currency = str(params[field.name]).strip().upper()
         if currency not in sides:
             raise ValueError('{} {!r} is not a side of {}{} - the client deals the two currencies '
                              'of the pair being quoted'.format(
-                                 field.key, currency, side['base'], side['quote']))
+                                 field.name, currency, side['base'], side['quote']))
         named = sides[currency] if bought else schema.flipped(Variation.BUYS, sides[currency])
         if buys is not None and buys != named:
             raise ValueError('a client cannot buy {0} and sell {0} - buy_currency and '
@@ -887,7 +887,7 @@ def variation_for(structure, params):
         return None, None
     side = dict(zip(Variation.BUYS.values, split_pair(params['pair'])))
     buys = client_buys(params, side)
-    own = {name: {f.key for f in variation.fields} for name, variation in variations.items()}
+    own = {name: {f.name for f in variation.fields} for name, variation in variations.items()}
     given = {key for keys in own.values() for key in keys if stated(params, key)}
     found = [name for name, variation in variations.items()
              if (buys is None or variation.buys == buys) and given <= own[name]]
@@ -940,8 +940,8 @@ def declared(structure, params):
     if not schema.validate_block(schema.Group(structure.__name__, None, fields), ticket):
         variation = variation_for(structure, params)[1]
         fields += variation.fields if variation else []
-    others = {f.key for form in getattr(structure, 'variations', {}).values()
-              for f in form.fields}.difference(f.key for f in fields)
+    others = {f.name for form in getattr(structure, 'variations', {}).values()
+              for f in form.fields}.difference(f.name for f in fields)
     refused = (schema.validate_block(schema.Group(structure.__name__, None, fields), ticket)
                or schema.stated_messages(structure.__name__, fields, params, others))
     if refused:
@@ -1691,7 +1691,7 @@ def read_policy(document):
     if policy is None:
         return None
     completed = schema.declared_defaults(Structure.POLICY, policy)
-    read = {f.key: completed[f.key] for f in Structure.POLICY.fields}
+    read = {f.name: completed[f.name] for f in Structure.POLICY.fields}
     try:
         read['firm_seconds'] = float(read['firm_seconds'])
         if read['firm_seconds'] < 0.0:

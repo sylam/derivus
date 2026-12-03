@@ -957,13 +957,13 @@ def _scaled_value(field, value, factor):
     if field.sized and number:
         return value * (abs(factor) if field.sized == 'magnitude' else factor), 1
     if schema.holds(field) and isinstance(value, dict):
-        declared = {sub.key: sub for sub in field.parts}
+        declared = {sub.name: sub for sub in field.parts}
         moved = {key: _scaled_value(declared[key], item, factor) if key in declared else (item, 0)
                  for key, item in value.items()}
         return ({key: item for key, (item, _) in moved.items()},
                 sum(count for _, count in moved.values()))
     columns = [column for column in field.parts if column.sized] if (
-        field.type in schema.BLANK_TABLE and field.parts) else []
+        field.type in schema.TABLES and field.parts) else []
     token = next(iter(value)) if isinstance(value, dict) and len(value) == 1 else None
     rows = value[token] if token and token.startswith('.') else value
     if not columns or not isinstance(rows, list):
@@ -973,7 +973,7 @@ def _scaled_value(field, value, factor):
     for row in rows:
         row = dict(row) if isinstance(row, dict) else list(row) if isinstance(row, list) else row
         for column, position in zip(columns, positions):
-            cell = column.key if isinstance(row, dict) else position
+            cell = column.name if isinstance(row, dict) else position
             if isinstance(row, (dict, list)) and (cell in row if isinstance(row, dict)
                                                   else cell < len(row)):
                 row[cell], moved = _scaled_value(column, row[cell], factor)
@@ -1016,7 +1016,7 @@ def scaled(node, quantity):
         if key not in deal and field.sized and not required(field) and field.default:
             terms[key], count = field.default * factor, count + 1
     for side in sides if flip else ():
-        terms[side.key] = flipped(side, deal.get(side.key, side.offer))
+        terms[side.name] = flipped(side, deal.get(side.name, side.offer))
     held = dict(node, Instrument=dict(node['Instrument'], **{'.Deal': terms}))
     if node.get('Children'):
         legs = factor if getattr(cls, 'option_on_children', False) else quantity

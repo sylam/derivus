@@ -225,11 +225,11 @@ def test_descriptor_shape(family):
         for cls_name, groups in declared_classes().items():
             for group in groups:
                 for f in every_field(group):
-                    check_descriptor(f'{cls_name}.{group.name}.{f.key}', f.descriptor())
+                    check_descriptor(f'{cls_name}.{group.name}.{f.name}', f.descriptor())
     elif family == 'Factor':
         for cls_name, fields in factor_classes().items():
             for f in fields:
-                check_descriptor(f'{cls_name}.{f.key}', f.descriptor())
+                check_descriptor(f'{cls_name}.{f.name}', f.descriptor())
     else:
         store = {'Process': PROCESS, 'Calculation': CALCULATION, 'MarketPrices': MARKET_PRICES,
                  'Calibration': CALIBRATION}[family]
@@ -338,17 +338,17 @@ def test_the_widget_vocabulary_names_no_plotting_library():
 def test_the_column_default_map_is_keyed_by_a_column_token():
     """`default` supplies the blank cell of a table COLUMN, and a column is never a shape. Keyed by
     widget, 'Surface' would mean both the token every Space field carries and the Surface type, so
-    `default[F.WIDGET['Space']]` would hand a Space field a 2-column blank where its blank is a
-    tenor-keyed map. `BLANK`, keyed by TYPE, is the one definition of a shape's blank.
+    `default[TYPES['Space'].widget]` would hand a Space field a 2-column blank where its blank is a
+    tenor-keyed map. A type's `blank`, keyed by TYPE, is the one definition of a shape's blank.
 
     The last assert is the jupyter hazard: `set_value_from_widget` reads `obj or widget` into ONE
     variable and picks the decoder off it, so a column token spelled like a shape widget would
     decode a table as a curve.
 
     Killing mutation: a `Curve` blank in the column map."""
-    column_tokens = set(schema.OBJ_TOKEN.values()) | set(TAG_ARITY)
+    column_tokens = {kind.token for kind in schema.TYPES.values() if kind.token} | set(TAG_ARITY)
     assert set(schema.default) <= column_tokens, sorted(set(schema.default) - column_tokens)
-    shape_widgets = {schema.F.WIDGET[t] for t in schema.SHAPED}
+    shape_widgets = {schema.TYPES[t].widget for t in schema.SHAPED}
     assert set(schema.default).isdisjoint(shape_widgets)
     emitted = set()
     for _, d in every_descriptor():
@@ -401,9 +401,9 @@ def test_a_containers_default_is_what_its_children_offer():
     while stack:
         f = stack.pop()
         if f.type == 'Container' and isinstance(f.parts, tuple):
-            children = {c.key: c.offer for c in f.parts if c.offer is not schema.UNSET}
+            children = {c.name: c.offer for c in f.parts if c.offer is not schema.UNSET}
             if f.offer not in (schema.UNSET, None, children):
-                wrong[f.key] = f.offer
+                wrong[f.name] = f.offer
             stack.extend(f.parts)
     assert not wrong, wrong
 
@@ -449,15 +449,15 @@ def test_a_field_naming_a_price_factor_publishes_the_types_it_names():
     def walk(f, d):
         yield f, d
         for child in schema.parts_of(f) if f.type == 'Container' else ():
-            yield from walk(child, d['sub_fields'][child.key])
+            yield from walk(child, d['sub_fields'][child.name])
 
     sections = INSTRUMENT['sections']
     pairs = [pair for groups in declared_classes().values() for group in groups
-             for top in group.fields for pair in walk(top, sections[group.name][top.key])]
+             for top in group.fields for pair in walk(top, sections[group.name][top.name])]
     for f, d in pairs:
-        columns = {c.name: list(c.factors) for c in (f.parts if f.type in schema.BLANK_TABLE and f.parts
+        columns = {c.name: list(c.factors) for c in (f.parts if f.type in schema.TABLES and f.parts
                                                       else ()) if c.factors}
-        assert d.get('factors') == (columns or list(f.factors) or None), f.key
+        assert d.get('factors') == (columns or list(f.factors) or None), f.name
     named = {name for _, d in pairs for found in [d.get('factors') or []]
              for names in (found.values() if isinstance(found, dict) else [found])
              for name in names}
@@ -513,9 +513,9 @@ def test_one_name_may_carry_two_descriptors_in_different_types():
     assert not any('sigma' in d for d in processes.values()), 'the lowercase alias key is back'
 
     for surface in ('FXVol', 'EquityPriceVol', 'CommodityPriceVol'):
-        assert FACTOR['types'][surface]['Surface']['value'] == schema.BLANK['Surface']
+        assert FACTOR['types'][surface]['Surface']['value'] == schema.TYPES['Surface'].blank
     for space in ('InterestYieldVol', 'InterestRateVol', 'ForwardPriceVol'):
-        assert FACTOR['types'][space]['Surface']['value'] == schema.BLANK['Space']
+        assert FACTOR['types'][space]['Surface']['value'] == schema.TYPES['Space'].blank
 
 
 @pytest.mark.parametrize('family', FAMILIES)
@@ -530,15 +530,15 @@ def test_no_type_declares_a_key_twice(family):
     Killing mutations: `Greeks` declared twice on the base valuation; `Buy_Sell` left on the equity
     touch's own block beside the `Touch` group its types list."""
     keys = {
-        'Instrument': lambda: {c: [f.key for g in groups for f in g.fields]
+        'Instrument': lambda: {c: [f.name for g in groups for f in g.fields]
                                for c, groups in declared_classes().items()},
-        'Factor': lambda: {c: [f.key for f in fields] for c, fields in factor_classes().items()},
-        'Process': lambda: {c: [f.key for f in fields] for c, fields in process_classes().items()},
-        'Calculation': lambda: {t: [f.key for f in c.__dict__['fields']]
+        'Factor': lambda: {c: [f.name for f in fields] for c, fields in factor_classes().items()},
+        'Process': lambda: {c: [f.name for f in fields] for c, fields in process_classes().items()},
+        'Calculation': lambda: {t: [f.name for f in c.__dict__['fields']]
                                 for t, c in calculation_classes().items()},
-        'MarketPrices': lambda: {t: [f.key for f in c.__dict__['fields']]
+        'MarketPrices': lambda: {t: [f.name for f in c.__dict__['fields']]
                                  for t, c in market_price_classes().items()},
-        'Calibration': lambda: {t: ['Method'] + [f.key for f in c.__dict__['fields']]
+        'Calibration': lambda: {t: ['Method'] + [f.name for f in c.__dict__['fields']]
                                 for t, c in calibration_classes().items()}}[family]()
     dupes = {name: sorted({k for k in found if found.count(k) > 1}) for name, found in keys.items()}
     assert not {name: d for name, d in dupes.items() if d}, f'{family} keys declared twice'
@@ -552,7 +552,7 @@ def test_no_section_is_declared_two_ways():
     seen = {}
     for cls_name, groups in declared_classes().items():
         for g in groups:
-            seen.setdefault(g.name, {}).setdefault(tuple(f.key for f in g.fields), []).append(cls_name)
+            seen.setdefault(g.name, {}).setdefault(tuple(f.name for f in g.fields), []).append(cls_name)
     clashing = {k: {c[0] for c in v.values()} for k, v in seen.items() if len(v) > 1}
     assert not clashing, f'one section name declared with differing fields: {clashing}'
 
@@ -959,7 +959,7 @@ def test_the_configuration_store_is_the_families_own_declarations():
     for cls in bootstrappers.FAMILIES:
         assert set(entries[cls.__name__]) == {'fields'}, (
             f'{cls.__name__} publishes beside its dials')
-        declared = {f.key: f for f in cls.fields}
+        declared = {f.name: f for f in cls.fields}
         dials = dict(entries[cls.__name__]['fields'])
         stem = dials.pop(schema.PRICES_KEY)
         assert stem['value'] + 'Prices' == cls.market_factor_type, (
@@ -1197,7 +1197,7 @@ def test_the_declared_tuning_keys_are_the_ones_the_class_reads(model_type):
 
     Killing mutation: `GBMAssetPriceCalibration` declaring a knob it never reads."""
     cls = calibration_classes()[model_type]
-    declared = {f.key for f in cls.__dict__['fields']}
+    declared = {f.name for f in cls.__dict__['fields']}
     read = param_reads(cls)
     assert declared == read, (
         f'{cls.__name__} declares {sorted(declared - read)} it never reads and reads '
@@ -1239,9 +1239,9 @@ def answer_keys(fields, path):
     """`(path, F)` for every key an answer's `fields` declare, a key's own sub-fields after it; a
     key naming another answer is that answer's to judge."""
     for f in fields:
-        yield path + '.' + f.key, f
+        yield path + '.' + f.name, f
         if not isinstance(f.parts, type):
-            yield from answer_keys(f.parts or (), path + '.' + f.key)
+            yield from answer_keys(f.parts or (), path + '.' + f.name)
 
 
 #: Words a sentence a reader is shown never uses: a programmer's, or a name off the wire.
@@ -1283,5 +1283,5 @@ def test_every_answer_is_the_emitted_view_and_says_each_key_in_one_sentence():
                   if name not in gated and cls not in held) == []
     wrong = sorted(path for name, cls in answers.items()
                    for path, f in answer_keys(cls.fields, name)
-                   if f.description == f.key.replace('_', ' ') or not one_sentence(f.description))
+                   if f.description == f.name.replace('_', ' ') or not one_sentence(f.description))
     assert wrong == []

@@ -7757,26 +7757,26 @@ def unheld(produced):
     wrong, seen = [], set()
 
     def judged(fields, answer, path):
-        named = {f.key: f for f in fields}
+        named = {f.name: f for f in fields}
         wrong.extend('{} carries {}, which its declaration does not name'.format(path, key)
                      for key in sorted(set(answer) - set(named)))
         for f in fields:
-            if f.key not in answer:
+            if f.name not in answer:
                 if schema.required(f):
-                    wrong.append('{} carries no {}'.format(path, f.key))
+                    wrong.append('{} carries no {}'.format(path, f.name))
                 continue
             seen.add(id(f))
-            value = answer[f.key]
+            value = answer[f.name]
             for each in (value if isinstance(value, list) else [value]) if f.parts else ():
                 if isinstance(each, dict):
-                    judged(schema.parts_of(f), each, path + '.' + f.key)
+                    judged(schema.parts_of(f), each, path + '.' + f.name)
 
     def never(fields, path):
         for f in fields:
             if id(f) not in seen:
-                yield path + '.' + f.key
+                yield path + '.' + f.name
             else:
-                yield from never(schema.parts_of(f), path + '.' + f.key)
+                yield from never(schema.parts_of(f), path + '.' + f.name)
 
     assert set(produced) <= set(declared), sorted(set(produced) - set(declared))
     for name, answers in produced.items():

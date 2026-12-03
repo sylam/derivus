@@ -670,24 +670,19 @@ class ConstructMarkdown(object):
         (self.doc_build_dir / 'http_api.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
         logging.info(f"  Generated: http_api.md ({len(routes)} routes)")
 
-    #: What an answer's key holds, by its declared type, in a reader's words.
-    ANSWER_TYPES = {'Text': 'text', 'Float': 'a number', 'Integer': 'a whole number',
-                    'Date': 'a day', 'Table': 'a list', 'Container': 'an object',
-                    'Bool': 'true or false'}
-
     def _answer_lines(self, fields, path, indent=''):
         """One bullet per key `fields` declare, each under the anchor `path.key`: its sentence,
         whether every answer carries it, and the rows or object it holds - another answer's by a
         link to it, an object of its own by its keys nested under it."""
         lines = []
         for f in fields:
-            anchor = '{}.{}'.format(path, f.key)
+            anchor = '{}.{}'.format(path, f.name)
             carried = ('always shown' if schema.required(f)
                        else 'shown only where it applies')
             held = f.parts.__name__ if isinstance(f.parts, type) else None
             shape = ', each as [`{0}`](#{0}) declares it'.format(held) if held else ''
-            kind = self.ANSWER_TYPES[f.type]
-            lines.append(f'{indent}- <a id="{anchor}"></a>**`{f.key}`** - '
+            kind = schema.TYPES[f.type].words
+            lines.append(f'{indent}- <a id="{anchor}"></a>**`{f.name}`** - '
                          f'{f.description.rstrip(".")}. *{kind}, {carried}{shape}.*')
             if f.parts and not held:
                 lines.extend(self._answer_lines(f.parts, anchor, indent + '    '))

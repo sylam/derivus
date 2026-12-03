@@ -2861,7 +2861,7 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
     #: The shared block plus this family's own. Three ladder dials are REDECLARED rather than
     #: added: the emitted store keys by name, so a name declared twice loses a descriptor.
     #: `European_Options` stays LAST, as it is there.
-    fields = [field for field in OptionQuoteFamily.fields[:-1] if field.key not in (
+    fields = [field for field in OptionQuoteFamily.fields[:-1] if field.name not in (
         'Wing_Expiries', 'Wing_Pillars', 'Minimum_Contracts')] + [
                  F('Wing_Expiries', 'Text', default='1,3,6,12',
                    description='The expiries each delta pillar is quoted at on both wings, in months; under '
@@ -5911,7 +5911,7 @@ class SurvivalProb(Construction):
         F('Accrual_Day_Count', 'Text', default='ACT_360', values=list(DAY_COUNTS),
           description='Daycount a default swap\'s coupon accrues on'),
     ] + [field for field in InterestRate.fields
-         if field.key in ('N_Iter', 'Tol', 'Damping_Halvings', 'Quote_Sensitivity')] + [
+         if field.name in ('N_Iter', 'Tol', 'Damping_Halvings', 'Quote_Sensitivity')] + [
         F('Points', 'Table', default='null',
           parts=[
               F('Use', 'Text', default='Yes', values=['Yes', 'No'],
@@ -6105,7 +6105,7 @@ class InflationRate(Construction):
     quote_instruments = ('StructuredDeal',)
     #: the principal a swap is struck on, which scales its residual and nothing it solves
     PRINCIPAL = 1e6
-    fields = [field for field in InterestRate.fields if field.key in ('Currency', 'Day_Count')] + [
+    fields = [field for field in InterestRate.fields if field.name in ('Currency', 'Day_Count')] + [
         F('Discount_Rate', 'Text', description='The curve the swaps discount on'),
         F('Price_Index', 'Text',
           description='The PriceIndex factor whose prints the swaps reference'),
@@ -6115,7 +6115,7 @@ class InflationRate(Construction):
           values=['Interpolated', 'Single'],
           description='Whether a reference straddles two months\' prints or reads one'),
     ] + [field for field in InterestRate.fields
-         if field.key in ('N_Iter', 'Tol', 'Damping_Halvings', 'Quote_Sensitivity')] + [
+         if field.name in ('N_Iter', 'Tol', 'Damping_Halvings', 'Quote_Sensitivity')] + [
         F('Points', 'Table', default='null',
           parts=[
               F('Use', 'Text', default='Yes', values=['Yes', 'No'],

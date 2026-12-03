@@ -262,7 +262,7 @@ def test_the_registry_publishes_exactly_the_declared_structures():
         needed = any(set(one['fields']) <= set(other['fields'])
                      for one in dealt.values() for other in dealt.values() if one is not other)
         # and a selector is the declared field OBJECT, never a parameter sharing its name
-        selects = {f.key for f in cls.__dict__['fields'] if f in structures.Structure.SELECTORS}
+        selects = {f.name for f in cls.__dict__['fields'] if f in structures.Structure.SELECTORS}
         told_apart = []
         for word, variation in dealt.items():
             assert variation['buys'] in (None, 'base', 'quote'), (name, word, variation['buys'])
@@ -2912,7 +2912,7 @@ MARKET_STRIKE = 'In MARKET terms, as the pair is quoted (USDZAR 15.50)'
 
 def written_out(variation):
     """A variation as plain data, for comparing against one written out by hand."""
-    return (variation.buys, [(f.key, f.description) for f in variation.fields],
+    return (variation.buys, [(f.name, f.description) for f in variation.fields],
             [(leg.role, leg.deal_type, leg.pinned, leg.slots) for leg in variation.legs])
 
 

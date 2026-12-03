@@ -155,35 +155,35 @@ def nodes(children):
 
 def declared_amounts(field, path=()):
     """Every part of a field its declaration sizes - the field, a sub-field, a table column."""
-    path = path + (field.key,)
+    path = path + (field.name,)
     if field.sized:
         return {path}
     return set().union(set(), *(declared_amounts(sub, path) for sub in (
         field.parts if schema.holds(field) else ())),
-                       *({path + (column.key,)} for column in (
-                           field.parts if field.type in schema.BLANK_TABLE and field.parts else ())
+                       *({path + (column.name,)} for column in (
+                           field.parts if field.type in schema.TABLES and field.parts else ())
                          if column.sized))
 
 
 def stated_amounts(field, value, path=()):
     """The parts of a wire `value` its declaration sizes that it states, and states non-zero."""
-    path = path + (field.key,)
+    path = path + (field.name,)
     if field.sized:
         return {path} if isinstance(value, (int, float)) and value else set()
-    stated = set().union(set(), *(stated_amounts(sub, value[sub.key], path)
+    stated = set().union(set(), *(stated_amounts(sub, value[sub.name], path)
                                   for sub in (field.parts if schema.holds(field) else ())
-                                  if isinstance(value, dict) and sub.key in value))
+                                  if isinstance(value, dict) and sub.name in value))
     rows = value
     if isinstance(value, dict) and len(value) == 1 and next(iter(value)).startswith('.'):
         rows = next(iter(value.values()))
-    for position, column in enumerate(field.parts if field.type in schema.BLANK_TABLE and field.parts
+    for position, column in enumerate(field.parts if field.type in schema.TABLES and field.parts
                                       and isinstance(rows, list)
                                       else ()):
-        cells = [row.get(column.key) if isinstance(row, dict) else
+        cells = [row.get(column.name) if isinstance(row, dict) else
                  row[position] if isinstance(row, list) and position < len(row) else None
                  for row in rows]
         if column.sized and any(isinstance(cell, (int, float)) and cell for cell in cells):
-            stated.add(path + (column.key,))
+            stated.add(path + (column.name,))
     return stated
 
 

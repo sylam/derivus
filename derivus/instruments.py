@@ -374,7 +374,7 @@ def became(source, deal_type, calendars, valuation_options, **overrides):
     branch inside the deal it replaced.
     """
     cls = deal_class(deal_type)
-    declared = {f.key for group in cls.fields for f in group.fields}
+    declared = {f.name for group in cls.fields for f in group.fields}
     field = dict(source.field)
     field.update(overrides)
     field = {k: v for k, v in field.items() if k in declared}
@@ -1828,15 +1828,15 @@ class NettingCollateralSet(Deal):
         """`{table: rows}` for each collateral table `assets` states, a row stated by its columns'
         names as it is and one stated as a list of cells as a row stating nothing, which
         `meaningless` names."""
-        return {f.key: [row if isinstance(row, dict) else {} for row in assets[f.key]]
-                for f in declared_fields(cls)['Collateral_Assets'].parts if (assets or {}).get(f.key)}
+        return {f.name: [row if isinstance(row, dict) else {} for row in assets[f.name]]
+                for f in declared_fields(cls)['Collateral_Assets'].parts if (assets or {}).get(f.name)}
 
     @classmethod
     def haircuts(cls, row):
         """A collateral row's `{Haircut_Posted, Haircut_Received}` as fractions, one it states none
         of read as the convention its column declares."""
-        row = DealFields(row, declared={f.key: engine_default(f) for f in cls.HAIRCUTS})
-        return {f.key: float(row[f.key]) for f in cls.HAIRCUTS}
+        row = DealFields(row, declared={f.name: engine_default(f) for f in cls.HAIRCUTS})
+        return {f.name: float(row[f.name]) for f in cls.HAIRCUTS}
 
     @classmethod
     def cash(cls, terms, weighed=True):
