@@ -275,7 +275,8 @@ def transition(log, actor, subject, status, book=None, effective_time=None, amou
     movements are two, and a corrected amount restates the one it corrects; and the `agreement` it
     was paid under, which the cash fold shares it within. See `_movement`.
 
-    A state is keyed by its subject and a movement by its reference, each filed by `keyed`.
+    A state is keyed by its subject and a movement by its reference, each filed by `keyed`, and a
+    confirmation over what it answers to (`confirmed_over`).
     """
     body = {'subject': subject, 'status': _name(status, 'status', 'transition')}
     if amount is None:
@@ -293,8 +294,23 @@ def transition(log, actor, subject, status, book=None, effective_time=None, amou
         body.update(_movement(log, subject, status, amount, asset, kind, reference,
                               effective_time, agreement))
         key = ('cash', reference)
-    return keyed(log, 'status_transition', body, lambda: standing_under(log, *key), actor,
-                 book=book, effective_time=effective_time)
+    return keyed(log, 'status_transition', body, lambda: confirmed_over(log, subject)
+                 if status == CONFIRMED else standing_under(log, *key), actor, book=book,
+                 effective_time=effective_time)
+
+
+def confirmed_over(log, subject):
+    """The LSN a confirmation of `subject` said again is filed over (`keyed`): the confirmation
+    standing under it, or the fill or restrike its clip was last ticketed by where that is later.
+    So a confirmation of terms restruck since is a new fact naming the restrike, and one of the
+    terms in force coalesces."""
+    from .projections import PROJECTORS, fold
+
+    answered = [standing_under(log, 'lifecycle', 'confirmations', subject)] + [
+        clip['lsn'] for instrument in fold(log, PROJECTORS['positions']).values()
+        for under in instrument.values() for row in under.values() for clip in row['tickets']
+        if fill_key(clip['instrument'], clip['execution_reference']) == subject]
+    return max((lsn for lsn in answered if lsn is not None), default=None)
 
 
 def approve(log, actor, plan_hash, book=None, effective_time=None, portfolio=None):

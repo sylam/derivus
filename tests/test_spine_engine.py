@@ -3656,10 +3656,13 @@ def restruck(deal_path, **fields):
 
 
 def confirmed(key, value_date):
-    """A confirmation matched on `value_date`, filed against a clip's key by the desk's own seat."""
-    assert CLIENT.post('/book/transition', content=dump({
+    """The LSN of a confirmation matched on `value_date`, filed against a clip's key by the desk's
+    own seat."""
+    answer = CLIENT.post('/book/transition', content=dump({
         'subject': key, 'status': 'confirmed', 'value_date': value_date, 'actor': ACTOR}),
-        headers=JSON).status_code == 200
+        headers=JSON)
+    assert answer.status_code == 200, answer.text
+    return answer.json()['recorded']['lsn']
 
 
 def test_a_restrike_is_a_trade_and_the_position_reads_its_ticket(recorded, desk):
@@ -3669,14 +3672,18 @@ def test_a_restrike_is_a_trade_and_the_position_reads_its_ticket(recorded, desk)
     booking is - so the position it moved reads PENDING on it, the worklist naming that ticket once
     for both clips, the approvals over the fills reaching nothing it restruck - and a second seat's
     signature clears it. Every clip it restruck keeps the key it was filled under and is due a
-    re-confirmation, which one filed since clears. Under an automatic tier the hub signs the
-    restrike before it lands; one no tier admits writes nothing; and the oracle holds.
+    re-confirmation, which one filed since clears - in the very words of the first, being a
+    confirmation of other terms, while those words said once more are one fact - and so again
+    after a second restrike. Under an automatic tier the hub signs the restrike before it lands;
+    one no tier admits writes nothing; and the oracle holds.
 
     Killing mutations: the positions fold carrying the restruck clips' tickets onto the terms they
     became, which reads a restrike nobody signed as approved; a restruck clip keyed on the terms it
     became, which waits on a key nothing was filed under; a confirmation filed before the restrike
-    still counted, which leaves the amended trade confirmed as it was; and a row per clip, which
-    lists one restrike twice.
+    still counted, which leaves the amended trade confirmed as it was; a row per clip, which lists
+    one restrike twice; and a confirmation said again restated over the one standing under its key
+    alone (`verbs.confirmed_over` blind to the restrike), which coalesces the confirmation of the
+    new terms onto the one of the old and leaves the row waiting for good.
     """
     from derivus_spine import oracle
 
@@ -3686,13 +3693,14 @@ def test_a_restrike_is_a_trade_and_the_position_reads_its_ticket(recorded, desk)
     with_client(desk)
     declare(recorded, policy.TIERS_POLICY, tiers({'name': 'desk', 'four_eyes': True}))
     booked = ticketed('EXEC-1', amount=1_000.0).json()
-    keys = []
+    keys, matched = [], []
     for clip, reference in ((booked, 'EXEC-1'), (ticketed(
             'EXEC-1', amount=1_000.0, execution_reference='EXEC-1B').json(), 'EXEC-1B')):
         CLIENT.post('/book/approve', json={'ticket': clip['ticket'], 'actor': DESK_TWO})
         keys.append(spine.fill_key(clip['recorded']['instrument'], reference))
-        confirmed(keys[-1], '2024-06-28')
+        matched.append(confirmed(keys[-1], '2024-06-28'))
     assert standing_of('EXEC-1') == ('approved', 0.0) and unconfirmed() == []
+    assert confirmed(keys[0], '2024-06-28') == matched[0], 'one confirmation said twice is two'
 
     amended = restruck(booked['deal_path'], Amount=100_000.0)
     assert amended['written'] is True and amended['tier']['name'] == 'desk', amended
@@ -3704,14 +3712,18 @@ def test_a_restrike_is_a_trade_and_the_position_reads_its_ticket(recorded, desk)
     assert unconfirmed() == sorted(keys), 'a restruck clip is due no re-confirmation'
     signed = CLIENT.post('/book/approve', json={'ticket': amended['ticket'], 'actor': DESK_TWO})
     assert signed.json()['status'] == 'approved' and standing_of('EXEC-1') == ('approved', 0.0)
-    confirmed(keys[0], '2024-06-29')
+    again = confirmed(keys[0], '2024-06-28')
+    assert again > matched[0], 'the new terms\' confirmation coalesced onto the old terms\' one'
     assert unconfirmed() == [keys[1]], 'a re-confirmation cleared nothing'
+    assert confirmed(keys[0], '2024-06-28') == again, 'one re-confirmation said twice is two'
 
     declare(recorded, policy.TIERS_POLICY, tiers({'name': 'auto'}))
     automatic = restruck(booked['deal_path'], Amount=50_000.0)
     assert automatic['tier'] == {'name': 'auto', 'four_eyes': False,
                                  'approval_lsn': facts(recorded, 'amendment')[-1][0] - 1,
                                  'fell_past': []}
+    assert unconfirmed() == sorted(keys), 'a second restrike is due no re-confirmation'
+    assert confirmed(keys[0], '2024-06-28') > again and unconfirmed() == [keys[1]]
     declare(recorded, policy.TIERS_POLICY, tiers(
         {'name': 'capped', 'max_notional': {'amount': BIG, 'currency': 'USD'}}))
     before, at = desk.read_bytes(), head(recorded)

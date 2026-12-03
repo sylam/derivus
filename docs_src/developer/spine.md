@@ -458,9 +458,14 @@ holds that very fact (`SpineLog.held`) - the one case the writer would coalesce 
 older LSN - so the fold that finds what stands runs only then. With no effective time, a late retry
 of an earlier content arriving after a later one is such a return. An amendment is filed the same
 way over the fact that last moved its terms (`verbs.moved`), so terms restruck, restruck back and
-restruck again are three facts and the position follows each. **Held by**
+restruck again are three facts and the position follows each. A confirmation is filed over the
+later of the confirmation standing under its clip's key and the fill or restrike that clip was last
+ticketed by (`verbs.confirmed_over`), so a trade confirmed, restruck and confirmed again in the
+same words is two confirmations, the second clearing its row of the worklist, and those words said
+once more are one. **Held by**
 `test_spine_verbs.py::test_terms_amended_back_and_amended_again_move_the_position_each_time`,
 `test_spine_engine.py::test_a_trade_restruck_back_and_restruck_again_stands_where_the_file_has_it`,
+`::test_a_restrike_is_a_trade_and_the_position_reads_its_ticket`,
 `test_spine_verbs.py::test_a_keyed_declaration_returned_to_earlier_content_is_a_new_fact_in_force`,
 `test_spine_capability.py::test_an_earlier_document_restored_by_grant_revokes_what_the_one_it_replaced_granted`,
 `test_spine_custody.py::test_a_seat_key_or_an_escrow_key_restored_is_the_key_in_force_and_its_wrap_opens`,
