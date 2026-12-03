@@ -6649,11 +6649,11 @@ def market_day(market):
     return read_stamp(stated).isoformat() if stated else None
 
 
-def book_base_date(document, market=None):
+def book_base_date(document):
     """The book's own base date as a `datetime.date` - what a curve's benchmarks are rolled off. A
-    block authored on it moves its values alone; one authored before it re-rolls. Read off
-    `market` where the caller holds the document's, and refused by name where it states none."""
-    day = market_day(market or market_of(document))
+    block authored on it moves its values alone; one authored before it re-rolls. Refused by name
+    where the book's market states none."""
+    day = market_day(market_of(document))
     if day is None:
         raise ValueError("the book's market states no Base_Date, the day its curves are authored "
                          'and rolled on: state System Parameters.Base_Date in its market data file '
@@ -7071,7 +7071,7 @@ def status_of(document, etag):
     return {
         'etag': etag,
         'base_date': market_day(market),
-        'base_currency': market.get('System Parameters', {}).get('Base_Currency'),
+        'base_currency': structures.base_currency(market),
         # the inner path count is the one number a quote and a mark share, so a book stating too
         # few for a simulated deal is NAMED here with the remedy rather than healed behind the desk
         'calculation': {'Object': calculation.get('Object'),
@@ -8177,7 +8177,7 @@ class SetupJob(Progressing):
         from derivus_bloomberg.errors import BloombergFXError
 
         carried = market_of(document)
-        base = carried['System Parameters']['Base_Currency']
+        base = structures.base_currency(carried)
         rates = seed['rates']
         discounts ={rates[curve].get('currency', curve): curve for curve in sorted(strips)}
         named = {ir_curve.market_price_name(curve): rates[curve].get('currency', curve)
