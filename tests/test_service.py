@@ -7979,8 +7979,9 @@ def test_the_market_is_the_marking_seats_on_a_recorded_desk(recorded, book, tmp_
     """ON A RECORDED DESK THE MARKET IS THE MARKING SEAT'S. Under a capabilities document a seat
     holding `book` and `validate` but no `mark` asks each of the eleven verbs that write market data
     or its set-up - every write the service names, the metronome's beat filing as the tick - and
-    each refuses in the record's one sentence naming what is not written, the one its seat read
-    says before (`may`), its denial landed in turn - the book and the desk's seed untouched. A
+    each refuses in the record's one sentence naming what is not written, its denial landed in
+    turn, where its seat read said before (`may`) that it does not do that write and a seat
+    holding `mark` over the book does - the book and the desk's seed untouched. A
     request naming no seat is refused at each before anything is recorded. The marking seat then
     sets the curve up naming itself, and patches the spot to 19.25.
 
@@ -7994,7 +7995,7 @@ def test_the_market_is_the_marking_seats_on_a_recorded_desk(recorded, book, tmp_
     a write left out of the service's table, which its route and the seat read cannot name; a
     second name for the tick (`bloomberg_tick`) in that table, which no route asks.
     """
-    from derivus_spine import SpineLog, log as spine_log
+    from derivus_spine import SpineLog
     from derivus_spine.capability import CAPABILITIES_POLICY, canonical_document
 
     desk, trader = 'subject-desk-one', 'subject-trader'
@@ -8034,7 +8035,7 @@ def test_the_market_is_the_marking_seats_on_a_recorded_desk(recorded, book, tmp_
                                  'no {} is written: '.format(attempted.replace('_', ' '))), detail
         assert "a seat holding admin over 'service' can grant it" in detail, detail
         assert detail.endswith('recorded at LSN {}'.format(lsn)) and 'DV_Spine' not in detail
-        assert detail == may[attempted]['service'] + spine_log.RECORDED.format(lsn), detail
+        assert may[attempted]['service'] == 'this seat does not {}: a seat holding mark over '             'service does'.format(service.MARKET_MEANING[attempted][0]), may[attempted]
     unsigned = [CLIENT.post(route, content=dump(body), headers=JSON)
                 for route, body, _ in MARKET_WRITES]
     assert {(answer.status_code, answer.json()['detail']) for answer in unsigned} == {

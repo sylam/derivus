@@ -5710,8 +5710,9 @@ def test_the_consolidated_risk_and_the_explain_ask_the_queue_s_question(recorded
     may = CLIENT.get('/book/seat', params={'actor': STRANGER}).json()['may']
     for name, again in zip(runs, (risk(actor=STRANGER), explained(actor=STRANGER, end='2024-06-28'),
                                   CLIENT.get('/book/pnl', params=dict(actor=STRANGER)))):
-        assert again.status_code == 422 and again.json()['detail'] == may[name]['spine-desk'] + (
+        assert again.status_code == 422 and again.json()['detail'].endswith(
             log.RECORDED.format(before + 1)), (name, again.text)
+        assert may[name]['spine-desk'] == 'this seat does not {}: a seat holding validate over '             'spine-desk does'.format(service.RUN_MEANING[name][0]), may[name]
     assert facts(recorded, 'capability_denied') == denials, 'a repeated refusal is a second fact'
     for unnamed in (risk(), explained(), CLIENT.get('/book/pnl')):
         assert unnamed.status_code == 422 and 'no actor for this act' in unnamed.json()['detail']
@@ -6268,16 +6269,17 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
     assert sign(RISK_SEAT).status_code == 200
 
 
-def test_a_seat_reads_at_each_node_whether_it_may_act_in_the_records_own_words(recorded, desk):
-    """WHETHER A SEAT MAY ACT AT A NODE IS THE RECORD'S ANSWER (`may`), act -> node -> null or the
-    sentence the act is refused with there, at the book, every node a position sits at and every
-    node above one. With no capabilities document every act and run is open. Under one, a seat
-    granted `book` and `validate` at its FX node may fill there alone - at the book and at the
-    rates node above another seat's position it reads the sentence its fill at the book is then
-    refused with, before the LSN its denial lands at - and may run a what-if at the book and at its
+def test_a_seat_reads_at_each_node_whether_it_may_act_and_who_does(recorded, desk):
+    """WHETHER A SEAT MAY ACT AT A NODE IS THE RECORD'S ANSWER (`may`), act -> node -> null or,
+    in the act's own words, that the seat does not do it there and the verb a seat that does holds,
+    at the book, every node a position sits at and every node above one. With no capabilities
+    document every act and run is open. Under one, a seat granted `book` and `validate` at its FX
+    node may fill there alone - at the book and at the rates node above another seat's position it
+    reads that it does not book a trade there and a seat holding `book` does, and its fill at the
+    book is then refused in the record's words - and may run a what-if at the book and at its
     node, the queue admitting a seat that works one node of a book, but not at the rates node. A
-    seat holding no `validate` reads at the book the sentence its risk read is refused with; a
-    seat holding every verb over `*` may do everything everywhere.
+    seat holding no `validate` reads at the book that a seat holding it runs a valuation, its risk
+    read refused; a seat holding every verb over `*` may do everything everywhere.
 
     `sees` is what the positions read shows the seat: null for one holding any verb at the book or
     above, the FX seat its own node, whose positions are the ones it reads, and a seat holding
@@ -6287,7 +6289,8 @@ def test_a_seat_reads_at_each_node_whether_it_may_act_in_the_records_own_words(r
     admission of a seat at a node under the book dropped; the fill's sentence spelled apart from
     the writer's refusal; `sees` asking whether the seat holds a verb everywhere rather than at
     the book, which shows the seat granted at the book its node; the nodes above a position's
-    left out, which names the rates node nowhere.
+    left out, which names the rates node nowhere; the record's denial answered as the seat's
+    reason, which reads its key and its remedy rather than the act's words.
     """
     with_client(desk)
     book, fx, rates = 'spine-desk', 'spine-desk/FX', 'spine-desk/RATES'
@@ -6309,11 +6312,14 @@ def test_a_seat_reads_at_each_node_whether_it_may_act_in_the_records_own_words(r
         book: False, fx: True, rates: False}
     assert {node: seat['run'][node] is None for node in (book, fx, rates)} == {
         book: True, fx: True, rates: False}
+    assert seat['fill'][book] == 'this seat does not book a trade: a seat holding book over '         'spine-desk does', seat['fill']
+    assert seat['fill'][rates] == 'this seat does not book a trade: a seat holding book over '         'spine-desk/RATES does', seat['fill']
     root = ticketed('CF-ROOT', actor=DESK_FX)
-    assert root.json()['detail'] == seat['fill'][book] + log.RECORDED.format(head(recorded))
+    assert "holds no book scope over 'spine-desk'" in root.json()['detail'], root.text
     unrun = may(DESK_TWO)['run'][book]
+    assert unrun == 'this seat does not run a valuation: a seat holding validate over spine-desk '         'does', unrun
     risk = CLIENT.get('/book/risk', params={'actor': DESK_TWO})
-    assert risk.json()['detail'] == unrun + log.RECORDED.format(head(recorded))
+    assert "holds no validate scope over 'spine-desk'" in risk.json()['detail'], risk.text
     assert {verdict for nodes in may(ACTOR).values() for verdict in nodes.values()} == {None}
     assert [CLIENT.get('/book/seat', params={'actor': actor}).json()['sees'] for actor in (
         DESK_FX, DESK_TWO, RISK_SEAT, STRANGER)] == [[fx], None, None, []]

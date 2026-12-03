@@ -5000,10 +5000,15 @@ class SeatView(Answer):
           description='The acts the record judges at the firm whatever node performs them'),
         F('may', 'Container', default=REQUIRED,
           description='For each act, run and market write at each node, blank where the seat may '
-                      'perform it there and else the sentence the record would refuse it with'),
+                      'perform it there and else what it may not do there and who may'),
         F('sees', 'Table', default=REQUIRED,
           description="The nodes whose positions the seat is shown, blank where it is shown the "
                       'whole book')]
+
+
+#: Why the seat asking may not perform an act at a node, in the act's own few words (`acts`): the
+#: verb a seat that does holds there, the firm's own facts judged at the firm.
+WHO_DOES = 'this seat does not {}: a seat holding {} over {} does'
 
 
 @app.get('/book/seat', summary='What the seat asking may do, and at which nodes')
@@ -5014,11 +5019,11 @@ def book_seat(actor: str = None):
     capabilities document in force, and empty where it holds it nowhere. The grants fold's own
     answer (`spine.sight`). `demands` is the map in force, act -> the verb it demands
     (`spine.demands`), so a control asked by the act it performs is one the record clears. `may`
-    is act -> node -> null where the seat may perform it there, else the sentence the record
-    refuses it with before where its denial would stand (`spine.may`): every act the map has a
-    seat's verb do and every run in `RUNS`, at the book, each node the record declares or holds a
-    position at, and each node above one, and each write of `MARKET_WRITES` at the node it is
-    judged at (`written`), the firm's keyed `*` - kept on the served book under the poll's key.
+    is act -> node -> null where the seat may perform it there (`spine.may`), else why not in the
+    act's own words (`WHO_DOES`): every act the map has a seat's verb do and every run in `RUNS`,
+    at the book, each node the record declares or holds a position at, and each node above one,
+    and each write of `MARKET_WRITES` at the node it is judged at (`written`), the firm's keyed `*`
+    - kept on the served book under the poll's key.
     `sees` is null where the seat is shown the whole book, a verb held at it or above
     (`spine.reaches`), else the nodes whose positions it is shown, sorted. A request naming no
     seat is refused as each of its acts would be. `firm` names the acts of the map the record judges
@@ -5035,10 +5040,14 @@ def book_seat(actor: str = None):
                 | {row['portfolio'] for row in spine.positions()}) - {None}
         nodes = {node.rsplit('/', depth)[0] for node in held for depth in range(node.count('/') + 1)}
         runs = {name: spine.admission(lane) for name, lane in RUNS.items()}
-        return spine.may(seat, sorted(nodes), dict(
-            {name: (verb, refused, anywhere, None)
-             for name, (verb, _, refused, anywhere) in runs.items()},
-            **{name: written(name) for name in MARKET_WRITES}))
+        asks = dict({name: (verb, refused, anywhere, None)
+                     for name, (verb, _, refused, anywhere) in runs.items()},
+                    **{name: written(name) for name in MARKET_WRITES})
+        verbs, labels = dict(demands, **{name: ask[0] for name, ask in asks.items()}), acts()
+        return {act: {node: refused and WHO_DOES.format(
+            labels[act]['label'], verbs[act], 'the firm' if node == '*' else node)
+            for node, refused in at.items()}
+            for act, at in spine.may(seat, sorted(nodes), asks).items()}
 
     return {'seat': seat, 'verbs': {verb: None if sight is None else sight[verb]
                                     for verb in spine.package().vocabulary.VERBS},

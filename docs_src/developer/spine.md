@@ -358,15 +358,18 @@ acceptance files a quote and its fill, so its control is held where either is (`
 What the client asks of its own accord that the queue admits as a what-if, the risk read and the
 describe of the document on screen, waits on the seat's grants and is never sent for a seat held
 from one (`runHeld`), whose ask would be refused and file a denial.
-`may` answers the verdict itself, act -> node -> null or the sentence the act is refused with
-there before its denial's LSN (`spine.may`): the writer's (`SpineLog.denied`) for each act the
+`may` answers the verdict itself, act -> node -> null where the record admits the act there and
+else, in the act's own words, that this seat does not do it and the verb a seat that does holds
+over that node, the firm for `*` (`service.WHO_DOES`, off the label `/schema` serves for it) - the
+record's own denial left to the act, which names its remedy. The verdict is the record's
+(`spine.may`): the writer's (`SpineLog.denied`) for each act the
 map has a seat's verb do, the queue's (`spine.admission`) for each run it admits (`RUNS`), at
 the book, each node declared or holding a position, and each node above one; and each write of
 the market by its name (`MARKET_WRITES`, which `marking` reads) at the node it is judged at,
 the book served (`written`), the firm keyed `*` where none is. `sees` is null where the seat is
 shown the whole book (`spine.reaches` there), else the nodes whose positions it is shown.
 **Held by** `test_spine_engine.py::test_a_seat_reads_what_it_may_do_and_where`,
-`::test_a_seat_reads_at_each_node_whether_it_may_act_in_the_records_own_words`,
+`::test_a_seat_reads_at_each_node_whether_it_may_act_and_who_does`,
 `test_service.py::test_the_market_is_the_marking_seats_on_a_recorded_desk`,
 `web/scripts/desk_check.mjs`,
 `test_spine_verbs.py::test_the_back_office_is_three_seats_and_none_of_them_does_anothers_work`,
