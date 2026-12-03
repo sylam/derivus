@@ -10145,6 +10145,29 @@ def test_a_quote_is_firm_only_for_the_window_the_book_declares(quoting, tmp_path
         {'Buy': 'Sell', 'Sell': 'Buy'}[leg['buy_sell']] for leg in quote['legs']]
 
 
+def test_the_quotes_list_says_what_each_client_pays_and_what_carries_the_charge(quoting):
+    """THE LIST SAYS WHAT THE CLIENT PAYS, beside the net, which is a premium on one quote and a
+    figure no cash equals on a solved one: each row carries the quote's own `premium`, amount and
+    currency, and `charged_on`, which term carried the desk's charge - a solved collar its strike,
+    a strangle solving nothing its premium, the net there being what the client pays.
+
+    Killing mutation: the row reading `net` alone, which lists neither.
+    """
+    collar = quote_of('ZeroCostCollar', COLLAR)
+    strangle = quote_of('Strangle', {'pair': 'USDZAR', 'expiry': '6M', 'notional': AMOUNT,
+                                     'notional_currency': 'USD', 'floor': USDZAR * 0.9,
+                                     'cap': USDZAR * 1.1})
+    rows = {row['quote_id']: row for row in CLIENT.get('/book/quotes').json()['quotes']}
+
+    for quote in (collar, strangle):
+        row = rows[quote['quote_id']]
+        assert (row['premium'], row['charged_on']) == (quote['premium'], quote['charged_on'])
+    assert (rows[collar['quote_id']]['charged_on'], rows[strangle['quote_id']]['charged_on']) == (
+        'Strike_Price', 'premium')
+    assert rows[strangle['quote_id']]['premium']['amount'] == pytest.approx(
+        rows[strangle['quote_id']]['net'], rel=1e-12)
+
+
 def test_a_quote_read_says_where_each_quote_stands_by_the_window_the_acceptance_refuses_by(
         quoting, tmp_path):
     """Both quote reads answer where each quote stands at the read, measured to the read's own

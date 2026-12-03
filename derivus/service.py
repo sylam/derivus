@@ -8815,6 +8815,15 @@ class QuoteGiven(Answer):
         F('net', 'Float', convention=True,
           description="The quote's net in its currency, as the quote itself states it"),
         F('currency', 'Text', convention=True, description="The quote's currency"),
+        F('charged_on', 'Text', convention=True,
+          description="The term that carries the desk's charge, or premium where nothing was "
+                      'solved and the net is what the client pays'),
+        F('premium', 'Container', convention=True,
+          description='What the client pays for the structure, as the quote states it',
+          sub_fields=[F('amount', 'Float', default=REQUIRED,
+                        description='The money the client pays, negative where it is paid'),
+                      F('currency', 'Text', default=REQUIRED,
+                        description='The currency the premium is paid in')]),
         F('portfolio', 'Text', convention=True,
           description="The node of the book's tree the trade books into, blank on a desk keeping "
                       'no record'),
@@ -8883,7 +8892,7 @@ def quote_row(path, kept):
     return stamp, dict(
         quote_id=quote_id,
         **{key: quoted.get(key) for key in ('structure', 'variation', 'netting_set', 'net',
-                                            'currency')},
+                                            'currency', 'charged_on', 'premium')},
         **{key: pending.get(key) for key in ('quoted_at', 'quoted_by', 'portfolio', 'accepted')},
         booked=booked and dict(booked, reference=pending['deal']['Reference']))
 
