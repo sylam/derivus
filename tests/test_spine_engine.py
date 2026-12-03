@@ -70,7 +70,7 @@ from derivus_spine.vocabulary import VERBS
 
 import test_spine_identity
 from test_service import (FUNDED, SHORT_CALL, VANILLA, answered, file_world, recalc, xva_book,
-                          xva_rows)
+                          poll_kept, xva_rows)
 
 ACTOR = 'subject-desk-one'
 BASE = pd.Timestamp('2024-06-28')
@@ -1658,7 +1658,7 @@ def test_a_status_poll_is_answered_anew_once_the_record_moves_and_the_paper_has_
     key = service.poll_key(service.BOOK, service.xva_path())
     assert spine.platter() == key[3] == (str(recorded),) + tuple(
         (name, (log / name).stat().st_size) for name in sorted(os.listdir(log)))
-    assert paper() == 0 and service.BOOK.polls.get(('status',) + key)['spine']['paper'] == 0
+    assert paper() == 0 and poll_kept('status', key)['spine']['paper'] == 0
     terms = netting_set(CLIENT_SET, 'LEI-A')['Instrument']['.Deal']
     CLIENT.post('/book/entities', content=dump({'entity': 'LEI-A', 'name': 'Client A'}),
                 headers=JSON)
@@ -1701,10 +1701,10 @@ def test_the_status_says_which_market_the_p_and_l_reads_and_whether_a_close_stan
     assert close() == {'market': 'desk-close', 'stands': False, 'marked': False}
     posted()
     first = close()
-    kept = service.BOOK.polls.get(('status',) + service.poll_key(service.BOOK, service.xva_path()))
+    kept = poll_kept('status', service.poll_key(service.BOOK, service.xva_path()))
     assert first == kept['spine']['close'] == {'market': 'desk-close', 'stands': True,
                                                'marked': False}
-    assert close() == first and service.BOOK.polls.get(('status',) + service.poll_key(
+    assert close() == first and poll_kept('status', service.poll_key(
         service.BOOK, service.xva_path())) is kept
     assert ticketed('CF-MARKED').json()['written'] is True
     assert close()['marked'] is False, 'a booking marked the book'
@@ -1729,14 +1729,14 @@ def test_a_risk_poll_with_nothing_moved_is_a_lookup_and_a_frame_that_moves_no_nu
 
     risk = CLIENT.get('/book/risk').json()
     ran = service.BOOK.risk_cache.get(risk['etag'])
-    assert service.BOOK.polls.get(('risk',) + key()) == risk == CLIENT.get('/book/risk').json()
+    assert poll_kept('risk', key()) == risk == CLIENT.get('/book/risk').json()
     standing = key()
     CLIENT.post('/book/entities', content=dump({'entity': 'LEI-A', 'name': 'Client A'}),
                 headers=JSON)
-    assert key() != standing and service.BOOK.polls.get(('risk',) + key()) is None
+    assert key() != standing and poll_kept('risk', key()) is None
     again = CLIENT.get('/book/risk').json()
     assert again == risk and service.BOOK.risk_cache.get(again['etag']) is ran
-    assert service.BOOK.polls.get(('risk',) + key()) == risk
+    assert poll_kept('risk', key()) == risk
 
 
 def test_a_position_is_read_where_it_sits_and_where_the_file_holds_it(recorded, desk):
@@ -5641,7 +5641,7 @@ def test_the_consolidated_risk_and_the_explain_ask_the_queue_s_question(recorded
 
     warm = risk(actor=ACTOR)
     assert warm.status_code == 200, warm.text
-    assert service.BOOK.polls.get(('risk',) + service.poll_key(service.BOOK)) == warm.json(), (
+    assert poll_kept('risk', service.poll_key(service.BOOK)) == warm.json(), (
         'the poll kept nothing a stranger could be served')
     runs = ('run', 'pnl_explain', 'pnl_to_now')
     may = CLIENT.get('/book/seat', params={'actor': STRANGER}).json()['may']
@@ -7269,7 +7269,7 @@ def test_the_xva_view_names_the_curves_a_credit_run_would_fund_at_and_keeps_the_
         return CLIENT.get('/book/xva').json()['funding']
 
     def kept():
-        view = service.BOOK.polls.get(('xva',) + service.poll_key(
+        view = poll_kept('xva', service.poll_key(
             service.BOOK, service.xva_path(), *service.vocabulary_files()))
         return view and view['funding']
 
@@ -7416,7 +7416,7 @@ def test_the_limits_are_kept_under_the_poll_s_key_and_a_restated_one_is_read_at_
     itself), where the book keeps nothing under the key.
     """
     def kept():
-        view = service.BOOK.polls.get(('xva',) + service.poll_key(
+        view = poll_kept('xva', service.poll_key(
             service.BOOK, service.xva_path(), *service.vocabulary_files()))
         return view and view['limits']
 

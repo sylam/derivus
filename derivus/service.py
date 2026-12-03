@@ -584,14 +584,17 @@ class Book:
     the stamp, so an external edit is picked up however soon after a write it lands and a file
     standing still is not opened at all. Writes are atomic (write-temp-then-replace) in the file's
     own indent, and `mutate` holds the lock for its read and for its write and NEVER across the
-    edit. Every read parses fresh, so an abandoned edit never reaches the cache.
+    edit. A moved text is parsed once, the first reader after taking that parse and every other
+    parsing anew, so an abandoned edit never reaches the cache.
     """
 
     def __init__(self, path):
         self.path = path
         self.lock = threading.Lock()
         self._cache = (None, 0, None, None)  # (stamp and size, read at, etag, last parsed text)
-        self._named = (None,)  # the book that text names
+        self._named = None  # the book that text names
+        # (text, its parse) where no reader has taken that parse yet: a moved text parsed once
+        self._fresh = None
         self._verdict = (None, None)  # (etag, verdict) - the last validate of that text
         # the consolidated risk by `risk_etag`, and the book-alone vol risk a quote measures
         # against by `structures.book_risk`'s hash: a standing book pays one greeks run for each
@@ -613,8 +616,8 @@ class Book:
         # netting sets' terms read in it (`terms_read`) by the same stamp and the terms, and who
         # supplies the factors failed runs wanted (`suppliers`) by the stamp and the vocabulary's
         self.markets, self.sets, self.supplies = (utils.LRUCache(4) for _ in range(3))
-        # what a poll was last answered, by the read and its `poll_key`
-        self.polls = utils.LRUCache(8)
+        # what each read was last answered, `{read: (poll_key, answer)}`
+        self.polls = {}
         # each pending quote file's row of `/book/quotes` by its path, with the stamp it was read at
         self.quotes = {}
 
@@ -640,7 +643,9 @@ class Book:
             try:
                 text = self.text(self.path)
                 if text != self._cache[3]:
-                    self._named = self.facts(json.loads(text))
+                    # the parse is the check a save caught in flight fails, and the next read's
+                    document = json.loads(text)
+                    self._named, self._fresh = self.facts(document), (text, document)
                     self._cache = (None, 0, content_hash(text), text)
                 self._cache = (key, now) + self._cache[2:]
                 break
@@ -654,7 +659,9 @@ class Book:
 
     def _read(self):
         etag = self._current()
-        document = json.loads(self._cache[3])
+        text, fresh, self._fresh = self._cache[3], self._fresh, None
+        # the parse the moved text was checked with, where no reader has taken it, else a new one
+        document = fresh[1] if fresh and fresh[0] is text else json.loads(text)
         job_children(document)  # a text that is no job is refused by name before it is read
         # a retired family key reads under the family's name: every verb sees one spelling, and
         # the next write carries it
@@ -671,16 +678,16 @@ class Book:
 
     @staticmethod
     def facts(document):
-        """`(book,)` of a document: the book it names - what is asked of the text between its
-        parses. A text that is no job names none."""
+        """The book a document names - what is asked of the text between its parses. A text that
+        is no job names none."""
         job = isinstance(document, dict) and isinstance(document.get('Calc'), dict)
-        return (book_name(document) if job else None,)
+        return book_name(document) if job else None
 
     def named(self):
         """`(etag, book)` of the text as it stands (`facts`), with nothing parsed where it has not
         moved."""
         with self.lock:
-            return (self._current(),) + self._named
+            return self._current(), self._named
 
     def baseline(self, document, etag):
         """The WHOLE verdict the book already carries - every deal's messages and the factors it
@@ -1166,16 +1173,16 @@ def poll_key(live, *own):
 
 
 def polled(live, read, answer, *own):
-    """`answer(document, etag)` for the book `live` as it stands, kept on it (`Book.polls`) under
-    `read` and its `poll_key` over `own`, so a poll with nothing moved is a lookup. An answer is
-    kept only where the key it was asked under still stands once it is worked out, and none that
-    could not be worked out yet (None)."""
+    """`answer(document, etag)` for the book `live` as it stands, kept on it (`Book.polls`) as
+    `read`'s one entry beside its `poll_key` over `own`, so a poll with nothing moved is a lookup.
+    An answer is kept only where the key it was asked under still stands once it is worked out,
+    and none that could not be worked out yet (None)."""
     key = poll_key(live, *own)
-    kept = key and live.polls.get((read,) + key)
-    if kept is None:
+    last, kept = live.polls.get(read, (None, None))
+    if key is None or key != last:
         kept = answer(*live.read())
         if kept is not None and key is not None and key == poll_key(live, *own):
-            live.polls.put((read,) + key, kept)
+            live.polls[read] = key, kept
     return kept
 
 

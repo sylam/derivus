@@ -699,7 +699,8 @@ between the two days and no carry covers leaves every list.
 ## The record's readers on the desk {#readers}
 
 `GET /book/status` and `GET /book/risk` are polled, so each answer is kept on the served book
-(`Book.polls`) under `service.poll_key`, read before anything is parsed or opened: the text's hash
+(`Book.polls`, one entry per read) under `service.poll_key`, read before anything is parsed or
+opened: the text's hash
 and the book it names (`Book.named`), the service's own files a read names with their
 modification time and size - the XVA file for the status, keyed only once a clock tick has passed
 since its last write - `spine.platter`, and today. A file the book names is a read-only input: a

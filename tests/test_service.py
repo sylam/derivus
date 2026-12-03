@@ -2193,6 +2193,13 @@ def test_the_status_counts_the_trades_a_book_holds(tmp_path, monkeypatch):
         service.BOOK = None
 
 
+def poll_kept(read, key):
+    """What the served book keeps for the poll `read` under `key`, None where it keeps another
+    key or nothing (`service.polled`)."""
+    held, answer = service.BOOK.polls.get(read, (None, None))
+    return answer if held == key else None
+
+
 def test_a_status_poll_with_nothing_moved_is_a_lookup_and_all_it_reads_is_in_its_key(file_book):
     """`GET /book/status` is kept on the book under `poll_key`, worked by hand: the text's hash,
     the book it names, the XVA file with its stamp - none yet - no record on a desk keeping none,
@@ -2223,9 +2230,9 @@ def test_a_status_poll_with_nothing_moved_is_a_lookup_and_all_it_reads_is_in_its
     assert key == (derivus.content_hash(book.read_text()), 'service', ((xva, ()),), None,
                    datetime.date.today().isoformat())
     first = status()
-    kept = service.BOOK.polls.get(('status',) + key)
+    kept = poll_kept('status', key)
     assert kept == {name: value for name, value in first.items() if name != 'terminal'}
-    assert status() == first and service.BOOK.polls.get(('status',) + key) is kept
+    assert status() == first and poll_kept('status', key) is kept
     assert first['base_date'] == '2024-06-28'
 
     text = market.read_text()
@@ -2248,11 +2255,11 @@ def test_a_status_poll_with_nothing_moved_is_a_lookup_and_all_it_reads_is_in_its
                                                'fields': {'Amount': 2e6}}).json()
     assert amended['written'] is True and status()['etag'] == amended['etag'] != first['etag']
 
-    count = len(service.BOOK.polls.entries)
+    standing = service.BOOK.polls['status']
     now = time.time_ns()
     os.utime(xva, ns=(now + 1_000_000_000, now + 1_000_000_000))
     assert service.settled(xva) is None and service.poll_key(service.BOOK, xva) is None
-    assert status()['etag'] == amended['etag'] and len(service.BOOK.polls.entries) == count
+    assert status()['etag'] == amended['etag'] and service.BOOK.polls['status'] is standing
 
 
 def test_an_xva_poll_with_nothing_moved_is_a_lookup_and_a_row_landing_is_read_at_once(file_book):
@@ -2276,8 +2283,7 @@ def test_an_xva_poll_with_nothing_moved_is_a_lookup_and_a_row_landing_is_read_at
         return {entry['reference']: entry['cva'] for entry in CLIENT.get('/book/xva').json()['sets']}
 
     def kept():
-        return service.BOOK.polls.get(('xva',) + service.poll_key(
-            service.BOOK, xva, *service.vocabulary_files()))
+        return poll_kept('xva', service.poll_key(service.BOOK, xva, *service.vocabulary_files()))
 
     service.write_row('GONE', {'status': 'done', 'cva': 1.5})
     stamp = rested()
