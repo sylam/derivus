@@ -204,7 +204,7 @@ not made, so a list ends at a tier stating none but its scope, as `second-signat
 | `name` | the tier's name, unique in the list; a booking answers the tier it fell in |
 | `four_eyes` | `true`: the trade books pending until a seat other than its booker approves it. Left out, `false`: the record signs it as it books |
 | `scope` | the node the tier covers: a ticket booking at that node or under it |
-| `max_notional` | `{"amount", "currency"}`: the trade's size as booked, in that currency, at most the amount. A trade with no size in that currency fails the tier |
+| `max_notional` | `{"amount", "currency"}`: the trade's size as booked, in that currency, at most the amount - an accepted quote's no less than the notional it was quoted on. A trade with no size in that currency fails the tier, and a booking answers the size the last cap read under `size` |
 | `max_tenor_years` | the years from the book's date to the trade's last date, at most this |
 | `market` | the trade's market must be the one standing under this name |
 
@@ -315,7 +315,8 @@ FWD-003 is over the cap, so it fell past `desk` to `second-signature` and waits:
 ```json
 {"written": true, "deal_path": "0/2",
  "tier": {"name": "second-signature", "four_eyes": true, "approval_lsn": null,
-          "fell_past": ["the 'desk' tier caps max_notional at 5000000 USD and this ticket is 6343200.0 of it - split the clip, or a seat holding admin raises the cap"]},
+          "fell_past": ["the 'desk' tier caps max_notional at 5000000 USD and this ticket is 6343200.0 of it - split the clip, or a seat holding admin raises the cap"],
+          "size": {"USD": 6343200.0}},
  "waits_on": "no verdict is filed against this ticket, and the 'second-signature' tier wants a seat other than the booker to sign it"}
 ```
 

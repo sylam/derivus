@@ -43,6 +43,7 @@
         "instrument": "b7245a845889af994291f9c309de8a606fcd2d7b4de0afd2aae3918a83399acc",
         "lsn": 7,
         "quantity": 1000000.0,
+        "size": null,
         "ticket": null,
         "tier": null
       },
@@ -55,6 +56,7 @@
         "instrument": "b7245a845889af994291f9c309de8a606fcd2d7b4de0afd2aae3918a83399acc",
         "lsn": 7,
         "quantity": 1000000.0,
+        "size": null,
         "ticket": null,
         "tier": null
       }

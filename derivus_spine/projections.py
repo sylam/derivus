@@ -116,14 +116,14 @@ class Positions(Projector):
     `tickets` are its clips under the ticket that books each - its fill's, or the restrike's that
     restruck it, with the tier that routed it and the sentences of the tiers it fell past - every
     clip keeping the instrument and execution reference it was filled under, the key its
-    confirmation is filed against, and the LSN of that fill: `{ticket, tier, fell_past, lsn, actor,
-    at, quantity, instrument, execution_reference, fill}`. `booked` is the fill that booked the
-    position first, `{actor, lsn, at}`, which an amendment carries with it. So what a position reads
-    is a fold and no fill is reopened.
+    confirmation is filed against, and the LSN of that fill: `{ticket, tier, fell_past, size, lsn,
+    actor, at, quantity, instrument, execution_reference, fill}`. `booked` is the fill that booked
+    the position first, `{actor, lsn, at}`, which an amendment carries with it. So what a position
+    reads is a fold and no fill is reopened.
     """
 
     name = 'positions'
-    version = 6
+    version = 7
     reads = ('fill', 'amendment')
 
     def initial(self):
@@ -935,10 +935,10 @@ def _filed(frame):
 
 def _ticketed(frame, body, clip):
     """One entry of a position's `tickets`: a clip under the ticket the fill or restrike `body`
-    carries, the tier it fell in and the sentences it fell past, who filed that and when it is
-    true."""
+    carries, the tier it fell in, the sentences it fell past and the size its caps read, who filed
+    that and when it is true."""
     return dict(clip, ticket=body.get('ticket'), tier=body.get('tier'),
-                fell_past=body.get('fell_past'), **_filed(frame))
+                fell_past=body.get('fell_past'), size=body.get('size'), **_filed(frame))
 
 
 def _cost_row(state, instrument, agreement, portfolio):

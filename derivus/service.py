@@ -1497,14 +1497,17 @@ def deal_size(market, base, deal):
     return size
 
 
-def ticket_terms(document, deal, values_hash, quantity=1.0):
+def ticket_terms(document, deal, values_hash, quantity=1.0, struck=None):
     """What a tiers policy is handed about a ticket: `{notional_in, tenor_years, values_hash}`,
     the record adding where it books (`spine.routed`).
 
     THE NOTIONAL IS THE TRADE'S, NEVER STATED AND NEVER CROSSED BY A POLICY CHECK: `deal_size` off
     the terms as booked, at `quantity`'s magnitude - the size the whole trade deals, its quantity in
     it, carrying no side; a quote's acceptance is the terms as written, and a restrike one unit of
-    the terms it amends to, which `spine.amend` takes at every unit it moves. Each
+    the terms it amends to, which `spine.amend` takes at every unit it moves. An acceptance is
+    never sized below `struck`, `{currency: amount}`, the notional its quote was struck on: a leg
+    paid in its notional, a range accrual's, carries only its payoff, while a strip's legs carry
+    theirs at every fixing, with its leverage. Each
     amount's OWN currency needs no market data and is always there; every other currency is one
     this book can VALUE it in, crossed at the book's own spots through the seam `margin_value`
     converts on, the largest in each, so the ticket is a fact about the trade rather than about
@@ -1520,8 +1523,10 @@ def ticket_terms(document, deal, values_hash, quantity=1.0):
     market = market_of(document)
     base = pd.Timestamp(spine.base_day(document))
     scale = abs(quantity) if isinstance(quantity, (int, float)) else 0.0
-    notional_in = {}
-    for currency, amount in deal_size(market, base, deal).items():
+    notional_in, size = {}, deal_size(market, base, deal)
+    for currency, amount in (struck or {}).items():
+        size[currency] = max(size.get(currency, 0.0), amount)
+    for currency, amount in size.items():
         for other in [currency] + [name.split('.', 1)[1] for name in market.get('Price Factors') or {}
                                    if name.startswith('FxRate.')]:
             try:
@@ -2864,6 +2869,9 @@ class Ticket(Answer):
         F('fell_past', 'Table', default=REQUIRED,
           description='One sentence per check an earlier tier failed the ticket on, empty where '
                       'it fell in the first tier and blank where no tier routed it'),
+        F('size', 'Container', default=REQUIRED,
+          description='The notional the last cap on the ticket\'s route read it at, by currency, '
+                      'whether or not it broke the cap, blank where no tier caps a notional'),
         F('lsn', 'Integer', default=REQUIRED,
           description="The record's position of the fill or restrike that ticketed this clip"),
         F('actor', 'Text', default=REQUIRED,
@@ -2985,7 +2993,8 @@ def book_positions(actor: str = None):
 
     `tickets` are what books it, each with its own status, the `tier` it fell in, `fell_past` the
     sentence of each check an earlier tier failed on - empty where it fell in the first tier read,
-    null where it was routed before they were filed - and, while pending, `waits_on`, that tier's
+    null where it was routed before they were filed - `size`, `{currency: amount}`, the notional
+    the last cap on its route read, null where none did, and, while pending, `waits_on`, that tier's
     sentence for the seat it wants - a restrike's in place of the clips it restruck - `status` the
     first of `spine.STATUSES` among them, a rejected ticket holding no quantity deciding nothing
     (`spine.decides`), and `pending` the quantity awaiting a second seat: a pending trade prices,
@@ -4585,6 +4594,9 @@ class WorkRow(Answer):
         F('fell_past', 'Table', convention=True,
           description="One sentence per check an earlier tier failed a pending ticket on, empty "
                       'where it fell in the first and blank where no tier routed it'),
+        F('size', 'Container', convention=True,
+          description='The notional the last cap on a pending ticket\'s route read it at, by '
+                      'currency, blank where no tier caps a notional'),
         F('waits_on', 'Text', convention=True,
           description='Who a pending ticket waits on, in the words of its tier'),
         F('may', 'Text', convention=True,
@@ -4661,10 +4673,10 @@ def book_worklist(actor: str = None):
 
     A ticket's row - `pending`, `unconfirmed`, `rejected` - names its trade: the `reference` and
     `deal_path` the file holds it at, the `client`, the `agreement` and its `booker`; a pending
-    one also its `tier` and `fell_past`, as its position's ticket reads them, the `price` and
-    `currency` it was booked at, `waits_on`, the tier's own sentence for what it wants, and `may`:
-    null in `pending`, and in `elsewhere` - the pending tickets the seat is shown and may not sign
-    - the record's sentence why: the denial of its approval where the verdict is filed
+    one also its `tier`, `fell_past` and `size`, as its position's ticket reads them, the `price`
+    and `currency` it was booked at, `waits_on`, the tier's own sentence for what it wants, and
+    `may`: null in `pending`, and in `elsewhere` - the pending tickets the seat is shown and may
+    not sign - the record's sentence why: the denial of its approval where the verdict is filed
     (`spine.may`, `filed_at`), else its tier's four eyes (`tiers.refuses`). So a maker reads its
     own ticket waiting on a checker, never as its to sign.
     """
@@ -4732,7 +4744,7 @@ def book_worklist(actor: str = None):
         return [dict(row, price=booked[row['lsn']].get('price'),
                      currency=booked[row['lsn']].get('currency'),
                      tier=entries[row['lsn']]['tier'], fell_past=entries[row['lsn']]['fell_past'],
-                     waits_on=entries[row['lsn']]['waits_on'],
+                     size=entries[row['lsn']]['size'], waits_on=entries[row['lsn']]['waits_on'],
                      may=granted.get(nodes[row['key']]) or spine.package().tiers.refuses(
                          spine.pending_tier(entries[row['lsn']]), row['booker'], seat))
                 for row in found]
@@ -9290,7 +9302,9 @@ def book_quote(request: dict):
             book, outcome['deal_path'], MIRROR_AS_WRITTEN, quote_id, request.get('actor'),
             portfolio=pending.get('portfolio'), price=price, price_currency=currency, plan=plan,
             value_date=spot_day(book, context, quoted['params']['pair']),
-            terms=ticket_terms(book, pending['deal'], pending['pinned']['values_hash']),
+            terms=ticket_terms(book, pending['deal'], pending['pinned']['values_hash'], struck={
+                str(quoted['params']['notional_currency']).upper(): float(
+                    quoted['params']['notional'])}),
             quote={'quote_id': quote_id, 'structure': quoted['structure'],
                    'plan_hash': pending['pinned']['plan_hash'],
                    'values': pinned_values(pending),

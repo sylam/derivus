@@ -1240,7 +1240,7 @@ def _booked(log, body, folds=None):
         return None
     filed = log.open_body(log.frame_at(held[1]))
     moved = sorted(field for field in set(filed) | set(body) if field not in (
-        'ticket', 'rate', 'tier', 'fell_past') and filed.get(field) != body.get(field))
+        'ticket', 'rate', 'tier', 'fell_past', 'size') and filed.get(field) != body.get(field))
     if moved:
         raise SpineRefused(
             'execution {!r} is booked at LSN {} with other terms - {} - so this is not that '
@@ -1262,13 +1262,15 @@ def routed(log, event_type, body, subject, book_name, effective_time, plan, term
     the caller built the body, which asserted its shape, and `SpineLog.admits` asks the vocabulary
     and the seat's scope with nothing written, so the hub signs nothing a refusal then strands.
     Then, with a tiers policy in force (`terms`, what it reads of the trade), the FIRST tier
-    covering where it books whose every check passes applies, the event carrying its name as `tier`
-    and, as `fell_past`, the sentence of every check an earlier tier failed on, which the answer's
-    `tier` carries too: an automatic one is the hub's own approval, filed before the event; one
-    under four eyes lets it land PENDING, `waits_on` saying on whom; and one no tier admits answers
-    `refused` with every sentence the route collected. A crash between the approval and the event
-    is the one way an approval stands alone, which the oracle names until the act is retried. A
-    seat the scope refuses is answered by the append itself, which lands the denial. A body the log
+    covering where it books whose every check passes applies, the event carrying its name as `tier`,
+    as `fell_past` the sentence of every check an earlier tier failed on and as `size`,
+    `{currency: amount}`, the notional the last cap on its route read, which the answer's `tier`
+    carries too, `size` null where no cap was read: an automatic one is the hub's own approval,
+    filed before the event; one under four eyes lets it land PENDING, `waits_on` saying on whom;
+    and one no tier admits answers `refused` with every sentence the route collected. A crash
+    between the approval and the event is the one way an approval stands alone, which the oracle
+    names until the act is retried. A seat the scope refuses is answered by the append itself,
+    which lands the denial. A body the log
     already holds is filed over `standing`, the LSN of what it replaces, where one is handed in
     (`verbs.restated`).
     """
@@ -1287,8 +1289,11 @@ def routed(log, event_type, body, subject, book_name, effective_time, plan, term
         if route['tier'] is None:
             return dict(answer, refused=route['refusals'])
         body['tier'], body['fell_past'] = route['tier'], route['refusals']
+        if route['size'] is not None:
+            body['size'] = route['size']
         answer['tier'] = {'name': route['tier'], 'four_eyes': bool(route['four_eyes']),
-                          'approval_lsn': route['approval_lsn'], 'fell_past': route['refusals']}
+                          'approval_lsn': route['approval_lsn'], 'fell_past': route['refusals'],
+                          'size': route['size']}
         if not route['four_eyes']:
             answer['tier']['approval_lsn'] = log.own(
                 'approval', {'plan_hash': body['ticket']}, book=book_name)['lsn']
@@ -1893,10 +1898,11 @@ def _route(log, plan_hash, terms, booker, lsn=None, folds=None):
     Both folds ADVANCE in `folds` (`advancing`) rather than re-walk, and a home whose decisions name
     no tiers policy walks nothing more: this runs on every booking, inside the writer's act.
 
-    `{tier, four_eyes, refusals, approval_lsn, waits_on}`: a `tier` of None with the route's own
-    sentences under `refusals` is a ticket no tier admits; a tier without `four_eyes` is automatic,
-    the hub's own approval; `approval_lsn` is the verdict that stands and `waits_on` names what is
-    missing where none does.
+    `{tier, four_eyes, refusals, approval_lsn, waits_on, size}`: a `tier` of None with the route's
+    own sentences under `refusals` is a ticket no tier admits; a tier without `four_eyes` is
+    automatic, the hub's own approval; `approval_lsn` is the verdict that stands and `waits_on`
+    names what is missing where none does; `size` is `{currency: amount}`, the notional the last cap
+    the route read compared, the tier's own where it caps one, None where no cap was read.
     """
     spine = package()
     decisions = advancing(log, spine.projections.PROJECTORS['decisions'], lsn, folds)
@@ -1909,8 +1915,11 @@ def _route(log, plan_hash, terms, booker, lsn=None, folds=None):
         document, terms, dict((name, row['values_hash']) for name, row in markets.items()))
     tier = next((row for row in document[spine.policy.TIERS_SECTION]
                  if row['name'] == verdict['tier']), {})
+    sized = [(row['bound']['currency'], row['value']) for row in verdict['checks']
+             if row['check'] == spine.tiers.NOTIONAL and row['value'] is not None]
     answer = {'tier': verdict['tier'], 'four_eyes': tier.get('four_eyes'),
-              'refusals': verdict['refusals'], 'approval_lsn': None, 'waits_on': None}
+              'refusals': verdict['refusals'], 'approval_lsn': None, 'waits_on': None,
+              'size': dict(sized[-1:]) or None}
     if tier.get('four_eyes'):
         answer['approval_lsn'], answer['waits_on'] = spine.tiers.standing_approval(
             tier, booker, decisions['plans'].get(plan_hash, []))

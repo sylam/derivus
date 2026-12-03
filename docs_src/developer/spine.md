@@ -976,14 +976,19 @@ times the fill's quantity, and crosses at the book's spots (`service.ticket_term
 declares for SA-CCR (`schema.Exposure`), an FX trade's larger side as SA-CCR reads its other one
 (`Exposure.against`: an option's amount at its strike), a strip's amount at every
 fixing still to come, a container's largest child; a restrike's is taken at every unit of the
-positions it moves (`spine.amend`). No check reads a market, and a currency the ticket carries no
-size in - a type declaring none, a cross the book cannot value - fails that tier;
+positions it moves (`spine.amend`). A mandate reads the notional a trade is done on, so an
+acceptance is sized at no less than the notional its quote was struck on, in that notional's
+currency: a range accrual's leg is paid in its notional and carries only its payoff, while a
+strip's legs carry theirs at every fixing, with its leverage. No check reads a market, and a
+currency the ticket carries no size in - a type declaring none, a cross the book cannot value -
+fails that tier;
 `max_tenor_years` reads the latest day the type declares (`schema.tenor_fields`), in years of 30/360
 from the base date as SA-CCR counts a trade's (`SACCR.year_fraction`); `market`
 requires the quote's values to stand under that name. A tier is automatic - the hub's approval in
 the writer's voice - unless it declares `four_eyes`; staleness is `firmness`'s alone. **Held by**
 `test_spine_tiers.py`,
 `test_spine_engine.py::test_a_strip_is_sized_at_its_amount_at_every_fixing_still_to_come`,
+`::test_an_acceptance_is_sized_at_no_less_than_the_notional_its_quote_was_struck_on`,
 `::test_a_structure_is_its_largest_leg_and_an_fx_trade_its_larger_side`,
 `::test_an_fx_option_is_its_amount_or_its_amount_at_its_strike_as_sa_ccr_reads_it`,
 `::test_a_tenor_is_counted_in_the_years_sa_ccr_counts_so_five_years_over_a_leap_day_are_five`,
@@ -1002,14 +1007,19 @@ A currency the book cannot value is left off the ticket, so its cap fails rather
 `::test_a_four_eyes_acceptance_books_pending_and_reads_the_verdict_that_stands`.
 
 The trade names the tier it fell in (`tier`, beside its ticket, which is taken over the trade as
-built), so the record itself says which tickets the hub signs: the oracle holds an approval in the
-writer's voice to an automatic tier its trade names, and a copy forging one over a trade that fell
-in a four-eyes tier is named by the record alone. A copy rewriting the trade too has rewritten
-history, which only a checkpoint or an agreeing copy catches ([trust limits](#trust-limits)); a
-trade naming no tier was routed before trades named one. **Held by**
+built) and `size`, `{currency: amount}`, the notional the last cap on its route read, which the
+booking's answer, a position's ticket and the worklist's pending row carry whether or not it broke
+the cap, null where no tier read one. So the record itself says which tickets the hub signs: the
+oracle holds an approval in the writer's voice to an automatic tier its trade names, and a copy
+forging one over a trade that fell in a four-eyes tier is named by the record alone. A copy
+rewriting the trade too has rewritten history, which only a checkpoint or an agreeing copy catches
+([trust limits](#trust-limits)); a trade naming no tier was routed before trades named one.
+**Held by**
 `test_spine_oracle.py::test_the_hubs_approval_of_a_ticket_its_trade_routed_to_four_eyes_is_forged`,
 `test_spine_engine.py::test_an_automatic_tier_is_the_hubs_own_approval_between_the_quote_and_the_fill`,
-`::test_a_retry_lands_every_event_on_the_lsn_it_already_has`.
+`::test_a_retry_lands_every_event_on_the_lsn_it_already_has`,
+`::test_an_acceptance_is_sized_at_no_less_than_the_notional_its_quote_was_struck_on`,
+`::test_a_booker_reads_why_its_ticket_waits_on_the_position`.
 
 The latest verdict stands, none being withdrawn; under four eyes the booker's own are not read
 (`tiers.refuses`).

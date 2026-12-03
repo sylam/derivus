@@ -3056,11 +3056,13 @@ def test_an_automatic_tier_is_the_hubs_own_approval_between_the_quote_and_the_fi
     # verbs imply nothing about each other here or at the writer - nobody holds `approve`
     entitle(recorded, [(ACTOR, verb, '*') for verb in ('validate', 'book', 'mark', 'admin')])
     quote = quote_of('ZeroCostCollar', COLLAR, netting_set=CLIENT_SET, actor=ACTOR)
+    pending = pending_of(quoting.parent, quote)
 
     booked = accept(quote, actor=ACTOR).json()
     assert booked['written'] is True, booked
     assert booked['tier'] == {'name': 'auto', 'four_eyes': False,
-                              'approval_lsn': typed(recorded, 'approval')[0][0], 'fell_past': []}
+                              'approval_lsn': typed(recorded, 'approval')[0][0], 'fell_past': [],
+                              'size': {'USD': struck_side(pending) * SPOT}}
 
     steps = typed(recorded, 'quote_filed', 'approval', 'fill')
     assert [event_type for _, event_type in steps] == ['quote_filed', 'approval', 'fill']
@@ -3099,7 +3101,7 @@ def test_a_four_eyes_acceptance_books_pending_and_reads_the_verdict_that_stands(
     ticket = booked['accepted']['ticket']
     assert booked['written'] is True and booked['ticket'] == ticket, booked
     assert booked['tier'] == {'name': 'desk', 'four_eyes': True, 'approval_lsn': None,
-                              'fell_past': []}
+                              'fell_past': [], 'size': None}
     assert 'no verdict is filed' in booked['waits_on']
     fill = facts(recorded, 'fill')[0][2]
     assert (fill['ticket'], fill['tier']) == (ticket, 'desk'), fill
@@ -3287,11 +3289,12 @@ def test_every_booking_is_a_ticket_the_tiers_route(recorded, desk):
     assert signed['tier'] == {'name': 'auto', 'four_eyes': False, 'approval_lsn': fill[0] - 1,
                               'fell_past': ["the 'fx' tier covers spine-desk/FX and this ticket "
                                             "books into 'spine-desk' - it is read for a ticket in "
-                                            "that node or under it"]}
+                                            "that node or under it"],
+                              'size': {'USD': 4_625_000.0}}
     assert fill[2]['ticket'] == signed['ticket'] == spine.ticket(
         service.load(json.loads(desk.read_text())).plan_hash(), {
             field: value for field, value in fill[2].items()
-            if field not in ('ticket', 'tier', 'fell_past')}), \
+            if field not in ('ticket', 'tier', 'fell_past', 'size')}), \
         'the ticket is not the plan the book has with this booking'
     assert facts(recorded, 'approval')[-1][2] == {'plan_hash': signed['ticket']}
 
@@ -3455,6 +3458,38 @@ def test_an_accepted_quote_books_what_the_client_pays_whatever_it_solved(recorde
     assert [(row['amount'], row['currency'], row['due_date']) for row in (
         rows[accrual['quote_id']], rows[strangle['quote_id']])] == [
         (20_000.0, 'ZAR', paid['value_date']), (strangle['net'], 'USD', paid['value_date'])]
+
+
+def test_an_acceptance_is_sized_at_no_less_than_the_notional_its_quote_was_struck_on(recorded,
+                                                                                    quoting):
+    """A MANDATE READS THE NOTIONAL THE TRADE IS DONE ON. A range accrual quoted on ten million
+    dollars at 8% a year carries 10,000,000 x 8% x 367/365 = 804,383.56 over its twelve
+    observations, all its leg's terms state, so an automatic tier capped at 5,000,000 would sign
+    it; its acceptance is sized at the 10,000,000 its quote was struck on and falls to four eyes.
+    Its leg booked directly keeps the reading of its terms, which the same tier signs. The size the
+    tier read and its currency ride on both answers, on each position's ticket and on the
+    worklist's pending row.
+
+    Killing mutations: the acceptance sized off its legs alone - 804,383.56, signed by the hub; and
+    the size left off the position's ticket, which the positions and the worklist read as null.
+    """
+    capped(recorded, BIG)
+    quote = quote_of('RangeAccrual', dict(RANGE, notional=10 * AMOUNT), netting_set=CLIENT_SET)
+    pending = pending_of(quoting.parent, quote)
+    paid = terms_of(json.loads(quoting.read_text()), pending)['notional_in']['USD']
+    assert paid == pytest.approx(10 * AMOUNT * 0.08 * 367 / 365, rel=1e-14)
+    accepted = accept(quote).json()
+    assert accepted['written'] is True, accepted
+    assert (accepted['tier']['name'], accepted['tier']['size']) == ('desk', {'USD': 10 * AMOUNT})
+
+    leg = dict(pending['deal']['Children'][0]['Instrument']['.Deal'], Reference='RANGE-DIRECT')
+    direct = booked(leg, 'EXEC-RANGE')
+    assert (direct['tier']['name'], direct['tier']['size']) == ('auto', {'USD': paid}), direct
+    assert {entry['ticket']: entry['size'] for row in CLIENT.get('/book/positions').json()[
+        'positions'] for entry in row['tickets']} == {
+        accepted['ticket']: {'USD': 10 * AMOUNT}, direct['ticket']: {'USD': paid}}
+    (waiting,) = CLIENT.get('/book/worklist').json()['pending']
+    assert (waiting['key'], waiting['size']) == (accepted['ticket'], {'USD': 10 * AMOUNT})
 
 
 #: A digital call a year out on a share at 50 paying 100,000 dollars, and one on the rand paying
@@ -3779,7 +3814,7 @@ def test_a_restrike_is_a_trade_and_the_position_reads_its_ticket(recorded, desk)
     automatic = restruck(booked['deal_path'], Amount=50_000.0)
     assert automatic['tier'] == {'name': 'auto', 'four_eyes': False,
                                  'approval_lsn': facts(recorded, 'amendment')[-1][0] - 1,
-                                 'fell_past': []}
+                                 'fell_past': [], 'size': None}
     assert unconfirmed() == sorted(keys), 'a second restrike is due no re-confirmation'
     assert confirmed(keys[0], '2024-06-28') > again and unconfirmed() == [keys[1]]
     declare(recorded, policy.TIERS_POLICY, tiers(
@@ -4101,11 +4136,13 @@ def test_a_booker_reads_why_its_ticket_waits_on_the_position(recorded, desk):
                 for row in CLIENT.get('/book/positions', params={'actor': seat}).json()[
                     'positions']}
 
-    def ticket(booked, execution, tier, status, waits_on, by=None, actor=booker, fell_past=()):
+    def ticket(booked, execution, tier, status, waits_on, by=None, actor=booker, fell_past=(),
+               size=None):
         return [{'quantity': 1.0, 'instrument': booked['recorded']['instrument'],
                  'execution_reference': execution, 'fill': booked['recorded']['lsn'],
                  'ticket': (by or booked)['ticket'], 'tier': tier,
                  'fell_past': None if fell_past is None else list(fell_past),
+                 'size': size and {'USD': size},
                  'lsn': (by or booked)['recorded']['lsn'], 'actor': actor, 'status': status,
                  'waits_on': waits_on}]
 
@@ -4119,12 +4156,12 @@ def test_a_booker_reads_why_its_ticket_waits_on_the_position(recorded, desk):
     assert CLIENT.get('/book/worklist', params={'actor': booker}).json()['pending'] == []
     assert tickets(booker) == tickets(DESK_TWO) == {
         'EXEC-EARLY': before,
-        'EXEC-SMALL': ticket(small, 'EXEC-SMALL', 'auto', 'approved', None),
+        'EXEC-SMALL': ticket(small, 'EXEC-SMALL', 'auto', 'approved', None, size=4_625_000.0),
         'EXEC-BIG': ticket(big, 'EXEC-BIG', 'desk', 'pending', waits,
-                           fell_past=capped(92_500_000.0))}
+                           fell_past=capped(92_500_000.0), size=92_500_000.0)}
     (row,) = CLIENT.get('/book/worklist', params={'actor': DESK_TWO}).json()['pending']
-    assert (row['key'], row['tier'], row['fell_past'], row['waits_on']) == (
-        big['ticket'], 'desk', capped(92_500_000.0), waits)
+    assert (row['key'], row['tier'], row['fell_past'], row['size'], row['waits_on']) == (
+        big['ticket'], 'desk', capped(92_500_000.0), {'USD': 92_500_000.0}, waits)
     assert tickets(elsewhere) == {}
 
     amended = CLIENT.post('/book/deals', content=dump({
@@ -4136,14 +4173,15 @@ def test_a_booker_reads_why_its_ticket_waits_on_the_position(recorded, desk):
     assert tickets(booker) == {
         'EXEC-EARLY': before,
         'EXEC-SMALL': ticket(small, 'EXEC-SMALL', 'desk', 'pending', waits, by=amended,
-                             fell_past=capped(5_550_000.0)),
+                             fell_past=capped(5_550_000.0), size=5_550_000.0),
         'EXEC-BIG': ticket(big, 'EXEC-BIG', 'desk', 'approved', None,
-                           fell_past=capped(92_500_000.0))}
+                           fell_past=capped(92_500_000.0), size=92_500_000.0)}
     assert CLIENT.post('/book/reject', json={'ticket': amended['ticket'], 'actor': DESK_TWO,
                                              'reason': 'over the line'}
                        ).json()['status'] == 'rejected'
     assert tickets(booker)['EXEC-SMALL'] == ticket(small, 'EXEC-SMALL', 'desk', 'rejected', None,
-                                                   by=amended, fell_past=capped(5_550_000.0))
+                                                   by=amended, fell_past=capped(5_550_000.0),
+                                                   size=5_550_000.0)
 
 
 def test_a_rejected_ticket_holding_no_quantity_decides_nothing_about_its_position(recorded, desk):
@@ -4214,7 +4252,7 @@ def test_a_booking_s_own_answer_says_what_its_ticket_fell_past(recorded, quoting
                 lambda: (restruck(booked['deal_path'], Amount=300_000.0), 5_550_000.0), collar):
         answer, dollars = act()
         assert answer['tier'] == {'name': 'desk', 'four_eyes': True, 'approval_lsn': None,
-                                  'fell_past': capped(dollars)}, answer
+                                  'fell_past': capped(dollars), 'size': {'USD': dollars}}, answer
         assert tickets()[answer['ticket']] == capped(dollars)
 
 

@@ -179,21 +179,22 @@ FACT_TYPES = {
     # where the position sits and `price` what it was done at, with the `currency` it was stated in
     # and the `rate` the booking crossed it at where that is not the book's own and the
     # `value_date` its consideration settles on, `ticket` the plan an approval of it signs, `tier`
-    # the tier its route fell in and `fell_past` the sentences each tier read before it failed on;
-    # a body carrying none of them validates as it did before.
+    # the tier its route fell in, `fell_past` the sentences each tier read before it failed on and
+    # `size` the notional the last cap it met read, by its currency; a body carrying none of them
+    # validates as it did before.
     'fill': _validator('fill', (
         ('instrument', HASH), ('quantity', NUMBER), ('counterparty', TEXT),
         ('netting_set', TEXT), ('execution_reference', TEXT)),
         optional=(('price', NUMBER), ('agreement', TEXT), ('portfolio', PATH),
                   ('currency', TEXT), ('rate', NUMBER), ('value_date', TEXT), ('ticket', HASH),
-                  ('tier', TEXT), ('fell_past', TEXTS))),
+                  ('tier', TEXT), ('fell_past', TEXTS), ('size', COORDINATES))),
     # Economics are never edited: an amendment is a new instrument hash linked to the old one,
     # judged at the deepest node holding every position in it, and a trade of its own - `ticket`,
-    # `tier` and `fell_past`, as a fill's.
+    # `tier`, `fell_past` and `size`, as a fill's.
     'amendment': _validator('amendment', (
         ('instrument', HASH), ('amended_to', HASH)),
         optional=(('portfolio', PATH), ('ticket', HASH), ('tier', TEXT), ('fell_past', TEXTS),
-                  SUPERSEDES)),
+                  ('size', COORDINATES), SUPERSEDES)),
     # A holder's choice, judged as an amendment is: `portfolio` is the deepest node holding every
     # position in the instrument, and a body carrying none is judged at its book.
     'election': _validator('election', (

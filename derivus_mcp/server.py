@@ -717,11 +717,12 @@ def book_deal(deal: dict | None = None, parent_reference: str | None = None,
     EVERY BOOKING IS A TICKET, which the answer carries: where the desk's tiers policy caps sizes
     or tenors, the size is read off the deal as booked at its `quantity` - nothing you state - a
     strip at every fixing still to come, and a type declaring none carries no size, so a cap passes
-    it to the next tier; the answer's `tier` names the tier it fell in and, as `fell_past`, the
-    bound each earlier tier failed it on; a tier wanting a second seat books it PENDING with
-    `waits_on`, which another seat clears with `approve_ticket`; a ticket no tier admits books
-    nothing and names every bound it broke. An amendment is a ticket too, routed the same way, as
-    is `book_quote`'s acceptance. An `agreement` whose
+    it to the next tier; the answer's `tier` names the tier it fell in, as `fell_past` the bound
+    each earlier tier failed it on and as `size` the notional the last cap read, by its currency,
+    whether or not it broke it - state it when you say the tier; a tier wanting a second seat
+    books it PENDING with `waits_on`, which another seat clears with `approve_ticket`; a ticket no
+    tier admits books nothing and names every bound it broke. An amendment is a ticket too, routed
+    the same way, as is `book_quote`'s acceptance. An `agreement` whose
     netting set the book does not carry yet is brought by its first booking, out of the terms legal
     declared.
 
@@ -2011,9 +2012,10 @@ def book_positions(actor: str | None = None) -> dict:
     no quantity deciding nothing - and `pending` the
     quantity awaiting a second seat; a pending trade prices and settles all the same. Each of its
     `tickets` names the `tier` it fell in, `fell_past` why it fell there - the sentence of each
-    check an earlier tier failed on - and, while pending, `waits_on`, why it waits. `actor` is the
-    seat reading. 404 on a box that records nothing. What each key means is declared under
-    `PositionsView`, `Position` and `Ticket`, which `describe_answer` reads.
+    check an earlier tier failed on - `size` the notional its caps read, and, while pending,
+    `waits_on`, why it waits. `actor` is the seat reading. 404 on a box that records nothing.
+    What each key means is declared under `PositionsView`, `Position` and `Ticket`, which
+    `describe_answer` reads.
     """
     return service().call('GET', '/book/positions', params=_stated(actor=actor))
 
@@ -2036,7 +2038,8 @@ def worklist(actor: str | None = None) -> dict:
     seat); and `rejected` trades still standing, which a book seat closes out. `counts` says how
     many each list holds; each list answers the newest 200. A ticket's row names its trade -
     `reference`, `deal_path`, `client`, `agreement`, `booker` - and a pending one its `tier`,
-    `fell_past` why it fell there, the `price` and `currency` it was booked at and `waits_on`, why
+    `fell_past` why it fell there, the `size` its caps read, the `price` and `currency` it was
+    booked at and `waits_on`, why
     it waits. `seat` is the seat the
     lists wait on, null where none was named and they are everything waiting on anyone. 404 on a
     box that records nothing. What each key means is declared under `WorklistView` and
