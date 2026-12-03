@@ -552,6 +552,24 @@ def describe_factor_type(name: str) -> dict:
 
 
 @MCP.tool(annotations=READ_ONLY)
+def describe_answer(name: str) -> dict:
+    """What every key of one answer means, by the answer's name (`XvaRow`, `Position`, `PnlRow`,
+    `WorkRow`, ...): its sentence, whether every answer carries it, and the rows or object it
+    holds - the declarations the screens read, so what a tool answers is told in the desk's own
+    words. On a desk keeping a record an act a seat's `may` names (`fill`, `market_tick`, ...) is
+    described by name too. Any other name is refused with the answers there are."""
+    schema = service().call('GET', '/schema')
+    answers, acts = schema['Answer']['types'], schema.get('Act', {})
+    if name in answers:
+        return {'answer': name, 'fields': answers[name],
+                'always': [key for key, meta in answers[name].items() if meta.get('required')]}
+    if name in acts:
+        return dict(acts[name], act=name)
+    raise ToolError('{!r} is not an answer{} - one of: {}'.format(
+        name, ' or an act' if acts else '', ', '.join(sorted(answers))))
+
+
+@MCP.tool(annotations=READ_ONLY)
 def describe_configuration() -> dict:
     """Every dial the book's bootstrap can be set with, per section - what `configure_book` writes.
 
@@ -1469,7 +1487,8 @@ def list_quotes(actor: str | None = None) -> dict:
     `Quote Policy` will not read, `policy_refused` saying why. A quote whose file will not read is
     its `quote_id` and `unreadable`, the sentence why, alone. `actor` is the seat reading, which is
     shown a client's quote as it is shown a position, where it holds a grant at the node the quote
-    books under, and every quote it gave itself."""
+    books under, and every quote it gave itself. What each key means is declared under
+    `QuotesView` and `QuoteGiven`, which `describe_answer` reads."""
     return service().call('GET', '/book/quotes', params=_stated(actor=actor))
 
 
@@ -1550,6 +1569,8 @@ def book_risk_summary(actor: str | None = None) -> dict:
 
     Cheap and cached on the book's own content, so asking again after nothing moved costs nothing;
     a booking or a market tick moves the etag and the numbers follow. `actor` is the seat reading.
+    What each key of a row means is declared under `RiskView`, `FactorRisk` and `QuoteRisk`,
+    which `describe_answer` reads.
     """
     risk = service().call('GET', '/book/risk', params=_stated(actor=actor))
 
@@ -1600,7 +1621,8 @@ def xva_view(reference: str | None = None) -> dict:
     and where all have none `usage` and `breached` are null too, so say which sets want a recalc
     rather than quote a headroom. `breached` is usage above the
     limit; nothing is blocked. Where `not_comparable` is set, read its sentence out and state no
-    usage.
+    usage. What each key means is declared under `XvaView`, `XvaRow`, `CreditLimit` and
+    `XvaProfile`, which `describe_answer` reads.
     """
     if reference is None:
         return service().call('GET', '/book/xva')
@@ -1683,7 +1705,8 @@ def book_diary(due_before: str | None = None, actor: str | None = None) -> dict:
 
     `due_before='YYYY-MM-DD'` trims it to what falls due by a day. Cached on the book's own content
     and computed on the compute queue, so asking again after nothing moved costs nothing. `actor`
-    is the seat reading.
+    is the seat reading. What each key of a row means, `state`'s and `kind`'s words included, is
+    declared under `DiaryRow`, which `describe_answer` reads.
     """
     return service().call('GET', '/book/diary',
                           params=_stated(due_before=due_before, actor=actor))
@@ -1698,7 +1721,8 @@ def close_check(date: str) -> dict:
     so what has to happen before the close is a list rather than a verdict.
 
     THIS DECLARES NOTHING. Declaring the close is a separate act; this says whether the record is
-    ready for one. 404 on a box that records nothing.
+    ready for one. 404 on a box that records nothing. The verdict is declared under
+    `CloseVerdict`, its rows being the diary's own (`DiaryRow`), which `describe_answer` reads.
     """
     return service().call('GET', '/book/close/check', params={'date': date})
 
@@ -1723,6 +1747,8 @@ def book_activity(since: int | None = None, limit: int | None = None,
     the seat reading. `deal_path` reads one trade's rows alone, through its restrikes - the path
     `book_positions` gives - and `agreement` or `entity` the rows that name that agreement or that
     legal entity, a client's history, paged the same way. 404 on a box that records nothing.
+    What each key of a line means is declared under `ActivityRow`, and what each `event_type` does
+    under its act, which `describe_answer` reads.
     """
     return service().call('GET', '/book/activity', params=_stated(
         since=since, limit=limit, actor=actor, deal_path=deal_path, agreement=agreement,
@@ -1862,7 +1888,8 @@ def book_cash(date: str | None = None, actor: str | None = None) -> dict:
     the balances they sum to per kind, subject and asset, so collateral held under an agreement is
     one row. `date` (`YYYY-MM-DD`) reads the movements settled on or before it. A restated movement
     stands in place of the one it corrects. `actor` is the seat reading. 404 on a box that
-    records nothing.
+    records nothing. What each key means is declared under `CashView`, `Movement` and
+    `Balance`, which `describe_answer` reads.
     """
     return service().call('GET', '/book/cash', params=_stated(date=date, actor=actor))
 
@@ -1878,7 +1905,8 @@ def collateral_calls(date: str | None = None, actor: str | None = None) -> dict:
     can work out is null with `unknown` naming why. Settle one with `file_status` - kind
     `collateral`, the agreement as subject, the amount the call names - and `worklist` drops it
     once filed, whatever its value date. Refused on a day with no marks. `actor` is the seat
-    reading. 404 on a box that records nothing.
+    reading. 404 on a box that records nothing. What each key of a call means is declared under
+    `CollateralCall`, which `describe_answer` reads.
     """
     return service().call('GET', '/book/collateral', params=_stated(date=date, actor=actor))
 
@@ -1918,6 +1946,8 @@ def book_pnl(start: str | None = None, end: str | None = None, portfolio: str | 
     `explain` adds why the held positions moved - the carry of the start's book to the end's day,
     the market move per risk factor off the start's sensitivities, and the residual - at the price
     of three more valuations. `actor` is the seat reading, every total summed over what it sees.
+    What each key means is declared under `PnlView` and the answers it holds (`PnlRow`,
+    `Explain`, `FactorMove`, `Break`), which `describe_answer` reads.
     """
     return service().call('GET', '/book/pnl', params=_stated(
         start=start, end=end, portfolio=portfolio, agreement=agreement, client=client,
@@ -1932,7 +1962,8 @@ def describe_agreements() -> dict:
     (`collateralized`) - what the `document` seat declares with
     `declare_legal_entity` and `declare_agreement` - and `settlement_state`, the netting set's
     fields and collateral columns no agreement's terms may state. 404 on a box that records
-    nothing.
+    nothing. What each key means is declared under `Entity` and `Agreement`, which
+    `describe_answer` reads.
     """
     return dict(service().call('GET', '/book/entities'),
                 **service().call('GET', '/book/agreements'))
@@ -1952,7 +1983,8 @@ def book_positions(actor: str | None = None) -> dict:
     quantity awaiting a second seat; a pending trade prices and settles all the same. Each of its
     `tickets` names the `tier` it fell in, `fell_past` why it fell there - the sentence of each
     check an earlier tier failed on - and, while pending, `waits_on`, why it waits. `actor` is the
-    seat reading. 404 on a box that records nothing.
+    seat reading. 404 on a box that records nothing. What each key means is declared under
+    `PositionsView`, `Position` and `Ticket`, which `describe_answer` reads.
     """
     return service().call('GET', '/book/positions', params=_stated(actor=actor))
 
@@ -1977,7 +2009,8 @@ def worklist(actor: str | None = None) -> dict:
     `fell_past` why it fell there, the `price` and `currency` it was booked at and `waits_on`, why
     it waits. `seat` is the seat the
     lists wait on, null where none was named and they are everything waiting on anyone. 404 on a
-    box that records nothing.
+    box that records nothing. What each key means is declared under `WorklistView` and
+    `WorkRow`, which `describe_answer` reads.
     """
     return service().call('GET', '/book/worklist', params=_stated(actor=actor))
 
@@ -1991,7 +2024,9 @@ def describe_seat(actor: str | None = None) -> dict:
     where nowhere - and `demands`, the verb each act the record files asks under the map in force
     (a `fill` `book`, an `approval` `approve`, a `confirmed` transition `confirm`, unless the
     desk's capabilities document moves one). A request naming no seat where grants are in force is
-    refused, as its acts would be. 404 on a box that records nothing."""
+    refused, as its acts would be. 404 on a box that records nothing. What each key means is
+    declared under `SeatView`, and what each act does under its own name, both of which
+    `describe_answer` reads."""
     return service().call('GET', '/book/seat', params=_stated(actor=actor))
 
 

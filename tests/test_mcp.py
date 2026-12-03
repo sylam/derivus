@@ -88,7 +88,8 @@ def test_every_tool_is_registered_and_carries_its_contract():
     tools = {t.name: t for t in asyncio.run(mcp_server.MCP.list_tools())}
     assert not [name for name, tool in tools.items() if 'trial amount' in tool.description]
     expected = {'list_instrument_types', 'describe_instrument_type', 'describe_calculation_type',
-                'describe_factor_type', 'describe_configuration', 'job_skeleton', 'desk_status',
+                'describe_factor_type', 'describe_answer', 'describe_configuration',
+                'job_skeleton', 'desk_status',
                 'read_book', 'read_deal', 'book_deal', 'amend_deal', 'delete_deal',
                 'price_candidate', 'xva_increment', 'solve_deal', 'validate_book',
                 'describe_book', 'poll_result', 'fetch_table', 'deal_values', 'configure_book',
@@ -665,6 +666,11 @@ def test_the_schema_tools_are_the_declarations():
     assert 'Currency' in calc['fields']
     factor = mcp_server.describe_factor_type('InterestRate')
     assert factor['processes'], 'a curve with no process menu'
+    row = mcp_server.describe_answer('XvaRow')
+    assert row['fields'] == derivus.schema.mapping['Answer']['types']['XvaRow']
+    assert 'cva' in row['always'] and 'missing' not in row['always']
+    with pytest.raises(ToolError, match='is not an answer - one of: .*XvaRow'):
+        mcp_server.describe_answer('cva')
     assert mcp_server.job_skeleton()['Calc']['Calculation']['Object'] == 'BaseValuation'
 
 
@@ -730,7 +736,7 @@ def test_every_describe_tool_takes_the_name_of_what_it_describes_as_name():
     """
     tools = {tool.name: tool for tool in asyncio.run(mcp_server.MCP.list_tools())}
     for name in ('describe_instrument_type', 'describe_calculation_type', 'describe_factor_type',
-                 'describe_structure'):
+                 'describe_structure', 'describe_answer'):
         assert set(tools[name].input_schema['properties']) == {'name'}, name
 
 
