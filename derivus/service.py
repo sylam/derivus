@@ -2368,13 +2368,9 @@ OFFICIAL_MARKET = 'official'
 
 
 class DiaryJob:
-    """The diary half as ONE unit of queued work: the deals of `compiled`, the book `document`'s
-    diary compile (`diary_of`), constructed, their schedules bound and read, and nothing priced.
-
-    It rides the same single-worker queue at a base valuation's cost class, so a diary jumps a
-    simulation among the jobs still waiting and never sits behind one - and never runs on the poll
-    path, a deal setup over the whole market being seconds rather than milliseconds.
-    """
+    """The diary's schedules as ONE unit of queued work at a base valuation's cost class: the deals
+    of `compiled`, the book `document`'s compile (`diary_of`), constructed and their schedules
+    bound and read, nothing priced - a deal setup over the whole market, kept off the poll path."""
 
     def __init__(self, document, compiled):
         self.document, self.compiled = document, compiled
@@ -2598,22 +2594,12 @@ def spine_block(document):
 
 
 def answered(rows, lsn=None):
-    """Every diary row as the RECORD answers it: each carrying the `agreement` it is due under -
-    its netting set, where the record declares that agreement, else None - a payment or a premium
-    reading what the filing standing against its key says (`verbs.settlement`): a bare `settled`
-    settles it, money settles it once the movements in its currency reach its amount, and a row
-    part paid reads `due` with what is `settled` and what is `outstanding`. One due under an
-    agreement is settled only by a payment naming it where a payment against its key names any,
-    and one the bank pays under an agreement a hold stands on carries the hold, `held`, `{reason,
-    since}` (`spine.holds`); a fixing the declared sources hold a print for carries the
-    administrator that printed it, and an expiry whose choice somebody elected needs nothing.
-
-    ONE fold and one resolution for the whole diary, never one per row, and it asks for exactly the
-    indices its own rows name. A READ REFUSES NOTHING: an index no `fixings` policy orders comes
-    back unresolved and its rows read due with the reason on them, rather than taking the verb down;
-    a print for an index no deal here names is nothing to this read. Where no home is configured
-    the compile's own answers are the only ones there are, under no agreement.
-    """
+    """Every diary row as the record answers it at `lsn`, in one fold for the whole diary: the
+    `agreement` it is due under where the record declares it, else None; a payment or a premium as
+    the filing standing against its key settles it (`verbs.settlement`), with the `held` a hold
+    over the bank's payment carries (`spine.holds`); a fixing the administrator whose print
+    satisfies it, one whose index no `fixings` policy orders due with the reason; an expiry
+    somebody elected needing nothing. Under no home, the compile's rows under no agreement."""
     if not spine.configured():
         return [dict(row, agreement=None) for row in rows]
     state = spine.lifecycle(lsn)
@@ -2652,10 +2638,9 @@ def answered(rows, lsn=None):
 
 def announced(document, rows=None):
     """The book's own diary `rows` - the hub's (`hub_diary`) where none are handed in - with the
-    premiums its fills move beside them (`spine.premiums`) and every row the standing official
-    close left unsettled that neither announces (`spine.carried`), so money due and unpaid stays on
-    the diary whatever the book's date, under its own key and due date; in the diary's order and
-    each as the record answers it (`answered`) - none where no home is configured."""
+    premiums its fills move (`spine.premiums`) and the rows the standing official close carried
+    that neither announces (`spine.carried`), in the diary's order and each as the record answers
+    it (`answered`); neither of the two where no home is configured."""
     rows = hub_diary(document)['rows'] if rows is None else rows
     if not spine.configured():
         return answered(rows)
@@ -2685,35 +2670,18 @@ def diary_document(document):
 
 
 def diary_etag(compiled):
-    """What a DIARY reads, hashed - its cache key and the etag the answer carries.
-
-    The deals of its compile `compiled` (`diary_of`), at the record's nets and prints, what the
-    diary reads of the calculation (`diary_document`) and the calendar the schedules roll on
-    (`stamp`). NOT the market: a schedule is built from terms and a day, so a tick that moves every
-    value moves no row, and keying on the market would throw the compile away on every beat of the
-    cadence.
-    """
+    """What a diary reads, hashed - its cache key and the etag it answers: the deals, the calculation
+    and the calendar of its compile `compiled` (`diary_of`), and not the market, a schedule being
+    built from terms and a day, so a tick moves no row."""
     return stamp(compiled, 'Deals', 'Calculation', 'CalendDataFile')
 
 
 def diary_of(document, actor, wait=True):
-    """The book's diary, read on a MISS and cached under the etag of what its compile holds - the
-    `/book/risk` discipline: the book compiled at the record's nets and prints on the request
-    thread, and its schedules read on the QUEUE. Two asks over an unmoved book and record are ONE
-    job: the result id is that etag's own, so the second submission coalesces onto the first and
-    both are served the id they share.
-
-    `actor` is the seat the QUEUE admits the compile under: the request's, where the settlement
-    export and the close name one, and the deployment's own on the reads (`hub_diary`).
-
-    ADMISSION IS ASKED BEFORE THE CACHE IS READ. `submit` asks for every job that reaches the queue,
-    which is the miss; a HIT reaches no queue, and a warm cache that answered a seat the cold one
-    refuses would make the settlement file a desk instructs payments from a function of who asked
-    first. The miss therefore asks twice, which is one fold against the compile it is guarding.
-
-    With `wait` false a miss queues the compile and answers None until it has landed: a read that
-    may not wait on the one worker, behind whatever runs there, takes the diary that way.
-    """
+    """The book's diary (`DiaryView`): compiled at the record's nets and prints on the request
+    thread, its schedules read on the queue (`DiaryJob`) under the seat `actor`, asked before the
+    cache is read, and kept under the compile's `diary_etag`, its result id's too, so two asks over
+    an unmoved book and record are one job. With `wait` false a miss answers None until that job
+    has landed, and a book whose diary will not compile None; waiting, a 422."""
     spine.admit(spine.TELEMETRY, actor, book_name(document))
     try:
         # a READ never refuses: the book is compiled as written plus whatever the declared source
@@ -3420,37 +3388,19 @@ def file_paths_mapped(request: dict):
 @app.post('/book/transition', summary='Move the state a party put a subject in')
 def book_transition(request: dict):
     """`{subject, status, actor, amount?, asset?, kind?, reference?, value_date?, agreement?,
-    reason?}` - file the operational state a party moved a subject to.
+    reason?}` - file the state a party moved `subject` to: a diary row's key, the address a trade
+    books under, or an agreement.
 
-    `subject` is an ADDRESS: the derived cashflow key `GET /book/diary` carries on every row, or
-    the instrument a trade books under. This is what a settlement and a confirmation say, and what
-    takes a payment off what `GET /book/close/check` names `unsettled` - money nobody said had
-    moved is carried and aged, never passed over.
-
-    A SETTLEMENT THAT MOVED MONEY SAYS HOW MUCH: the signed `amount` from the bank's side
-    (received positive, paid or posted negative), the `asset` it is an amount of, its `kind` -
-    `payment` against a diary row's key, `premium` against a premium row's, `fee` against an
-    instrument, `collateral` or `margin` against an agreement the record declares - the settlement
-    system's own `reference`, and the `value_date` it settled on. `GET /book/cash` reads them
-    back. Money settles a row once what moved against its key in its currency reaches its amount,
-    and less leaves it due with the rest outstanding (`answered`), where a `settled` stating no
-    amount settles it whole. A payment names the declared `agreement` it was paid under - the one
-    its diary row carries - which the P&L shares it within, and must where its key is due under
-    more than one netting set, refused by name here otherwise, the diary being what knows where a
-    row is due.
-
-    A HOLD ON THE BANK'S PAYMENTS: `held` against an agreement the record declares, with its
-    `reason`, keeps every payment the bank owes under it out of the settlement file, listed apart
-    as held, until `released` - with its own reason - lets them go; it is the `settle` seat's act,
-    as every settlement is. A second hold restates the reason; a hold on paper nobody declared and
-    a release with no hold standing refuse by name.
-
-    A SUBJECT THE DIARY DOES NOT CARRY IS STILL A FACT. The record holds what it was told and a
-    fold says what answers for it, so a state filed against a row the book has since paid away
-    lands rather than refusing; what reads the two against each other is a projection. A seat the
-    capabilities document does not scope for the act - `settle` a payment, a premium or a fee,
-    `confirm` a confirmation, `collateral` money held under paper - is refused in the record's own
-    words with the denial landed, which this verb does not restate. 404 where no home is
+    A settlement that moved money states its signed `amount` from the bank's side, received
+    positive, its `asset`, its `kind` - `payment` or `premium` against a row's key, `fee` against
+    a trade, `collateral` or `margin` against a declared agreement - the settlement system's
+    `reference`, under which a correction restates it, and the `value_date` it settled on. A
+    payment names the declared `agreement` it was paid under, refused by name where it names none
+    and its key is due under more than one netting set. `held` against a declared agreement, with
+    its `reason`, keeps the bank's payments under it out of the settlement file until `released`;
+    a hold on undeclared paper and a release with no hold standing refuse by name. A state filed
+    against a subject the diary no longer carries lands all the same. A seat the capabilities
+    document does not scope for the act is refused in the record's words. 404 where no home is
     configured.
     """
     document, _ = recording().read()
@@ -3482,16 +3432,9 @@ MIDNIGHT = 'T00:00:00.000000Z'
 def book_lifecycle(request: dict):
     """`{event_type, body, actor, effective_time?}` - file one lifecycle fact: a `fixing_observed`
     print `{index, date, source, value}`, the `election` a holder made `{instrument, choice}`, or
-    the `determination` an agent ruled `{subject, ruling}`.
-
-    The print is what `GET /book/close/check` waits on for a fixing, and the election what it waits
-    on for an expiry vesting a choice. A knock, an expiry or an accrual follows from these and is
-    refused by name, as is a price printed at zero or below. The writer admits it as it admits every
-    append - a print is the firm's, at `mark` over `*`, and an election asks `book` at the deepest
-    node holding every position in its instrument, read off the record and never off the caller -
-    and a seat it refuses is answered in its own words with the denial landed. 404 where no home is
-    configured.
-    """
+    the `determination` an agent ruled `{subject, ruling}`. A knock, an expiry or an accrual
+    follows from these and is refused by name, as is a price printed at zero or below; a seat the
+    writer does not admit is answered in the record's words. 404 where no home is configured."""
     document, _ = recording().read()
     filed = spine.apply_lifecycle(request.get('event_type'), request.get('body'),
                                   actor_name=request.get('actor'), book_name=book_name(document),
@@ -3563,15 +3506,11 @@ class CashView(Answer):
 
 @app.get('/book/cash', summary='The money the record\'s settlements moved')
 def book_cash(date: str = None, actor: str = None):
-    """`{movements, balances, date}` - every movement of money a settlement filed, and what they sum
-    to per kind, subject and asset: a balance of collateral held under an agreement, the cash a
-    diary row settled for, the fees paid on an instrument.
-
-    A movement restated under its reference stands in place of the one it corrects. `date`
-    (`YYYY-MM-DD`) reads the movements whose value date is on or before it; none reads them all. A
-    balance is a sum over movements and stored nowhere. `actor` is the seat reading, which sees
-    the money of the books it holds a grant at. 404 where no home is configured.
-    """
+    """`{movements, balances, date}` - every movement of money a settlement filed, a restatement in
+    place of the one it corrects, and what they sum to per kind, subject and asset (`CashView`).
+    `date` (`YYYY-MM-DD`) reads those value dated on or before it, none all of them; `actor` is the
+    seat reading, shown the money of the books it holds a grant at. 404 where no home is
+    configured."""
     recorded()
     day = None if date is None else read_day(date)
     movements = [row for row in spine.visible(spine.cash(), spine.sight(actor), 'book')
@@ -3590,19 +3529,13 @@ def book_cash(date: str = None, actor: str = None):
 @app.post('/book/marks', summary='Mark the book at the close the desk designated for P&L')
 def book_marks(request: dict):
     """`{actor}` - value ONE UNIT of every instrument the book holds, or traded since its last
-    marks, on the close standing under the market the `tiers` policy designates for `pnl`, and
-    attest the run: `{result_id, status, market, close_lsn, instruments}`.
-
-    THE MARKS ARE THE CLOSE'S OWN NUMBERS. Each instrument prices as written under its own address,
-    so a position's value is its quantity times its unit mark and every grouping of the book is a
-    sum; the run is STANDING, so the job it attests - the book's market and the instruments as they
-    stood - is what a later P&L replays the close from. The terms come off the book file, and off
-    the record's own copy where the file no longer holds an instrument. Refused by name where no
-    market is designated for `pnl`, where the one designated stands on a declaration that is not a
-    close, where that close is for another day than the book's, for a day behind the last one
-    marked - marks run forward - and where the book holds nothing.
-    When the marks run is operating policy. 404 where no home is configured.
-    """
+    marks, on the close standing under the market the `tiers` policy designates for `pnl`, as a
+    standing run whose job a later P&L replays the close from: `{result_id, status, market,
+    close_lsn, instruments}`. The terms come off the book file, else the record's own copy.
+    Refused by name where no market is designated for `pnl`, where the one designated stands on a
+    declaration that is not a close or on a close of another day than the book's, where the book's
+    day is behind the last one marked, and where the book holds nothing. 404 where no home is
+    configured."""
     document, _ = recording().read()
     book = book_name(document)
     market, closes, marks = pnl_marks(document)
@@ -3762,33 +3695,19 @@ class PnlView(Answer):
 @app.get('/book/pnl', summary="The desk's P&L between two marked closes, or since the last")
 def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreement: str = None,
              client: str = None, explain: bool = False, actor: str = None):
-    """`{currency, start, end, scope, rows, total, complete, unknown, breaks}` - what the book made
-    between the marks of two days, or since the last marks where `end` is not named.
+    """`PnlView` - what the book made between the marks of two days, or since the last marks where
+    `end` is not named: per position `value_end - value_start + premiums + payments + fees`, its
+    `existing` and `trading` split, `realised` at average cost, each settlement or fee in the window
+    it was filed in, a settlement moving another amount than its payment under `breaks`, and a
+    number nobody can know named under `unknown` and never read as zero, a total over one null.
 
-    Per position, `value_end - value_start + premiums + payments + fees`: the values its quantity
-    times the unit mark at each end, less what the unit paid that day (`paid_start`, `paid_end`),
-    which the marks still value; the premiums at the fills' own prices, the payments at what the
-    diary determines or else what the settlements moved, the fees as settled - a settlement or a
-    fee counting in the window it was FILED in, so a late one lands in the day it was filed and a
-    day already struck never moves. A settlement that moved another amount than the payment it
-    settles determines - beyond the `pnl` tolerance - is listed under `breaks`, the payment booked
-    as determined. `existing` is what the positions held at the start moved and
-    `trading` what the window's fills earned against the end, which sum with the cash to the P&L
-    - a split that is null where a position traded to nothing in the window has no mark at the end,
-    the P&L known all the same; `realised` is at average cost, the cash included, and `unrealised`
-    the rest. A number nobody can know is named under `unknown` and never read as zero - a total
-    over one is null - and `complete` says whether there was one. `portfolio` (a path under the
-    book), `agreement` or `client` (an entity, with every entity grouped under it) narrow it; the
-    whole book otherwise; and `actor` is the seat reading, which sees the positions under the
-    nodes it holds any grant at, every total summed over those alone. Every row carries the
-    `reference` its terms were booked under.
-
-    `explain` adds WHY the positions the window started with made what they made (`PnL.explain`):
-    the carry of the start's book rolled to the end's day at its own quotes, the market move per
-    risk factor off the start's own sensitivities, and the residual neither explains - three more
-    valuations, run here and recorded nowhere, which the seat is first admitted to as the queue
-    admits a what-if (`/book/risk`); a read to now marks the book as it stands and is admitted
-    the same way. Refused where the day asked for has no marks. 404 where no home is configured.
+    `portfolio` (a path under the book), `agreement` or `client` (an entity and every entity
+    grouped under it) narrow it; `actor` is the seat reading, shown the positions under the nodes
+    it holds a grant at. `explain` adds why the positions the window started with made what they
+    made (`PnL.explain`): three valuations run here and recorded nowhere. A read to now or explained
+    asks the seat a what-if's question first. Refused where a day asked for has no marks, where the
+    window runs backwards and where `portfolio` is not under the book. 404 where no home is
+    configured.
     """
     document, _ = recording().read()
     book = book_name(document)
@@ -3898,11 +3817,9 @@ def explaining(first, last, document):
     """`quantities -> (opened, closed, rolled, note)` - the runs `PnL.explain` asks for: the
     positions valued on the start's close with first-order sensitivities in its quotes, the same
     positions on the end's close for the levels their factors stand at there, and the start's
-    close rolled onto the end's day at its own quotes - the day moved, every curve re-authored on it
-    and, where the book declares a bootstrapper, the market re-bootstrapped, as `POST /book/date`
-    rolls a book. Each close's job reads the files its marks run read (`spine.reading`) and the
-    record where its marks stand - the start at its `lsn`, the end and the roll at the end's, the
-    head a live end was read at - so a struck window's explain never moves."""
+    close rolled onto the end's day at its own quotes (`rolled`). Each close's job reads the files
+    its marks run read (`spine.reading`) and the record where its marks stand - the start at its
+    `lsn`, the end and the roll at the end's, the head a live end was read at."""
     def run(quantities):
         key = content_hash({'start': first['job'], 'end': last.get('job') or risk_etag(document),
                             'quantities': quantities, 'lsn': [first['lsn'], last['lsn']]})
@@ -3979,18 +3896,11 @@ def window_payments(first, last, fills, amended, document, marks, movements):
     """`({address: [payment rows]}, {address: day})` - every payment the diary announces from the
     start on for the instruments held at the start, traded in the window or restruck into it by
     an `amended` row, per unit, as the record stood at the end, and the last day of each
-    instrument that has one. What the start held is read off the start's own job, and what was
-    traded or restruck off the job of the first marks after it was - the end's where none came
-    after - so a trade on a market that arrived in the window is read on that market. A structure
-    held whole is ONE instrument: what its legs pay is its own, keyed as the book's diary keys it,
-    and its last day is the latest of theirs - read in groups that leave each leg to one structure
-    (`PnL.apart`), so restruck terms never share their legs.
-
-    A settlement among `movements` against a payment the start's job no longer announces - one
-    that fell due before the start - is looked for in the diaries of the marks on or before its
-    value date, latest first, back to the first that still does - the marks of the day it fell due
-    or the last before - so a late filing lands in the day it was filed, however late it settled;
-    what it finds is its own holder's, whatever the start's legs are held by."""
+    instrument that has one. What the start held is read off the start's own job, the rest off the
+    job of the first marks after it was dealt, the end's where none came after; a structure held
+    whole is one instrument, read in groups that leave each leg to one structure (`PnL.apart`). A
+    settlement among `movements` against a payment the start's job no longer announces is matched
+    in the diaries of the marks on or before its value date, latest first."""
     own = {node['Instrument']['.Deal']['Reference']: node
            for node in job_children(first['document'])}
     dealt = {}
@@ -4079,26 +3989,14 @@ class CollateralView(Answer):
 
 @app.get('/book/collateral', summary='The collateral each agreement calls on a marked close')
 def book_collateral(date: str = None, actor: str = None):
-    """`{date, marks, lsn, calls}` - what the CSA of every agreement whose terms collateralise asks
-    on the close marked for `date` (`YYYY-MM-DD`, the book's own day where none is named), less
-    what is held under it: per agreement `{agreement, entity, currency, exposure, fx, held, margin,
-    required, balance, call, direction, minimum_transfer, unknown}`, in the agreement's currency,
-    `fx` the close's spots in it.
-
-    THE EXPOSURE IS THE ONE THE NETTING SET'S RECURSION READS: the P&L's value of the positions
-    under the agreement at that close - a pending trade among them, since it prices and settles
-    like any other, and one whose last day it is held through it - with the day's payments added
-    back where the set holds them (`Exclude_Paid_Today` off, the engine's default). THE CALL IS ONE
-    FORMULA with that recursion at one date: the support required less the collateral held, what
-    the bank posted counted at one less its `Haircut_Posted`, moving only where it clears the
-    minimum transfer on its side strictly. `call` is what the settlement moves, received positive,
-    and `direction` whether the bank calls or posts; it is settled through `POST /book/transition`
-    as `collateral` against the agreement.
-    THE BALANCE IS HELD AS OF THE DAY - the movements the record holds at its head, `lsn`, value
-    dated on or before it - so a read replays; the worklist counts every movement filed. `held` and
-    `margin` are kept apart, the call reading the first. `actor` is the seat reading, which sees
-    the agreements a position it holds any grant at sits under, the agreement's whole exposure.
-    Refused where the day has no marks. 404 where no home is configured.
+    """`CollateralView` - what the CSA of every agreement whose terms collateralise asks on the close
+    marked for `date` (`YYYY-MM-DD`, the book's own day where none is named), less what is held
+    under it, per agreement in its currency: the exposure its netting set's recursion reads at that
+    close, the support required less the collateral held as of the day, and `call`, what the
+    settlement moves, received positive, filed through `POST /book/transition` as `collateral`
+    against the agreement. `actor` is the seat reading, shown the agreements a position it holds a
+    grant at sits under, each whole. Refused where the day has no marks. 404 where no home is
+    configured.
     """
     document, _ = recording().read()
     market, closes, marks = pnl_marks(document)
@@ -4992,24 +4890,12 @@ def book_portfolio_declared(request: dict):
 
 
 def close_verdict(rows, day):
-    """Whether a close on `day` is legal over an already-compiled diary, what holds it, and the
-    money due by it that is not settled.
-
-    What holds a close is what determines a value, exactly three things (`outstanding`): a
-    `fixing` row no declared source holds a print for, an `expiry` row whose terms vest a choice
-    nobody has elected, and - on every day, having no date of its own - an `unreadable` row, a deal
-    the compile could not read at all. An expiry a fixing determines never blocks a close: the
-    fixing and payment rows already carry it.
-
-    Money a party has not paid holds no close: it is carried, aged and shown. `unsettled` is every
-    `payment` or `premium` row due by `day` the record does not read settled (`answered`), each
-    with what is `outstanding` of it (`spine.owed`) and its `age`, the days from its due date to
-    `day`.
-
-    Over ROWS rather than over the book, so the read and the declaration answer one verdict about
-    one document: the verb that declares a close compiles once and asks here, where calling the
-    read verb again would judge a book the close is not struck on.
-    """
+    """`CloseVerdict` over the already-compiled diary `rows`, so the check and the declaration judge
+    one document: a close on `day` is legal where nothing that determines a value is `outstanding`
+    - a fixing no declared source printed, an expiry vesting a choice nobody elected, and on every
+    day an `unreadable` row - and `unsettled` is every payment or premium due by `day` the record
+    does not read settled (`answered`), with what is `outstanding` (`spine.owed`) and its `age` in
+    days to `day`."""
     due = [row for row in rows if row['due_date'] and row['due_date'] <= day]
     # a deal nobody could read is outstanding on EVERY day: it has no date, and a close declared
     # over a book the engine could not read is a clean bill nobody earned
@@ -5069,14 +4955,9 @@ class CloseVerdict(Answer):
 
 @app.get('/book/close/check', summary='Whether a close on this date is legal, and what it waits on')
 def book_close_check(date: str):
-    """`?date=YYYY-MM-DD` - THE CATCH-UP RULE as a read: a close is legal on a day when every diary
-    entry due on or before it that determines a value has its fact, which is `close_verdict` over
-    the book's own diary; the money due by it and not settled holds nothing and is answered under
-    `unsettled`, each row with what is `outstanding` and its `age` in days on that day.
-
-    Nothing is DECLARED here. Declaring the close is `POST /book/close`'s act and stays a verb;
-    this says whether the record is ready for one. 404 where no home is configured.
-    """
+    """`?date=YYYY-MM-DD` - `CloseVerdict`, the catch-up rule as a read: whether a close on the day
+    is legal over the book's own diary (`close_verdict`), and the money due by it and not settled.
+    Nothing is declared here. 404 where no home is configured."""
     day = read_day(date)
     document, _ = recording().read()
     return close_verdict(announced(document), day)
@@ -5084,23 +4965,12 @@ def book_close_check(date: str):
 
 @app.post('/book/close', summary='Declare the official close - behind the check\'s own verdict')
 def book_close(request: dict):
-    """`{market?, date?, actor}` - declare the official close over the live book's values vector.
-
-    `market` defaults to the one the record designates for the P&L, which the marks and the P&L
-    read - a desk has one official close - and to `official` where it designates none; `date` to
-    the book's own `Calculation.Base_Date`, parsed exactly as the check parses its `?date=`.
-
-    THE CLOSE RUNS BEHIND THE CHECK. `close_verdict` is the catch-up rule `/book/close/check`
-    answers with, and a day it calls illegal refuses HERE naming what it waits on, with nothing
-    appended - a close declared over a print nobody filed or a payoff nobody elected is a clean
-    bill nobody earned, while money a party has not paid holds no close and is carried. ONE READ
-    OF THE BOOK: the verdict is taken over the document this close is struck on, since a booking
-    landing between two reads would make it a statement about a book the close was not declared
-    over. A SECOND close for one day supersedes that day's first rather than
-    correcting it, so a day restated is two facts, both readable, and the answer names the close of
-    its day it stands over; the market stands on its latest close by day, so a past day restated
-    never unseats a later day's. 404 where no home is configured.
-    """
+    """`{market?, date?, actor}` - declare the official close over the live book's values vector,
+    carrying the rows it leaves `unsettled`: `{recorded, market, date, values_hash,
+    supersedes_lsn}`, the last the close of its day it stands over. `market` defaults to the one
+    the record designates for the P&L (`official_market`), `date` to the book's own day, parsed
+    as the check parses it. A day the check calls illegal is refused naming what each row waits on
+    and the verb that files it, with nothing appended. 404 where no home is configured."""
     document, _ = recording().read()
     # the verb the declaration itself demands under the map in force, asked before the diary
     spine.entitled(spine.demands()['official_close_declared'], request.get('actor'), None,
@@ -5162,31 +5032,13 @@ class SettlementFile(Answer):
 
 @app.post('/book/settlements', summary='The settlement file for one day, on the designated market')
 def book_settlements(request: dict):
-    """`{due_before, actor?}` - every payment and premium due by a day that is not settled, each at
-    what it still owes - a row part paid at what is outstanding - totalled by currency and struck
-    on ONE market.
-
-    `due_before` HAS NO DEFAULT: a settlement file is struck FOR a day, and one that exported every
-    payment the book will ever make would instruct the whole book.
-
-    THE VERB TAKES NO MARKET. Which board a settlement file is struck on is the one the record's
-    `tiers` policy DESIGNATES for the export, so resolving another through it is unrepresentable
-    rather than merely refused; a home that designates nothing, or designates a name nothing stands
-    under, refuses before anything is compiled and is told what to declare.
-
-    The rows are the DIARY's, compiled and cached exactly as `GET /book/diary` compiles them - one
-    job on the compute queue at a base valuation's cost class, compiled as the hub's own once the
-    seat asking holds `settle`, and two asks over an unmoved book are one compile - with the
-    premiums its fills move (`announced`), each row saying the `kind` it settles as. A row whose
-    amount is not determined, and a row naming no currency, refuse BY NAME rather than instructing a
-    payment of zero.
-
-    The answer is the exporter's own plus two keys: `values_hash` is the BOARD the file was struck
-    on, which is the exporter's statement, and `market` is the name it was resolved under with the
-    position that name stands at, which is the record's. A row carries the `agreement` it is due
-    under where it is one (`answered`), which its settlement names. 404 where no home is
-    configured.
-    """
+    """`{due_before, actor?}` - `SettlementFile`: every payment and premium of the book's diary
+    (`announced`) due by `due_before` that is not settled, each at what it still owes, totalled by
+    currency and struck on the market the `tiers` policy designates for the export, which the verb
+    does not take; `market` is the name it resolved under and where that stands. Refused by name
+    where `due_before` is not stated, where the seat does not hold `settle`, before anything is
+    compiled where no market is designated or the name designated stands nowhere, and where a row's
+    amount is not determined or it names no currency. 404 where no home is configured."""
     document, _ = recording().read()
     spine.entitled(spine.SETTLE, request.get('actor'), book_name(document), 'settlement_export',
                    'no settlement file is struck')

@@ -620,7 +620,9 @@ reading, never a refusal. **Held by**
 `test_service.py::test_a_booking_into_one_set_leaves_another_set_s_xva_run_where_it_was`.
 
 A close is legal when nothing that determines a value waits by its day (`service.close_verdict`,
-its `outstanding`): a fixing nobody printed, an expiry nobody elected, or any `unreadable` row.
+its `outstanding`): a fixing nobody printed, an expiry vesting a choice nobody elected - one a
+fixing determines holds nothing, its fixing and payment rows carrying it - or any `unreadable`
+row. The verdict is taken over the diary of the one document the close is struck on, read once.
 Money a party has not paid holds no close - it is carried, aged and shown: every payment and
 premium due by the day and not settled, wholly or in part, is named under `unsettled` with what
 is `outstanding` of it and its `age` in days from its due date to the day asked, and stays there,
@@ -634,10 +636,11 @@ supersedes the first. A close naming no market is
 declared on the one the `tiers` policy designates for `pnl`, which the marks and the P&L read - a
 desk has one official close - and on `official` where it designates none. `POST /book/settlements`
 takes only `due_before`, a file being struck for a day, on the market the `tiers` policy
-designates, so pointing it elsewhere is unrepresentable. It instructs every payment and premium due
-by that day that is not settled, at what it still owes (`spine.owed`) - a row part paid at what is
-outstanding - totalled by currency, each row naming the `kind` its settlement is filed under; a
-premium due on no day is never instructed.
+designates, so pointing it elsewhere is unrepresentable, and a home designating nothing, or a name
+nothing stands under, is refused before anything is compiled. It instructs every payment and
+premium due by that day that is not settled, at what it still owes (`spine.owed`) - a row part
+paid at what is outstanding - totalled by currency, each row naming the `kind` its settlement is
+filed under; a premium due on no day is never instructed.
 
 Nothing unpaid drops off when the day rolls. The compile reads a live deal's schedule from the
 book's day on, so the close carries what it leaves unsettled: `POST /book/close` files the rows
@@ -651,6 +654,8 @@ instructed for what is outstanding, settled by a filing against its key, and in 
 `::test_a_live_deal_s_unpaid_payment_stays_on_the_diary_after_its_day_until_it_is_settled`,
 `::test_an_unpaid_premium_holds_no_close_and_is_carried_aged_and_shown_to_credit`,
 `::test_a_barrier_its_prints_knocked_out_owes_its_rebate_and_nothing_after`,
+`::test_an_expiry_that_vests_a_choice_blocks_a_close_until_somebody_elects`,
+`::test_a_cash_settled_expiry_never_vests_a_choice`,
 `::test_a_close_is_declared_only_on_a_day_the_check_calls_legal`,
 `::test_a_close_refused_names_what_each_row_waits_on_and_the_seat_that_files_it`,
 `::test_the_settlement_file_is_struck_on_the_market_the_record_designates`,
@@ -1294,6 +1299,11 @@ price leaves the basis unknown, never zero. **Held by**
   day's close, so a struck day never moves and every figure but the new-deal split is additive;
 - a settlement against a payment the window's diary has dropped is matched in the latest earlier
   marks whose diary still announces it, however late it settled;
+- a payment is read on the market of the marks its position was dealt in: what the start held off
+  the start's job, a trade or a restrike in the window off the first marks after it
+  (`service.window_payments`); a structure held whole is paid through its legs, keyed as the
+  book's diary keys them, and ends with the last of them, its legs read in groups no two
+  structures share (`PnL.apart`);
 - a position whose last day falls in the window closes there, its basis released;
 - what nobody can know is named under `unknown`, and a total over it is null.
 
@@ -1309,6 +1319,8 @@ standing. **Held by**
 `::test_money_nobody_can_place_is_named`,
 `::test_a_settlement_eight_business_days_late_is_matched_to_the_row_it_settles`,
 `::test_a_settlement_moving_another_amount_is_a_break_and_the_p_l_books_the_diary_s`,
+`::test_a_trade_is_read_on_the_market_it_was_done_on`,
+`::test_a_structure_held_whole_is_paid_through_its_legs_and_ends_with_the_last`,
 `web/scripts/pnl_check.mjs`.
 
 ## Collateral {#collateral}
@@ -1329,8 +1341,13 @@ the `cash` fold gives at its position and day, under terms collateralising there
 of the arithmetic, which reads the close's market (`the_call_reads_the_record_s_holding`, **Held
 by** `test_spine_oracle.py::test_a_call_reporting_a_holding_the_record_does_not_hold_is_named`).
 `GET /book/collateral` answers each agreement on a marked close, its exposure the P&L's value of its
-positions with the day's payment added back where the set holds it, its own `Exclude_Paid_Today`
-off (`Collateral.paid_today`); an unknown mark makes the call null, never zero. **Held by**
+positions - a pending one among them, and one held through its last day - with the day's payment
+added back where the set holds it, its own `Exclude_Paid_Today`
+off (`Collateral.paid_today`); an unknown mark makes the call null, never zero. The balance is held
+as of the call's day - the movements the record holds at its head value dated on or before it - so
+a read replays, while the worklist's call counts every movement filed (`service.collateral_calls`,
+`filed`). **Held by**
+`test_pnl.py::test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement`,
 `test_collateral.py::test_the_support_required_is_the_engine_s_own_at`,
 `::test_a_call_clears_its_minimum_strictly_on_the_side_it_falls`,
 `::test_what_the_bank_holds_counts_at_face_and_what_it_posted_one_less_its_haircut`,
