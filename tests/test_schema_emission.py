@@ -1280,7 +1280,7 @@ def test_every_answer_is_the_emitted_view_and_says_each_key_in_one_sentence():
     sentence of its own rather than its name, in a reader's words and never a programmer's.
 
     Killing mutations: a declaration left with no description (`XvaRow.cva`'s dropped), which
-    publishes its name; a second sentence in one; a programmer's word in one (`XvaRow.cva`'s
+    publishes none; a second sentence in one; a programmer's word in one (`XvaRow.cva`'s
     `blank` said `null`); an answer declared that no gate produces.
     """
     from derivus import service
@@ -1300,5 +1300,42 @@ def test_every_answer_is_the_emitted_view_and_says_each_key_in_one_sentence():
                   if name not in gated and cls not in held) == []
     wrong = sorted(path for name, cls in answers.items()
                    for path, f in answer_keys(cls.fields, name)
-                   if f.description == f.name.replace('_', ' ') or not one_sentence(f.description))
+                   if not f.description or f.description == f.name.replace('_', ' ')
+                   or not one_sentence(f.description))
     assert wrong == []
+
+
+#: Published sentences still unwritten, by their path in the store, each with the question that
+#: keeps it so: a sentence written unpins its entry, and none is added.
+UNDESCRIBED = {}
+
+
+def restates(name, description):
+    """Whether a published `description` says nothing beyond `name`: none, or the name itself."""
+    said = (description or '').strip().rstrip('.').lower()
+    return not said or said in (name.lower(), name.replace('_', ' ').lower())
+
+
+def test_every_published_field_and_column_says_what_it_is_in_its_own_words():
+    """Every field and every table column a store publishes, the `Answer` store's among them, says
+    what it is in a sentence of its own: a declaration stating none publishes none, `F` lending it
+    no sentence made of its name, and one restating its name tells a reader nothing the name did
+    not. What is still unwritten is pinned in `UNDESCRIBED` with its question, both ways, so the
+    list only shrinks.
+
+    Killing mutations: `PriceIndex.Next_Publication_Date`'s sentence deleted, which publishes
+    none; the autocall's `Price_Fixing` `Date` column's set to `Date`; `F` lending a declaration
+    without one its name with spaces, with that sentence deleted.
+    """
+    from derivus import service
+
+    found = set()
+    for path, d in every_descriptor(service.mapping):
+        if restates(path.rsplit('.', 1)[-1], d.get('description')):
+            found.add(path)
+        for column in d.get('columns', ()):
+            if restates(column['name'], column.get('description')):
+                found.add(f"{path}.{column['name']}")
+    assert found == set(UNDESCRIBED), (
+        f'unwritten: {sorted(found - set(UNDESCRIBED))}; '
+        f'written, so unpin: {sorted(set(UNDESCRIBED) - found)}')

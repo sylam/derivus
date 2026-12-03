@@ -191,7 +191,7 @@ class F(object):
             offered(self.parts) if holds(self) and value == {}
             else TYPES[type].blank if value is None and TYPES[type].blank else value
             for value in (default, shown))
-        self.description = description if description is not None else name.replace('_', ' ')
+        self.description = description
         self.values = values
         self.bind = bind
         # an amount of the instrument, and the field saying which side of it is held
