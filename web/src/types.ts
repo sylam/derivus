@@ -20,6 +20,8 @@ export type Descriptor = {
   obj?: string | string[];
   col_names?: string[];
   sub_types?: unknown[];
+  /** A table's columns in the order a row states them: each its name, type, sentence and menu. */
+  columns?: { name: string; type: string; description: string; values?: string[] }[];
   sub_fields?: Record<string, Descriptor>;
   /** Answer only: the answer whose keys this key holds, as its rows or as one object. */
   answer?: string;

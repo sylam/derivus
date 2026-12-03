@@ -245,14 +245,19 @@ class ConstructMarkdown(object):
         except (TypeError, ValueError): # not JSON after all - shown as written
             return f"`{value}`"
 
-    def _columns(self, meta):
-        """A table's columns, `name (type)`, off the row `schema` emits; empty for a tagged table."""
-        names, tokens = meta.get('col_names') or [], meta.get('obj')
-        if not names:
-            return ''
-        tokens = tokens if isinstance(tokens, list) and len(tokens) == len(names) else [None] * len(names)
-        return ', '.join('`{}`{}'.format(name, ' ({})'.format(self.COLUMN_TYPES.get(token, token)) if token else '')
-                         for name, token in zip(names, tokens))
+    def _column_lines(self, meta, indent):
+        """A table's columns under a `Columns` heading, one bullet each in the order a row states
+        them: its name, its type in words and its menu, and its sentence where that says more than
+        its name; none where the table declares no columns."""
+        lines = [f"{indent}- **Columns:**"] if meta.get('columns') else []
+        for column in meta.get('columns') or []:
+            token = schema.TYPES[column['type']].token or column['type']
+            kind = self.COLUMN_TYPES.get(token, token) + (
+                ', one of `{}`'.format(', '.join(map(str, column['values']))) if 'values' in column else '')
+            said = column['description']
+            lines.append(f"{indent}  - `{column['name']}` ({kind})" + (
+                '' if said == column['name'].replace('_', ' ') else f" - {said.rstrip('.')}") + '.')
+        return lines
 
     def _field_lines(self, field_name, meta, store):
         """One top-level field as markdown: description, JSON type, what its default means, a
@@ -261,8 +266,7 @@ class ConstructMarkdown(object):
                  f"- **Description:** {meta.get('description', field_name)}",
                  f"- **JSON Type:** {self._infer_data_type(meta, store)}"]
         lines.extend(self._value_lines(meta, '- '))
-        if self._columns(meta):
-            lines.append(f"- **Columns:** {self._columns(meta)}")
+        lines.extend(self._column_lines(meta, ''))
         if meta.get('sub_fields'):
             lines.append("- **Nested Fields:**")
             lines.extend(self._nested_lines(meta['sub_fields'], store, '  '))
@@ -290,10 +294,9 @@ class ConstructMarkdown(object):
                 continue
             facts = [self._infer_data_type(meta, store)]
             facts.extend(line[len('- '):] for line in self._value_lines(meta, '- '))
-            if self._columns(meta):
-                facts.append(f"**Columns:** {self._columns(meta)}")
             lines.append(f"{indent}- `{name}` - {meta.get('description', name).rstrip('.')}. "
                          f"{'; '.join(facts)}.")
+            lines.extend(self._column_lines(meta, indent + '  '))
             if meta.get('sub_fields'):
                 lines.extend(self._nested_lines(meta['sub_fields'], store, indent + '  '))
         return lines

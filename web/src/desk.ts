@@ -429,17 +429,18 @@ export function tableReading(name: string, columns: unknown[], dated: boolean, d
 export const quoteColumns = (declared: Descriptor) =>
   (declared.col_names ?? []).filter((_, at) => declared.obj?.[at] !== 'Container');
 
-/** One quote column's descriptor, off the rendering type the table publishes for it: a menu its
- * choices, a number, a day or text. */
+/** One quote column's descriptor, off the rendering type the table publishes for it - a menu its
+ * choices, a number, a day or text - and the sentence its column declares. */
 export function quoteColumn(declared: Descriptor, column: string): Descriptor {
   const kind = (declared.sub_types?.[(declared.col_names ?? []).indexOf(column)] ?? {}) as
     { type?: string; source?: string[] };
+  const description = declared.columns?.find((one) => one.name === column)?.description ?? column;
   if (kind.type === 'dropdown') {
-    return { widget: 'Dropdown', description: column, value: null, values: kind.source };
+    return { widget: 'Dropdown', description, value: null, values: kind.source };
   }
   return {
     widget: kind.type === 'date' ? 'DatePicker' : kind.type === 'numeric' ? 'Float' : 'Text',
-    description: column, value: null,
+    description, value: null,
   };
 }
 

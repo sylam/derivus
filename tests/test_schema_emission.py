@@ -590,6 +590,20 @@ def test_a_barrier_s_monitoring_is_one_declaration_every_carrier_publishes():
                 ] == ['How often the barrier is observed, 0M meaning continuously'], name
 
 
+def test_a_tables_columns_publish_each_its_name_type_sentence_and_menu():
+    """What a column means reaches the page and the screen: every table declaring its columns
+    publishes each as one of its `columns`, in the order a row states them, with its name, its
+    type, its sentence and its menu - a curve's quote rows among them.
+
+    Killing mutation: a table's columns published by name alone (`col_names`), with no sentence."""
+    published = [d for _, d in every_descriptor() if 'col_names' in d]
+    assert published and all([c['name'] for c in d.get('columns', [])] == d['col_names']
+                             for d in published)
+    assert MARKET_PRICES['types']['InterestRatePrices']['Points']['columns'][0] == {
+        'name': 'Use', 'type': 'Text', 'description': 'Whether this quote enters the solve',
+        'values': ['Yes', 'No']}
+
+
 def test_a_credit_support_table_declares_its_columns_in_the_order_a_row_travels():
     """A credit support row travels `[rating, amount]`, as `CustomJsonEncoder` writes one, and each
     table carried as one declares its columns in that order: the rating's whole number, then the

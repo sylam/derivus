@@ -208,9 +208,10 @@ class F(object):
         return self.shown if self.default is UNSET else self.default
 
     def descriptor(self):
-        """This field as a `mapping[...]['fields']` entry: a table's columns as its `obj`,
-        `col_names` and `sub_types`, a container's children as its `sub_fields`, or the `answer`
-        naming the keys it holds."""
+        """This field as a `mapping[...]['fields']` entry: a table's columns as its `columns`, each
+        its name, type, sentence and menu, beside the `obj`, `col_names` and `sub_types` a grid
+        draws them by, a container's children as its `sub_fields`, or the `answer` naming the keys
+        it holds."""
         widget = 'Dropdown' if self.values is not None else TYPES[self.type].widget
         d = {'widget': widget, 'description': self.description,
              'value': '' if self.offer is UNSET else self.offer}
@@ -238,6 +239,9 @@ class F(object):
             if self.type == 'Table':
                 d['obj'] = [TYPES[f.type].token for f in self.parts]
             d['col_names'] = [f.name for f in self.parts]
+            d['columns'] = [dict({'name': f.name, 'type': f.type, 'description': f.description},
+                                 **({} if f.values is None else {'values': f.values}))
+                            for f in self.parts]
             d['sub_types'] = [{'type': 'dropdown', 'source': f.values} if f.values is not None
                               else dict(TYPES[f.type].format) for f in self.parts]
             if any(f.settles for f in self.parts):
