@@ -1083,12 +1083,13 @@ def test_a_request_not_stating_what_its_verb_reads_is_refused_by_name(recorded, 
     422 naming it with its kind - a credit curve's the field it refuses - never the bare key or a
     500, and nothing is written: on a desk that records, a survival curve and an agreement for a
     counterparty stated as a list; on one that records nothing, a dial with no section, the paths
-    with no maps, a curve with no currency, a date with no day, a spot model named by a number and
-    a job with no `Calculation`.
+    with no maps, a curve with no currency, a date with no day, a spot model named by a number, a
+    job with no `Calculation`, a delete with no `deal_path` and an amendment with no `fields`.
 
     Killing mutations: `refusals` answering a missing key bare, which says `'section'`; the posted
     job loaded outside it, a 500 `KeyError`; the record's entity check reading the names it is
-    handed as a set, a 500 `TypeError`; the spot model's class named by adding to the family, a 500.
+    handed as a set, a 500 `TypeError`; the spot model's class named by adding to the family, a 500;
+    the booking verb catching its `ValueError` alone, a 500 `KeyError`.
     """
     before = book.read_bytes()
     asked = [CLIENT.post(route, json=body) for route, body in (
@@ -1100,7 +1101,9 @@ def test_a_request_not_stating_what_its_verb_reads_is_refused_by_name(recorded, 
         ('/book/configure', {}), ('/paths', {}), ('/book/curve', {'curve': 'ZAR', 'rows': []}),
         ('/book/date', {}), ('/book/model', {'pair': 'USDZAR', 'family': 7}),
         ('/execute', {'Calc': {key: section for key, section in json.loads(dump(job()))[
-            'Calc'].items() if key != 'Calculation'}}))]
+            'Calc'].items() if key != 'Calculation'}}),
+        ('/book/deals', {'action': 'delete'}),
+        ('/book/deals', {'action': 'amend', 'deal_path': '0'}))]
     stranger = "{} ['{}'] is no legal entity the record declares - it declares none: declare the " \
                'entity first'.format
     stated = '{!r} is not stated, and nothing is done without it'.format
@@ -1110,7 +1113,8 @@ def test_a_request_not_stating_what_its_verb_reads_is_refused_by_name(recorded, 
                 stated('section'), stated('path_transform'), stated('currency'),
                 stated('base_date'), '7 names no spot model this verb calibrates - '
                 '7ModelParameters authors no quote block off a built surface. The model this book '
-                "pins is 'LogVar2FJ'", stated('Calculation'))]
+                "pins is 'LogVar2FJ'", stated('Calculation'), stated('deal_path'),
+                stated('fields'))]
     assert book.read_bytes() == before
 
 

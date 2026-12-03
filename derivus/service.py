@@ -1712,10 +1712,8 @@ def book_deals(request: dict):
         return True, dict(outcome, **filled)
 
     live = live_book()
-    try:
+    with refusals():
         return (live.transact if spine.configured() else live.mutate)(edit)
-    except ValueError as error:
-        raise HTTPException(422, str(error))
 
 
 def booked_again(outcome, booked, written, what):
