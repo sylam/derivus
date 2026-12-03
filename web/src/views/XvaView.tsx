@@ -364,9 +364,11 @@ function LineCells({ line, reads }: { line: CreditLine; reads: Reads }) {
               absent={run?.status === 'failed' ? 'its run failed' : 'no completed run'} />
       <Amount kind="money" value={run?.fva ?? null} currency={run?.currency ?? null}
               absent={run?.status === 'failed' ? 'its run failed' : 'no completed run'} />
-      <td className={`age ${line.booked ? 'stale' : age?.tone ?? 'none'}`} title={age?.title}>
+      <td className={`age ${line.booked || run?.moved ? 'stale' : age?.tone ?? 'none'}`}
+          title={age?.title}>
         {age ? age.text : 'no set booked'}
         {!!line.booked && <div>{bookedText(line.booked)}</div>}
+        {run?.moved && <div title={run.moved}>the book has moved since</div>}
         {run?.recalc && <span className="chip running">{run.recalc.status}</span>}
       </td>
     </>
@@ -388,6 +390,7 @@ function Profiled({ line }: { line: CreditLine }) {
         ? 'collateralised: the exposure is net of the collateral its terms hold'
         : 'uncollateralised'}{run?.as_of && <span className="hint"> · run {stampText(run.as_of)}</span>}</h3>
       {run?.status === 'failed' && <div className="error-box">{run.error}</div>}
+      {run?.moved && <div className="note">{run.moved}</div>}
       {page ? (
         <>
           <div className="tablenote">

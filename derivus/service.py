@@ -4834,7 +4834,9 @@ def book_xva_view():
     recalc means - so the view never blocks, never runs a CMC, and never hides a number's age.
     `currency` is the one the row's own run reported in, and `peaks` the largest `EE` and each
     `PFE_<percentile>` the run's exposure profile reached, `{value, day}`. The profile itself is
-    kept on the row and read one set at a time (`/book/xva/{reference}/profile`).
+    kept on the row and read one set at a time (`/book/xva/{reference}/profile`). `moved` is null
+    where the row's run priced the book as it stands - the plan a recalc asked now would run - and
+    otherwise says so: the day it was run on beside the book's, or that the book has moved since.
 
     `funding` is `{cost, benefit}`, the two curves a recalc asked NOW would fund its FVA at, null
     for one its calculation does not state: read as the run reads its calculation (`funded`), the
@@ -4868,15 +4870,19 @@ def book_xva_view():
 def xva_view(document, _):
     """`{sets, funding, limits, lacks_refused}` - what `GET /book/xva` reads of `document`, the XVA
     file and the record: the rows joined with the book's sets (`xva_entries`), each with what its
-    terms read in the book's market (`terms_read`) and a failed row's `missing` factor with what
-    supplies it (`suppliers`), the curves a recalc asked now funds at
+    terms read in the book's market (`terms_read`), a failed row's `missing` factor with what
+    supplies it (`suppliers`) and `moved`, what a row run on a book other than the one standing
+    says (`moved_since`), the curves a recalc asked now funds at
     (`funded`), the credit limits declared (`credit_limits`), and what refused the walk of the
     sets' gaps, null where it was asked."""
-    entries = xva_entries(document)
+    rows = read_projection().get('sets') or {}
+    entries, moved = xva_entries(document, rows), moved_since(document, rows)
     reads, refused = terms_read(document, [node['Instrument']['.Deal']
                                            for _, node in netting_sets(document)])
     for entry, read in zip(entries, reads):
         entry.update(read)
+    for entry in entries:
+        entry['moved'] = moved.get(entry['reference'])
     # a failed row names the factor its run wanted; who supplies it is the desk's vocabulary now
     wanted = sorted({entry['missing'] for entry in entries if entry['missing']})
     supplied = suppliers(document, wanted) if wanted else {}
@@ -4884,6 +4890,45 @@ def xva_view(document, _):
         entry['missing'] = supplied.get(entry['missing'])
     return {'sets': entries, 'funding': funded(document), 'limits': credit_limits(),
             'lacks_refused': refused}
+
+
+#: What a row says where its run priced the book on another day than the one it stands on, then
+#: where it priced the book of the same day before it moved, then where that cannot be told.
+MOVED_DAY = ('run on the book of {}, which now stands on {}: these numbers are not the book\'s as '
+             'it stands, and a recalc prices the set on it')
+MOVED = ('the book has moved since this run - its market, its calculation, the trades under the '
+         'set or its collateral - so these numbers are not the book\'s as it stands, and a recalc '
+         'prices the set on it')
+MOVED_UNTOLD = ('whether the book has moved since this run is not known, the book as it stands '
+                'refusing a credit run: {}')
+
+
+def moved_since(document, rows):
+    """`{reference: sentence}` for each netting set `document` carries whose row among `rows`, the
+    projection's, names a plan other than the one a recalc asked now would run (`book_xva`): the
+    run's day where its profile's first day is not the book's (`MOVED_DAY`), and else that the book
+    has moved since (`MOVED`). A set with no row has nothing to say. Composed as the recalc
+    composes it, over the book's official compile, and nothing runs; where that compile refuses,
+    each row with a run says so in its words (`MOVED_UNTOLD`)."""
+    if not rows:
+        return {}
+    try:
+        compiled = priced(document, 'CreditMonteCarlo')
+    except ValueError as refusal:
+        return {node['Instrument']['.Deal'].get('Reference'): MOVED_UNTOLD.format(refusal)
+                for _, node in netting_sets(document)
+                if node['Instrument']['.Deal'].get('Reference') in rows}
+    day = structures.timestamp(compiled['Calc']['Calculation']['Base_Date']).strftime('%Y-%m-%d')
+    said = {}
+    for _, node in netting_sets(compiled):
+        deal = node['Instrument']['.Deal']
+        row = rows.get(deal.get('Reference'))
+        if row is None or row.get('plan_hash') == content_hash(
+                xva_document(compiled, node, set_terms(deal)[0])):
+            continue
+        ran = ((row.get('profile') or {}).get('index') or [None])[0]
+        said[deal.get('Reference')] = MOVED_DAY.format(ran, day) if ran and ran != day else MOVED
+    return said
 
 
 def suppliers(document, factors):
@@ -5002,10 +5047,11 @@ def limit_usage(limit, draws):
                 headroom=None if entry['unrun'] else stated['amount'] - usage)
 
 
-def xva_entries(document):
+def xva_entries(document, rows=None):
     """The projection's rows joined with `document`'s own set list (`projection_entry`): every set
-    the book carries, in its order, then each row whose set has left it. Nothing is loaded."""
-    rows = read_projection().get('sets') or {}
+    the book carries, in its order, then each row whose set has left it. Nothing is loaded. `rows`
+    is the projection's `sets` where the caller has read it, the file read here where not."""
+    rows = (read_projection().get('sets') or {}) if rows is None else rows
     entries, seen = [], set()
     for deal_path, node in netting_sets(document):
         deal = node['Instrument']['.Deal']

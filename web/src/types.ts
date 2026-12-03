@@ -421,6 +421,10 @@ export type XvaSet = {
   lacks: string[] | null;
   /** A recalc in flight for this set: {result_id, status: 'queued' | 'running'}. */
   recalc: { result_id: string; status: string } | null;
+  /** The service's sentence where this row's run priced a book other than the one standing - the
+   * day it ran on beside the book's, or that the book has moved since - null where it is the book
+   * as it stands or never ran. */
+  moved: string | null;
   /** The run's largest `EE` and each `PFE_<percentile>`, each with the day it first falls on -
    * null on a row filed before rows kept them. */
   peaks: Record<string, { value: number; day: string }> | null;

@@ -6846,6 +6846,45 @@ def test_the_xva_projection_is_a_mosaic_a_partial_recalc_moves_one_row_of(desk_x
     assert after['NS_B'] == before['NS_B'], 'a partial recalc touched a row it was not asked for'
 
 
+#: What a row says where its run priced the book on another day, and on the same day before it
+#: moved: the words a desk reads beside the numbers.
+RUN_ON_ANOTHER_DAY = ('run on the book of 2024-06-28, which now stands on 2024-07-01: these '
+                      "numbers are not the book's as it stands, and a recalc prices the set on it")
+RUN_ON_A_MOVED_BOOK = ('the book has moved since this run - its market, its calculation, the '
+                       'trades under the set or its collateral - so these numbers are not the '
+                       "book's as it stands, and a recalc prices the set on it")
+
+
+def test_a_row_run_on_another_market_or_day_than_the_book_stands_on_says_so(desk_xva):
+    """A row is the number of the book its run priced, and says so where that is not the book as
+    it stands. Read as its recalc lands, no row says anything: the plan each set would run now is
+    the plan its row names. A spot moved, each row says the book has moved since its run; the
+    book's day moved on, each says the day it was run on and the day the book stands on. Its
+    numbers stand as they were through both - a read runs nothing.
+
+    Killing mutation: the run's day compared with the book's alone, which reads a spot moved on
+    the run's own day as a book that has not moved.
+    """
+    recalc()
+    ran = xva_rows()
+    assert {reference: row['moved'] for reference, row in ran.items()} == {
+        'NS_A': None, 'NS_B': None}, ran
+
+    patched = CLIENT.post('/book/market', json={'patch': {'EquityPrice.EQ': {'Spot': 101.0}}})
+    assert patched.json()['written'] is True, patched.text
+    assert {reference: row['moved'] for reference, row in xva_rows().items()} == {
+        'NS_A': RUN_ON_A_MOVED_BOOK, 'NS_B': RUN_ON_A_MOVED_BOOK}
+
+    rolled = CLIENT.post('/book/date', json={'base_date': '2024-07-01'})
+    assert rolled.json()['written'] is True, rolled.text
+    now = xva_rows()
+    assert {reference: row['moved'] for reference, row in now.items()} == {
+        'NS_A': RUN_ON_ANOTHER_DAY, 'NS_B': RUN_ON_ANOTHER_DAY}
+    kept = ('status', 'cva', 'fva', 'as_of', 'result_id', 'plan_hash', 'peaks')
+    assert [{key: now[reference][key] for key in kept} for reference in ('NS_A', 'NS_B')] == [
+        {key: ran[reference][key] for key in kept} for reference in ('NS_A', 'NS_B')]
+
+
 def test_a_set_reads_collateralised_exactly_as_a_run_prices_it(tmp_path):
     """A set's `Collateralized` is declared text and a run collateralises it on `'True'` alone, so
     the XVA list reads a set authored `'True'` collateralised and those authored `'true'`, blank or
@@ -6993,7 +7032,9 @@ def test_a_booking_into_one_set_leaves_another_set_s_xva_run_where_it_was(record
     """On a recording desk every write pins the record's head beside `Calc`: genesis is four
     events and each booking one fill, so the file reads LSN 5 at the first full recalc and 6 at the
     second, the second fill booked into NS_A. NS_B's row is the same row to the byte, `as_of`
-    included - its recalc answered by the run already filed - and NS_A's plan moves.
+    included - its recalc answered by the run already filed - and NS_A's plan moves. A row read as
+    its recalc lands says nothing moved, and between the second fill and its recalc NS_A's row
+    says the book has moved since its run while NS_B's says nothing.
 
     Killing mutation: the pin left in the xVA job, which hashes NS_B to a new plan and runs it again.
     """
@@ -7013,11 +7054,13 @@ def test_a_booking_into_one_set_leaves_another_set_s_xva_run_where_it_was(record
         recalc()
         before = xva_rows()
         assert booked('OPT_A3', 2000.0) == 6
+        between = xva_rows()
         recalc()
         after = xva_rows()
     finally:
         service.BOOK = None
-    assert {row['status'] for row in before.values()} == {'done'}, before
+    assert {(row['status'], row['moved']) for row in before.values()} == {('done', None)}, before
+    assert (between['NS_A']['moved'], between['NS_B']['moved']) == (RUN_ON_A_MOVED_BOOK, None)
     assert after['NS_B'] == before['NS_B'], 'a booking into NS_A ran NS_B again'
     assert after['NS_A']['plan_hash'] != before['NS_A']['plan_hash']
 

@@ -7191,7 +7191,8 @@ def test_the_xva_view_answers_its_rows_while_the_policy_in_force_cannot_be_read(
         recorded, credit_hub, tmp_path):
     """THE VIEW DOES NOT GO DOWN WITH THE POLICY. A recalc lands a row per set, and the policy is
     then declared past the engine's judge, misspelling a field. The recalc refuses by name. The
-    view answers 200 with every row as it stood, and its `funding` names no curve and carries,
+    view answers 200 with every row as it stood, each saying in that sentence that whether the
+    book has moved since its run is not known, and its `funding` names no curve and carries,
     under `refused`, the sentence the recalc refused in. A block the engine reads, declared again,
     and `funding` names the policy's curves.
 
@@ -7207,7 +7208,10 @@ def test_the_xva_view_answers_its_rows_while_the_policy_in_force_cannot_be_read(
 
     view = CLIENT.get('/book/xva')
     assert view.status_code == 200, view.text
-    assert {row['reference']: row for row in view.json()['sets']} == rows
+    assert {row['reference']: dict(row, moved=None) for row in view.json()['sets']} == rows
+    assert {row['moved'] for row in view.json()['sets']} == {
+        'whether the book has moved since this run is not known, the book as it stands refusing '
+        'a credit run: ' + refused.json()['detail']}
     assert view.json()['funding'] == {'cost': None, 'benefit': None,
                                       'refused': [refused.json()['detail']]}
 

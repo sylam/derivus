@@ -648,7 +648,12 @@ policy: where the record refuses that calculation the rows answer as ever and `f
 nulls beside `refused`, the sentence in the list a write's refusal answers. Its `limits` are the
 [credit limits](#credit-limits) held against those same rows: what they read of the record
 (`service.credit_limits`) is kept under the key, and each sum is of the rows the answer carries,
-so a restated limit reads at the next poll and nothing runs. The web client says
+so a restated limit reads at the next poll and nothing runs. A row's `moved` says where its run
+priced a book other than the one standing (`service.moved_since`): the plan a recalc asked now would
+run, composed over the book's official compile, is not the one the row names - the day it ran on
+beside the book's where its profile starts on another, and else that the book has moved since, or in
+the refusal's words that this is not known where the book refuses a credit run - and nothing runs
+for it; the XVA table and the chat say it beside the numbers. The web client says
 what the next run funds at beside every FVA it shows - the XVA table, a client's rows, a credit
 charge - off that answer alone (`fundedAt` in `web/src/client.ts`), and each credit limit on its
 entity's row and page and under a credit charge: the limit, the usage of the sets run, the headroom
@@ -662,6 +667,8 @@ nothing is to act on only where every set's run is done. **Held by**
 `::test_the_limits_are_kept_under_the_poll_s_key_and_a_restated_one_is_read_at_once`,
 `test_service.py::test_a_status_poll_with_nothing_moved_is_a_lookup_and_all_it_reads_is_in_its_key`,
 `::test_an_xva_poll_with_nothing_moved_is_a_lookup_and_a_row_landing_is_read_at_once`,
+`::test_a_row_run_on_another_market_or_day_than_the_book_stands_on_says_so`,
+`::test_a_booking_into_one_set_leaves_another_set_s_xva_run_where_it_was`,
 `test_spine_engine.py::test_a_status_poll_is_answered_anew_once_the_record_moves_and_the_paper_has_its_own_stamp`,
 `::test_the_status_says_which_market_the_p_and_l_reads_and_whether_a_close_stands_on_it`,
 `::test_a_risk_poll_with_nothing_moved_is_a_lookup_and_a_frame_that_moves_no_number_runs_nothing`,

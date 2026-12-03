@@ -1522,7 +1522,10 @@ def xva_view(reference: str | None = None) -> dict:
     `status` and the replay tuple - `result_id`, `plan_hash`, `values_hash`, `seed`). `status` is
     `done`, `failed` (with the engine's own wording in `error` - a counterparty with no survival
     curve lands here) or `never run`. A set the book no longer holds is still reported, with a
-    `note` saying so and no `deal_path`; a recalc still in flight rides under `recalc`. `currency`
+    `note` saying so and no `deal_path`; a recalc still in flight rides under `recalc`. `moved` is
+    null where the row's run priced the book as it stands, and otherwise the sentence saying the
+    day it ran on beside the book's or that the book has moved since: read it out with the
+    numbers, which are then not the book's as it stands. `currency`
     is the one the row's run reported in, null on a row filed before it was kept. `peaks` are the
     run's largest `EE` and `PFE_<percentile>`, each `{value, day}`; a set's whole exposure profile
     is not in this list. Name one set as `reference` and the answer is that set's row alone with
