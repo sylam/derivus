@@ -7406,10 +7406,19 @@ def market_fetch(source, mapped, document, pairs, note, surface={}, as_of=None):
 
 
 class Progressing:
-    """A queued job minutes long, which says where it has got to on the result it runs under."""
+    """A queued job minutes long, which says where it has got to on the result it runs under and
+    answers what it did under `stats.<STATS>`: every key `BLANK` names, what the job adds over
+    them, and the trip's wall time since `run_job` `started`."""
+
+    STATS, BLANK = None, {}
 
     def note(self, note, done=0, total=0):
         EXECUTOR.progressed(self.result_id, note, done, total)
+
+    def outcome(self, **fields):
+        """The job's account of itself, as `run_job` answers it."""
+        return None, {'Results': {}, 'Stats': {self.STATS: dict(
+            self.BLANK, **fields, seconds=round(time.perf_counter() - self.started, 2))}}
 
 
 class BloombergJob(Progressing):
@@ -7428,29 +7437,26 @@ class BloombergJob(Progressing):
     session at all - which keeps that refusal reachable with no terminal.
     """
 
+    #: What a poller reads off `stats.Bloomberg`, and the metronome logs a landed tick by: every
+    #: answer carries these five keys, and a write adds the edit's own.
+    STATS = 'Bloomberg'
+    BLANK = {'written': False, 'refused': [], 'held_out': [], 'unrouted': [], 'spots': {}}
+
     def __init__(self, book, scope, result_id, routine=False):
         self.book, self.scope, self.result_id = book, scope, result_id
         self.routine = routine
-
-    def outcome(self, started, **fields):
-        """The write's account of itself, with the trip's wall time beside it - what a poller
-        reads off `stats.Bloomberg`, and what the metronome logs a landed tick by. Every answer
-        carries the same five keys; a write adds the edit's own."""
-        return None, {'Results': {}, 'Stats': {'Bloomberg': dict(
-            {'written': False, 'refused': [], 'held_out': [], 'unrouted': [], 'spots': {}},
-            **fields, seconds=round(time.perf_counter() - started, 2))}}
 
     def run_job(self):
         from derivus_bloomberg import discover
         from derivus_bloomberg.errors import BloombergFXError
         from derivus_bloomberg.session import BloombergSession
 
-        started = time.perf_counter()
+        self.started = time.perf_counter()
         surface = {key: self.scope[key] for key in ('expiries', 'pillars') if key in self.scope}
         document, _ = self.book.read()
         try:
             if self.routine and discover.provisioned() is None:
-                return self.outcome(started, refused=[UNPROVISIONED.format('a routine tick')])
+                return self.outcome(refused=[UNPROVISIONED.format('a routine tick')])
             self.note('provisioning the security map')
             with BloombergSession(timeout_ms=30000) as session:
                 def on_batch(done, total):
@@ -7461,7 +7467,7 @@ class BloombergJob(Progressing):
                 pairs = self.scope.get('pairs') or sorted(map_document['blocks']['fx_vol'])
                 snapped = market_fetch(session, map_document, document, pairs, self.note, surface)
             if snapped.late:
-                return self.outcome(started, unrouted=snapped.unrouted, refused=snapped.late)
+                return self.outcome(unrouted=snapped.unrouted, refused=snapped.late)
 
             self.note('installing and bootstrapping', len(pairs), len(pairs))
             try:
@@ -7472,14 +7478,14 @@ class BloombergJob(Progressing):
                 # what `/book/market` turns into a 422, turned into the refusal a JOB lands as -
                 # the metronome's failed-beat handling reads `refused` off these Stats, where
                 # raising would reach it as an unhandled job error
-                return self.outcome(started, refused=[refusal(error)])
+                return self.outcome(refused=[refusal(error)])
             return self.outcome(
-                started, provisioned=created, unrouted=snapped.unrouted,
+                provisioned=created, unrouted=snapped.unrouted,
                 spots={name: fields['Spot'] for name, fields in snapped.spots.items()}, **written)
         except BloombergFXError as error:
             # a name the terminal would not answer for is a named REFUSAL, never a job error: the
             # metronome reads `refused` off these Stats and a model reads it as the thing to fix
-            return self.outcome(started, refused=[str(error)])
+            return self.outcome(refused=[str(error)])
 
 
 def submit_bloomberg(scope, routine=False, actor=None):
@@ -7777,6 +7783,8 @@ class VerifyJob(Progressing):
     the map, while a seed that gains a curve costs the terminal that curve's new names and no more.
     """
 
+    STATS = 'Securities'
+
     def __init__(self, scope, result_id):
         self.scope, self.result_id = scope, result_id
 
@@ -7784,7 +7792,7 @@ class VerifyJob(Progressing):
         from derivus_bloomberg import discover
         from derivus_bloomberg.session import BloombergSession
 
-        started, as_of = time.perf_counter(), datetime.date.today()
+        self.started, as_of = time.perf_counter(), datetime.date.today()
         block, key = self.scope.get('block'), self.scope.get('key')
         named = set(self.scope.get('securities') or ())
         mapped, _ = desk_map()
@@ -7805,12 +7813,10 @@ class VerifyJob(Progressing):
                     mapped, seeded, session, as_of,
                     on_batch=lambda done, total: self.note('probing new names', done, total))
         mapped['generated'] = mapped.get('generated') or as_of.isoformat()
-        return None, {'Results': {}, 'Stats': {'Securities': {
-            'written': True, 'map': write_desk_file('security_map.json', mapped),
-            'verified': covered, 'drifted': drifted, 'revived': revived,
-            'unknown': sorted(named - set(covered)),
-            'added': {item.candidate.security: item.verdict for item in verdicts},
-            'seconds': round(time.perf_counter() - started, 2)}}}
+        return self.outcome(
+            written=True, map=write_desk_file('security_map.json', mapped), verified=covered,
+            drifted=drifted, revived=revived, unknown=sorted(named - set(covered)),
+            added={item.candidate.security: item.verdict for item in verdicts})
 
 
 def submit_verify(scope, actor=None):
@@ -8195,16 +8201,13 @@ class SetupJob(Progressing):
     it could, and `installed` is exactly what was written.
     """
 
+    #: Every answer carries these seven keys; a write adds the edit's own.
+    STATS = 'Setup'
+    BLANK = {'written': False, 'installed': [], 'refused': [], 'not_supplied': [], 'held_out': [],
+             'check': [], 'discovered': {'added': {}, 'revived': {}}}
+
     def __init__(self, book, scope, result_id):
         self.book, self.scope, self.result_id = book, scope, result_id
-
-    def outcome(self, started, **fields):
-        """The set-up's account of itself, with the trip's wall time beside it. Every answer
-        carries the same seven keys; a write adds the edit's own."""
-        return None, {'Results': {}, 'Stats': {'Setup': dict(
-            {'written': False, 'installed': [], 'refused': [], 'not_supplied': [], 'held_out': [],
-             'check': [], 'discovered': {'added': {}, 'revived': {}}},
-            **fields, seconds=round(time.perf_counter() - started, 2))}}
 
     def want(self, document, etag, seed, mapped):
         """`({(block, key): the walk's row}, the wanted factors, the rows nothing seeds)` - the
@@ -8229,7 +8232,7 @@ class SetupJob(Progressing):
         from derivus_bloomberg.errors import BloombergFXError
         from derivus_bloomberg.session import BloombergSession
 
-        started, today = time.perf_counter(), datetime.date.today()
+        self.started, today = time.perf_counter(), datetime.date.today()
         document, etag = self.book.read()
         dated, base = book_base_date(document), structures.base_currency(market_of(document))
         discovered, not_supplied = {'added': {}, 'revived': {}}, []
@@ -8238,7 +8241,7 @@ class SetupJob(Progressing):
             self.note('reading the want-list')
             wanted, factors, not_supplied = self.want(document, etag, seed, mapped)
             if not wanted:
-                return self.outcome(started, not_supplied=not_supplied)
+                return self.outcome(not_supplied=not_supplied)
             strips, routes, definitions = {}, {}, []
             with BloombergSession(timeout_ms=30000) as session:
                 for step, ((block, key), _) in enumerate(sorted(wanted.items())):
@@ -8270,7 +8273,7 @@ class SetupJob(Progressing):
                 # the same trip the tick takes, so one late print refuses the whole of it by name
                 quotes, spots, late = fetch_quotes(session, definitions, routes, base, self.note)
                 if late:
-                    return self.outcome(started, not_supplied=not_supplied, discovered=discovered,
+                    return self.outcome(not_supplied=not_supplied, discovered=discovered,
                                         refused=late)
                 curves = {}
                 for curve, conventions in sorted(strips.items()):
@@ -8285,21 +8288,21 @@ class SetupJob(Progressing):
                 rolled = market_fetch(session, mapped, document, standing_pairs(document),
                                       self.note, as_of=as_of) if as_of > dated else None
             if rolled is not None and rolled.late:
-                return self.outcome(started, not_supplied=not_supplied, discovered=discovered,
+                return self.outcome(not_supplied=not_supplied, discovered=discovered,
                                     refused=rolled.late)
             held = [line for curve, (_, rows) in sorted(curves.items())
                     for line in held_rows(curve, rows)]
-            return self.install(started, document, seed, dated, as_of if rolled is None else
+            return self.install(document, seed, dated, as_of if rolled is None else
                                 rolled.as_of, factors, quotes, curves, spots, discovered,
                                 not_supplied, held, rolled)
         except BloombergFXError as error:
             # a print the terminal would not answer for is a named REFUSAL, never a job error -
             # `Metronome.cause` and a polling model both read `refused` off these Stats
-            return self.outcome(started, refused=[str(error)], not_supplied=not_supplied,
+            return self.outcome(refused=[str(error)], not_supplied=not_supplied,
                                 discovered=discovered)
 
-    def install(self, started, document, seed, dated, as_of, factors, quotes, strips, spots,
-                discovered, not_supplied, held, rolled=None):
+    def install(self, document, seed, dated, as_of, factors, quotes, strips, spots, discovered,
+                not_supplied, held, rolled=None):
         """Everything fetched, landed in ONE atomic write: each new currency's `FxRate` block on
         the engine's axis, each new `InterestRatePrices` block authored on `as_of`, the day the
         write is dated - the latest print the whole trip came back with, a roll's own among them -
@@ -8340,8 +8343,7 @@ class SetupJob(Progressing):
             curves, quotes, spots = (dict(rolled.curves, **curves), dict(rolled.quotes, **quotes),
                                      dict(rolled.spots, **spots))
         if not (curves or quotes or spots):
-            return self.outcome(started, not_supplied=not_supplied, discovered=discovered,
-                                held_out=held)
+            return self.outcome(not_supplied=not_supplied, discovered=discovered, held_out=held)
         self.note('installing and bootstrapping', len(factors), len(factors))
 
         def edit(document, etag):
@@ -8368,7 +8370,7 @@ class SetupJob(Progressing):
         except (ValueError, KeyError) as error:
             # what `/book/market` turns into a 422, turned into the refusal a queued JOB lands as
             answer.update(written=False, refused=[refusal(error)])
-        return self.outcome(started, discovered=discovered, not_supplied=not_supplied,
+        return self.outcome(discovered=discovered, not_supplied=not_supplied,
                             check=self.check(base, seed, answer, own, repriced), **answer)
 
     def check(self, base_currency, seed, answer, curves, repriced=()):
@@ -8550,18 +8552,18 @@ class SpotModelJob(Progressing):
     naming convention. The outcome rides the run's `Stats` under `SpotModel`.
     """
 
+    STATS = 'SpotModel'
+
     def __init__(self, book, pair, family, result_id):
         self.book, self.pair, self.family, self.result_id = book, pair, family, result_id
 
     def run_job(self):
-        started = time.perf_counter()
+        self.started = time.perf_counter()
         # minutes behind one result id, so the worker says what it is doing
         self.note('fitting {} to {} against its own vega-weighted ladder'.format(
             self.pair, self.family), 0, 1)
-        outcome = self.book.mutate(
-            lambda document, etag: spot_model_edit(document, self.pair, self.family))
-        return None, {'Results': {}, 'Stats': {'SpotModel': dict(
-            outcome, seconds=round(time.perf_counter() - started, 2))}}
+        return self.outcome(**self.book.mutate(
+            lambda document, etag: spot_model_edit(document, self.pair, self.family)))
 
 
 @app.post('/book/model', summary="Calibrate one pair's spot model off its built surface")
