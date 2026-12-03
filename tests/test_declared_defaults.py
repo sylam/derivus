@@ -1086,6 +1086,44 @@ def test_a_document_stating_only_its_terms_prices_the_full_one_to_the_bit():
                if deal['Object'] != 'NettingCollateralSet')
 
 
+def blanked(block):
+    """`block` stating only its terms, and every other convention its type declares a value for
+    stated blank, legs included - what a front end posts back for a box nobody filled."""
+    declared = schema.deal_defaults(getattr(instruments, block['Object']))
+    lean = stripped(block)
+    out = dict({key: '' for key, value in declared.items() if schema.stated(value)}, **lean)
+    if 'Children' in block:
+        out['Children'] = [blanked(child) for child in block['Children']]
+    return out
+
+
+def test_a_deal_stating_a_convention_blank_prices_as_one_omitting_it_to_the_bit():
+    """A convention stated blank reads as one left out (`schema.stated`), whatever a reader asks of
+    it by name. The ten types of `BOOK` state only their terms, then every other convention their
+    types declare a value for blank - a frequency, a day count, a timing, a rebate, a swaption's
+    settlement style, a set's credit support terms, their legs' among them - and the two documents
+    price bit-identically, every deal priced.
+
+    Killing mutation: `DealFields.__getitem__` completing a convention stated null alone, which
+    hands a pricer the blank: a blank frequency fails the whole job, a blank day count skips its
+    deal, a blank rebate or settlement style marks it NaN and a blank FRA payment timing moves its
+    mark by one percent.
+    """
+    lean, blank = [stripped(deal) for deal in BOOK], [blanked(deal) for deal in BOOK]
+
+    def added(deal, thin):
+        return len(set(deal) - set(thin)) + sum(
+            added(*legs) for legs in zip(deal.get('Children', ()), thin.get('Children', ())))
+    assert sum(added(deal, thin) for deal, thin in zip(blank, lean)) == 79
+
+    lean_marks, lean_stats = marks(lean)
+    blank_marks, blank_stats = marks(blank)
+    assert lean_stats.get('Deals Skipped', 0) == blank_stats.get('Deals Skipped', 0) == 0
+    assert {deal['Reference'] for deal in BOOK} <= set(lean_marks) == set(blank_marks)
+    assert blank_marks == lean_marks, [key for key in lean_marks
+                                       if lean_marks[key] != blank_marks[key]]
+
+
 #: Every term an author states that a blank once read off another field
 STATED = ('Discount_Rate', 'Pay_Discount_Rate', 'Receive_Discount_Rate', 'Forecast_Rate', 'Interest_Rate',
           'Pay_Interest_Rate', 'Receive_Interest_Rate', 'Reset_Date')

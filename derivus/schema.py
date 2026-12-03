@@ -505,9 +505,10 @@ def deal_defaults(cls):
 class DealFields(dict):
     """A deal's authored block, completed on a READ BY NAME from its own class's declarations.
 
-    `field[key]` falls through to `deal_defaults` for a CONVENTION the author omitted or stated
-    null, as a file states a field it does not set, or stated as a credit support list of no rows,
-    which specifies no amount, and a stated container's to its children's. A
+    `field[key]` falls through to `deal_defaults` for a CONVENTION the author omitted or does not
+    state (`stated`) - null, as a file states a field it does not set, blank, as a front end sends
+    an empty box, or an empty table or container, a credit support list of no rows specifying no
+    amount - and a stated container's to its children's. A
     placeholder still raises, because completing one silently
     prices a schema-invalid block - which is what `validate_instrument` refuses by name at booking
     instead. Everything else is exactly what the author wrote - `get`, `in`, iteration, `len`, the
@@ -525,8 +526,7 @@ class DealFields(dict):
 
     def __getitem__(self, key):
         value = super(DealFields, self).__getitem__(key)
-        blank = value is None or isinstance(value, utils.CreditSupportList) and not value
-        return self.__missing__(key) if blank and key in self.declared else value
+        return self.__missing__(key) if not stated(value) and key in self.declared else value
 
     def __missing__(self, key):
         if key not in self.declared:
