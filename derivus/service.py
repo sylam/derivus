@@ -2532,13 +2532,20 @@ def restrike(was, became):
 
 
 def behind(document):
-    """`{lsn, events_behind, positions_behind}`: the LSN the book file was hydrated at, every event
-    the record took since, and this book's fills and amendments among them, the only events its
-    positions are made of; each null where nothing pinned it."""
+    """`{lsn, events_behind, positions_behind, uncarried}`: the LSN the book file was hydrated at,
+    every event the record took since, and this book's fills and amendments among them, the only
+    events its positions are made of, each null where nothing pinned it; and `uncarried`, null
+    unless the book's day stands past the day after the latest carry (`spine.carried_to`), no write
+    through the service having moved it there, naming the days never carried (`UNCARRIED`)."""
+    book, day = book_name(document), pd.Timestamp(spine.base_day(document))
+    carried = spine.carried_to(official_market(), book, folds())
+    after = carried and pd.Timestamp(carried) + pd.Timedelta(days=1)
+    uncarried = UNCARRIED.format(day.date(), carried, after.date(), (
+        day - pd.Timedelta(days=1)).date()) if carried and day > after else None
     pinned = pin_of(document)
     if pinned is None:
-        return dict.fromkeys(('lsn', 'events_behind', 'positions_behind'))
-    book = book_name(document)
+        return dict(dict.fromkeys(('lsn', 'events_behind', 'positions_behind')),
+                    uncarried=uncarried)
 
     def counted(log):
         head = log.head()[0]
@@ -2547,7 +2554,14 @@ def behind(document):
                                         if frame['event_type'] in POSITION_EVENTS
                                         and frame['book'] == book)}
 
-    return dict(lsn=pinned['lsn'], **spine.folded(counted))
+    return dict(lsn=pinned['lsn'], uncarried=uncarried, **spine.folded(counted))
+
+
+#: What a book whose day was moved outside the service past its latest carry is told.
+UNCARRIED = ('the book stands on {} and the record last carried what it leaves unpaid to {}, so '
+             'what fell due from {} to {} was never carried and is on no diary, worklist or '
+             'settlement file: set the day back to the first of those days and roll it forward '
+             'through the service, which carries it')
 
 
 def pin_of(document):
@@ -2584,7 +2598,11 @@ BEHIND = [
       description='How many facts the record took since, blank on such a file'),
     F('positions_behind', 'Integer',
       description="How many of them are this book's fills and restrikes, the only facts its "
-                  'positions are made of, blank on such a file')]
+                  'positions are made of, blank on such a file'),
+    F('uncarried', 'Text',
+      description="Where the book's day was moved past the day after the record last carried its "
+                  'unpaid money, which only an edit outside the service does, the days never '
+                  'carried and what a seat does about them, blank otherwise')]
 
 
 class SpineBlock(Answer):

@@ -1701,8 +1701,10 @@ def book_reconcile(actor: str | None = None) -> dict:
     shows up here. `events_behind` counts every event since the file was written and
     `positions_behind` the fills and amendments among them; an empty answer with both at 0 is a
     desk whose copy is exactly the record; `terms_mismatch` names a client's netting set whose
-    paper is not what legal declared. `actor` is the seat reading. 404 on a box that records
-    nothing. What each key means is declared under `ReconcileView` and the rows it holds, which
+    paper is not what legal declared; `uncarried`, where it is not null, says the book's day was
+    moved past what the record carried, which days nobody carried and what to do - say it to the
+    desk as it is written. `actor` is the seat reading. 404 on a box that records nothing. What
+    each key means is declared under `ReconcileView` and the rows it holds, which
     `describe_answer` reads.
     """
     return service().call('GET', '/book/reconcile', params=_stated(actor=actor))

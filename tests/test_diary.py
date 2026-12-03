@@ -877,6 +877,69 @@ def test_a_roll_of_the_book_s_day_carries_what_it_leaves_unpaid(closes, recorded
     assert instructed(rolled_to) == ([], {})
 
 
+def test_a_day_moved_by_hand_past_unpaid_money_is_named(recorded, tmp_path, monkeypatch):
+    """WHAT NOBODY CARRIED IS NAMED. A fixed leg's first coupon falls due and nobody pays it. The
+    book file's day is edited outside the service, which carries nothing: on its first day, with
+    nothing ever carried, nothing can be named; rolled through the service to the day before the
+    coupon and then edited two days past it, the coupon leaves the diary, and the status's record
+    block and the reconcile say the book's day, the day the record last carried to, the days never
+    carried and what to do. A close declared on the moved day does not bring the coupon back. Set
+    back and rolled forward through the service, the coupon is on the diary again and nothing is
+    named; on a desk keeping no record there is no record to name it against.
+
+    Killing mutation: the gap unread (`behind` answering no `uncarried`), under which the coupon
+    leaves every list with nobody told.
+    """
+    path = serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
+    struck(recorded)
+    booked = CLIENT.post('/book/deals', content=dump(
+        {'action': 'add', 'deal': fixed_leg(), 'parent_reference': CLIENT_SET, 'quantity': 1.0,
+         'execution_reference': 'EXEC-HAND'}), headers=JSON).json()
+    assert booked['written'] is True, booked
+    first = spine.base_day(json.loads(path.read_text()))
+    day = COUPONS[0] + LAG
+
+    def on(offset):
+        return str((day + pd.DateOffset(days=offset)).date())
+
+    def by_hand(to):
+        document = json.loads(path.read_text())
+        calc = document['Calc']
+        calc['Calculation']['Base_Date'] = calc['MergeMarketData']['ExplicitMarketData'][
+            'System Parameters']['Base_Date'] = {'.Timestamp': to}
+        path.write_text(json.dumps(document, indent=2), newline='\n')
+
+    def dated(to):
+        moved = CLIENT.post('/book/date', content=dump({'base_date': to}), headers=JSON)
+        assert moved.status_code == 200, moved.text
+
+    def named():
+        status, reconcile = CLIENT.get('/book/status').json(), CLIENT.get('/book/reconcile')
+        assert reconcile.status_code == 200, reconcile.text
+        assert status['spine']['uncarried'] == reconcile.json()['uncarried']
+        return status['spine']['uncarried']
+
+    def coupon():
+        return [row for row in payments(diary_rows()['rows']) if row['due_date'] == on(0)]
+
+    by_hand(on(2))
+    assert named() is None, 'a first day with nothing carried named a gap'
+    by_hand(first)
+    dated(on(-1))
+    assert named() is None and len(coupon()) == 1
+    by_hand(on(2))
+    assert coupon() == []
+    gap = service.UNCARRIED.format(on(2), on(-2), on(-1), on(1))
+    assert named() == gap
+    assert CLIENT.post('/book/close', json={'date': on(1)}).status_code == 200
+    assert coupon() == [], 'a close on the moved day brought back what was never carried'
+    dated(on(-1))
+    dated(on(2))
+    assert named() is None and len(coupon()) == 1
+    monkeypatch.delenv('DV_SPINE_HOME')
+    assert CLIENT.get('/book/status').json()['spine'] is None
+
+
 def test_a_hold_keeps_the_bank_s_payments_under_an_agreement_out_of_the_file_until_released(
         recorded, tmp_path):
     """A HOLD IS A FACT SOMEBODY FILES. Under the client's declared agreement the bank owes a

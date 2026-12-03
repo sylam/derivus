@@ -483,16 +483,18 @@ export type XvaProfile = {
 
 /** Where the book FILE stands against the record: the LSN it was last hydrated at, and how far the
  * record has moved since - in events, and in the fills and amendments among them. Null throughout
- * on a file nothing has pinned, which is a file with nothing to compare. `paper` is the LSN of the
- * last entity or agreement declaration standing, which moves when the paper does and only then.
- * `close` is the market the record designates for the P&L, null where it designates none, whether
- * a close is declared on it, and whether marks stand on it for the book's own day. */
+ * on a file nothing has pinned, which is a file with nothing to compare. `uncarried` is the
+ * service's sentence for a book day moved past what the record carried, null otherwise. `paper` is
+ * the LSN of the last entity or agreement declaration standing, which moves when the paper does
+ * and only then. `close` is the market the record designates for the P&L, null where it designates
+ * none, whether a close is declared on it, and whether marks stand on it for the book's own day. */
 export type SpineBlock = {
   lsn: number | null;
   head: string | null;
   head_lsn: number;
   events_behind: number | null;
   positions_behind: number | null;
+  uncarried: string | null;
   paper: number;
   close: { market: string | null; stands: boolean; marked: boolean };
 };
@@ -567,6 +569,7 @@ export type Reconcile = {
   lsn: number | null;
   events_behind: number | null;
   positions_behind: number | null;
+  uncarried: string | null;
   in_record_not_in_file: {
     instrument: string; netting_set: string; quantity: number; last_lsn: number;
     reference: string | null; client: string | null;

@@ -14,7 +14,8 @@ import { Term } from './Desk';
  *
  * Nothing at all when the two agree or when this desk records nothing - a banner that said `clean`
  * on every screen would be a banner nobody reads. `behind` is a lag the next write closes;
- * `drifted` is the two disagreeing about a trade, which no beat of the poll will close.
+ * `drifted` is the two disagreeing about a trade, which no beat of the poll will close. A book day
+ * moved past what the record carried is one line above it, in the service's own sentence.
  */
 export function ReconcileBanner() {
   const { state, dispatch } = useApp();
@@ -37,20 +38,25 @@ export function ReconcileBanner() {
     // where the answer in hand was read is not a dependency: it moves BECAUSE of this fetch
   }, [at, dispatch]);
 
-  if (verdict.state === 'none' || verdict.state === 'clean') return null;
+  const uncarried = spine?.uncarried
+    ? <div className="recordbar drifted"><span>{spine.uncarried}</span></div> : null;
+  if (verdict.state === 'none' || verdict.state === 'clean') return uncarried;
 
   return (
-    <div className={`recordbar ${verdict.state}`}>
-      <span>{verdict.line}</span>
-      {reconcile && verdict.state === 'drifted' && (
-        <button className="ghost" onClick={() => setOpen(!open)}>
-          {open ? 'hide' : 'show'} which, and what to do
-        </button>
-      )}
-      <span className="spacer" />
-      <span className="mono">file pinned at LSN {spine?.lsn ?? '—'}</span>
-      {open && reconcile && <Divergences reconcile={reconcile} />}
-    </div>
+    <>
+      {uncarried}
+      <div className={`recordbar ${verdict.state}`}>
+        <span>{verdict.line}</span>
+        {reconcile && verdict.state === 'drifted' && (
+          <button className="ghost" onClick={() => setOpen(!open)}>
+            {open ? 'hide' : 'show'} which, and what to do
+          </button>
+        )}
+        <span className="spacer" />
+        <span className="mono">file pinned at LSN {spine?.lsn ?? '—'}</span>
+        {open && reconcile && <Divergences reconcile={reconcile} />}
+      </div>
+    </>
   );
 }
 

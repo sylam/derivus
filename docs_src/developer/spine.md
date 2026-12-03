@@ -685,8 +685,16 @@ that neither the compile nor the premiums announce (`spine.carried`, `service.an
 its own key and due date, aged by the day asked, instructed for what is outstanding, settled by a
 filing against its key, and in the XVA view's `overdue`, until a carry finds it settled and carries
 it no further. An edit of the book file's day outside the service files nothing, so what fell due
-between the two days and no carry covers leaves every list.
+between the two days and no carry covers leaves every list, and a close declared on the moved day
+does not bring it back. The status's record block and the reconcile name it (`uncarried`,
+`service.behind`) while the book's day stands past the day after the latest carry
+(`spine.carried_to`, off the latest carry `spine._carry` selects for `spine.carried` too): the days
+never carried and that the day is set back to the first of them and rolled forward through the
+service. Blank on a book whose record never carried anything, and once a later carry stands - a
+close declared on the moved day among them, which carries on from that day and brings back
+nothing.
 **Held by** `test_diary.py::test_a_roll_of_the_book_s_day_carries_what_it_leaves_unpaid`,
+`::test_a_day_moved_by_hand_past_unpaid_money_is_named`,
 `::test_the_close_check_is_the_catch_up_rule`,
 `::test_a_live_deal_s_unpaid_payment_stays_on_the_diary_after_its_day_until_it_is_settled`,
 `::test_an_unpaid_premium_holds_no_close_and_is_carried_aged_and_shown_to_credit`,

@@ -57,6 +57,9 @@ const MARKETS = {
 const ETAG = 'e1', MOVED = 'e2';
 const PINNED = { lsn: 20, head: 'e3b0c44298fc1c14', events_behind: 0, positions_behind: 0 };
 const BEHIND = { ...PINNED, events_behind: 2, positions_behind: 2 };
+// the service's sentence for a book day moved by hand past what the record carried
+const UNCARRIED = 'the book stands on 2027-02-07 and the record last carried what it leaves '
+  + 'unpaid to 2027-02-03';
 // a fixings policy past the pin: the record moved and no row can follow it
 const POLICY = { ...PINNED, events_behind: 1, positions_behind: 0 };
 
@@ -116,6 +119,12 @@ check('the pin reads as one comparable value, and no record as none',
       + 'state and the banner never appears',
       [spine.pinnedAt(null), spine.pinnedAt(PINNED) === spine.pinnedAt(PINNED),
        spine.pinnedAt(BEHIND) === spine.pinnedAt(PINNED)], [null, true, false]);
+check('a beat where only the days nobody carried moved is another state, carrying the sentence',
+      'the sentence left out of the pin, after which a book day moved by hand - which moves no '
+      + 'head - keeps the block of the last beat and the banner never says so',
+      [spine.pinnedAt({ ...PINNED, uncarried: UNCARRIED }) === spine.pinnedAt(PINNED),
+       spine.readRecord({ spine: PINNED, rows: null }, { ...PINNED, uncarried: UNCARRIED },
+                        null).spine.uncarried], [false, UNCARRIED]);
 check('the merge leaves the rows it was handed standing',
       'an in-place sort or push, which reorders the array the strip is rendering from',
       lsns(HELD), [18, 19, 20]);

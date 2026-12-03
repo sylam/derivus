@@ -1776,20 +1776,32 @@ def declare_close(market, values, actor_name=None, effective_time=None, date=Non
             unsettled=spine.canonical_bytes(list(unsettled)) if unsettled else None)
 
 
+def _carry(log, market, book, folds=None):
+    """The latest carry on the record, `{date, lsn}`: the close standing on `market`
+    (`declare_close`) or the last write of `book`'s market that moved its day (`market_written`),
+    whichever carries to the later day, ties to the later filed; None where neither stands."""
+    state = _state(log, package().projections.PROJECTORS['markets'], folds=folds)
+    return max(filter(None, (state['closes'].get(market), state['carries'].get(book))),
+               key=lambda row: (row['date'], row['lsn']), default=None)
+
+
 def carried(market, book, folds=None):
-    """The diary rows the latest carry on the record left unpaid, as it filed them: the close
-    standing on `market` (`declare_close`) or the last write of `book`'s market that moved its day
-    (`market_written`), whichever carries to the later day, ties to the later filed - none where
-    neither stands or it left none - so a row the book's diary no longer reads once its day has
-    passed is still announced."""
+    """The diary rows the latest carry on the record left unpaid, as it filed them (`_carry`) -
+    none where none stands or it left none - so a row the book's diary no longer reads once its
+    day has passed is still announced."""
     def read(log):
-        state = _state(log, package().projections.PROJECTORS['markets'], folds=folds)
-        latest = max(filter(None, (state['closes'].get(market), state['carries'].get(book))),
-                     key=lambda row: (row['date'], row['lsn']), default=None)
+        latest = _carry(log, market, book, folds)
         cited = latest and log.open_body(log.frame_at(latest['lsn'])).get('unsettled')
         return stored(cited, log) if cited else []
 
     return folded(read)
+
+
+def carried_to(market, book, folds=None):
+    """The day the latest carry on the record carried `book`'s unpaid money to (`_carry`), None
+    where none stands."""
+    latest = folded(lambda log: _carry(log, market, book, folds))
+    return latest and latest['date']
 
 
 def file_quote(quote_id, structure, plan_hash, values, solved, edge, request=None, ticket=None,

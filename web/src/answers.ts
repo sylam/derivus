@@ -1012,6 +1012,8 @@ export type ReconcileView = {
   events_behind: number | null;
   /** How many of them are this book's fills and restrikes, the only facts its positions are made of, blank on such a file */
   positions_behind: number | null;
+  /** Where the book's day was moved past the day after the record last carried its unpaid money, which only an edit outside the service does, the days never carried and what a seat does about them, blank otherwise */
+  uncarried: string | null;
 };
 
 export type RecordOnly = {
@@ -1130,6 +1132,8 @@ export type SpineBlock = {
   events_behind: number | null;
   /** How many of them are this book's fills and restrikes, the only facts its positions are made of, blank on such a file */
   positions_behind: number | null;
+  /** Where the book's day was moved past the day after the record last carried its unpaid money, which only an edit outside the service does, the days never carried and what a seat does about them, blank otherwise */
+  uncarried: string | null;
   /** The hash of the record's last fact when the book file was last written, blank on a file the service never wrote while the record was kept */
   head: string | null;
   /** The record's position now, which a client reads the record's strip past */
