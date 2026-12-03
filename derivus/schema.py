@@ -21,6 +21,7 @@ import copy
 import logging
 import numbers
 import re
+import reprlib
 from collections import namedtuple
 
 import numpy as np
@@ -493,12 +494,19 @@ def deal_defaults(cls):
     return cls._convention_defaults
 
 
-def value_message(field, value):
+def value_message(field, value, rows=None):
     """What one authored value gets wrong against its own declaration, or None: a value outside its
     `values`, a value not what its `type` is once decoded, a bool where a number belongs among them,
     naming the wire form to write (`AUTHORED`), or a Text naming a price factor that is no name.
-    A value not `stated` is judged by nothing here: what it leaves out is `missing`'s.
+    A value not `stated` is judged by nothing here: what it leaves out is `missing`'s. A shaped
+    field's patch is its value column, `rows` numbers where its coordinates hold `rows`.
     """
+    if rows is not None:
+        numbered = isinstance(value, list) and len(value) == rows and all(
+            isinstance(cell, numbers.Real) and not isinstance(cell, bool) for cell in value)
+        return None if numbered else (
+            '{} is patched as its value column, {} numbers - one for each row its coordinates '
+            'hold - not {}'.format(field.key, rows, reprlib.repr(value)))
     if not stated(value):
         return None
     if field.values is not None and value not in field.values:

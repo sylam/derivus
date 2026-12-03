@@ -37,6 +37,7 @@ import io
 import json
 import logging
 import re
+import reprlib
 import threading
 import time
 import zipfile
@@ -1685,6 +1686,36 @@ def test_a_market_values_patch_reaches_the_file_and_a_structural_one_is_refused(
         'FxRate.CHF is neither a price factor nor a market price in this market, and a patch '
         'moves only the values of a block it holds')
     assert book.read_bytes() == before
+
+
+def test_a_curve_patched_in_any_shape_but_its_rate_column_is_refused_saying_what_it_takes(book):
+    """A curve's patch is its rate column, one number per knot its coordinates hold: the rand's
+    two-knot curve patched with two numbers lands, and patched with a pair per knot, numbers
+    spelled as text, too few or too many, a row keyed by its tenor, ragged rows, a whole tagged
+    curve, a string, a number or null is refused saying what it takes, the file standing still.
+
+    Killing mutation: a shaped field's patch judged as any other value (`schema.value_message`
+    reading no `rows`), which writes the pairs as a curve of three columns and the text as a curve
+    of strings, and answers the rest in the array library's words.
+    """
+    def patched(curve):
+        return CLIENT.post('/book/market', json={'patch': {'InterestRate.ZAR': {'Curve': curve}}})
+
+    before = book.read_bytes()
+    wrong = [[[0.0, 0.03], [5.0, 0.03]], ['0.03', '0.03'], [0.03], [0.03] * 3, {'0.0': 0.03},
+             [[0.0, 0.03], [5.0]], {'.Curve': {'meta': [], 'data': [[0.0, 0.03], [5.0, 0.03]]}},
+             '3%', 0.03, None, [True, 0.03]]
+    for curve in wrong:
+        answer = patched(curve)
+        assert (answer.status_code, answer.json()['detail']) == (422, (
+            'InterestRate.ZAR: Curve is patched as its value column, 2 numbers - one for each row '
+            'its coordinates hold - not {}'.format(reprlib.repr(curve)))), curve
+    assert book.read_bytes() == before
+
+    assert patched([0.03, 0.035]).json()['written'] is True
+    assert json.loads(book.read_text())['Calc']['MergeMarketData']['ExplicitMarketData'][
+        'Price Factors']['InterestRate.ZAR']['Curve'] == {
+            '.Curve': {'meta': [], 'data': [[0.0, 0.03], [5.0, 0.035]]}}
 
 
 #: A Hull-White block over a swaption surface the book does not carry: the family skips it and
