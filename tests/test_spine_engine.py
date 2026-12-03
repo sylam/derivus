@@ -2159,7 +2159,8 @@ def test_a_quote_pins_the_book_before_the_live_spot_lands_on_its_copy(recorded, 
     """
     document, _ = service.BOOK.read()
     book_context = service.load(document)
-    moved_spot = SPOT + 1.5
+    # moved the way that leaves the collar's stated floor below the forward it is then struck on
+    moved_spot = SPOT - 1.5
 
     quoted_document = service.BOOK.read()[0]
     job = service.StructureJob(quoted_document, 'ZeroCostCollar',
