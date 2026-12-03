@@ -22,15 +22,15 @@ const SCHEMA = { Instrument: {
     Admin: { Object: field('Text', '', 'The deal type'), Reference: field('Text', '', 'Reference') },
     'Forward.Fields': {},
     'Set.Fields': {
-      Agreement_Currency: field('Text', '', 'Agreement currency, which every amount of the agreement is in', { convention: true }),
-      Collateralized: field('Dropdown', 'False', 'Collateralized', { convention: true, values: ['True', 'False'] }),
-      Liquidation_Period: field('Integer', 0, 'Liquidation period, in calendar days', { convention: true }),
-      Credit_Support_Amounts: field('Container', {}, 'Credit Support Amounts', { convention: true, sub_fields: {
+      Agreement_Currency: field('Text', '', 'Agreement currency, which every amount of the agreement is in'),
+      Collateralized: field('Dropdown', 'False', 'Collateralized', { values: ['True', 'False'] }),
+      Liquidation_Period: field('Integer', 0, 'Liquidation period, in calendar days'),
+      Credit_Support_Amounts: field('Container', {}, 'Credit Support Amounts', { sub_fields: {
         Counterparty: field('Text', '', 'Counterparty: the entity the agreement is with'),
-        Received_Threshold: field('Table', ZERO, "The level of the set's value above which the bank receives collateral, in the agreement currency: zero or positive", { convention: true }),
-        Minimum_Posted: field('Table', ZERO, 'Minimum transfer the bank posts, in the agreement currency', { convention: true }),
+        Received_Threshold: field('Table', ZERO, "The level of the set's value above which the bank receives collateral, in the agreement currency: zero or positive"),
+        Minimum_Posted: field('Table', ZERO, 'Minimum transfer the bank posts, in the agreement currency'),
       } }),
-      Collateral_Assets: field('Container', {}, 'Collateral Assets', { convention: true, sub_fields: {
+      Collateral_Assets: field('Container', {}, 'Collateral Assets', { sub_fields: {
         Cash_Collateral: field('Table', 'null', 'Cash Collateral') } }),
     },
   },
@@ -146,7 +146,7 @@ check('a client is ready where nothing is wanting: an agreement not yet in the b
 const DECLARED = structuredClone(SCHEMA);
 const set = DECLARED.Instrument.sections['Set.Fields'];
 set.Agreement_Currency.factors = ['FxRate'];
-set.Funding_Rate = field('Text', '', 'Funding rate', { convention: true, factors: ['InterestRate'] });
+set.Funding_Rate = field('Text', '', 'Funding rate', { factors: ['InterestRate'] });
 set.Credit_Support_Amounts.sub_fields.Counterparty.factors = ['SurvivalProb'];
 set.Collateral_Assets.sub_fields.Cash_Collateral.factors = {
   Currency: ['FxRate'], Funding_Rate: ['InterestRate'] };

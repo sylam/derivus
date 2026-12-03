@@ -373,7 +373,7 @@ def test_a_block_naming_no_discount_curve_is_judged_so_and_solves_nothing(family
 
     KILLING MUTATIONS: the currency's own curve read again where the block is blank (the solve's
     `block['Discount_Rate'] or utils.own_curve_name(...)`) - the blank block solves and nothing
-    raises; the field declared `default='', convention=True` again - the blank judged silent.
+    raises; the field declared `default=''` again - the blank judged silent.
     """
     entry = {family.__name__: {'Prices': family.__name__, 'Discount_Rate': 'USD'}}
     blank, omitted = world.block(rule, Discount_Rate=''), world.block(rule)

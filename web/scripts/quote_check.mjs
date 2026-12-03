@@ -24,9 +24,9 @@ const COLLAR = {
   vernacular: 'zero-cost collar, range forward, cylinder',
   fields: {
     ...SHARED,
-    sell_currency: { widget: 'Text', description: 'Currency the client sells', convention: true,
+    sell_currency: { widget: 'Text', description: 'Currency the client sells',
                      selector: 'optional' },
-    buy_currency: { widget: 'Text', description: 'Currency the client buys', convention: true,
+    buy_currency: { widget: 'Text', description: 'Currency the client buys',
                     selector: 'optional' },
   },
   recipe: ['Price protection', 'Solve financing.Strike_Price to -Premium(protection)'],
@@ -40,8 +40,7 @@ const CAKE = {
   vernacular: 'range accrual, wedding cake',
   fields: {
     ...SHARED,
-    premium: { widget: 'Float', description: 'What the client pays', value: 0.0,
-               convention: true },
+    premium: { widget: 'Float', description: 'What the client pays', value: 0.0 },
     tiers: { ...required('Table', 'One row per tier'), obj: ['Float', 'Float', 'Float'],
              col_names: ['floor', 'cap', 'coupon'] },
   },

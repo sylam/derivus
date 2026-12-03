@@ -26,7 +26,7 @@ import torch
 
 # Internal modules
 from . import utils, pricing, instruments, riskfactors, stochasticprocess, schema
-from .schema import (DAY_COUNTS, F, PRICES_KEY, REQUIRED,
+from .schema import (DAY_COUNTS, F, PRICES_KEY, UNSET,
                      completed, deal_class, declared_defaults, leaf_deals, partition_market_price,
                      quote_table)
 from ._version import __version__
@@ -69,7 +69,7 @@ def resolve_factor(name, price_factors, candidates):
 def reference_fields(factor_types, required_by_quote_type, notes):
     """One `F` per named factor reference, then its optional `_Type` sibling.
 
-    The `_Type` values are the candidate list, so a new candidate cannot miss the schema. REQUIRED
+    The `_Type` values are the candidate list, so a new candidate cannot miss the schema. Required
     only where every quote type requires it; a reference required under one and inert under another
     states that half through `notes` and is enforced where it is read.
 
@@ -78,7 +78,7 @@ def reference_fields(factor_types, required_by_quote_type, notes):
     """
     always = {field for field in factor_types
               if all(field in required for required in required_by_quote_type.values())}
-    return [F(field, 'Text', default=REQUIRED if field in always else '',
+    return [F(field, 'Text', default=UNSET if field in always else '',
               description='The {} factor - one of {}{}'.format(
                   field.replace('_', ' ').lower(), ', '.join(types), notes.get(field, '')))
             for field, types in factor_types.items()] + [
@@ -267,10 +267,10 @@ class CSForwardPriceModelParameters(ImpliedCalibration):
     #: what other families write: `Energy`, `Forward_Volatility` and `Discount_Rate`.
     reads = ('ForwardPrice', 'ForwardPriceVol', 'InterestRate')
     fields = [
-        F('Energy', 'Text', default=REQUIRED, description='The ForwardPrice factor to calibrate'),
-        F('Forward_Volatility', 'Text', default=REQUIRED,
+        F('Energy', 'Text', description='The ForwardPrice factor to calibrate'),
+        F('Forward_Volatility', 'Text',
           description='The ForwardPriceVol surface the quoted vols are read off'),
-        F('Discount_Rate', 'Text', default=REQUIRED,
+        F('Discount_Rate', 'Text',
           description='The InterestRate curve the premiums discount on'),
         F('Quote_Type', 'Text', default='Implied_Volatility', values=['Implied_Volatility'],
           description='How Quoted_Market_Value reads - this family takes vols only'),
@@ -469,7 +469,7 @@ class OptionQuoteFamily(ImpliedCalibration):
     #: What each quote type requires. `Implied_Volatility` prices its target premium off the
     #: surface; `Premium` is handed the number, so a `Volatility` name on such a block is inert and
     #: a chain-sourced ladder fits with no surface in the book at all. Declared here rather than as
-    #: a `default=REQUIRED`, which one static default cannot express.
+    #: a field declaring no default, which one static declaration cannot express.
     quote_type_references = {'Implied_Volatility': ('Underlying', 'Volatility', 'Discount_Rate'),
                              'Premium': ('Underlying', 'Discount_Rate')}
 
@@ -499,7 +499,7 @@ class OptionQuoteFamily(ImpliedCalibration):
     # silently wrong.
     tabular_surfaces = ('Explicit', 'Relative_Forward', 'Malz')
 
-    # the five factor references, each with the optional `_Type` `resolve` reads; what is REQUIRED
+    # the five factor references, each with the optional `_Type` `resolve` reads; which are required
     # is derived from `quote_type_references` - see `reference_fields`
     fields = reference_fields(factor_types, quote_type_references, reference_notes) + [
         F('Quote_Type', 'Text', default='Implied_Volatility',
@@ -2888,7 +2888,7 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
                  F('Random_Seed', 'Integer', default=1,
                    description='Seeds the pseudo-random generator the fixed draws come off under '
                                'Sampling Pseudo'),
-                 F('Quasi_Seed', 'Integer', default=schema.QUASI_SEED, convention=True,
+                 F('Quasi_Seed', 'Integer', default=schema.QUASI_SEED,
                    description='The seed the fixed draws are scrambled by under Sampling Sobol'),
                  F('Sampling', 'Text', default='Pseudo', values=['Sobol', 'Pseudo'],
                    description='The stream the fixed draws come off: Sobol, a scrambled sequence '
@@ -2898,7 +2898,7 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
                    description='Structural slow log-variance reversion speed, per year; never fitted'),
                  F('Kappa_S', 'Float', default=6.0,
                    description='Structural fast log-variance reversion speed, per year; never fitted'),
-                 F('Cap_A', 'Float', convention=True,
+                 F('Cap_A', 'Float', default=None,
                    description='Structural log-variance corner min(l+s, Cap_A) written onto the '
                                'factor, never below log xi(0) plus twelve stationary log-vol sds '
                                'at the widest bucket, which is the corner null writes'),
@@ -3706,7 +3706,7 @@ class GBMAssetPriceTSModelParameters(Construction):
     #: How long the vol curve takes to ramp from one step's level to the next, in years: a day
     RAMP = 1.0 / 365.0
     fields = [
-        F('Asset_Price_Volatility', 'Text', default=REQUIRED,
+        F('Asset_Price_Volatility', 'Text',
           description='The vol surface whose ATM column becomes the vol curve'),
         F('Quote_Sensitivity', 'Text', default='No', values=['Yes', 'No'],
           description='Keep the vol curve connected to the ATM vols it was built from, '
@@ -4434,7 +4434,7 @@ class HullWhite2FactorModelParameters(RiskNeutralInterestRateModel):
     #: GBM family's own written block where the rate currency is not the base.
     reads = ('InterestRate', 'InterestYieldVol', 'GBMAssetPriceTSModelParameters')
     fields = [
-        F('Swaption_Volatility', 'Text', default=REQUIRED,
+        F('Swaption_Volatility', 'Text',
           description='The InterestYieldVol surface the benchmark swaptions are priced off'),
         F('Instrument_Definitions', 'Table', default='null', parts=[
             F('Start', 'Period', description='Forward start, from the base date'),
@@ -4484,7 +4484,7 @@ class HullWhite2FactorModelParameters(RiskNeutralInterestRateModel):
         F('Random_Seed', 'Integer', default=5120,
           description='Seeds the basin-hopping random search, its step taker and Metropolis accept '
                       'test alike'),
-        F('Quasi_Seed', 'Integer', default=schema.QUASI_SEED, convention=True,
+        F('Quasi_Seed', 'Integer', default=schema.QUASI_SEED,
           description='The seed the Sobol paths every Monte Carlo pricing of the benchmarks runs '
                       'on are scrambled by'),
         F('Quote_Sensitivity', 'Text', default='No', values=['Yes', 'No'],
@@ -4499,7 +4499,7 @@ class HullWhite2FactorModelParameters(RiskNeutralInterestRateModel):
                       'refused, as the 2-norm of J\'r'),
         F('Generate_Instruments', 'Text', default='No', values=['Yes', 'No'],
           description='Unbuilt: generate the definitions from Generation_Parameters instead'),
-        F('Generation_Parameters', 'Container',
+        F('Generation_Parameters', 'Container', default={},
           parts=[
               F('First_Start', 'Text', default='1Y'), F('Last_Start', 'Text', default='9Y'),
               F('First_Tenor', 'Text', default='1Y'), F('Last_Tenor', 'Text', default='9Y'),
@@ -5261,7 +5261,7 @@ class InterestRate(Construction):
     #: because it provably moves neither theta* nor J.
     lifecycle_fields = ('Quote_Sensitivity', 'Quote_Propagation', 'Drift_Tolerance')
     fields = [
-        F('Currency', 'Text', default=REQUIRED, description='The currency of the curve to build'),
+        F('Currency', 'Text', description='The currency of the curve to build'),
         F('Day_Count', 'Text', default='ACT_365', values=list(DAY_COUNTS),
           description='Daycount the solved curve\'s tenors are expressed in'),
         F('Discount_Rate', 'Text', default='',
@@ -5309,7 +5309,7 @@ class InterestRate(Construction):
           parts=[
               F('Use', 'Text', default='Yes', values=['Yes', 'No'],
                 description='Whether this quote enters the solve'),
-              F('Deal', 'Container', default=REQUIRED,
+              F('Deal', 'Container',
                 description='The instrument itself, authored as a deal of type DealType'),
               F('Descriptor', 'Text', default='', description='Free text naming the quote'),
               F('Tenor', 'Text', default='',
@@ -5322,7 +5322,7 @@ class InterestRate(Construction):
                 description='The instrument type the quote is a price for'),
               F('Quote_Type', 'Text', default='Par_Rate', values=['Par_Rate'],
                 description='What Quoted_Market_Value is; the solve holds the instrument at par'),
-              F('Quoted_Market_Value', 'Float', default=REQUIRED,
+              F('Quoted_Market_Value', 'Float',
                 description='The quote, in the unit its DealType reads: percent for a rate '
                             'benchmark, the outright in Buy_Currency per unit of '
                             'Sell_Currency for an FXForwardDeal')] + QUOTE_TWO_WAY,
@@ -5897,18 +5897,18 @@ class SurvivalProb(Construction):
     #: the axis a survival curve's knots lie on, `riskfactors.SurvivalProb.get_day_count`'s
     DAY_COUNT = 'ACT_365'
     fields = [
-        F('Currency', 'Text', default=REQUIRED, factors=['FxRate'],
+        F('Currency', 'Text', factors=['FxRate'],
           description='The currency the default swaps are struck in'),
-        F('Discount_Rate', 'Text', default=REQUIRED, factors=['InterestRate'],
+        F('Discount_Rate', 'Text', factors=['InterestRate'],
           description='The curve the default swaps discount on'),
-        F('Recovery_Rate', 'Float', default=0.4, convention=True,
+        F('Recovery_Rate', 'Float', default=0.4,
           description='The recovery the default swaps are priced at and the solved curve carries, '
                       '0.4 for 40%'),
-        F('Standard_Coupon', 'Float', default=100.0, convention=True,
+        F('Standard_Coupon', 'Float', default=100.0,
           description='The running coupon of an Upfront row\'s contract, in basis points'),
-        F('Pay_Frequency', 'Period', default='3M', convention=True,
+        F('Pay_Frequency', 'Period', default='3M',
           description='How often a default swap\'s coupon pays'),
-        F('Accrual_Day_Count', 'Text', default='ACT_360', convention=True, values=list(DAY_COUNTS),
+        F('Accrual_Day_Count', 'Text', default='ACT_360', values=list(DAY_COUNTS),
           description='Daycount a default swap\'s coupon accrues on'),
     ] + [field for field in InterestRate.fields
          if field.key in ('N_Iter', 'Tol', 'Damping_Halvings', 'Quote_Sensitivity')] + [
@@ -5931,7 +5931,7 @@ class SurvivalProb(Construction):
               F('Quote_Type', 'Text', default='Par_Spread',
                 values=list(instruments.DealDefaultSwap.quoted),
                 description='What Quoted_Market_Value is; the solve holds the contract at par'),
-              F('Quoted_Market_Value', 'Float', default=REQUIRED,
+              F('Quoted_Market_Value', 'Float',
                 description='The quote: basis points of running spread for a Par_Spread, percent of '
                             'principal paid up front for an Upfront')] + QUOTE_TWO_WAY,
           description='One CDS quote: a tenor, what kind of number is quoted, the number, its '
@@ -6106,12 +6106,12 @@ class InflationRate(Construction):
     #: the principal a swap is struck on, which scales its residual and nothing it solves
     PRINCIPAL = 1e6
     fields = [field for field in InterestRate.fields if field.key in ('Currency', 'Day_Count')] + [
-        F('Discount_Rate', 'Text', default=REQUIRED, description='The curve the swaps discount on'),
-        F('Price_Index', 'Text', default=REQUIRED,
+        F('Discount_Rate', 'Text', description='The curve the swaps discount on'),
+        F('Price_Index', 'Text',
           description='The PriceIndex factor whose prints the swaps reference'),
-        F('Months_Lag', 'Integer', default=3, convention=True,
+        F('Months_Lag', 'Integer', default=3,
           description='How many months back an index reference reads, as the swaps are quoted'),
-        F('Reference_Type', 'Text', default='Interpolated', convention=True,
+        F('Reference_Type', 'Text', default='Interpolated',
           values=['Interpolated', 'Single'],
           description='Whether a reference straddles two months\' prints or reads one'),
     ] + [field for field in InterestRate.fields
@@ -6133,7 +6133,7 @@ class InflationRate(Construction):
                 description='The instrument type the quote is a price for'),
               F('Quote_Type', 'Text', default='Breakeven', values=['Breakeven'],
                 description='What Quoted_Market_Value is; the solve holds the swap at par'),
-              F('Quoted_Market_Value', 'Float', default=REQUIRED,
+              F('Quoted_Market_Value', 'Float',
                 description='The breakeven: the fixed rate in percent the swap compounds annually '
                             'against the index ratio')] + QUOTE_TWO_WAY,
           description='One zero-coupon swap quote: a tenor, what kind of number is quoted, the '

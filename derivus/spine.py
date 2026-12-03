@@ -60,7 +60,7 @@ from .calculation import BaseValuation, Diary, calculation_class
 from . import schema
 from .schema import (declared_fields, flipped, index_named, instrument_of, job_children, mapping,
                      netting_sets, stated_messages, tables_of, walk_job_deals, without_clocks,
-                     REQUIRED, Answer, F, deal_class)
+                     Answer, F, deal_class, required)
 from .config import Config, as_json, decode_wire
 from .structures import base_currency, market_of
 
@@ -996,7 +996,7 @@ def scaled(node, quantity):
     The legs of a deal written as an OPTION ON ITS CHILDREN - a swaption's underlying - are its
     terms, so they are sized and never flipped; every other deal's legs - a structure's, a cap's
     caplets - are themselves held, and decide. An amount the block omits is what its declaration
-    says omission means, so a convention's value is written at the size. A deal stating none of the
+    says omission means, so its declared default is written at the size. A deal stating none of the
     amounts its type declares refuses by name: it would price one unit whatever the position is.
     A frame declaring none - an empty structure - holds nothing to size; a LEAF declaring none is
     one unit whatever the position, and refuses too.
@@ -1013,10 +1013,10 @@ def scaled(node, quantity):
                              else (value, 0))
         count += moved
     for key, field in declared.items():
-        if key not in deal and field.sized and field.convention and field.default:
+        if key not in deal and field.sized and not required(field) and field.default:
             terms[key], count = field.default * factor, count + 1
     for side in sides if flip else ():
-        terms[side.key] = flipped(side, deal.get(side.key, side.default))
+        terms[side.key] = flipped(side, deal.get(side.key, side.offer))
     held = dict(node, Instrument=dict(node['Instrument'], **{'.Deal': terms}))
     if node.get('Children'):
         legs = factor if getattr(cls, 'option_on_children', False) else quantity
@@ -1558,9 +1558,9 @@ def holds(transitions):
 class Hold(Answer):
     """A hold standing on the bank's payments under an agreement (`holds`)."""
     fields = [
-        F('reason', 'Text', default=REQUIRED,
+        F('reason', 'Text',
           description='Why the payments are held, as the seat that filed the hold stated it'),
-        F('since', 'Date', default=REQUIRED,
+        F('since', 'Date',
           description="The day the hold stands from, its filing's value date where it states one "
                       'and the day it was filed otherwise')]
 
@@ -2303,29 +2303,29 @@ def export_settlements(rows, official_values_hash, due_before):
 class SettlementRow(Answer):
     """One payment or premium of a settlement file, instructed or held (`export_settlements`)."""
     fields = [
-        F('key', 'Text', default=REQUIRED,
+        F('key', 'Text',
           description="The row's settlement address, which the settlement clearing it is filed "
                       'against'),
-        F('kind', 'Text', default=REQUIRED, values=list(SETTLES),
+        F('kind', 'Text', values=list(SETTLES),
           description="What the row settles as: payment, money a trade's terms pay; premium, the "
                       'consideration of a priced fill'),
-        F('instrument', 'Text', default=REQUIRED,
+        F('instrument', 'Text',
           description='The address the record books the trade under'),
-        F('leg', 'Text', default=REQUIRED,
+        F('leg', 'Text',
           description="The part of the trade the row sits on - a schedule, a payment's field or a "
                       "premium's execution reference"),
-        F('schedule_index', 'Integer', default=REQUIRED,
+        F('schedule_index', 'Integer',
           description="The row's position within its leg's schedule, nought on a row of its own"),
-        F('due_date', 'Date', default=REQUIRED, description='The day the row pays'),
-        F('currency', 'Text', default=REQUIRED, description='The currency the amount is paid in'),
-        F('amount', 'Float', default=REQUIRED,
+        F('due_date', 'Date', description='The day the row pays'),
+        F('currency', 'Text', description='The currency the amount is paid in'),
+        F('amount', 'Float',
           description='What the row still instructs - its amount, or what is outstanding where '
                       'part of it is settled - positive where the bank receives it and negative '
                       'where it pays, in the currency named'),
-        F('agreement', 'Text', default=REQUIRED,
+        F('agreement', 'Text',
           description="The agreement the row is due under, which its settlement names, blank where "
                       'the record declares none'),
-        F('held', 'Container', convention=True, parts=Hold,
+        F('held', 'Container', default=None, parts=Hold,
           description='On a row listed as held, the hold on its agreement that keeps it out of the '
                       'file')]
 
@@ -2333,44 +2333,44 @@ class SettlementRow(Answer):
 class Unknown(Answer):
     """A number nobody can know, named rather than read as zero."""
     fields = [
-        F('instrument', 'Text', default=REQUIRED,
+        F('instrument', 'Text',
           description='The address of the trade the unknown number is of, blank where it is of no '
                       'one trade'),
-        F('what', 'Text', default=REQUIRED, description='What is not known, in a sentence')]
+        F('what', 'Text', description='What is not known, in a sentence')]
 
 
 #: The figures of a P&L row, each in the reporting currency and from the bank's side: what a
 #: total sums.
 PNL_FIGURES = [
-    F('value_start', 'Float', default=REQUIRED,
+    F('value_start', 'Float',
       description="The position's value to the bank at the start's close, its quantity times its "
                   'unit mark less what the unit paid that day, an asset positive'),
-    F('value_end', 'Float', default=REQUIRED,
+    F('value_end', 'Float',
       description="The position's value to the bank at the end's close, its quantity times its "
                   'unit mark less what the unit paid that day, an asset positive'),
-    F('premiums', 'Float', default=REQUIRED,
+    F('premiums', 'Float',
       description="The consideration of the window's fills, positive where the bank received it, "
                   "crossed at the rate each booking filed, blank where a fill states no price"),
-    F('payments', 'Float', default=REQUIRED,
+    F('payments', 'Float',
       description='What the position paid in the window, positive where the bank received it, '
                   'each payment at the close standing on its own day'),
-    F('fees', 'Float', default=REQUIRED,
+    F('fees', 'Float',
       description='The fees filed against the position in the window, negative where the bank '
                   'paid them'),
-    F('existing', 'Float', default=REQUIRED,
+    F('existing', 'Float',
       description='What the position held at the start made over the window, its move in value '
                   'less what the window\'s fills added at the end\'s marks'),
-    F('trading', 'Float', default=REQUIRED,
+    F('trading', 'Float',
       description="What the window's fills made against the end's marks, their premiums "
                   'included'),
-    F('pnl', 'Float', default=REQUIRED,
+    F('pnl', 'Float',
       description='The value at the end less the value at the start plus the premiums, payments '
                   'and fees'),
-    F('realised', 'Float', default=REQUIRED,
+    F('realised', 'Float',
       description='The part of the P&L realised at average cost: what reductions made against '
                   'the average price, with the payments and fees, the open basis released on the '
                   "position's last day"),
-    F('unrealised', 'Float', default=REQUIRED,
+    F('unrealised', 'Float',
       description='The P&L less its realised part')]
 
 
@@ -2378,32 +2378,32 @@ class PnlRow(Answer):
     """One position's P&L between two marks (`PnL.pnl`), every figure null where it is not
     known."""
     fields = [
-        F('instrument', 'Text', default=REQUIRED,
+        F('instrument', 'Text',
           description="The address of the position's terms"),
-        F('agreement', 'Text', default=REQUIRED,
+        F('agreement', 'Text',
           description='The agreement the fills named, else the netting set the trade sits under'),
-        F('portfolio', 'Text', default=REQUIRED,
+        F('portfolio', 'Text',
           description="The node of the book's tree the position sits in"),
-        F('counterparty', 'Text', default=REQUIRED,
+        F('counterparty', 'Text',
           description='The legal entity the position faces, blank where the record names none'),
-        F('reference', 'Text', default=REQUIRED,
+        F('reference', 'Text',
           description="The trade's reference, blank where the book holds none"),
-        F('quantity_start', 'Float', default=REQUIRED,
+        F('quantity_start', 'Float',
           description="The position at the start's close in units of the terms as written, "
                       'positive where the bank holds the terms as written'),
-        F('quantity_end', 'Float', default=REQUIRED,
+        F('quantity_end', 'Float',
           description="The position at the end's close in units of the terms as written, "
                       'positive where the bank holds the terms as written'),
-        F('unit_start', 'Float', default=REQUIRED,
+        F('unit_start', 'Float',
           description="The value of one unit of the terms at the start's close, in the reporting "
                       'currency, blank where the close could not value it'),
-        F('unit_end', 'Float', default=REQUIRED,
+        F('unit_end', 'Float',
           description="The value of one unit of the terms at the end's close, in the reporting "
                       'currency, blank where the close could not value it'),
-        F('paid_start', 'Float', default=REQUIRED,
+        F('paid_start', 'Float',
           description='What one unit paid on the start\'s day, in the reporting currency, blank '
                       'where it is not known'),
-        F('paid_end', 'Float', default=REQUIRED,
+        F('paid_end', 'Float',
           description="What one unit paid on the end's day, in the reporting currency, blank where "
                       'it is not known')] + PNL_FIGURES
 
@@ -2412,47 +2412,47 @@ class Break(Answer):
     """A settlement that moved another amount than the payment it settles determines - the P&L
     booking the determined one."""
     fields = [
-        F('key', 'Text', default=REQUIRED,
+        F('key', 'Text',
           description='The settlement address of the payment settled'),
-        F('instrument', 'Text', default=REQUIRED,
+        F('instrument', 'Text',
           description='The address of the trade whose diary announces the payment'),
-        F('determined', 'Float', default=REQUIRED,
+        F('determined', 'Float',
           description='The payment the diary determines for the units held, in its currency, '
                       'positive where the bank receives it'),
-        F('currency', 'Text', default=REQUIRED, description="The payment's own currency"),
-        F('settled', 'Float', default=REQUIRED,
+        F('currency', 'Text', description="The payment's own currency"),
+        F('settled', 'Float',
           description='What the settlement moved, in its asset, positive where the bank received '
                       'it'),
-        F('asset', 'Text', default=REQUIRED, description='The currency the settlement moved'),
-        F('difference', 'Float', default=REQUIRED,
+        F('asset', 'Text', description='The currency the settlement moved'),
+        F('difference', 'Float',
           description='What was settled less what was determined, blank where the two are in '
                       'different currencies'),
-        F('reference', 'Text', default=REQUIRED,
+        F('reference', 'Text',
           description="The settlement system's reference for the movement"),
-        F('value_date', 'Text', default=REQUIRED, description='The day the money moved')]
+        F('value_date', 'Text', description='The day the money moved')]
 
 
 class FactorMove(Answer):
     """One risk factor the explain read: a quote the book's factors are built from, or a
     factor's point."""
     fields = [
-        F('block', 'Text', convention=True,
+        F('block', 'Text', default=None,
           description='The market prices block a quote sits in, on a quote alone'),
-        F('quote', 'Text', convention=True,
+        F('quote', 'Text', default=None,
           description="The quote's label within its block, on a quote alone"),
-        F('factor', 'Text', convention=True,
+        F('factor', 'Text', default=None,
           description='The price factor, on a factor alone'),
-        F('tenor', 'Table', convention=True,
+        F('tenor', 'Table', default=None,
           description="The point's coordinates on the factor, empty on a spot, on a factor alone"),
-        F('delta', 'Float', default=REQUIRED,
+        F('delta', 'Float',
           description="The held positions' change in value per unit change of the level at the "
                       "start's close, in the reporting currency"),
-        F('start', 'Float', default=REQUIRED, description="The level at the start's close"),
-        F('end', 'Float', default=REQUIRED,
+        F('start', 'Float', description="The level at the start's close"),
+        F('end', 'Float',
           description="The level at the end's close, blank where it is not found"),
-        F('move', 'Float', default=REQUIRED,
+        F('move', 'Float',
           description='The level at the end less the level at the start'),
-        F('pnl', 'Float', default=REQUIRED,
+        F('pnl', 'Float',
           description='The delta times the move, the first-order part of what the move made, '
                       'positive where it is a gain to the bank, in the reporting currency')]
 
@@ -2460,25 +2460,25 @@ class FactorMove(Answer):
 class Explain(Answer):
     """Why the positions held at the start made what they made (`PnL.explain`)."""
     fields = [
-        F('existing', 'Float', default=REQUIRED,
+        F('existing', 'Float',
           description='What the positions held at the start made, summed over the rows'),
-        F('carry', 'Float', default=REQUIRED,
+        F('carry', 'Float',
           description="What time alone made: the start's book rolled to the end's day on the "
                       "start's market, with what it paid meanwhile"),
-        F('market', 'Float', default=REQUIRED,
+        F('market', 'Float',
           description="The sum of the factors' first-order parts, a factor whose end level is not "
                       'known left out'),
-        F('residual', 'Float', default=REQUIRED,
+        F('residual', 'Float',
           description='What the held positions made less the carry and the market, what the '
                       'first-order reading leaves unexplained'),
-        F('reserves', 'Float', default=REQUIRED,
+        F('reserves', 'Float',
           description='Reserves, which the explain does not work out and shows blank'),
         F('factors', 'Table', parts=FactorMove,
           description='Each risk factor that moved and that the held positions are sensitive to, '
                       'largest part first'),
         F('unknown', 'Table', parts=Unknown,
           description='Each number of the explain nobody can know'),
-        F('note', 'Text', default=REQUIRED,
+        F('note', 'Text',
           description="Why some quote blocks were read on their factors rather than their quotes, "
                       'blank where none was')]
 
@@ -3255,40 +3255,40 @@ class CollateralCall(Answer):
     """One agreement's collateral call on a marked close (`Collateral.calls`), every amount in the
     agreement's currency and the worked figures null over anything unknown."""
     fields = [
-        F('agreement', 'Text', default=REQUIRED, description='The agreement called on'),
-        F('entity', 'Text', default=REQUIRED,
+        F('agreement', 'Text', description='The agreement called on'),
+        F('entity', 'Text',
           description="The legal entity the agreement is with, by its identifier"),
-        F('currency', 'Text', default=REQUIRED,
+        F('currency', 'Text',
           description="The agreement's currency, which every amount of the call is in"),
-        F('exposure', 'Float', default=REQUIRED,
+        F('exposure', 'Float',
           description='The value of the positions under the agreement at the close, the payments '
                       "of the close's day added back where the set holds them, positive in the "
                       "bank's favour"),
-        F('fx', 'Container', default=REQUIRED,
+        F('fx', 'Container',
           description="Units of the agreement's currency per unit of each currency, at the "
                       "close's spots"),
-        F('held', 'Container', default=REQUIRED,
+        F('held', 'Container',
           description='The collateral balance of each asset at face, positive where the bank '
                       'holds it and negative where it has posted it, by value date on or before '
                       'the day'),
-        F('margin', 'Container', default=REQUIRED,
+        F('margin', 'Container',
           description='The margin balance of each asset at face, signed as held, which the call '
                       'does not read'),
-        F('required', 'Float', default=REQUIRED,
+        F('required', 'Float',
           description='The support the terms ask for at this exposure - the independent amount '
                       'and the exposure beyond each threshold - positive where the bank should '
                       'hold collateral and negative where it should post it'),
-        F('balance', 'Float', default=REQUIRED,
+        F('balance', 'Float',
           description="What the collateral held is worth to the terms, posted assets after their "
                       'haircut'),
-        F('call', 'Float', default=REQUIRED,
+        F('call', 'Float',
           description='The change in that worth the terms ask for now, to the smallest unit the '
                       'currency moves in, positive where the bank calls collateral in and '
                       'negative where it must post, nought where nothing moves'),
-        F('direction', 'Text', default=REQUIRED, values=['call', 'post'],
+        F('direction', 'Text', values=['call', 'post'],
           description='call where the bank calls collateral in, post where it must post, blank '
                       'where nothing moves or the call is not known'),
-        F('minimum_transfer', 'Float', default=REQUIRED,
+        F('minimum_transfer', 'Float',
           description='The minimum transfer the terms state for the side the call falls on, as '
                       'they state it'),
         F('unknown', 'Table', parts=Unknown,

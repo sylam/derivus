@@ -832,12 +832,13 @@ def _committed(path, at='HEAD'):
 
 
 def declared_deal_fields(deal_type):
-    """`{JSON key: whether its default is a CONVENTION}` for one INSTRUMENT type, off the store its
-    `fields` declaration emits (`schema.mapping`) rather than the engine's reading of a deal.
+    """`{JSON key: whether its default is a CONVENTION}` for one INSTRUMENT type - what leaving it
+    out means, published not `required` - off the store its `fields` declaration emits
+    (`schema.mapping`) rather than the engine's reading of a deal.
     """
     from derivus import schema
     instrument = schema.mapping['Instrument']
-    return {key: descriptor.get('convention', False) is True
+    return {key: not descriptor.get('required', False)
             for section in instrument['types'][deal_type]
             for key, descriptor in instrument['sections'][section].items()}
 

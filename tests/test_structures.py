@@ -288,7 +288,7 @@ def test_the_registry_publishes_exactly_the_declared_structures():
                         'parameters'.format(name, key, descriptor['selector'],
                                             'are not' if needed else 'are'))
                 elif descriptor.get('required') is not True:
-                    # a parameter is REQUIRED unless the market has a convention for it, and a
+                    # a parameter is required unless the market has a convention for it, and a
                     # declared default must be PUBLISHED as the value or a front end makes the
                     # client state a number the desk already assumed
                     assert key in DECLARED_DEFAULTS, (

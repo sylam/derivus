@@ -171,7 +171,7 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
             <div key={key} style={{ gridColumn: '1 / -1' }}>
               <DescriptorPanel
                 title={fieldLabel(key, descriptor).text
-                  + (descriptor.convention && values[key] === undefined ? ' · convention' : '')}
+                  + (!descriptor.required && values[key] === undefined ? ' · convention' : '')}
                 fields={descriptor?.sub_fields}
                 values={whole} editable={editable} ask={ask} tables={tables} currency={inCurrency}
                 onAmend={onAmend && (!editable || editable(key, descriptor!))
@@ -229,13 +229,12 @@ export function DealPanels({ deal, schema, own, cut = (fields) => fields, hold, 
 }
 
 /** `stated` is whether the DOCUMENT says this key, which is not whether the row has a value: a
- * field that must be stated shows what it would default to, and the red `*` is the difference
+ * field that must be stated shows what a blank panel shows, and the red `*` is the difference
  * between a term the author wrote and a placeholder standing in for one. A `null` or a blank is
  * what a form round-trips for nothing, so it is not a statement here either - which is what the
- * engine's own booking verdict says. `required` is the Instrument store's reading, MUST BE
- * STATED; on every other store it is still `default=REQUIRED`, and this panel renders both. A
- * convention left unstated reads as one, lighter and named so; `currency` is the amount's. Its
- * label is `term`'s where one names its declaration, the sentence on it. */
+ * engine's own booking verdict says. A field not `required` left unstated reads as its declared
+ * default, lighter and named a convention; `currency` is the amount's. Its label is `term`'s where
+ * one names its declaration, the sentence on it. */
 function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, beside, normal, ask,
                     tables, currency, term }: {
   name: string; descriptor?: Descriptor; value: unknown; stated?: boolean; declared: boolean;
@@ -245,7 +244,7 @@ function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, b
   const editable = onAmend !== undefined && descriptor !== undefined &&
     isEditableScalar(descriptor, value);
   const { text, title } = fieldLabel(name, descriptor);
-  const convention = descriptor?.convention && !stated;
+  const convention = descriptor !== undefined && !descriptor.required && !stated;
   return (
     <>
       <div className="k" title={term ? undefined : title}>

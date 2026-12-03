@@ -387,33 +387,27 @@ def test_a_published_obj_is_the_wire_token_its_type_names():
     assert published == set().union(*WIRE_TOKENS.values()), sorted(published)
 
 
-def test_every_top_level_field_declares_a_default():
-    """A top-level field is REQUIRED, a convention or offers a value, so its reader indexes the block
-    its declarations complete rather than finding a key missing; a table's columns and a container's
-    children are reached through their field. The answers are judged too, their store assembled
-    where the service declares them.
-
-    Killing mutations: the import-time check removed and `ChainedBasisModel.Next_Const` declaring no
-    default again; the service's check of its answers removed and `Funding.refused` declaring no
-    convention."""
-    from derivus import service
-    assert service.mapping is schema.mapping and 'Answer' in schema.mapping
-    assert schema.undeclared(schema.mapping) == []
-
-
 def test_a_containers_default_is_what_its_children_offer():
-    """A container's published value is its children's, each child's own value under the rule a
-    block is completed by - a required child offering nothing, a null child nothing unless omission
-    means it - nested containers included, so a panel writing the block and a reader completing it
-    read one spelling. A container declared REQUIRED offers nothing, as a required scalar does.
+    """A container declared `{}` offers its children's own values under the rule a block is
+    completed by - each child's default, else the value it is shown at, one declaring neither
+    nothing - nested containers included, so a panel writing the block and a reader completing it
+    read one spelling. A container declaring neither offers nothing, as a required scalar does.
 
-    Killing mutations: a container's own dict declared again (the hedging problem's `{}`, against
-    its nine children); a required child offered (the solver's `Object`)."""
-    def offered(children):
-        return {key: child['value'] for key, child in children.items()
-                if not child.get('required') and (child['value'] is not None or child.get('convention'))}
-    wrong = {key: d['value'] for key, d in every_descriptor()
-             if 'sub_fields' in d and d['value'] not in ('', offered(d['sub_fields']))}
+    Killing mutations: a container's own `{}` published (the hedging problem's, against its nine
+    children); a required child offered (the solver's `Object`)."""
+    from derivus import service, structures
+    stack = [f for fields in declared_classes().values() for group in fields for f in group.fields]
+    stack += [f for _, cls in schema.declaring(calculation) for f in cls.__dict__['fields']]
+    stack += [f for cls in [*bootstrappers.FAMILIES, *service.Answer.__subclasses__(),
+                            *structures.Structure.__subclasses__()] for f in cls.fields]
+    wrong = {}
+    while stack:
+        f = stack.pop()
+        if f.type == 'Container' and isinstance(f.parts, tuple):
+            children = {c.key: c.offer for c in f.parts if c.offer is not schema.UNSET}
+            if f.offer not in (schema.UNSET, None, children):
+                wrong[f.key] = f.offer
+            stack.extend(f.parts)
     assert not wrong, wrong
 
 
@@ -435,11 +429,11 @@ def test_the_web_reads_each_answer_as_its_declaration_generates_it():
 
 def test_a_key_holding_rows_is_declared_carried_always_as_a_scalar_is():
     """An answer's key holding rows or an object of its own is declared carried by every answer as
-    a scalar is (`default=REQUIRED`), published `required` offering nothing, so the gates holding
+    a scalar is, declaring no default, published `required` offering nothing, so the gates holding
     an answer to its declaration hold it carried: a settlement file's rows and its held rows.
 
-    Killing mutation: `F` dropping REQUIRED beside children, which publishes the rows offering
-    their children's defaults and required by nothing."""
+    Killing mutation: `F` offering its children's values where it declares nothing, which publishes
+    the rows offering their children's defaults and required by nothing."""
     from derivus import service
     settlement = service.mapping['Answer']['types']['SettlementFile']
     for key in ('rows', 'held'):

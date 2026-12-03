@@ -17,13 +17,13 @@ const { noPaper } = await load('positions');
 
 const field = (widget, value, extra = {}) => ({ widget, description: '', value, ...extra });
 const TERMS = {
-  Agreement_Currency: field('Text', '', { convention: true }),
-  Collateralized: field('Dropdown', 'False', { convention: true, values: ['True', 'False'] }),
-  Netted: field('Dropdown', 'True', { convention: true, values: ['True', 'False'] }),
-  Liquidation_Period: field('Integer', 0, { convention: true }),
-  Credit_Support_Amounts: field('Container', {}, { convention: true, sub_fields: {
+  Agreement_Currency: field('Text', ''),
+  Collateralized: field('Dropdown', 'False', { values: ['True', 'False'] }),
+  Netted: field('Dropdown', 'True', { values: ['True', 'False'] }),
+  Liquidation_Period: field('Integer', 0),
+  Credit_Support_Amounts: field('Container', {}, { sub_fields: {
     Counterparty: field('Text', ''),
-    Minimum_Received: field('Table', support([[1, 0]]), { convention: true }),
+    Minimum_Received: field('Table', support([[1, 0]])),
   } }),
 };
 const ISDA = { Object: 'NettingCollateralSet', Reference: 'ISDA-1', Agreement_Currency: 'USD',
@@ -51,7 +51,7 @@ check('an uncollateralised read keeps what the terms state and the flag, a conta
 const table = (col_names, obj) =>
   field('Table', 'null', { col_names, obj, sub_types: obj.map(() => ({})) });
 const SET = {
-  ...TERMS, Opening_Balance: field('Float', 0, { convention: true }),
+  ...TERMS, Opening_Balance: field('Float', 0),
   Collateral_Assets: field('Container', {}, { sub_fields: {
     Cash_Collateral: table(['Currency', 'Amount', 'Haircut_Posted'], ['Text', 'Float', 'Percent']),
     Equity_Collateral: table(['Equity', 'Units'], ['Text', 'Float']) } }),
@@ -72,7 +72,7 @@ check("an agreement's form leaves out the fields and the collateral columns the 
        paper.Received_Threshold === SET.Received_Threshold, paper.Netted === SET.Netted],
       [false, ['Currency', 'Haircut_Posted'], ['Text', 'Percent'], 2, ['Equity'], true, true]);
 
-const FUNDED_SET = { ...TERMS, Funding_Rate: field('Text', '', { convention: true }),
+const FUNDED_SET = { ...TERMS, Funding_Rate: field('Text', ''),
   Collateral_Assets: field('Container', {}, { sub_fields: {
     Cash_Collateral: table(['Currency', 'Collateral_Rate', 'Funding_Rate'], ['Text', 'Text', 'Text']) } }) };
 const FUNDED = { ...CSA, Funding_Rate: 'USD-FUND', Unknown: 1,

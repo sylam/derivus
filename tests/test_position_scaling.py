@@ -211,7 +211,7 @@ def test_half_a_unit_marks_half_and_short_marks_minus_to_the_bit(name):
 def conventions(block):
     """The conventions the type of the deal `block` declares, its `Reference` aside."""
     return {key for key, field in schema.declared_fields(
-        getattr(instruments, block['Object'])).items() if field.convention} - {'Reference'}
+        getattr(instruments, block['Object'])).items() if not schema.required(field)} - {'Reference'}
 
 
 def nulled(node):

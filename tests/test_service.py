@@ -932,7 +932,7 @@ def test_a_value_outside_its_own_declaration_is_an_authoring_message():
     """A field declaring `values` accepts nothing else, so a misspelt menu value is a message
     rather than a deal priced as something.
 
-    KILLING MUTATION: `validate_instrument` read the REQUIRED fields and nothing else, so
+    KILLING MUTATION: `validate_instrument` read the required fields and nothing else, so
     `Option_Type: 'Putt'` was written and priced, the pricer's own `== 'Call'` making it a put.
     """
     document = job(deals=[dict(BINARY, Payoff=100.0, Option_Type='Putt')],

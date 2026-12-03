@@ -1118,7 +1118,7 @@ def test_the_component_family_fits_the_chain_block_with_no_authored_surface(capl
 
     A `Premium` block reads no surface: `quote_type_references` says `Implied_Volatility` reads one
     and `Premium` does not, so the `Volatility` NAME the block carries is never resolved. The
-    reference used to be declared REQUIRED and resolved before the branch that never reads it, and
+    reference used to be declared required and resolved before the branch that never reads it, and
     a book without a surface got `Unable to bootstrap ... - skipping` - no factor, no exception,
     and a chain-sourced fit that could not run unless someone had already fitted the same chain.
 

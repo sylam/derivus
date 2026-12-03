@@ -297,7 +297,7 @@ def test_a_settled_fixing_beyond_the_barrier_kills_the_deal(tmp_path):
 
 
 def test_a_blank_barrier_is_refused_rather_than_priced_at_zero(tmp_path, caplog):
-    """`Barrier_Price` is `default=REQUIRED`: a deal leaving it blank is skipped by its compile,
+    """`Barrier_Price` declares no default: a deal leaving it blank is skipped by its compile,
     logged in the sentence naming the deal and the field, and one stating it at or below zero anyway
     is refused by the deal, which would otherwise survive NO fixing and price to a silent scalar
     zero, a whole trade vanishing from a book with no error; either is counted once, the template's

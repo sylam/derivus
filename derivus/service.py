@@ -87,8 +87,7 @@ from .schema import (EXPOSURES, PRICES_KEY, mapping, ancestors, completed, deal_
                      netting_sets, partition_market_price, quote_stamps, quote_table, remove_deal,
                      settlement_days, sniff_indent, splice_deal, stated_messages, tables_of,
                      tenor_fields, update_market_quote, validate_instrument, value_message, walk,
-                     walk_job_deals, REQUIRED, Answer, F, emit_answers, holds, read_row,
-                     refuse_undeclared, deal_class)
+                     walk_job_deals, Answer, F, emit_answers, holds, read_row, deal_class)
 from ._version import __version__
 from .config import Config, ModelParams, as_json, family_entries
 from .instruments import construct_instrument
@@ -1079,9 +1078,9 @@ class ResultJob(Answer):
     """`GET /results/{result_id}/job`: the job documents a run of the book loaded, standing
     alone."""
     fields = [
-        F('result_id', 'Text', default=REQUIRED,
+        F('result_id', 'Text',
           description="The identifier the run's numbers are filed under"),
-        F('jobs', 'Table', default=REQUIRED,
+        F('jobs', 'Table',
           description='Each job document the run loaded, in the order it ran them, its market data '
                       "file read in, so that alone in the engine it prices the run's numbers")]
 
@@ -2164,11 +2163,11 @@ def marked_positions(document, risk):
 class DealMark(Answer):
     """One node's mark in the consolidated risk: a top-level node, or a trade a set holds."""
     fields = [
-        F('reference', 'Text', default=REQUIRED, description="The node's reference in the book"),
-        F('deal_path', 'Text', default=REQUIRED,
+        F('reference', 'Text', description="The node's reference in the book"),
+        F('deal_path', 'Text',
           description='Where the node sits in the book file, blank where its reference is not '
                       'unique in the book'),
-        F('value', 'Float', default=REQUIRED,
+        F('value', 'Float',
           description="The node's value to the bank in the book's report currency at the book's "
                       'date, positive where the counterparty owes the bank, a netting set\'s being '
                       'the sum of its trades before any collateral')]
@@ -2177,19 +2176,19 @@ class DealMark(Answer):
 class FactorRisk(Answer):
     """One point of one price factor in the consolidated risk."""
     fields = [
-        F('factor', 'Text', default=REQUIRED, description='The price factor'),
-        F('tenor', 'Table', convention=True,
+        F('factor', 'Text', description='The price factor'),
+        F('tenor', 'Table', default=None,
           description='The coordinates of the point on the factor, absent on a factor with none '
                       'such as a spot'),
-        F('value', 'Float', default=REQUIRED,
+        F('value', 'Float',
           description="The change in the whole book's value per unit change of the factor at the "
                       'point, in the report currency'),
-        F('level', 'Float', default=REQUIRED,
+        F('level', 'Float',
           description="The factor's own level at the point: a spot, a rate, a volatility"),
-        F('risk', 'Float', default=REQUIRED,
+        F('risk', 'Float',
           description="The change in the book's value, in the report currency, for an up move of "
                       'the factor by the step the risk is read per'),
-        F('per', 'Text', default=REQUIRED,
+        F('per', 'Text',
           values=['per 1%', 'per bp', 'per vol point', 'per 1% of hazard', 'per unit'],
           description='The step the risk is read per: per 1% a relative move of one percent, per bp '
                       'one basis point, per vol point one volatility point, per 1% of hazard one '
@@ -2199,18 +2198,18 @@ class FactorRisk(Answer):
 class QuoteRisk(Answer):
     """One market quote in the consolidated risk."""
     fields = [
-        F('block', 'Text', default=REQUIRED,
+        F('block', 'Text',
           description='The market prices block the quote belongs to'),
-        F('quote', 'Text', default=REQUIRED, description="The quote's label within its block"),
-        F('value', 'Float', default=REQUIRED,
+        F('quote', 'Text', description="The quote's label within its block"),
+        F('value', 'Float',
           description="The change in the book's value per unit change of the quote as quoted, "
                       'through the calibration that builds the factor from it, in the report '
                       'currency'),
-        F('level', 'Float', default=REQUIRED, description='The quote as quoted'),
-        F('risk', 'Float', default=REQUIRED,
+        F('level', 'Float', description='The quote as quoted'),
+        F('risk', 'Float',
           description="The change in the book's value, in the report currency, for a move of the "
                       'quote by the step the risk is read per'),
-        F('per', 'Text', default=REQUIRED, values=['per vol point', 'per unit'],
+        F('per', 'Text', values=['per vol point', 'per unit'],
           description='The step the risk is read per: per vol point for a volatility quote, per '
                       'unit of the quote as quoted for any other')]
 
@@ -2218,19 +2217,19 @@ class QuoteRisk(Answer):
 class PositionMark(Answer):
     """One position's share of the mark of the node that prices it."""
     fields = [
-        F('deal_path', 'Text', default=REQUIRED,
+        F('deal_path', 'Text',
           description='The node of the book file that prices the position'),
-        F('portfolio', 'Text', default=REQUIRED,
+        F('portfolio', 'Text',
           description="The node of the book's tree the position sits in"),
-        F('agreement', 'Text', default=REQUIRED,
+        F('agreement', 'Text',
           description='The agreement, or else the netting set, the position sits under'),
-        F('quantity', 'Float', default=REQUIRED,
+        F('quantity', 'Float',
           description="The position in units of the trade's terms as written, positive where the "
                       'bank holds the terms as written and negative where it holds the other side'),
-        F('unit', 'Float', default=REQUIRED,
+        F('unit', 'Float',
           description="The value of one unit of the terms, the node's value shared over every "
                       'position held in it, in the report currency, blank where it has none'),
-        F('value', 'Float', default=REQUIRED,
+        F('value', 'Float',
           description="The position's share of the node's value, its quantity times the unit, in "
                       'the report currency, blank where the node has no value or its positions net '
                       'to nothing')]
@@ -2239,15 +2238,15 @@ class PositionMark(Answer):
 class RiskView(Answer):
     """`GET /book/risk`: the whole book's value and first-order risk, every counterparty at once."""
     fields = [
-        F('as_of', 'Text', default=REQUIRED,
+        F('as_of', 'Text',
           description="When the risk run was computed, on the service's clock, a read answered "
                       "from a stored run keeping that run's time"),
-        F('etag', 'Text', default=REQUIRED,
+        F('etag', 'Text',
           description="The hash of everything the risk run read, not the book file's own hash"),
-        F('currency', 'Text', default=REQUIRED,
+        F('currency', 'Text',
           description="The book's report currency, which every value and risk of the read is "
                       'stated in'),
-        F('mtm', 'Float', default=REQUIRED,
+        F('mtm', 'Float',
           description="The book's value to the bank, the sum of the top-level nodes' values"),
         F('per_deal', 'Table', parts=DealMark,
           description="One row per top-level node of the book, each netting set and structure "
@@ -2263,10 +2262,10 @@ class RiskView(Answer):
         F('quotes', 'Table', parts=QuoteRisk,
           description="The book's first-order sensitivity to each market quote its factors are "
                       'built from'),
-        F('quoted', 'Table', default=REQUIRED,
+        F('quoted', 'Table',
           description='The price factors the quotes stand for, whose sensitivities are among the '
                       "greeks too and are never added to the quotes' sensitivities"),
-        F('quote_note', 'Text', default=REQUIRED,
+        F('quote_note', 'Text',
           description='Why some quote blocks were read on their factors rather than their quotes, '
                       'blank where every block reached the risk')]
 
@@ -2847,44 +2846,44 @@ TICKET_STATES = ['unticketed', 'approved', 'rejected', 'pending']
 class Ticket(Answer):
     """One clip of a position under the ticket that last booked it - a fill's, or a restrike's."""
     fields = [
-        F('ticket', 'Text', default=REQUIRED,
+        F('ticket', 'Text',
           description="The hash of the book's plan once the trade landed with the trade's own "
                       'fields, which an approval signs, blank where the trade was filed with none'),
-        F('tier', 'Text', default=REQUIRED,
+        F('tier', 'Text',
           description="The approval tier the ticket fell in, named by the desk's tiers policy, "
                       'blank where no tiers policy routed it'),
-        F('fell_past', 'Table', default=REQUIRED,
+        F('fell_past', 'Table',
           description='One sentence per check an earlier tier failed the ticket on, empty where '
                       'it fell in the first tier and blank where no tier routed it'),
-        F('size', 'Container', default=REQUIRED,
+        F('size', 'Container',
           description='The notional the last cap on the ticket\'s route read it at, by currency, '
                       'whether or not it broke the cap, blank where no tier caps a notional'),
-        F('lsn', 'Integer', default=REQUIRED,
+        F('lsn', 'Integer',
           description="The record's position of the fill or restrike that ticketed this clip"),
-        F('actor', 'Text', default=REQUIRED,
+        F('actor', 'Text',
           description='The seat that filed that fill or restrike, the booker a second seat signs '
                       'after'),
-        F('at', 'Text', default=REQUIRED,
+        F('at', 'Text',
           description='When that fill or restrike is true: the time it states, else the time the '
                       'record took it'),
-        F('quantity', 'Float', default=REQUIRED,
+        F('quantity', 'Float',
           description="The clip's quantity in units of the terms the position now stands in, "
                       'positive where the bank holds the terms as written'),
-        F('instrument', 'Text', default=REQUIRED,
+        F('instrument', 'Text',
           description="The address of the terms the clip was first filled under, which a "
                       "restrike leaves behind the position's own"),
-        F('execution_reference', 'Text', default=REQUIRED,
+        F('execution_reference', 'Text',
           description='The execution identifier the fill was booked with, the quote identifier '
                       'where a quote was accepted'),
-        F('fill', 'Integer', default=REQUIRED,
+        F('fill', 'Integer',
           description="The record's position of the clip's first fill, which a restrike never "
                       'moves'),
-        F('status', 'Text', default=REQUIRED, values=TICKET_STATES,
+        F('status', 'Text', values=TICKET_STATES,
           description='Where the ticket stands: unticketed, no tiers policy stood when it landed; '
                       'approved, the last verdict counted signs it; rejected, the last verdict '
                       'counted refuses it and the trade still stands; pending, no verdict counts '
                       'yet, the booker\'s own never counting under four eyes'),
-        F('waits_on', 'Text', default=REQUIRED,
+        F('waits_on', 'Text',
           description='Who the ticket waits on, in the words of its tier, blank unless it is '
                       'pending')]
 
@@ -2893,62 +2892,62 @@ class Position(Answer):
     """One position the record holds - an instrument, under an agreement, in a portfolio - and
     where the book file holds it."""
     fields = [
-        F('instrument', 'Text', default=REQUIRED,
+        F('instrument', 'Text',
           description="The address of the trade's terms as they stand, which a restrike moves"),
-        F('agreement', 'Text', default=REQUIRED,
+        F('agreement', 'Text',
           description='The agreement the fills named, else the reference of the netting set the '
                       'trade sat under'),
-        F('portfolio', 'Text', default=REQUIRED,
+        F('portfolio', 'Text',
           description="The node of the book's tree the position sits in, blank where the fill "
                       'named none and no book was named'),
-        F('book', 'Text', default=REQUIRED,
+        F('book', 'Text',
           description='The book the opening fill was filed under, blank where it named none'),
-        F('counterparty', 'Text', default=REQUIRED,
+        F('counterparty', 'Text',
           description='The legal entity the latest fill on the position named'),
-        F('quantity', 'Float', default=REQUIRED,
+        F('quantity', 'Float',
           description="The bank's net position in units of the terms as written, the sum of its "
                       'fills, positive where it holds the terms as written - their own buy or '
                       'sell included - and negative where it holds the other side'),
-        F('clips', 'Integer', default=REQUIRED,
+        F('clips', 'Integer',
           description='How many fills are netted into the position'),
-        F('amended_to', 'Text', default=REQUIRED,
+        F('amended_to', 'Text',
           description='The terms the position was restruck onto, blank where it was not'),
-        F('first_lsn', 'Integer', default=REQUIRED,
+        F('first_lsn', 'Integer',
           description="The record's position of the fill or restrike that opened the position"),
-        F('last_lsn', 'Integer', default=REQUIRED,
+        F('last_lsn', 'Integer',
           description="The record's position of the last fill or restrike that moved it"),
         F('booked', 'Container', description='The fill that booked the position first, carried '
                                              'through every restrike', parts=[
-            F('lsn', 'Integer', default=REQUIRED,
+            F('lsn', 'Integer',
               description="The record's position of that fill"),
-            F('actor', 'Text', default=REQUIRED, description='The seat that filed it'),
-            F('at', 'Text', default=REQUIRED,
+            F('actor', 'Text', description='The seat that filed it'),
+            F('at', 'Text',
               description='When it is true: the time it states, else the time the record took '
                           'it')]),
         F('tickets', 'Table', parts=Ticket,
           description='One entry per clip, under the ticket that last booked it'),
-        F('status', 'Text', default=REQUIRED, values=TICKET_STATES,
+        F('status', 'Text', values=TICKET_STATES,
           description="Where the position's tickets stand, the first of rejected, pending, "
                       'approved and unticketed any of them reads, which is workflow and moves no '
                       'number: a pending trade prices all the same'),
-        F('pending', 'Float', default=REQUIRED,
+        F('pending', 'Float',
           description='The quantity of the clips whose tickets are pending, in units of the terms '
                       'as written'),
-        F('judged_at', 'Text', default=REQUIRED,
+        F('judged_at', 'Text',
           description="The deepest node of the book's tree holding every position in the "
                       'instrument, where a restrike, an election or a delete of it is judged, '
                       'blank where none is held'),
-        F('expired', 'Date', default=REQUIRED,
+        F('expired', 'Date',
           description="The day the trade expired, as of the book's date, blank where it has not"),
-        F('settles', 'Date', default=REQUIRED,
+        F('settles', 'Date',
           description="The last day an expired trade still pays on after the book's date, until "
                       'which it stands, blank where it has not expired'),
-        F('deal_paths', 'Table', default=REQUIRED,
+        F('deal_paths', 'Table',
           description="Where the book file holds the terms under the position's netting set, the "
                       'first priced at the net and empty where the file does not hold them'),
-        F('reference', 'Text', default=REQUIRED,
+        F('reference', 'Text',
           description="The trade's reference where the book file holds it, blank where it does not"),
-        F('object', 'Text', default=REQUIRED,
+        F('object', 'Text',
           description="The trade's type where the book file holds it, blank where it does not")]
 
 
@@ -3043,53 +3042,53 @@ def expiries(rows, today):
 class Moved(Answer):
     """One field a restrike moved, on a line of the record's strip (`ActivityRow`)."""
     fields = [
-        F('field', 'Text', default=REQUIRED, description='The field of the terms'),
-        F('was', 'Text', default=REQUIRED,
+        F('field', 'Text', description='The field of the terms'),
+        F('was', 'Text',
           description='What the field stated before the restrike, as the book file writes it'),
-        F('became', 'Text', default=REQUIRED,
+        F('became', 'Text',
           description='What the field states after it, as the book file writes it')]
 
 
 class ActivityRow(Answer):
     """One line of the record's strip: an event's envelope and what the service tells of it."""
     fields = [
-        F('lsn', 'Integer', default=REQUIRED, description="The event's position in the record"),
-        F('record_time', 'Text', default=REQUIRED,
+        F('lsn', 'Integer', description="The event's position in the record"),
+        F('record_time', 'Text',
           description='When the record took the event, on its writer\'s clock in UTC'),
-        F('effective_time', 'Text', default=REQUIRED,
+        F('effective_time', 'Text',
           description='When the fact is true, as its filer stated it, blank where it states none '
                       'and is true when recorded'),
-        F('actor', 'Text', default=REQUIRED,
+        F('actor', 'Text',
           description='The seat the event is filed under, writer for what the record says in its '
                       'own voice'),
-        F('event_type', 'Text', default=REQUIRED,
+        F('event_type', 'Text',
           description="The kind of fact, one of the record's acts, each explained where the "
                       'documentation says what a seat may do'),
-        F('book', 'Text', default=REQUIRED,
+        F('book', 'Text',
           description='The book the event names, blank for a fact of the whole firm'),
-        F('summary', 'Text', default=REQUIRED,
+        F('summary', 'Text',
           description='What the event is about, in one sentence, a price on a booking being per '
                       'unit in the currency it was stated in'),
-        F('by', 'Text', default=REQUIRED,
+        F('by', 'Text',
           description='Who did it: the filing seat, the refused seat on a refusal, or the tier on '
                       'an approval the record gave itself'),
-        F('deal_path', 'Text', default=REQUIRED,
+        F('deal_path', 'Text',
           description="Where the book file holds the trade's terms as they stand now, blank where "
                       'the event is about no trade or the file does not hold it'),
-        F('agreement', 'Text', default=REQUIRED,
+        F('agreement', 'Text',
           description='The agreement the event is about or the trade sits under, blank where it '
                       'names none'),
-        F('entity', 'Text', default=REQUIRED,
+        F('entity', 'Text',
           description='The legal entity a declaration of an entity or an agreement is about, blank '
                       'on every other event'),
-        F('changed', 'Table', default=REQUIRED, parts=Moved,
+        F('changed', 'Table', parts=Moved,
           description='On a restrike, each field the terms moved, blank on any other event')]
 
 
 class ActivityPage(Answer):
     """`GET /book/activity`: one page of the record's strip."""
     fields = [
-        F('lsn', 'Integer', default=REQUIRED,
+        F('lsn', 'Integer',
           description="The position the next page is asked from, the last line's, or the "
                       "record's latest where the page has none"),
         F('rows', 'Table', parts=ActivityRow,
@@ -3438,17 +3437,17 @@ def book_lifecycle(request: dict):
 
 #: What a movement of money settles, and so what its subject names.
 MOVEMENT_KIND = F(
-    'kind', 'Text', default=REQUIRED, values=['payment', 'premium', 'fee', 'collateral', 'margin'],
+    'kind', 'Text', values=['payment', 'premium', 'fee', 'collateral', 'margin'],
     description="What the money settles: payment, a diary row's payment; premium, a fill's "
                 'consideration; fee, a cost of a trade no diary row announces; collateral, the '
                 "balance an agreement's call reads; margin, a balance beside it no call reads")
 #: What a movement of money is about, by its kind.
 MOVEMENT_SUBJECT = F(
-    'subject', 'Text', default=REQUIRED,
+    'subject', 'Text',
     description="What the movement settles: a diary row's settlement address for a payment or "
                 "premium, a trade's address for a fee, an agreement for collateral or margin")
 #: The asset a movement of money is in.
-MOVEMENT_ASSET = F('asset', 'Text', default=REQUIRED,
+MOVEMENT_ASSET = F('asset', 'Text',
                    description='The currency or security the amount is in')
 
 
@@ -3456,34 +3455,34 @@ class Movement(Answer):
     """One movement of money a settlement filed on the record, a restatement standing in place of
     the one it corrects."""
     fields = [
-        F('reference', 'Text', default=REQUIRED,
+        F('reference', 'Text',
           description="The settlement system's own reference for the movement, under which a "
                       'restatement corrects it'),
         MOVEMENT_SUBJECT, MOVEMENT_KIND, MOVEMENT_ASSET,
-        F('amount', 'Float', default=REQUIRED,
+        F('amount', 'Float',
           description='The amount moved in the asset, positive where the bank received it and '
                       'negative where it paid or posted it'),
-        F('agreement', 'Text', default=REQUIRED,
+        F('agreement', 'Text',
           description='The agreement the filing names the money paid under, blank where it names '
                       'none'),
-        F('actor', 'Text', default=REQUIRED, description='The seat that filed the movement'),
-        F('book', 'Text', default=REQUIRED, description='The book the movement is filed under'),
-        F('supersedes_lsn', 'Integer', default=REQUIRED,
+        F('actor', 'Text', description='The seat that filed the movement'),
+        F('book', 'Text', description='The book the movement is filed under'),
+        F('supersedes_lsn', 'Integer',
           description="The record's position of the filing under the same reference this one "
                       'corrects, blank on the first'),
-        F('effective_time', 'Text', default=REQUIRED,
+        F('effective_time', 'Text',
           description='The value date the money moved on, as an instant at midnight UTC'),
-        F('lsn', 'Integer', default=REQUIRED, description="The record's position of the filing")]
+        F('lsn', 'Integer', description="The record's position of the filing")]
 
 
 class Balance(Answer):
     """What the movements of one kind, subject and asset sum to."""
     fields = [
         MOVEMENT_KIND, MOVEMENT_SUBJECT, MOVEMENT_ASSET,
-        F('amount', 'Float', default=REQUIRED,
+        F('amount', 'Float',
           description="The sum of the movements in the asset, positive where the bank holds it "
                       'net and negative where it has paid or posted it net'),
-        F('movements', 'Integer', default=REQUIRED, description='How many movements are summed')]
+        F('movements', 'Integer', description='How many movements are summed')]
 
 
 class CashView(Answer):
@@ -3494,7 +3493,7 @@ class CashView(Answer):
                       'of the books the asking seat is shown'),
         F('balances', 'Table', parts=Balance,
           description='What those movements sum to per kind, subject and asset'),
-        F('date', 'Date', default=REQUIRED,
+        F('date', 'Date',
           description='The day the movements are read to, blank where every one is read')]
 
 
@@ -3568,15 +3567,15 @@ def book_marks(request: dict):
 class MarkedDay(Answer):
     """One day the book is marked on, in the list of them (`MarkedDays`)."""
     fields = [
-        F('day', 'Date', default=REQUIRED, description='The day of the close marked'),
-        F('lsn', 'Integer', default=REQUIRED,
+        F('day', 'Date', description='The day of the close marked'),
+        F('lsn', 'Integer',
           description="The record's position the book was read at for that day's marks")]
 
 
 class MarkedDays(Answer):
     """`GET /book/marks`: the days the book is marked on, which a P&L runs between."""
     fields = [
-        F('market', 'Text', default=REQUIRED,
+        F('market', 'Text',
           description='The market the desk designates for the P&L, whose closes the marks value '
                       'the book on'),
         F('days', 'Table', parts=MarkedDay, description='Every marked day, oldest first')]
@@ -3631,20 +3630,20 @@ PNL_RUNS = ('pnl_to_now', 'pnl_explain')
 class PnlMarks(Answer):
     """One end of a P&L's window: the marks it reads, or the book as it stands."""
     fields = [
-        F('day', 'Date', default=REQUIRED,
+        F('day', 'Date',
           description="The day of the close the marks value the book on, the book's own date at a "
                       'live end'),
-        F('lsn', 'Integer', default=REQUIRED,
+        F('lsn', 'Integer',
           description="The record's position the book was read at for the marks, its latest at a "
                       'live end'),
-        F('values_hash', 'Text', convention=True,
+        F('values_hash', 'Text', default=None,
           description='The hash of the official close values the marks stand on, absent at a '
                       'live end'),
-        F('job', 'Text', convention=True,
+        F('job', 'Text', default=None,
           description="The address of the marks' job on the record, absent at a live end"),
-        F('result', 'Text', convention=True,
+        F('result', 'Text', default=None,
           description="The address of the marks' result on the record, absent at a live end"),
-        F('live', 'Text', convention=True, values=[True],
+        F('live', 'Text', default=None, values=[True],
           description='True where the end is the book as it stands now, valued now and recorded '
                       'nowhere')]
 
@@ -3652,7 +3651,7 @@ class PnlMarks(Answer):
 class PnlView(Answer):
     """`GET /book/pnl`: what the book made between two marks, per position and in total."""
     fields = [
-        F('currency', 'Text', default=REQUIRED,
+        F('currency', 'Text',
           description="The reporting currency of the start's marks, which every figure is "
                       'stated in'),
         F('start', 'Container', parts=PnlMarks,
@@ -3660,15 +3659,15 @@ class PnlView(Answer):
         F('end', 'Container', parts=PnlMarks,
           description='The marks the window ends on, or the book as it stands'),
         F('scope', 'Container', description='What the read is narrowed to', parts=[
-            F('portfolio', 'Text', default=REQUIRED,
+            F('portfolio', 'Text',
               description="The node of the book's tree read, the whole book where none was "
                           'asked'),
-            F('agreement', 'Text', default=REQUIRED,
+            F('agreement', 'Text',
               description='The agreement read, blank where none was asked'),
-            F('clients', 'Table', default=REQUIRED,
+            F('clients', 'Table',
               description='The legal entity asked and every entity under it, blank where none '
                           'was asked'),
-            F('sight', 'Container', default=REQUIRED,
+            F('sight', 'Container',
               description="The nodes the reading seat is shown, by grant, blank where nothing "
                           'narrows it')]),
         F('rows', 'Table', parts=spine.PnlRow,
@@ -3676,7 +3675,7 @@ class PnlView(Answer):
                       'in the window'),
         F('total', 'Container', parts=spine.PNL_FIGURES,
           description="Each figure summed over the rows, blank where any row's is not known"),
-        F('complete', 'Bool', default=REQUIRED,
+        F('complete', 'Bool',
           description='True where every figure but the new-deal split is known and nothing is '
                       'unknown'),
         F('unknown', 'Table', parts=spine.Unknown,
@@ -3684,9 +3683,9 @@ class PnlView(Answer):
         F('breaks', 'Table', parts=spine.Break,
           description='Each settlement that moved another amount than the payment it settles '
                       'determines, which the P&L books as determined'),
-        F('realised_method', 'Text', default=REQUIRED, values=['average cost'],
+        F('realised_method', 'Text', values=['average cost'],
           description='How the realised part is read, at average cost'),
-        F('explain', 'Container', parts=spine.Explain,
+        F('explain', 'Container', default=None, parts=spine.Explain,
           description='Why the positions held at the start made what they made, where it is '
                       'asked')]
 
@@ -3986,10 +3985,10 @@ def clients_under(entity, declared=None):
 class CollateralView(Answer):
     """`GET /book/collateral`: the call of each collateralised agreement on a marked close."""
     fields = [
-        F('date', 'Date', default=REQUIRED, description='The marked day the calls are read on'),
-        F('marks', 'Integer', default=REQUIRED,
+        F('date', 'Date', description='The marked day the calls are read on'),
+        F('marks', 'Integer',
           description="The record's position the book was read at for that day's marks"),
-        F('lsn', 'Integer', default=REQUIRED,
+        F('lsn', 'Integer',
           description="The record's position the movements and agreements were read at"),
         F('calls', 'Table', parts=spine.CollateralCall,
           description='One call per collateralised agreement the asking seat is shown')]
@@ -4103,22 +4102,22 @@ def book_entity_declared(request: dict):
 
 #: Who filed a declaration standing on the record, when it is true and where it stands.
 DECLARED_BY = [
-    F('actor', 'Text', default=REQUIRED,
+    F('actor', 'Text',
       description='The seat that filed the declaration standing'),
-    F('effective_time', 'Text', default=REQUIRED,
+    F('effective_time', 'Text',
       description='When the declaration is true, as its filer stated it, blank where it states '
                   'none and is true when recorded'),
-    F('lsn', 'Integer', default=REQUIRED,
+    F('lsn', 'Integer',
       description="The record's position of the declaration standing")]
 
 
 class Entity(Answer):
     """One legal entity the record declares the book trades with."""
     fields = [
-        F('entity', 'Text', default=REQUIRED,
+        F('entity', 'Text',
           description="The entity's identifier, as the deployment's legal system knows it"),
-        F('name', 'Text', default=REQUIRED, description="The entity's name"),
-        F('parent', 'Text', default=REQUIRED,
+        F('name', 'Text', description="The entity's name"),
+        F('parent', 'Text',
           description='The entity it is grouped under, whose credit limit it draws on, blank where '
                       'none is declared')] + DECLARED_BY
 
@@ -4133,27 +4132,27 @@ class EntitiesView(Answer):
 class Agreement(Answer):
     """One agreement the record declares with a legal entity, its terms a netting set's."""
     fields = [
-        F('agreement', 'Text', default=REQUIRED,
+        F('agreement', 'Text',
           description="The agreement's identifier, which is also the reference of the netting set "
                       'its terms are'),
-        F('entity', 'Text', default=REQUIRED,
+        F('entity', 'Text',
           description='The legal entity the agreement is with, its counterparty'),
-        F('kind', 'Text', default=REQUIRED,
+        F('kind', 'Text',
           description='The kind of document, as its declarer named it'),
-        F('terms', 'Container', default=REQUIRED,
+        F('terms', 'Container',
           description="The netting set's terms as declared, which never hold a balance or a "
                       'holding'),
-        F('terms_hash', 'Text', default=REQUIRED,
+        F('terms_hash', 'Text',
           description='The address the terms are stored under in the record'),
-        F('supersedes_lsn', 'Integer', default=REQUIRED,
+        F('supersedes_lsn', 'Integer',
           description="The record's position of the declaration this one restated, blank on the "
                       'first')] + DECLARED_BY + [
-        F('collateralized', 'Bool', default=REQUIRED,
+        F('collateralized', 'Bool',
           description='True where the terms collateralise the netting set, as a run reads them'),
-        F('balance_currency', 'Text', default=REQUIRED,
+        F('balance_currency', 'Text',
           description='The currency the terms keep the collateral balance in, blank where they '
                       'collateralise nothing'),
-        F('lacks', 'Table', default=REQUIRED,
+        F('lacks', 'Table',
           description="The price factors the terms name that the served book's market holds no "
                       "block for, blank where no book is served or the book's calculation would "
                       'not work them out')]
@@ -4167,12 +4166,12 @@ class AgreementsView(Answer):
         F('settlement_state', 'Container',
           description="What a netting set's terms carry that is settlement and never paper, "
                       'which a declaration of the terms leaves out', parts=[
-            F('fields', 'Table', default=REQUIRED,
+            F('fields', 'Table',
               description="The netting set's fields that are settlement state"),
-            F('collateral_columns', 'Table', default=REQUIRED,
+            F('collateral_columns', 'Table',
               description="The columns of the set's collateral tables that are settlement "
                           'state')]),
-        F('lacks_refused', 'Table', default=REQUIRED,
+        F('lacks_refused', 'Table',
           description="Why the book's calculation would not work out which price factors the "
                       "agreements' terms lack, in its words, blank where it did or no book is "
                       'served')]
@@ -4299,13 +4298,13 @@ def book_limits_declared(request: dict):
 class DeclaredLimits(Answer):
     """`GET /book/limits`: the credit limits policy in force, as declared."""
     fields = [
-        F('limits', 'Container', default=REQUIRED,
+        F('limits', 'Container',
           description="Each legal entity's credit limit, its amount and currency, blank where no "
                       'limits policy is declared'),
-        F('blob', 'Text', default=REQUIRED,
+        F('blob', 'Text',
           description='The address the declared document is stored under in the record, blank '
                       'where none is declared'),
-        F('lsn', 'Integer', default=REQUIRED,
+        F('lsn', 'Integer',
           description="The record's position of the declaration in force, blank where none is "
                       'declared')]
 
@@ -4420,75 +4419,75 @@ class DiaryRow(Answer):
     """One row of the book's diary (`announced`): a payment, premium, fixing, barrier day or
     expiry a deal announces, with what the record answers of it."""
     fields = [
-        F('reference', 'Text', default=REQUIRED,
+        F('reference', 'Text',
           description="The trade's reference in the book, or in the terms the record holds for a "
                       'premium'),
-        F('deal_path', 'Text', default=REQUIRED,
+        F('deal_path', 'Text',
           description='Where the book file holds the trade, blank on a premium'),
-        F('netting_set', 'Text', default=REQUIRED,
+        F('netting_set', 'Text',
           description='The netting set the trade sits in, blank outside one'),
-        F('instrument', 'Text', default=REQUIRED,
+        F('instrument', 'Text',
           description='The address the record books the trade under, blank where it books none '
                       'there'),
-        F('key', 'Text', default=REQUIRED,
+        F('key', 'Text',
           description="The row's settlement address, which a settlement or a print filed against "
                       'it names, blank where the row has no day or no instrument'),
-        F('kind', 'Text', default=REQUIRED,
+        F('kind', 'Text',
           values=['payment', 'premium', 'fixing', 'barrier', 'expiry', 'unreadable'],
           description='What the row is: payment, money the terms pay; premium, the consideration '
                       'of a priced fill; fixing, an index print due; barrier, a day a barrier is '
                       "watched, which no close waits on; expiry, the trade's last day; "
                       'unreadable, a deal the engine could not read'),
-        F('leg', 'Text', default=REQUIRED,
+        F('leg', 'Text',
           description="The part of the trade the row sits on - a schedule, a payment's field, "
                       "Expiry, or a premium's execution reference - blank on an unreadable deal"),
-        F('schedule_index', 'Integer', default=REQUIRED,
+        F('schedule_index', 'Integer',
           description="The row's position within its leg's schedule, nought on a row of its own"),
-        F('due_date', 'Date', default=REQUIRED,
+        F('due_date', 'Date',
           description='The day the row pays, fixes or expires, blank where it has none'),
-        F('currency', 'Text', default=REQUIRED,
+        F('currency', 'Text',
           description='The currency the amount is paid in, blank on a row that moves no money'),
-        F('amount', 'Float', default=REQUIRED,
+        F('amount', 'Float',
           description='The money the row moves, positive where the bank receives it and negative '
                       'where it pays, in the currency named, blank where the terms do not fix it '
                       'yet'),
-        F('determined', 'Bool', default=REQUIRED,
+        F('determined', 'Bool',
           description='True where the amount is known now, false where a fixing or a payoff still '
                       'decides it'),
-        F('notional', 'Float', default=REQUIRED,
+        F('notional', 'Float',
           description='The nominal a schedule pays on that day, signed as the amount, blank on any '
                       'other row'),
-        F('index', 'Text', default=REQUIRED,
+        F('index', 'Text',
           description='The price factor a fixing or a barrier observes, blank on any other row'),
-        F('observed', 'Float', default=REQUIRED,
+        F('observed', 'Float',
           description='The level of the index on the day, as the terms or the print in force '
                       'state it, blank where none is known'),
-        F('source', 'Text', default=REQUIRED,
+        F('source', 'Text',
           description="The administrator whose print on the record covers the fixing, blank where "
                       'none does'),
-        F('needs', 'Text', default=REQUIRED, values=['election'],
+        F('needs', 'Text', values=['election'],
           description='election where an expiry vests a choice nobody has elected, blank otherwise'),
-        F('reason', 'Text', default=REQUIRED,
+        F('reason', 'Text',
           description='Why the row cannot be worked: the deal is unreadable, the premium has no '
                       'day, or no fixings policy orders a source for its index, blank otherwise'),
-        F('state', 'Text', default=REQUIRED,
+        F('state', 'Text',
           description='Where the row stands: due, waiting on its day or fact; observed, a fixing '
                       'or barrier with a level; expired, a deal past its last day; unreadable; '
                       'settled, what was filed against its settlement address settles it; or the '
                       'status a settlement filed'),
-        F('agreement', 'Text', convention=True,
+        F('agreement', 'Text', default=None,
           description='The agreement the trade sits under, where the record declares its netting '
                       'set as one, on a desk keeping a record alone'),
-        F('settled', 'Float', convention=True,
+        F('settled', 'Float', default=None,
           description='On a payment or premium paid in part, the money settled against it so far, '
                       'in its currency and signed as its amount'),
-        F('outstanding', 'Float', convention=True,
+        F('outstanding', 'Float', default=None,
           description='What a payment or premium still owes, in its currency and signed as its '
                       'amount, on a row paid in part and on every row a close names unsettled'),
-        F('age', 'Integer', convention=True,
+        F('age', 'Integer', default=None,
           description='On a row a close names unsettled, how many days past its due date it is on '
                       'the day the close is asked about'),
-        F('held', 'Container', convention=True, parts=spine.Hold,
+        F('held', 'Container', default=None, parts=spine.Hold,
           description='On a payment or premium the bank pays under an agreement a hold stands on, '
                       'the hold, which keeps it out of the settlement file')]
 
@@ -4496,13 +4495,13 @@ class DiaryRow(Answer):
 class DiaryView(Answer):
     """`GET /book/diary`: the book's own schedule as rows."""
     fields = [
-        F('as_of', 'Text', default=REQUIRED,
+        F('as_of', 'Text',
           description="When the diary was built, on the service's clock, while what the record "
                       'answers of each row is as of this read'),
-        F('etag', 'Text', default=REQUIRED,
+        F('etag', 'Text',
           description="The hash of what the schedules are read off: the trades, the book's date "
                       'and currency, and the calendar'),
-        F('result_id', 'Text', default=REQUIRED,
+        F('result_id', 'Text',
           description='The identifier the built diary is filed under'),
         F('rows', 'Table', parts=DiaryRow,
           description='The rows of the trades the asking seat is shown, by due day')]
@@ -4543,64 +4542,64 @@ WORKLIST_ROWS = 200
 class WorkRow(Answer):
     """One row of the worklist: what waits, and the fact that clears it."""
     fields = [
-        F('kind', 'Text', default=REQUIRED,
+        F('kind', 'Text',
           values=['pending', 'payment', 'premium', 'unconfirmed', 'call', 'unmarked', 'rejected'],
           description='What waits: pending, a ticket waiting on a second seat; payment or premium, '
                       'money due and not settled; unconfirmed, a fill nobody has confirmed; call, '
                       'a collateral call; unmarked, a close not yet marked; rejected, a rejected '
                       'trade still standing'),
-        F('what', 'Text', default=REQUIRED, description='What waits, in a sentence'),
-        F('key', 'Text', default=REQUIRED,
+        F('what', 'Text', description='What waits, in a sentence'),
+        F('key', 'Text',
           description="What the fact that clears the row is filed against - a ticket, a payment's "
                       'settlement address, a fill, an agreement or a day - blank on a payment with '
                       'no settlement address'),
-        F('lsn', 'Integer', default=REQUIRED,
+        F('lsn', 'Integer',
           description="The record's position of what the row is about - the fill, the marks or "
                       'the close - blank on a payment'),
-        F('since', 'Text', default=REQUIRED,
+        F('since', 'Text',
           description='Since when it waits: the booking on a ticket or fill, the due day on a '
                       'payment, the marked day on a call, the day of the close unmarked'),
-        F('client', 'Text', convention=True,
+        F('client', 'Text', default=None,
           description="The counterparty's declared name, else its identifier, on a trade's row"),
-        F('agreement', 'Text', convention=True,
+        F('agreement', 'Text', default=None,
           description='The agreement the trade or payment sits under'),
-        F('booker', 'Text', convention=True,
+        F('booker', 'Text', default=None,
           description='The seat that booked the trade, on a trade\'s row'),
-        F('reference', 'Text', convention=True,
+        F('reference', 'Text', default=None,
           description="The trade's reference, on a trade's row"),
-        F('deal_path', 'Text', convention=True,
+        F('deal_path', 'Text', default=None,
           description="Where the book file holds the trade, on a trade's row, blank where it does "
                       'not'),
-        F('price', 'Float', convention=True,
+        F('price', 'Float', default=None,
           description='The price per unit the fill was booked at, in its currency, on a pending '
                       'ticket, blank on a restrike'),
-        F('currency', 'Text', convention=True,
+        F('currency', 'Text', default=None,
           description="The currency of the row's price or amount"),
-        F('amount', 'Float', convention=True,
+        F('amount', 'Float', default=None,
           description='On a payment what is still owed of it, positive where the bank receives it; '
                       "on a call what the close of the book's day calls, the collateral held as "
                       'of that day, positive where the bank calls; blank where it is not known'),
-        F('age', 'Integer', convention=True,
+        F('age', 'Integer', default=None,
           description="On a payment, how many days past its due date it is on the book's day"),
-        F('held', 'Container', convention=True, parts=spine.Hold,
+        F('held', 'Container', default=None, parts=spine.Hold,
           description='On a payment the bank pays under an agreement a hold stands on, the hold, '
                       'which keeps it out of the settlement file'),
-        F('tier', 'Text', convention=True,
+        F('tier', 'Text', default=None,
           description='The approval tier a pending ticket fell in'),
-        F('fell_past', 'Table', convention=True,
+        F('fell_past', 'Table', default=None,
           description="One sentence per check an earlier tier failed a pending ticket on, empty "
                       'where it fell in the first and blank where no tier routed it'),
-        F('size', 'Container', convention=True,
+        F('size', 'Container', default=None,
           description='The notional the last cap on a pending ticket\'s route read it at, by '
                       'currency, blank where no tier caps a notional'),
-        F('waits_on', 'Text', convention=True,
+        F('waits_on', 'Text', default=None,
           description='Who a pending ticket waits on, in the words of its tier'),
-        F('may', 'Text', convention=True,
+        F('may', 'Text', default=None,
           description='On a pending ticket, blank where the asking seat may sign it, else why it '
                       'may not'),
-        F('unknown', 'Table', convention=True, parts=spine.Unknown,
+        F('unknown', 'Table', default=None, parts=spine.Unknown,
           description='On a call, what the call cannot know'),
-        F('settles_as', 'Table', convention=True,
+        F('settles_as', 'Table', default=None,
           description='On a call, the kinds of movement the call may be settled as')]
 
 
@@ -4608,11 +4607,11 @@ class WorklistView(Answer):
     """`GET /book/worklist`: seven lists of what waits on the seat asking, each read off what
     stands."""
     fields = [
-        F('date', 'Date', default=REQUIRED, description="The book's date the lists are read on"),
-        F('seat', 'Text', default=REQUIRED,
+        F('date', 'Date', description="The book's date the lists are read on"),
+        F('seat', 'Text',
           description='The seat the lists are read for, blank where none was named and they are '
                       'what waits on anyone'),
-        F('counts', 'Container', default=REQUIRED,
+        F('counts', 'Container',
           description='How many rows each list holds before it is cut to its newest 200'),
         F('pending', 'Table', parts=WorkRow,
           description='Tickets waiting on a second seat that the asking seat may sign'),
@@ -4816,21 +4815,21 @@ def acts():
 class SeatView(Answer):
     """`GET /book/seat`: what the seat asking may do, and at which nodes."""
     fields = [
-        F('seat', 'Text', default=REQUIRED,
+        F('seat', 'Text',
           description="The seat this request's acts are filed under"),
-        F('verbs', 'Container', default=REQUIRED,
+        F('verbs', 'Container',
           description='For each grant a capabilities document names, the nodes of the book the '
                       'seat holds it at, each reaching every node under it, blank where nothing '
                       'narrows it and empty where it holds it nowhere'),
-        F('demands', 'Container', default=REQUIRED,
+        F('demands', 'Container',
           description='Each act the record files and the grant it demands under the capabilities '
                       'document in force'),
-        F('firm', 'Table', default=REQUIRED,
+        F('firm', 'Table',
           description='The acts the record judges at the firm whatever node performs them'),
-        F('may', 'Container', default=REQUIRED,
+        F('may', 'Container',
           description='For each act, run and market write at each node, blank where the seat may '
                       'perform it there and else what it may not do there and who may'),
-        F('sees', 'Table', default=REQUIRED,
+        F('sees', 'Table',
           description="The nodes whose positions the seat is shown, blank where it is shown the "
                       'whole book')]
 
@@ -4958,10 +4957,10 @@ class CloseVerdict(Answer):
     """`GET /book/close/check`: whether a close on a day is legal, the diary rows it waits on and
     the money due by it that is not settled (`close_verdict`)."""
     fields = [
-        F('date', 'Date', default=REQUIRED, description='The day a close is asked about'),
-        F('legal', 'Bool', default=REQUIRED,
+        F('date', 'Date', description='The day a close is asked about'),
+        F('legal', 'Bool',
           description='True where nothing is outstanding and a close may be declared on the day'),
-        F('due', 'Integer', default=REQUIRED,
+        F('due', 'Integer',
           description='How many diary rows of any kind and state fall due on or before the day'),
         F('outstanding', 'Table', parts=DiaryRow,
           description='The diary rows the close waits on: an unreadable deal on every day, a '
@@ -5020,30 +5019,30 @@ def book_close(request: dict):
 class SettlementFile(Answer):
     """`POST /book/settlements`: the payments and premiums one day's settlement file instructs."""
     fields = [
-        F('values_hash', 'Text', default=REQUIRED,
+        F('values_hash', 'Text',
           description='The hash of the market values the file was struck on, the board standing '
                       'on the market the desk designates for the export'),
-        F('due_before', 'Date', default=REQUIRED,
+        F('due_before', 'Date',
           description='The day the file is struck for, every row it instructs due on or before it'),
-        F('totals', 'Container', default=REQUIRED,
+        F('totals', 'Container',
           description='What the rows instruct summed in each currency, positive where the bank '
                       'receives net'),
-        F('rows', 'Table', default=REQUIRED, parts=spine.SettlementRow,
+        F('rows', 'Table', parts=spine.SettlementRow,
           description='Every payment and premium due by the day that is not settled and not held, '
                       'each at what it still owes'),
-        F('held', 'Table', default=REQUIRED, parts=spine.SettlementRow,
+        F('held', 'Table', parts=spine.SettlementRow,
           description='Every payment and premium due by the day that the bank pays under an '
                       'agreement a hold stands on, each with its hold, which the file does not '
                       'instruct and no total counts'),
-        F('count', 'Integer', default=REQUIRED, description='How many rows the file instructs'),
+        F('count', 'Integer', description='How many rows the file instructs'),
         F('market', 'Container',
           description='The market name the file was resolved under and where that name stands',
           parts=[
-              F('name', 'Text', default=REQUIRED,
+              F('name', 'Text',
                 description='The market name the desk designates for the settlement export'),
-              F('values_hash', 'Text', default=REQUIRED,
+              F('values_hash', 'Text',
                 description='The hash of the market values the name stands on'),
-              F('lsn', 'Integer', default=REQUIRED,
+              F('lsn', 'Integer',
                 description="The record's position of the declaration or close the name stands "
                             'on')])]
 
@@ -5666,48 +5665,48 @@ class CreditLimit(Answer):
     """One credit limit line (`limit_usage`): the limit a legal entity is held to, against the
     peak exposure of every netting set drawn on it."""
     fields = [
-        F('entity', 'Text', default=REQUIRED,
+        F('entity', 'Text',
           description='The legal entity the limit is declared for, by the identifier the record '
                       'knows it by'),
-        F('name', 'Text', default=REQUIRED,
+        F('name', 'Text',
           description="The entity's declared name, blank where the record holds no declaration of "
                       'the entity'),
         F('limit', 'Container', description='The limit as the record declares it', parts=[
-            F('amount', 'Float', default=REQUIRED,
+            F('amount', 'Float',
               description="The most exposure the entity's netting sets may draw, a positive amount "
                           "in the limit's currency"),
-            F('currency', 'Text', default=REQUIRED,
+            F('currency', 'Text',
               description='The currency the limit is stated in')]),
-        F('clients', 'Table', default=REQUIRED,
+        F('clients', 'Table',
           description='The entity and every entity declared under it, whose netting sets all '
                       'draw on this limit'),
-        F('sets', 'Integer', default=REQUIRED,
+        F('sets', 'Integer',
           description="How many of the netting sets drawing on the limit have a last run whose "
                       'peak is counted in the usage'),
-        F('unrun', 'Integer', default=REQUIRED,
+        F('unrun', 'Integer',
           description='How many of the netting sets drawing on the limit are left out of the '
                       'usage, having no completed run or a last peak that is not a number'),
-        F('stale', 'Integer', default=REQUIRED,
+        F('stale', 'Integer',
           description='How many of the netting sets counted in the usage were last run on a book '
                       'that has moved since, each counted at the peak of that run'),
-        F('usage', 'Float', default=REQUIRED,
+        F('usage', 'Float',
           description="The sum of each drawing set's peak potential future exposure at the "
                       'highest percentile its last run reports, a negative peak counting as '
                       "nought, in the limit's currency, blank where no peak is counted or the "
                       'peaks are in other currencies or at different percentiles'),
-        F('headroom', 'Float', default=REQUIRED,
+        F('headroom', 'Float',
           description='The limit less the usage, negative where the limit is breached, blank '
                       'while any drawing set is unrun or stale or the usage is not known'),
-        F('breached', 'Bool', default=REQUIRED,
+        F('breached', 'Bool',
           description='True where the usage exceeds the limit, blank where the usage is not known'),
-        F('not_comparable', 'Text', default=REQUIRED,
+        F('not_comparable', 'Text',
           description="Why no usage is stated where a set's exposure is reported in another "
                       "currency than the limit's or at another percentile than another set's, "
                       'blank where they are comparable'),
-        F('usage_without', 'Float', convention=True,
+        F('usage_without', 'Float', default=None,
           description="On a credit charge, the usage without the trade asked about, in the "
                       "limit's currency, blank where it is not known"),
-        F('breached_without', 'Bool', convention=True,
+        F('breached_without', 'Bool', default=None,
           description='On a credit charge, whether the usage without the trade asked about '
                       'exceeds the limit, blank where it is not known')]
 
@@ -5800,121 +5799,121 @@ class XvaRow(Answer):
     """One netting set's row of the XVA view (`projection_entry`): what the book says the set is
     now, beside what its last run said about it."""
     fields = [
-        F('reference', 'Text', default=REQUIRED,
+        F('reference', 'Text',
           description="The netting set's reference in the book"),
-        F('deal_path', 'Text', default=REQUIRED,
+        F('deal_path', 'Text',
           description='Where the set sits in the book file, as a path of positions such as 0/2, '
                       'blank on a row whose set has left the book'),
-        F('counterparty', 'Text', default=REQUIRED,
+        F('counterparty', 'Text',
           description="The legal entity the set's credit support terms name as its counterparty, "
                       'whose survival curve its credit charge is priced on, blank where they name '
                       'none'),
-        F('collateralized', 'Bool', default=REQUIRED,
+        F('collateralized', 'Bool',
           description="True where the set's terms collateralise it, so a run nets its exposure "
                       'against the collateral it holds'),
-        F('note', 'Text', default=REQUIRED,
+        F('note', 'Text',
           description='Why the row stands with no set in the book - the set has left it and the '
                       "row keeps its last run's numbers - blank on every other row"),
         F('held', 'Container',
           description="What the set's terms in the book file say the bank holds as collateral, "
                       'blank where they collateralise nothing or the set has left the book',
           parts=[
-              F('currency', 'Text', default=REQUIRED,
+              F('currency', 'Text',
                 description='The currency the terms keep the collateral balance in'),
-              F('balance', 'Float', default=REQUIRED,
+              F('balance', 'Float',
                 description='The opening collateral balance the terms state, positive where the '
                             'bank holds collateral and negative where it has posted, in that '
                             'currency')]),
-        F('lacks', 'Table', default=REQUIRED,
+        F('lacks', 'Table',
           description="The price factors the set's terms name that the book's market holds no "
                       "block for, blank where the set has left the book or the book's calculation "
                       'would not work them out'),
-        F('cva', 'Float', default=REQUIRED,
+        F('cva', 'Float',
           description="The credit valuation adjustment of the set's last run, the expected loss on "
                       "the counterparty's default as a positive cost to the bank, in the row's "
                       "currency as of the run's day, blank unless the set's last run completed"),
-        F('fva', 'Float', default=REQUIRED,
+        F('fva', 'Float',
           description="The funding valuation adjustment of the set's last run, funding cost less "
                       "funding benefit so that a positive number is a net cost to the bank, in the "
                       "row's currency, nought where the calculation states no funding curve"),
-        F('peaks', 'Container', default=REQUIRED,
+        F('peaks', 'Container',
           description='The largest expected positive exposure (EE) and the largest potential '
                       'future exposure at each percentile the last run reports (PFE 95 at the '
                       "95th) over its dates, each with its value in the row's currency and the "
                       'day it first falls on, blank until the set has a completed run'),
-        F('after_collateral', 'Float', default=REQUIRED,
+        F('after_collateral', 'Float',
           description="The expected positive exposure on the run's first day, the set's value to "
                       'the bank net of the collateral it holds and nought where the bank owes the '
                       "client, in the row's currency, blank where the set has no completed run"),
-        F('currency', 'Text', default=REQUIRED,
+        F('currency', 'Text',
           description="The report currency of the row's run, which every amount on the row is "
                       'stated in'),
-        F('as_of', 'Text', default=REQUIRED,
+        F('as_of', 'Text',
           description="When the row's run was filed, on the service's clock, which is neither the "
                       'time of this read nor the day the run priced'),
-        F('result_id', 'Text', default=REQUIRED,
+        F('result_id', 'Text',
           description="The identifier the row's run is filed under among the desk's results"),
-        F('plan_hash', 'Text', default=REQUIRED,
+        F('plan_hash', 'Text',
           description='The hash of the job the run priced, which a replay builds again'),
-        F('values_hash', 'Text', default=REQUIRED,
+        F('values_hash', 'Text',
           description='The hash of the market values the run priced on'),
-        F('seed', 'Integer', default=REQUIRED,
+        F('seed', 'Integer',
           description="The random seed the run's calculation states, blank where it states none"),
-        F('quasi_seed', 'Integer', default=REQUIRED,
+        F('quasi_seed', 'Integer',
           description="The scramble seed of the run's quasi-random draw"),
-        F('error', 'Text', default=REQUIRED,
+        F('error', 'Text',
           description="The engine's own words for why the last run failed, blank unless it failed"),
         F('missing', 'Container',
           description='The price factor the last run failed for want of, and who supplies it, '
                       'blank where it failed for another reason or did not fail',
           parts=[
-              F('factor', 'Text', default=REQUIRED,
+              F('factor', 'Text',
                 description='The price factor the run could not find in the market'),
-              F('status', 'Text', default=REQUIRED, values=['missing'],
+              F('status', 'Text', values=['missing'],
                 description="The factor's state in the market, which is missing"),
               F('supply', 'Container',
                 description="The entry of the desk's ticker vocabulary that would supply the "
                             'factor, blank where none would',
                 parts=[
-                    F('block', 'Text', default=REQUIRED, values=['rates', 'fx_spot', 'fx_vol'],
+                    F('block', 'Text', values=['rates', 'fx_spot', 'fx_vol'],
                       description='The part of the vocabulary the entry sits in: rates for a '
                                   'curve, FX spot for an exchange rate, FX vol for a volatility '
                                   'surface'),
-                    F('key', 'Text', default=REQUIRED,
+                    F('key', 'Text',
                       description="The entry's name, a curve's or a currency pair's"),
-                    F('securities', 'Integer', default=REQUIRED,
+                    F('securities', 'Integer',
                       description='How many securities the entry names'),
-                    F('verified', 'Integer', default=REQUIRED,
+                    F('verified', 'Integer',
                       description='How many of those securities the security map holds as '
                                   'verified against a terminal'),
-                    F('conventions', 'Bool', convention=True,
+                    F('conventions', 'Bool', default=None,
                       description="Whether a curve's entry declares the curve's conventions, "
                                   'stated on a rates entry alone')]),
-              F('note', 'Text', default=REQUIRED,
+              F('note', 'Text',
                 description='Who supplies the factor, in a sentence')]),
-        F('status', 'Text', default=REQUIRED, values=['done', 'failed', 'never run'],
+        F('status', 'Text', values=['done', 'failed', 'never run'],
           description="Where the set's last run stands: done, its numbers stand; failed, the "
                       "engine's words say why; never run, no run of the set has been filed"),
-        F('moved', 'Text', default=REQUIRED,
+        F('moved', 'Text',
           description="Why the row's numbers are not the book as it stands - run on another day, "
                       'or the book has moved since - blank where the run priced the book as it '
                       'stands or never ran'),
         F('recalc', 'Container',
           description='A recalculation of the set still queued or running, blank where none is',
           parts=[
-              F('result_id', 'Text', default=REQUIRED,
+              F('result_id', 'Text',
                 description='The identifier the recalculation will be filed under'),
-              F('status', 'Text', default=REQUIRED, values=['queued', 'running'],
+              F('status', 'Text', values=['queued', 'running'],
                 description='queued, waiting its turn; running, being priced')]),
         F('overdue', 'Container',
           description="What the set's client owes the bank past its due date on the book's day, "
                       'shown beside the exposure and the limit usage and added to neither, blank '
                       "until the book's diary has been built",
           parts=[
-              F('amounts', 'Container', default=REQUIRED,
+              F('amounts', 'Container',
                 description='The money overdue in each currency, the sum the client still owes '
                             'in it, empty where nothing is'),
-              F('days', 'Integer', default=REQUIRED,
+              F('days', 'Integer',
                 description='How many days past its due date the oldest of that money is, blank '
                             'where nothing is overdue')])]
 
@@ -5922,13 +5921,13 @@ class XvaRow(Answer):
 class Funding(Answer):
     """The funding curves a credit run asked now would price its funding adjustment at."""
     fields = [
-        F('cost', 'Text', default=REQUIRED,
+        F('cost', 'Text',
           description="The curve the next credit run funds its cost at, as the desk's official "
                       'calculation states it now, blank where it states none'),
-        F('benefit', 'Text', default=REQUIRED,
+        F('benefit', 'Text',
           description="The curve the next credit run funds its benefit at, as the desk's official "
                       'calculation states it now, blank where it states none'),
-        F('refused', 'Table', convention=True,
+        F('refused', 'Table', default=None,
           description="Why the record will not read the desk's official calculation, in its "
                       'words, where it refuses it')]
 
@@ -5937,7 +5936,7 @@ class XvaView(Answer):
     """`GET /book/xva`: the last run of each netting set, the funding the next run prices at and
     the credit limits the sets draw on."""
     fields = [
-        F('as_of', 'Text', default=REQUIRED,
+        F('as_of', 'Text',
           description="When this read was answered, on the service's clock, each row saying when "
                       'its own run was filed'),
         F('sets', 'Table', description='One row per netting set, in book order, then each set '
@@ -5947,7 +5946,7 @@ class XvaView(Answer):
         F('limits', 'Table', description='One line per credit limit the record declares, none '
                                           'where it declares none or keeps no record',
           parts=CreditLimit),
-        F('lacks_refused', 'Table', default=REQUIRED,
+        F('lacks_refused', 'Table',
           description="Why the book's calculation would not work out which price factors each "
                       "set's terms lack, in its words, blank where it did")]
 
@@ -5955,11 +5954,11 @@ class XvaView(Answer):
 #: What a credit charge says of one of its numbers: the set's number with the trade, without it
 #: and the first less the second.
 STEPPED = [
-    F('with', 'Float', default=REQUIRED,
+    F('with', 'Float',
       description="The set's number with the trade, in the charge's currency"),
-    F('without', 'Float', default=REQUIRED,
+    F('without', 'Float',
       description="The set's number without the trade, in the charge's currency"),
-    F('increment', 'Float', default=REQUIRED,
+    F('increment', 'Float',
       description='The number with the trade less the number without it, positive where the '
                   'trade adds to it')]
 
@@ -5969,28 +5968,28 @@ class Increment(Answer):
     (`IncrementJob`): what a trade does to the netting set it goes into, both runs on one set of
     paths."""
     fields = [
-        F('netting_set', 'Text', default=REQUIRED,
+        F('netting_set', 'Text',
           description='The netting set the trade goes into'),
-        F('counterparty', 'Text', default=REQUIRED,
+        F('counterparty', 'Text',
           description="The legal entity the set's credit support terms name as its counterparty, "
                       'blank where they name none'),
-        F('currency', 'Text', default=REQUIRED,
+        F('currency', 'Text',
           description='The report currency of the what-if, which every amount of the charge is '
                       'stated in'),
         F('paths', 'Container', description='The simulation both runs drew on', parts=[
-            F('seed', 'Integer', default=REQUIRED, description='The random seed both runs drew'),
-            F('dates', 'Integer', default=REQUIRED,
+            F('seed', 'Integer', description='The random seed both runs drew'),
+            F('dates', 'Integer',
               description='How many simulation dates each run priced on'),
-            F('factors', 'Table', default=REQUIRED,
+            F('factors', 'Table',
               description='The price factors both runs simulated'),
-            F('count', 'Integer', default=REQUIRED, description='How many paths each run priced')]),
+            F('count', 'Integer', description='How many paths each run priced')]),
         F('cva', 'Container', parts=STEPPED,
           description="The set's credit valuation adjustment, a positive cost to the bank, with "
                       'the trade, without it and the increment'),
         F('fva', 'Container', parts=STEPPED,
           description="The set's funding valuation adjustment, a positive net cost to the bank, "
                       'with the trade, without it and the increment'),
-        F('peaks', 'Container', default=REQUIRED,
+        F('peaks', 'Container',
           description="The set's largest expected positive exposure (EE) and largest potential "
                       'future exposure at each percentile the runs report (PFE 95 at the 95th) '
                       "over their dates, each the peak's value and the day it first falls on with "
@@ -6059,19 +6058,19 @@ def stated_holding(terms):
 class XvaProfile(Answer):
     """`GET /book/xva/{reference}/profile`: one netting set's exposure profile, off its row."""
     fields = [
-        F('reference', 'Text', default=REQUIRED, description='The netting set the profile is of'),
-        F('result_id', 'Text', default=REQUIRED, description='The run the profile comes from'),
-        F('as_of', 'Text', default=REQUIRED,
+        F('reference', 'Text', description='The netting set the profile is of'),
+        F('result_id', 'Text', description='The run the profile comes from'),
+        F('as_of', 'Text',
           description="When that run's row was filed, on the service's clock"),
         F('profile', 'Container', description='The exposure on each date the run priced, in the '
                                               "report currency its XVA row names", parts=[
-            F('columns', 'Table', default=REQUIRED,
+            F('columns', 'Table',
               description='The exposure columns: EE the expected positive exposure, ENE the '
                           'expected negative exposure, and PFE with a percentile, such as PFE 95, '
                           "the potential future exposure at that percentile of the set's value"),
-            F('index', 'Table', default=REQUIRED,
+            F('index', 'Table',
               description="The profile's dates, the first being the day the run priced"),
-            F('data', 'Table', default=REQUIRED,
+            F('data', 'Table',
               description='One row per date, one exposure per column')])]
 
 
@@ -8555,39 +8554,39 @@ def quote_stands(pending, read):
 
 #: What a read of the desk's quotes says beside them (`quote_read`).
 QUOTE_READ = [
-    F('as_of', 'Text', default=REQUIRED,
+    F('as_of', 'Text',
       description="When this read was answered, on the service's clock, which where each quote "
                   'stands is measured to'),
-    F('firm_seconds', 'Integer', default=REQUIRED,
+    F('firm_seconds', 'Integer',
       description="How long a quote stays firm under the book's quote policy now, in seconds, "
                   'blank where it declares no window'),
-    F('policy_refused', 'Text', default=REQUIRED,
+    F('policy_refused', 'Text',
       description="Why the book's quote policy will not read, blank where it reads")]
 
 #: Where a quote stands at the read that carried it (`quote_stands`).
 STANDS = [
-    F('stands', 'Text', default=REQUIRED,
+    F('stands', 'Text',
       values=['booked', 'accepted', 'refused', 'firm', 'lapsed', 'quoted'],
       description='Where the quote stands: booked, its trade is in the book; accepted, the client '
                   "took it and no tier admitted the fill; refused, the book's quote policy will "
                   'not read; firm, inside its window; lapsed, past it; quoted, no window is '
                   'declared'),
-    F('firm_until', 'Text', default=REQUIRED,
+    F('firm_until', 'Text',
       description='When the firm window closes, blank where the quote is held, no window is '
                   'declared or it has no stamp')]
 
 #: An acceptance as filed: where the quote landed on the record and the ticket it books.
-ACCEPTED = F('accepted', 'Container', convention=True,
+ACCEPTED = F('accepted', 'Container', default=None,
              description='The acceptance on the record, once one is filed', parts=[
-                 F('lsn', 'Integer', default=REQUIRED,
+                 F('lsn', 'Integer',
                    description="The record's position of the accepted quote"),
-                 F('ticket', 'Text', default=REQUIRED,
+                 F('ticket', 'Text',
                    description='The ticket the booking carries, which an approval signs')])
 
 #: When a quote was given, and by whom.
-QUOTED = [F('quoted_at', 'Text', default=REQUIRED,
+QUOTED = [F('quoted_at', 'Text',
             description="When the quote was given, on the service's clock"),
-          F('quoted_by', 'Text', default=REQUIRED,
+          F('quoted_by', 'Text',
             description='The seat that asked for the quote, blank where none was named')]
 
 
@@ -8596,68 +8595,68 @@ class PendingQuote(Answer):
     fields = [
         F('quote', 'Container', parts=structures.Quote,
           description='The quote as it was given'),
-        F('deal', 'Container', default=REQUIRED,
+        F('deal', 'Container',
           description="The structure as the client's paper, which an acceptance books the mirror "
                       'of'),
-        F('terms', 'Text', default=REQUIRED,
+        F('terms', 'Text',
           description='The hash of what an acceptance books - the trade, its netting set and the '
                       'spot models it adds to the book'),
-        F('request', 'Text', convention=True,
+        F('request', 'Text', default=None,
           description="The client's request as relayed, on a desk keeping a record"),
-        F('portfolio', 'Text', convention=True,
+        F('portfolio', 'Text', default=None,
           description="The node of the book's tree the trade books into, on a desk keeping a "
                       'record'),
-        F('pinned', 'Container', convention=True,
+        F('pinned', 'Container', default=None,
           description='The book plan and market values the quote was struck on, on a desk keeping '
                       'a record'),
         ACCEPTED,
-        F('booked', 'Container', convention=True,
+        F('booked', 'Container', default=None,
           description='Where the trade was booked, once it is', parts=[
-              F('lsn', 'Integer', default=REQUIRED,
+              F('lsn', 'Integer',
                 description="The record's position of the fill, blank on a desk keeping no "
                             'record'),
-              F('deal_path', 'Text', default=REQUIRED,
+              F('deal_path', 'Text',
                 description='Where the book file holds the trade')])] + QUOTED + QUOTE_READ + STANDS
 
 
 class QuoteGiven(Answer):
     """One quote the desk has given, as the list of quotes reads it."""
     fields = [
-        F('quote_id', 'Text', default=REQUIRED,
+        F('quote_id', 'Text',
           description='The identifier the quote is filed under'),
-        F('unreadable', 'Text', convention=True,
+        F('unreadable', 'Text', default=None,
           description="Why the quote's file will not read, beside which nothing else is told"),
-        F('structure', 'Text', convention=True, description='The structure quoted'),
-        F('variation', 'Text', convention=True,
+        F('structure', 'Text', default=None, description='The structure quoted'),
+        F('variation', 'Text', default=None,
           description='Which way the structure is dealt, blank where it is dealt one way'),
-        F('netting_set', 'Text', convention=True,
+        F('netting_set', 'Text', default=None,
           description="The client's netting set the trade books into"),
-        F('net', 'Float', convention=True,
+        F('net', 'Float', default=None,
           description="The quote's net in its currency, as the quote itself states it"),
-        F('currency', 'Text', convention=True, description="The quote's currency"),
-        F('charged_on', 'Text', convention=True,
+        F('currency', 'Text', default=None, description="The quote's currency"),
+        F('charged_on', 'Text', default=None,
           description="The term that carries the desk's charge, or premium where nothing was "
                       'solved and the net is what the client pays'),
-        F('premium', 'Container', convention=True,
+        F('premium', 'Container', default=None,
           description='What the client pays for the structure, as the quote states it',
-          parts=[F('amount', 'Float', default=REQUIRED,
+          parts=[F('amount', 'Float',
                         description='The money the client pays, negative where it is paid'),
-                      F('currency', 'Text', default=REQUIRED,
+                      F('currency', 'Text',
                         description='The currency the premium is paid in')]),
-        F('portfolio', 'Text', convention=True,
+        F('portfolio', 'Text', default=None,
           description="The node of the book's tree the trade books into, blank on a desk keeping "
                       'no record'),
         ACCEPTED,
-        F('booked', 'Container', convention=True,
+        F('booked', 'Container', default=None,
           description='Where the trade was booked, blank where it is not', parts=[
-              F('lsn', 'Integer', default=REQUIRED,
+              F('lsn', 'Integer',
                 description="The record's position of the fill, blank on a desk keeping no "
                             'record'),
-              F('deal_path', 'Text', default=REQUIRED,
+              F('deal_path', 'Text',
                 description='Where the book file holds the trade'),
-              F('reference', 'Text', convention=True,
+              F('reference', 'Text', default=None,
                 description="The booked trade's reference")])] + [
-        F(f.key, f.type, convention=True, values=f.values, description=f.description)
+        F(f.key, f.type, default=None, values=f.values, description=f.description)
         for f in QUOTED + STANDS]
 
 
@@ -9314,10 +9313,8 @@ def mount_ui(application, directory, at='/ui'):
 
 
 #: What each answer a reader is shown carries, emitted once every answer this module and those it
-#: imports declare stands - the section of `mapping` a front end reads an answer's keys from,
-#: judged as every other store is.
+#: imports declare stands - the section of `mapping` a front end reads an answer's keys from.
 mapping['Answer'] = {'types': emit_answers(Answer)}
-refuse_undeclared({'Answer': mapping['Answer']})
 
 
 def main():

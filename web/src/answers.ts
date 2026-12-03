@@ -5,7 +5,7 @@ export type ActivityPage = {
   /** The position the next page is asked from, the last line's, or the record's latest where the page has none */
   lsn: number | null;
   /** The events of the page, oldest first */
-  rows?: ActivityRow[] | null;
+  rows: ActivityRow[] | null;
 };
 
 export type ActivityRow = {
@@ -64,9 +64,9 @@ export type Agreement = {
 
 export type AgreementsView = {
   /** Every agreement the record declares, as its latest declaration states it */
-  agreements?: Agreement[] | null;
+  agreements: Agreement[] | null;
   /** What a netting set's terms carry that is settlement and never paper, which a declaration of the terms leaves out */
-  settlement_state?: {
+  settlement_state: {
     /** The netting set's fields that are settlement state */
     fields: unknown[] | null;
     /** The columns of the set's collateral tables that are settlement state */
@@ -112,9 +112,9 @@ export type Break = {
 
 export type CashView = {
   /** Every movement standing whose value date is on or before the day asked, of the books the asking seat is shown */
-  movements?: Movement[] | null;
+  movements: Movement[] | null;
   /** What those movements sum to per kind, subject and asset */
-  balances?: Balance[] | null;
+  balances: Balance[] | null;
   /** The day the movements are read to, blank where every one is read */
   date: string | null;
 };
@@ -127,9 +127,9 @@ export type CloseVerdict = {
   /** How many diary rows of any kind and state fall due on or before the day */
   due: number | null;
   /** The diary rows the close waits on: an unreadable deal on every day, a fixing due with no print from a declared source, and an expiry due whose choice nobody has elected */
-  outstanding?: DiaryRow[] | null;
+  outstanding: DiaryRow[] | null;
   /** Every payment and premium due by the day that is not settled, each with what is outstanding and its age, which holds no close and which the close carries until the money moves */
-  unsettled?: DiaryRow[] | null;
+  unsettled: DiaryRow[] | null;
 };
 
 export type CollateralCall = {
@@ -158,7 +158,7 @@ export type CollateralCall = {
   /** The minimum transfer the terms state for the side the call falls on, as they state it */
   minimum_transfer: number | null;
   /** What the call cannot know - a mark, a spot, the currency - beside which the worked figures read blank */
-  unknown?: Unknown[] | null;
+  unknown: Unknown[] | null;
 };
 
 export type CollateralView = {
@@ -169,7 +169,7 @@ export type CollateralView = {
   /** The record's position the movements and agreements were read at */
   lsn: number | null;
   /** One call per collateralised agreement the asking seat is shown */
-  calls?: CollateralCall[] | null;
+  calls: CollateralCall[] | null;
 };
 
 export type CreditLimit = {
@@ -178,7 +178,7 @@ export type CreditLimit = {
   /** The entity's declared name, blank where the record holds no declaration of the entity */
   name: string | null;
   /** The limit as the record declares it */
-  limit?: {
+  limit: {
     /** The most exposure the entity's netting sets may draw, a positive amount in the limit's currency */
     amount: number | null;
     /** The currency the limit is stated in */
@@ -283,12 +283,12 @@ export type DiaryView = {
   /** The identifier the built diary is filed under */
   result_id: string | null;
   /** The rows of the trades the asking seat is shown, by due day */
-  rows?: DiaryRow[] | null;
+  rows: DiaryRow[] | null;
 };
 
 export type EntitiesView = {
   /** Every legal entity the record declares, as its latest declaration states it */
-  entities?: Entity[] | null;
+  entities: Entity[] | null;
 };
 
 export type Entity = {
@@ -318,9 +318,9 @@ export type Explain = {
   /** Reserves, which the explain does not work out and shows blank */
   reserves: number | null;
   /** Each risk factor that moved and that the held positions are sensitive to, largest part first */
-  factors?: FactorMove[] | null;
+  factors: FactorMove[] | null;
   /** Each number of the explain nobody can know */
-  unknown?: Unknown[] | null;
+  unknown: Unknown[] | null;
   /** Why some quote blocks were read on their factors rather than their quotes, blank where none was */
   note: string | null;
 };
@@ -385,7 +385,7 @@ export type Increment = {
   /** The report currency of the what-if, which every amount of the charge is stated in */
   currency: string | null;
   /** The simulation both runs drew on */
-  paths?: {
+  paths: {
     /** The random seed both runs drew */
     seed: number | null;
     /** How many simulation dates each run priced on */
@@ -396,7 +396,7 @@ export type Increment = {
     count: number | null;
   } | null;
   /** The set's credit valuation adjustment, a positive cost to the bank, with the trade, without it and the increment */
-  cva?: {
+  cva: {
     /** The set's number with the trade, in the charge's currency */
     with: number | null;
     /** The set's number without the trade, in the charge's currency */
@@ -405,7 +405,7 @@ export type Increment = {
     increment: number | null;
   } | null;
   /** The set's funding valuation adjustment, a positive net cost to the bank, with the trade, without it and the increment */
-  fva?: {
+  fva: {
     /** The set's number with the trade, in the charge's currency */
     with: number | null;
     /** The set's number without the trade, in the charge's currency */
@@ -416,7 +416,7 @@ export type Increment = {
   /** The set's largest expected positive exposure (EE) and largest potential future exposure at each percentile the runs report (PFE 95 at the 95th) over their dates, each the peak's value and the day it first falls on with the trade and without it, beside the increment between the two values */
   peaks: Record<string, unknown> | null;
   /** Each credit limit the set draws on, its usage read with the trade, absent where no limit covers the counterparty */
-  limits?: CreditLimit[] | null;
+  limits: CreditLimit[] | null;
 };
 
 export type MarkedDay = {
@@ -430,7 +430,7 @@ export type MarkedDays = {
   /** The market the desk designates for the P&L, whose closes the marks value the book on */
   market: string | null;
   /** Every marked day, oldest first */
-  days?: MarkedDay[] | null;
+  days: MarkedDay[] | null;
 };
 
 export type Moved = {
@@ -469,7 +469,7 @@ export type Movement = {
 
 export type PendingQuote = {
   /** The quote as it was given */
-  quote?: Quote | null;
+  quote: Quote | null;
   /** The structure as the client's paper, which an acceptance books the mirror of */
   deal: Record<string, unknown> | null;
   /** The hash of what an acceptance books - the trade, its netting set and the spot models it adds to the book */
@@ -574,11 +574,11 @@ export type PnlView = {
   /** The reporting currency of the start's marks, which every figure is stated in */
   currency: string | null;
   /** The marks the window starts on */
-  start?: PnlMarks | null;
+  start: PnlMarks | null;
   /** The marks the window ends on, or the book as it stands */
-  end?: PnlMarks | null;
+  end: PnlMarks | null;
   /** What the read is narrowed to */
-  scope?: {
+  scope: {
     /** The node of the book's tree read, the whole book where none was asked */
     portfolio: string | null;
     /** The agreement read, blank where none was asked */
@@ -589,9 +589,9 @@ export type PnlView = {
     sight: Record<string, unknown> | null;
   } | null;
   /** One row per position in the scope that was held, traded or moved money in the window */
-  rows?: PnlRow[] | null;
+  rows: PnlRow[] | null;
   /** Each figure summed over the rows, blank where any row's is not known */
-  total?: {
+  total: {
     /** The position's value to the bank at the start's close, its quantity times its unit mark less what the unit paid that day, an asset positive */
     value_start: number | null;
     /** The position's value to the bank at the end's close, its quantity times its unit mark less what the unit paid that day, an asset positive */
@@ -616,9 +616,9 @@ export type PnlView = {
   /** True where every figure but the new-deal split is known and nothing is unknown */
   complete: boolean | null;
   /** Each number nobody can know, named rather than read as zero */
-  unknown?: Unknown[] | null;
+  unknown: Unknown[] | null;
   /** Each settlement that moved another amount than the payment it settles determines, which the P&L books as determined */
-  breaks?: Break[] | null;
+  breaks: Break[] | null;
   /** How the realised part is read, at average cost */
   realised_method: "average cost" | null;
   /** Why the positions held at the start made what they made, where it is asked */
@@ -647,7 +647,7 @@ export type Position = {
   /** The record's position of the last fill or restrike that moved it */
   last_lsn: number | null;
   /** The fill that booked the position first, carried through every restrike */
-  booked?: {
+  booked: {
     /** The record's position of that fill */
     lsn: number | null;
     /** The seat that filed it */
@@ -656,7 +656,7 @@ export type Position = {
     at: string | null;
   } | null;
   /** One entry per clip, under the ticket that last booked it */
-  tickets?: Ticket[] | null;
+  tickets: Ticket[] | null;
   /** Where the position's tickets stand, the first of rejected, pending, approved and unticketed any of them reads, which is workflow and moves no number: a pending trade prices all the same */
   status: "unticketed" | "approved" | "rejected" | "pending" | null;
   /** The quantity of the clips whose tickets are pending, in units of the terms as written */
@@ -692,7 +692,7 @@ export type PositionMark = {
 
 export type PositionsView = {
   /** Every position standing as the record now stands that the asking seat is shown, an expired one until its last payment */
-  positions?: Position[] | null;
+  positions: Position[] | null;
 };
 
 export type Quote = {
@@ -709,7 +709,7 @@ export type Quote = {
   /** The client's netting set the trade books into, blank where it books at the book's root */
   netting_set: string | null;
   /** One entry per leg */
-  legs?: QuotedLeg[] | null;
+  legs: QuotedLeg[] | null;
   /** The legs' premiums summed, the client's paper at mid, which is what the trade marks at once booked */
   net_mid: number | null;
   /** The mid plus the edge, with the sales margin where the charge is carried on the premium, so on a premium-charged structure what the client pays and on a solved one a figure no cash equals */
@@ -717,7 +717,7 @@ export type Quote = {
   /** The term that carries the desk's charge - a strike, a barrier, a width or a tier - or premium where nothing was solved */
   charged_on: string | null;
   /** What the client pays for the structure, which an acceptance books the bank's side at minus, per unit */
-  premium?: {
+  premium: {
     /** The money the client pays, positive where the client pays and negative where it is paid: the premium the ticket states where a term was solved to it, nought where a leg was solved to fund the rest, else the net */
     amount: number | null;
     /** The currency the premium is paid in, the ticket's notional currency where the ticket states the premium, else the quote's */
@@ -851,7 +851,7 @@ export type QuotesView = {
   /** Why the book's quote policy will not read, blank where it reads */
   policy_refused: string | null;
   /** Every quote given, newest first */
-  quotes?: QuoteGiven[] | null;
+  quotes: QuoteGiven[] | null;
 };
 
 export type ResultJob = {
@@ -871,15 +871,15 @@ export type RiskView = {
   /** The book's value to the bank, the sum of the top-level nodes' values */
   mtm: number | null;
   /** One row per top-level node of the book, each netting set and structure once with its net value */
-  per_deal?: DealMark[] | null;
+  per_deal: DealMark[] | null;
   /** Each trade a top-level netting set holds, already inside its set's value and never to be added to it */
-  in_sets?: DealMark[] | null;
+  in_sets: DealMark[] | null;
   /** Each position the asking seat is shown on a priced node, none where no record is kept */
-  per_position?: PositionMark[] | null;
+  per_position: PositionMark[] | null;
   /** The book's first-order sensitivity to each point of each price factor */
-  greeks?: FactorRisk[] | null;
+  greeks: FactorRisk[] | null;
   /** The book's first-order sensitivity to each market quote its factors are built from */
-  quotes?: QuoteRisk[] | null;
+  quotes: QuoteRisk[] | null;
   /** The price factors the quotes stand for, whose sensitivities are among the greeks too and are never added to the quotes' sensitivities */
   quoted: unknown[] | null;
   /** Why some quote blocks were read on their factors rather than their quotes, blank where every block reached the risk */
@@ -915,7 +915,7 @@ export type SettlementFile = {
   /** How many rows the file instructs */
   count: number | null;
   /** The market name the file was resolved under and where that name stands */
-  market?: {
+  market: {
     /** The market name the desk designates for the settlement export */
     name: string | null;
     /** The hash of the market values the name stands on */
@@ -1039,19 +1039,19 @@ export type WorklistView = {
   /** How many rows each list holds before it is cut to its newest 200 */
   counts: Record<string, unknown> | null;
   /** Tickets waiting on a second seat that the asking seat may sign */
-  pending?: WorkRow[] | null;
+  pending: WorkRow[] | null;
   /** Payments and premiums due by the book's date with no settlement filed */
-  payments?: WorkRow[] | null;
+  payments: WorkRow[] | null;
   /** Fills nobody has confirmed */
-  unconfirmed?: WorkRow[] | null;
+  unconfirmed: WorkRow[] | null;
   /** Collateral calls on the book's day's marks, and calls nobody can work out */
-  calls?: WorkRow[] | null;
+  calls: WorkRow[] | null;
   /** Closes declared on the designated market that no marks stand on */
-  unmarked?: WorkRow[] | null;
+  unmarked: WorkRow[] | null;
   /** Rejected trades still standing */
-  rejected?: WorkRow[] | null;
+  rejected: WorkRow[] | null;
   /** Tickets the asking seat is shown waiting on another seat, each saying why it may not sign */
-  elsewhere?: WorkRow[] | null;
+  elsewhere: WorkRow[] | null;
 };
 
 export type XvaProfile = {
@@ -1062,7 +1062,7 @@ export type XvaProfile = {
   /** When that run's row was filed, on the service's clock */
   as_of: string | null;
   /** The exposure on each date the run priced, in the report currency its XVA row names */
-  profile?: {
+  profile: {
     /** The exposure columns: EE the expected positive exposure, ENE the expected negative exposure, and PFE with a percentile, such as PFE 95, the potential future exposure at that percentile of the set's value */
     columns: unknown[] | null;
     /** The profile's dates, the first being the day the run priced */
@@ -1084,7 +1084,7 @@ export type XvaRow = {
   /** Why the row stands with no set in the book - the set has left it and the row keeps its last run's numbers - blank on every other row */
   note: string | null;
   /** What the set's terms in the book file say the bank holds as collateral, blank where they collateralise nothing or the set has left the book */
-  held?: {
+  held: {
     /** The currency the terms keep the collateral balance in */
     currency: string | null;
     /** The opening collateral balance the terms state, positive where the bank holds collateral and negative where it has posted, in that currency */
@@ -1117,13 +1117,13 @@ export type XvaRow = {
   /** The engine's own words for why the last run failed, blank unless it failed */
   error: string | null;
   /** The price factor the last run failed for want of, and who supplies it, blank where it failed for another reason or did not fail */
-  missing?: {
+  missing: {
     /** The price factor the run could not find in the market */
     factor: string | null;
     /** The factor's state in the market, which is missing */
     status: "missing" | null;
     /** The entry of the desk's ticker vocabulary that would supply the factor, blank where none would */
-    supply?: {
+    supply: {
       /** The part of the vocabulary the entry sits in: rates for a curve, FX spot for an exchange rate, FX vol for a volatility surface */
       block: "rates" | "fx_spot" | "fx_vol" | null;
       /** The entry's name, a curve's or a currency pair's */
@@ -1143,14 +1143,14 @@ export type XvaRow = {
   /** Why the row's numbers are not the book as it stands - run on another day, or the book has moved since - blank where the run priced the book as it stands or never ran */
   moved: string | null;
   /** A recalculation of the set still queued or running, blank where none is */
-  recalc?: {
+  recalc: {
     /** The identifier the recalculation will be filed under */
     result_id: string | null;
     /** queued, waiting its turn; running, being priced */
     status: "queued" | "running" | null;
   } | null;
   /** What the set's client owes the bank past its due date on the book's day, shown beside the exposure and the limit usage and added to neither, blank until the book's diary has been built */
-  overdue?: {
+  overdue: {
     /** The money overdue in each currency, the sum the client still owes in it, empty where nothing is */
     amounts: Record<string, unknown> | null;
     /** How many days past its due date the oldest of that money is, blank where nothing is overdue */
@@ -1162,11 +1162,11 @@ export type XvaView = {
   /** When this read was answered, on the service's clock, each row saying when its own run was filed */
   as_of: string | null;
   /** One row per netting set, in book order, then each set that has left the book */
-  sets?: XvaRow[] | null;
+  sets: XvaRow[] | null;
   /** The funding curves a recalculation asked now would price at */
-  funding?: Funding | null;
+  funding: Funding | null;
   /** One line per credit limit the record declares, none where it declares none or keeps no record */
-  limits?: CreditLimit[] | null;
+  limits: CreditLimit[] | null;
   /** Why the book's calculation would not work out which price factors each set's terms lack, in its words, blank where it did */
   lacks_refused: unknown[] | null;
 };

@@ -375,7 +375,7 @@ def test_validate_names_a_blank_delivery_date_on_each_fx_option_paid_on_it(name)
     left out or written blank, on each FX option type paying on it, and says nothing of it on a strip
     settling on its own schedule, which declares it and never reads it.
 
-    Killing mutation: the declaration a convention again (`default=''`, `convention=True`), every
+    Killing mutation: the declaration a convention again (`default=''` for its `shown=''`), every
     blank passed over.
     """
     for unstated in (blank(dict(DELIVERING, **STRIPS)[name]), dict(dict(DELIVERING, **STRIPS)[name], Delivery_Date='')):

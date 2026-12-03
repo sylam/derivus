@@ -668,7 +668,8 @@ def test_the_schema_tools_are_the_declarations():
     assert factor['processes'], 'a curve with no process menu'
     row = mcp_server.describe_answer('XvaRow')
     assert row['fields'] == derivus.schema.mapping['Answer']['types']['XvaRow']
-    assert 'cva' in row['always'] and 'missing' not in row['always']
+    assert 'cva' in row['always']
+    assert 'usage_without' not in mcp_server.describe_answer('CreditLimit')['always']
     with pytest.raises(ToolError, match='is not an answer - one of: .*XvaRow'):
         mcp_server.describe_answer('cva')
     assert mcp_server.job_skeleton()['Calc']['Calculation']['Object'] == 'BaseValuation'
@@ -1639,19 +1640,17 @@ def test_a_rejected_booking_is_an_answer_that_wrote_nothing(book):
 
 
 def test_the_store_names_what_must_be_stated(book):
-    """WHAT A HOST ASKS is what must be STATED, so `required` is the terms - the fields whose
-    declared default is a blank panel's value - and `convention` marks every field whose default IS
-    what leaving it out means. A model booking the `required` list alone books a live swap.
+    """WHAT A HOST ASKS is what must be STATED, so `required` is the terms - the fields declaring no
+    default, their `value` a blank panel's - and every other field's `value` IS what leaving it out
+    means. A model booking the `required` list alone books a live swap.
 
-    KILLING MUTATION: `required` published as `default is REQUIRED` alone, which is what it was.
+    KILLING MUTATION: `required` published only where a field declares no value a blank panel shows.
     `SwapInterestDeal` then lists NOTHING - not its currency, not its dates, not its rate - and a
     model reading the store books an empty block that prices at whatever the panel would show.
     """
     swap = mcp_server.describe_instrument_type('SwapInterestDeal')
     assert sorted(swap['required']) == ['Currency', 'Discount_Rate', 'Effective_Date', 'Interest_Rate',
                                         'Maturity_Date', 'Object', 'Pay_Rate_Type', 'Principal', 'Swap_Rate']
-    assert swap['fields']['Pay_Timing']['convention'] is True
-    assert 'convention' not in swap['fields']['Swap_Rate']
     assert 'required' not in swap['fields']['Pay_Timing']
 
     terms = {'Object': 'SwapInterestDeal', 'Reference': 'SW1', 'Currency': 'ZAR',

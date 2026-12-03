@@ -6,13 +6,13 @@ schema-only: a pricer reading an unauthored field BY NAME raised `KeyError` insi
 nothing. The seam is `schema.DealFields`, which `Deal.__init__` wraps the authored block in: a read
 by name falls through to `schema.deal_defaults`, and nothing else does.
 
-WHICH DEFAULTS COMPLETE IS ON THE DECLARATION. `convention=True` says the declared value IS what
-omission means - `Pay_Timing: End`, a null calendar - and those complete.
-Every other default is a PLACEHOLDER: what a blank panel shows and nobody means by leaving it out.
+WHICH DEFAULTS COMPLETE IS ON THE DECLARATION. `default=` says the declared value IS what
+omission means - `Pay_Timing: End`, a null calendar - a CONVENTION, and those complete.
+`shown=` declares a PLACEHOLDER: what a blank panel shows and nobody means by leaving it out.
 Answering `FXBarrierOption.Strike_Price` 0.0 turns a schema-invalid block into a plausible wrong
 number - 741.53 against the 78.93 the author meant - so a placeholder keeps its `KeyError`, and
 `schema.validate_instrument` refuses it BY NAME at booking before a pricer ever reaches it.
-Unflagged is a placeholder, so a field added later refuses rather than folds.
+A field declaring neither must be stated, so a field added later refuses rather than folds.
 
 WHAT A DEFAULT DOES NOT DO IS ENTER THE PROGRAM. `get`, `in`, iteration, `len` and the JSON round
 trip see exactly the authored keys, so `plan_hash`, the factor universe and a saved book are
@@ -52,7 +52,6 @@ import rates_world
 from derivus import instruments, schema, utils
 from derivus.config import Config, CustomJsonEncoder
 from derivus.instruments import construct_instrument
-from derivus.schema import REQUIRED
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURES = os.path.join(ROOT, 'tests', 'fixtures')
@@ -282,9 +281,10 @@ def deal_classes():
 
 
 def declared(cls):
-    """`{key: F}` for every field `cls` declares a default for, inherited declarations included."""
+    """`{key: F}` for every field `cls` declares a default or a placeholder for, inherited
+    declarations included."""
     return {f.key: f for group in (getattr(cls, 'fields', []) or []) for f in group.fields
-            if f.default is not REQUIRED and f.default is not None}
+            if schema.offered([f]).get(f.key) is not None}
 
 
 def barrier_deal(barrier_type, barrier, strike, option_type, **extra):
@@ -362,7 +362,7 @@ def test_a_default_answers_a_read_and_never_enters_the_program(name, cls):
             continue
         assert key not in field, '{}: a default answered a membership test'.format(key)
         assert field.get(key) is None, '{}: a default displaced a get() fallback'.format(key)
-        if declaration.convention:
+        if not schema.required(declaration):
             field[key]                                      # answers rather than raising
             answered += 1
         else:
@@ -370,7 +370,7 @@ def test_a_default_answers_a_read_and_never_enters_the_program(name, cls):
                 field[key]
 
     assert set(field) == set(block), 'a read wrote the default into the block'
-    assert answered == sum(1 for f in declared(cls).values() if f.convention)
+    assert answered == sum(1 for f in declared(cls).values() if not schema.required(f))
 
     with pytest.raises(KeyError):
         field['A_Field_No_Declaration_Names']
@@ -550,7 +550,8 @@ def test_a_commodity_forward_omitting_its_forward_date_is_read_at_the_spot():
     maturity, so on a zero-carry commodity the trial's forward validates and marks `Units S D(T)`,
     50 x 1,000 x e^-0.04; stated at the maturity it marks `Units F(T) D(T)` off the curve's 1,025.
 
-    KILLING MUTATION: the convention flag dropped, which refuses the omitted date at booking.
+    KILLING MUTATION: the date declared a placeholder (`shown=`), which refuses the omitted date at
+    booking.
     """
     import trial_commodity as trial
     factors = dict(trial.FACTORS, **{
@@ -570,7 +571,7 @@ def test_an_equity_binary_settles_at_its_expiry_where_it_states_no_settlement_da
     falls back to: omitted, blank and stated at the expiry, the trial binary validates and marks
     one number, bit for bit.
 
-    KILLING MUTATIONS: the convention flag dropped, which names the omitted date at booking; the
+    KILLING MUTATIONS: the date declared a placeholder (`shown=`), which names it at booking; the
     date read as `get('Settlement_Date', expiry)`, under which a blank one meets `'' - Timestamp`
     and the deal is skipped.
     """
@@ -843,7 +844,7 @@ def test_a_calculation_omitting_a_blank_default_is_refused_unless_the_blank_mean
 
     Killing mutations: `schema.validate_block` taking a placeholder as unstated on `value is None`
     alone, under which the block omitting its date is judged clean and `validate` dies in the factor
-    walk on `KeyError: 'Base_Date'`; either of the two declared without `convention=True`, under
+    walk on `KeyError: 'Base_Date'`; either of the two declared a placeholder (`shown=''`), under
     which omitting it is refused as not stated."""
     def refused(*omitted):
         with open(os.path.join(FIXTURES, 'policy_test_simulate_only.json')) as f:
@@ -1152,8 +1153,8 @@ def test_validate_names_a_blank_term_on_every_type_declaring_it(key):
     it - read off the declarations, the alias `FXEuropeanOption` among them - and says nothing else
     of it.
 
-    Killing mutation: `PRICING`'s `Discount_Rate` a convention again (`default=''`,
-    `convention=True`), every type declaring it there passing a blank over.
+    Killing mutation: `PRICING`'s `Discount_Rate` a convention again (`default=''` for its
+    `shown=''`), every type declaring it there passing a blank over.
     """
     types = [name for name, cls in deal_classes() if key in schema.declared_fields(cls)]
     assert types
@@ -1434,9 +1435,9 @@ def test_a_cap_on_its_optionlet_list_states_no_principal_or_known_rates(kind, ca
     of its own and so warns of no reset, and marks its list to the bit. The same terms booked
     alone are those caplets, and warn by name that the one fixed three months ago is fixed at 0%.
 
-    Killing mutations: the principal's convention flag dropped - booking refuses the cap and the
-    compile skips it with its whole list; the cap on its list compiling its own caplets again - it
-    warns; an unstated past reset refused - the run fails."""
+    Killing mutations: the principal declared a placeholder (`shown=`) - booking refuses the cap
+    and the compile skips it with its whole list; the cap on its list compiling its own caplets
+    again - it warns; an unstated past reset refused - the run fails."""
     import trial_rates
     held = trial_rates.optioned(kind, 'HELD', 2.0)
     bare = dict({key: value for key, value in held.items() if key != 'Principal'}, Reference='BARE',
@@ -1539,7 +1540,7 @@ def test_a_convention_whose_fallback_is_another_field_still_means_its_declared_v
     """THE ONE READER SHAPE A FLAG CANNOT FIX BY ITSELF. `dict.get` never reaches `__missing__`, so
     `self.field.get('Payment_Calendars', self.field['Accrual_Calendars'])` made an OMITTED key mean
     the accrual calendar and a STATED `''` mean Monday-to-Friday - two documents where the store
-    now publishes one, `{"value": "", "convention": true}`.
+    now publishes one, `{"value": ""}`, stating no `required`.
 
     Read through the declaration instead (`self.field['Payment_Calendars'] or
     self.field['Accrual_Calendars']`) and the two are one document: the equity leg on the engine's
@@ -1742,16 +1743,16 @@ def wire_default(field):
     also writes a blank Table as JSON `null`, which the loader reads as `None` - a different value a
     reader takes alike.
     """
+    value = field.offer
     if schema.holds(field):
-        return {child.key: wire_default(child) for child in field.parts
-                if child.key in field.default}
-    if schema.F.WIDGET[field.type] == 'Table' and field.default == 'null':
+        return {child.key: wire_default(child) for child in field.parts if child.key in value}
+    if schema.F.WIDGET[field.type] == 'Table' and value == 'null':
         tag = {'DateList': '.DateList', 'DateEqualList': '.DateEqualList',
                'CreditSupportList': '.CreditSupportList'}.get(field.type)
         return {tag: []} if tag else []
     if field.type in ('Period', 'Percent', 'Basis'):
-        return {'.DateOffset' if field.type == 'Period' else '.' + field.type: field.default}
-    return copy.deepcopy(field.default)
+        return {'.DateOffset' if field.type == 'Period' else '.' + field.type: value}
+    return copy.deepcopy(value)
 
 
 #: Every type's sparse and full block, decoded ONCE through the engine's own JSON reader - a file
@@ -1770,8 +1771,8 @@ def decoded_blocks():
         blocks = {}
         for name, cls in deal_classes():
             fields = schema.declared_fields(cls)
-            conventions = schema.deal_defaults(cls)
-            lean = {key: wire_default(field) if field.default is not REQUIRED else 'X'
+            conventions, offered = schema.deal_defaults(cls), schema.offered(fields.values())
+            lean = {key: wire_default(field) if key in offered else 'X'
                     for key, field in fields.items() if key not in conventions}
             lean['Object'] = name
             blocks[name] = (lean, dict(
@@ -1824,20 +1825,14 @@ def test_completion_is_identity_for_every_declared_type(name, cls):
 # --------------------------------------------------------------------------------------------
 # the store says which is which
 # --------------------------------------------------------------------------------------------
-def test_the_store_publishes_the_flag_and_the_must_state_list():
-    """What a host and a panel both ask: `required` is everything that MUST BE STATED - REQUIRED
-    and every placeholder - and `convention` marks the rest, one or the other on every declared
-    field of every type. A placeholder keeps its declared `value`, which is what a blank panel
-    shows; a REQUIRED field has none to show.
+def test_the_store_publishes_the_must_state_list():
+    """What a host and a panel both ask: `required` is everything that MUST BE STATED - a field
+    declaring no default, every placeholder among them - and the `value` of every other field is
+    what leaving it out means. A placeholder keeps its declared `value`, which is what a blank panel
+    shows; a field declaring neither has none to show.
 
     Killing mutation: a placeholder published without its `required` flag."""
     store = schema.mapping['Instrument']
-    for deal_type, sections in store['types'].items():
-        fields = {}
-        for section in sections:
-            fields.update(store['sections'][section])
-        for key, meta in fields.items():
-            assert meta.get('required', False) != meta.get('convention', False), (deal_type, key)
     swap = {}
     for section in store['types']['SwapInterestDeal']:
         swap.update(store['sections'][section])
@@ -1845,18 +1840,18 @@ def test_the_store_publishes_the_flag_and_the_must_state_list():
         'Currency', 'Discount_Rate', 'Effective_Date', 'Interest_Rate', 'Maturity_Date', 'Object',
         'Pay_Rate_Type', 'Principal', 'Swap_Rate']
     assert swap['Swap_Rate']['value'] == 0.0 and swap['Object']['value'] == ''
-    assert swap['Pay_Timing']['convention'] is True and swap['Pay_Timing']['value'] == 'End'
+    assert 'required' not in swap['Pay_Timing'] and swap['Pay_Timing']['value'] == 'End'
 
 
 @pytest.mark.parametrize('name', sorted(schema.mapping['Calculation']['types']))
 def test_a_calculation_publishes_required_what_a_block_naming_only_its_type_is_refused(name):
-    """A calculation is completed before it is judged, so what it must state is REQUIRED and a
-    placeholder declared blank, `Base_Date` on every type: the store marks exactly the fields
+    """A calculation is completed before it is judged, so what it must state is a field declaring
+    no default and a placeholder, `Base_Date` on every type: the store marks exactly the fields
     `validate` refuses a block stating only its `Object` for, so a host told the list states the
-    date (`schema.stated_descriptor`).
+    date (`F.descriptor`).
 
-    Killing mutation: the calculation store published by `F.descriptor` alone, which marks no
-    `Base_Date` while every type refuses a block omitting it."""
+    Killing mutation: `F.descriptor` marking `required` only a field declaring neither a default nor
+    a placeholder, which marks no `Base_Date` while every type refuses a block omitting it."""
     job = book([])
     job['Calc']['Calculation'] = {'Object': name}
     context = derivus.Context()

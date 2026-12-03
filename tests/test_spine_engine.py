@@ -7750,7 +7750,7 @@ UNREACHED = {}
 
 def unheld(produced):
     """What the answers `produced`, `{answer: [answers]}`, say against their declarations
-    (`schema.Answer`): a key one carries that its declaration does not name, a REQUIRED key one
+    (`schema.Answer`): a key one carries that its declaration does not name, a required key one
     leaves out, a declared key none of them carries that `UNREACHED` does not explain, and a key
     `UNREACHED` explains that one carries."""
     declared = {cls.__name__: cls for cls in schema.Answer.__subclasses__()}
@@ -7762,7 +7762,7 @@ def unheld(produced):
                      for key in sorted(set(answer) - set(named)))
         for f in fields:
             if f.key not in answer:
-                if f.default is schema.REQUIRED:
+                if schema.required(f):
                     wrong.append('{} carries no {}'.format(path, f.key))
                 continue
             seen.add(id(f))

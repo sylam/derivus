@@ -27,7 +27,7 @@ import torch.utils.checkpoint
 import torch.nn.functional as nnf
 
 from . import utils, pricing
-from .schema import F, REQUIRED, declared_defaults
+from .schema import F, declared_defaults
 from .instruments import get_fx_zero_rate_factor, get_equity_zero_rate_factor, get_dividend_rate_factor
 
 
@@ -882,7 +882,7 @@ class GBMAssetPriceTSModelImplied(StochasticProcess):
 
     factor_types = ('EquityPrice', 'FxRate')
     fields = [
-        F('Risk_Premium', 'Curve')
+        F('Risk_Premium', 'Curve', default=None)
     ]
 
     def __init__(self, factor, param, implied_factor=None):
@@ -1576,10 +1576,10 @@ class HullWhite1FactorInterestRateModel(StochasticProcess):
     fields = [
         F('Alpha', 'Float', default=0.0),
         F('Lambda', 'Float', default=0.0),
-        F('Sigma', 'Curve'),
+        F('Sigma', 'Curve', default=None),
         F('Quanto_FX_Correlation', 'Float', default=0.0,
           description='Correlation between the factor and the payoff-currency FX rate'),
-        F('Quanto_FX_Volatility', 'Curve',
+        F('Quanto_FX_Volatility', 'Curve', default=None,
           description='Vol of the payoff-currency FX rate, read only when quanto')
     ]
 
@@ -2134,8 +2134,8 @@ class PCAInterestRateModel(StochasticProcess):
     factor_types = ('InterestRate', 'InflationRate', 'DividendRate')
     fields = [
         F('Reversion_Speed', 'Float', default=0.0),
-        F('Historical_Yield', 'Curve'),
-        F('Yield_Volatility', 'Curve'),
+        F('Historical_Yield', 'Curve', default=None),
+        F('Yield_Volatility', 'Curve', default=None),
         F('Eigenvectors', 'Curve', default='[{"label":"1", "data":[[0.0,0.0]]},'
                                            '{"label":"2", "data":[[0.0,0.0]]},'
                                            '{"label":"3", "data":[[0.0,0.0]]}]'),
@@ -2326,12 +2326,12 @@ class PCAInterestRateCalibration(object):
         ])
     model_type = 'PCAInterestRateModel'
     fields = [
-        F('Distribution_Type', 'Text', default=REQUIRED, values=['Lognormal', 'Normal'],
+        F('Distribution_Type', 'Text', values=['Lognormal', 'Normal'],
           description='Whether the simulated rate is lognormal or normal'),
-        F('Matrix_Type', 'Text', default=REQUIRED, values=['Correlation', 'Covariance'],
+        F('Matrix_Type', 'Text', values=['Correlation', 'Covariance'],
           description='The matrix the principal components are taken of - written out as '
                       'Princ_Comp_Source'),
-        F('Rate_Drift_Model', 'Text', default=REQUIRED,
+        F('Rate_Drift_Model', 'Text',
           values=['Drift_To_Forward', 'Drift_To_Blend'],
           description='How the mean rate is simulated - see the PCAInterestRateModel theory')
     ]
@@ -4216,7 +4216,7 @@ class ChainedBasisModel(StochasticProcess):
         F('Next_Self_Loading', 'Float', default=0.0,
           description='Loading of the source\'s own current value in its next own-session '
                       'value'),
-        F('Next_Const', 'Float', convention=True,
+        F('Next_Const', 'Float', default=None,
           description='Intercept of the source\'s next own-session value, $/oz, null being the '
                       'unit-loading law\'s minus the bridge premium')
     ]
@@ -4797,7 +4797,7 @@ class BasisLinkedSpotModel(StochasticProcess):
         F('Mix_P0_Stress', 'Float', default=0.0,
           description='P(stress) at the first simulated step - the filtered posterior at the '
                       'end of the calibration sample'),
-        F('Reveal_Regime', 'Text', default='No', values=['Yes', 'No'], convention=True,
+        F('Reveal_Regime', 'Text', default='No', values=['Yes', 'No'],
           description='Yes reveals the Band_Mixture stress belief to the hedging value net, before the level'),
     ]
 
@@ -5432,7 +5432,7 @@ class BasisLinkedSpotCalibration(object):
         F('Basis_Scale_Window', 'Integer', default=0,
           description='Under Band_Mixture, the number of the fit\'s last innovations before the '
                       'calibration date whose realised sd the fitted sds are scaled to - 0 writes the fit\'s own'),
-        F('Reveal_Regime', 'Text', default='No', values=['Yes', 'No'], convention=True,
+        F('Reveal_Regime', 'Text', default='No', values=['Yes', 'No'],
           description='Under Band_Mixture, the model block\'s Reveal_Regime, written as stated'),
     ]
 

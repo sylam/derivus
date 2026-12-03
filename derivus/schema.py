@@ -30,9 +30,8 @@ import pandas as pd
 from . import utils
 
 
-#: `default=REQUIRED` - the author must supply it. Every top-level field declares it or a default,
-#: a null one being a convention's; only a table's columns and a container's children declare none.
-REQUIRED = object()
+#: What a field declares where it states no `default` and no `shown` value: it must be stated.
+UNSET = object()
 
 #: The blank FORM of a shape-valued field: one degenerate knot, a curve having no empty value.
 BLANK = {
@@ -161,9 +160,9 @@ class F(object):
     Container or a shape (Curve/Surface/Space) - and the widget and `obj` token derive from it; a
     menu, `Yes`/`No` among them, is a Text with `values`; `parts` are a table's columns in the order
     a row travels or a container's children, or name the answer declaring them.
-    `convention` says the default is what omission MEANS, read by name (`DealFields`); unflagged a
-    default is a PLACEHOLDER a panel shows, refused where a block leaves it out (`missing`); a
-    container's is what its children offer (`offered`).
+    `default=X` says leaving the field out means X, which a read by name answers (`DealFields`);
+    `shown=X` that it must be stated, a blank panel showing X, and neither that it must be stated
+    with nothing to show (`required`, `missing`). A container's `{}` is what its children offer.
     `bind='value'` says nothing structural - discovery, tenor grids, process wiring, correlation, a
     code path - reads the content (`partition_factor`): declared from the consumption site alone,
     since a wrong structural costs a recompile and a wrong value corrupts a plan silently.
@@ -180,23 +179,22 @@ class F(object):
               'Container': 'Container', 'Curve': 'Curve', 'Surface': 'Surface', 'Space': 'Surface',
               'Bool': 'Bool'}
 
-    __slots__ = ('name', 'type', 'default', 'description', 'values', 'parts', 'bind',
-                 'convention', 'sized', 'side', 'settles', 'factors')
+    __slots__ = ('name', 'type', 'default', 'shown', 'description', 'values', 'parts', 'bind',
+                 'sized', 'side', 'settles', 'factors')
 
-    def __init__(self, name, type, default=None, description=None, values=None, parts=None,
-                 bind=None, convention=False, sized=False, side=False, settles=(), factors=()):
+    def __init__(self, name, type, default=UNSET, shown=UNSET, description=None, values=None,
+                 parts=None, bind=None, sized=False, side=False, settles=(), factors=()):
         self.name = name
         self.type = type
         self.parts = tuple(parts) if isinstance(parts, (list, tuple)) else parts
-        # a container's default, and an answer's rows', is what the keys it holds offer
-        self.default = default if default is REQUIRED else offered(parts_of(self)) if (
-            parts is not None and (type == 'Container' or self.parts is parts)) else (
-            BLANK.get(type) if default is None else default)
+        # a container's `{}` is what its children offer, and a shape's null its blank form
+        self.default, self.shown = (
+            offered(self.parts) if holds(self) and value == {}
+            else BLANK.get(type) if value is None and type in BLANK else value
+            for value in (default, shown))
         self.description = description if description is not None else name.replace('_', ' ')
         self.values = values
         self.bind = bind
-        # the declared default is what omission MEANS, rather than what a blank panel shows
-        self.convention = convention
         # an amount of the instrument, and the field saying which side of it is held
         self.sized = sized
         self.side = side
@@ -209,18 +207,21 @@ class F(object):
         """The key an author writes in the JSON, which is what the descriptor is filed under."""
         return self.name
 
+    @property
+    def offer(self):
+        """What a block leaving this field out is completed with: its default, else the value it is
+        shown at, else `UNSET`."""
+        return self.shown if self.default is UNSET else self.default
+
     def descriptor(self):
         """This field as a `mapping[...]['fields']` entry: a table's columns as its `obj`,
         `col_names` and `sub_types`, a container's children as its `sub_fields`, or the `answer`
         naming the keys it holds."""
         widget = 'Dropdown' if self.values is not None else self.WIDGET[self.type]
-        # a required field has no default to offer - it is blank until the author supplies it
         d = {'widget': widget, 'description': self.description,
-             'value': '' if self.default is REQUIRED else self.default}
-        if self.default is REQUIRED:
+             'value': '' if self.offer is UNSET else self.offer}
+        if required(self):
             d['required'] = True
-        if self.convention:
-            d['convention'] = True
         if self.sized:
             d['sized'] = self.sized
         if self.side:
@@ -270,8 +271,8 @@ class Group(object):
 
 class Answer(object):
     """What the service answers a reader - a screen's table, a row of it, a verdict - declared as a
-    subclass whose `fields` name each key one answer carries, REQUIRED where every answer of its
-    kind carries the key and a null convention where one carries it only where it applies. A key
+    subclass whose `fields` name each key one answer carries, with no default where every answer
+    of its kind carries the key and `default=None` where one carries it only where it applies. A key
     holding an object of its own declares its keys as its `parts`, and one holding another answer's
     rows or object names that answer, which `/schema` publishes as its `answer`; one keyed by data
     (a currency, an act) declares none, and its sentence says what keys it."""
@@ -297,11 +298,11 @@ def read_row(columns, row):
 
 class DealFields(dict):
     """A deal's authored block, completed on a READ BY NAME from its class's declarations:
-    `field[key]` falls through to `deal_defaults` for a convention the deal does not state
-    (`stated`), and a stated container's to its children's. A placeholder still raises, refused by
-    name at booking (`validate_instrument`). `get`, `in`, iteration, `len` and the JSON round trip,
-    so `plan_hash` and the factor universe, see exactly what the author wrote: a default answers a
-    read and never enters the program.
+    `field[key]` falls through to `deal_defaults` for a default the deal does not state
+    (`stated`), and a stated container's to its children's. A field only `shown` still raises,
+    refused by name at booking (`validate_instrument`). `get`, `in`, iteration, `len` and the JSON
+    round trip, so `plan_hash` and the factor universe, see exactly what the author wrote: a default
+    answers a read and never enters the program.
     """
 
     def __init__(self, params=(), cls=None, declared=None):
@@ -323,7 +324,7 @@ class DealFields(dict):
         return self.furnished.setdefault(key, copy.deepcopy(self.declared[key]))
 
     def read(self, key, otherwise=None):
-        """What `key` states, else the convention its type declares, else `otherwise`: an omitted
+        """What `key` states, else the default its type declares, else `otherwise`: an omitted
         key and one not `stated` alike, on a type declaring the key or none."""
         return next((value for value in (self.get(key), self.declared.get(key)) if stated(value)),
                     otherwise)
@@ -369,9 +370,14 @@ def flipped(field, value):
                 if other != value and other.split('_', 1)[1:] == rest)
 
 
+def required(field):
+    """Whether a block must state `field`: it declares no `default` for leaving it out to mean."""
+    return field.default is UNSET
+
+
 def required_fields(cls):
-    """Every field a class declares REQUIRED, inherited declarations included."""
-    return [key for key, f in declared_fields(cls).items() if f.default is REQUIRED]
+    """Every field a class declares that a block must state, inherited declarations included."""
+    return [key for key, f in declared_fields(cls).items() if required(f)]
 
 
 def declared_settlements(cls):
@@ -442,10 +448,9 @@ def instrument_fields(deal_type):
 
 
 def offered(fields):
-    """`{key: default}` for every field among `fields` that offers one: `REQUIRED` has nothing to
-    offer, and a null is offered where the declaration says omission means it (`convention=True`)."""
-    return {f.key: f.default for f in fields
-            if f.default is not REQUIRED and (f.default is not None or f.convention)}
+    """`{key: value}` for every field among `fields` that offers one (`F.offer`); a field declaring
+    neither a default nor a value it is shown at offers nothing."""
+    return {f.key: f.offer for f in fields if f.offer is not UNSET}
 
 
 def declared_defaults(cls, params):
@@ -457,13 +462,14 @@ def declared_defaults(cls, params):
 def declared_block(fields, block, nested=True):
     """`block` completed by `fields`, so a reader may index directly: a deep copy of the default
     `offered` under every key it omits, a container's whole unless `nested`. Nested, every container
-    it states, or a convention one it omits, is completed by its own children in turn, so a reader
-    indexes any key a stated block offers at any depth, and any other left unstated stays absent."""
+    it states, or omits where it declares a default, is completed by its own children in turn, so a
+    reader indexes any key a stated block offers at any depth, and any other left unstated stays
+    absent."""
     merged = {key: copy.deepcopy(default) for key, default in offered(
         [f for f in fields if not (nested and holds(f))]).items()}
     merged.update(block)
     for f in fields if nested else ():
-        stated = block.get(f.key, {} if f.convention else None)
+        stated = block.get(f.key, None if required(f) else {})
         if holds(f) and isinstance(stated, dict):
             merged[f.key] = declared_block(f.parts, stated)
     return merged
@@ -473,32 +479,32 @@ def engine_default(field):
     """One declared default in the form the engine reads, converted as the loader converts the
     field's wire form - a blank table, a period, a rate, a credit support list - a container's its
     children's; a blank Text or Date stays blank."""
+    value = field.offer
     if holds(field):
-        return {child.key: engine_default(child) for child in field.parts
-                if child.key in field.default}
+        return {child.key: engine_default(child) for child in field.parts if child.key in value}
     if field.type == 'CreditSupportList':
-        return utils.CreditSupportList(field.default['.CreditSupportList'])
+        return utils.CreditSupportList(value['.CreditSupportList'])
     if field.type in BLANK_TABLE:
-        return BLANK_TABLE[field.type]() if field.default == 'null' else copy.deepcopy(field.default)
+        return BLANK_TABLE[field.type]() if value == 'null' else copy.deepcopy(value)
     if field.type == 'Period':
-        return utils.parse_period(field.default)
+        return utils.parse_period(value)
     if field.type == 'Percent':
-        return utils.Percent(field.default)
+        return utils.Percent(value)
     if field.type == 'Basis':
-        return utils.Basis(field.default)
-    return copy.deepcopy(field.default)
+        return utils.Basis(value)
+    return copy.deepcopy(value)
 
 
 def deal_defaults(cls):
-    """Every CONVENTION a deal class declares, in engine form - what a read by name completes from,
-    a placeholder never among them. Built once per class and kept on it, beside each container's
-    children's conventions (`_child_defaults`)."""
-    if '_convention_defaults' not in cls.__dict__:
+    """Every default a deal class declares, in engine form - what a read by name completes from, a
+    value a field is only `shown` at never among them. Built once per class and kept on it, beside
+    each container's children's defaults (`_child_defaults`)."""
+    if '_defaults' not in cls.__dict__:
         fields = [f for group in getattr(cls, 'fields', []) or [] for f in group.fields]
-        cls._convention_defaults = {f.key: engine_default(f) for f in fields if f.convention}
-        cls._child_defaults = {f.key: {c.key: engine_default(c) for c in f.parts if c.convention}
-                               for f in fields if holds(f) and any(c.convention for c in f.parts)}
-    return cls._convention_defaults
+        cls._defaults = {f.key: engine_default(f) for f in fields if not required(f)}
+        cls._child_defaults = {f.key: {c.key: engine_default(c) for c in f.parts if not required(c)}
+                               for f in fields if holds(f) and not all(map(required, f.parts))}
+    return cls._defaults
 
 
 def value_message(field, value, rows=None):
@@ -552,19 +558,19 @@ def validate_block(cls, block):
 
 
 def missing(field, value):
-    """What `value` leaves missing of `field` where its author must state it, or None: a REQUIRED
-    field not `stated` is required, and a placeholder null or blank is not stated."""
+    """What `value` leaves missing of `field` where its author must state it, or None: one it is
+    `unstated` in is required, and one only `shown` is not stated where null or blank."""
     if unstated(field, value):
         return '{} is required'.format(field.key)
-    if value in (None, '') and field.default is not None and not field.convention:
+    if value in (None, '') and required(field):
         return '{} is not stated'.format(field.key)
     return None
 
 
 def unstated(field, value):
-    """Whether `value` leaves `field` unstated where its declaration makes the author state it: a
-    REQUIRED field not `stated`, which no read of its block survives."""
-    return field.default is REQUIRED and not stated(value)
+    """Whether `value` leaves `field` unstated where it declares neither a default nor a value it is
+    `shown` at, which no read of its block survives."""
+    return required(field) and field.shown is UNSET and not stated(value)
 
 
 def stated_messages(owner, fields, block, known=()):
@@ -602,16 +608,6 @@ def validate_instrument(deal):
     return validate_block(type(deal), deal.field) + (list(own()) if own else [])
 
 
-def stated_descriptor(field, completed=False):
-    """One field's descriptor, carrying `required` where a block leaving it out is refused
-    (`missing`): judged as authored, a deal's or a structure ticket's, every placeholder; judged
-    once `declared_defaults` has `completed` it, a calculation's, a placeholder declared blank."""
-    d = field.descriptor()
-    if missing(field, offered([field]).get(field.key) if completed else None):
-        d['required'] = True
-    return d
-
-
 def declaring(module, attribute=None):
     """`[(name, class)]` for every class of `module` declaring its OWN `fields` list, and its own
     `attribute` where one is named - never a parent's, so a subclass inheriting a declaration is
@@ -640,7 +636,7 @@ def emit_instrument(module):
         if getattr(cls, 'accepts_children', False):
             containers.append(deal_type)
         for g in groups:
-            sections.setdefault(g.name, {f.key: stated_descriptor(f) for f in g.fields})
+            sections.setdefault(g.name, descriptors(g.fields))
             titles.setdefault(g.name, g.title)
     return types, sections, sorted(containers), vernacular, titles
 
@@ -688,10 +684,8 @@ def emit_interpolation(module):
 
 def emit_calculation(module):
     """The `types` of `mapping['Calculation']` - each calculation TYPE holding its own, keyed by
-    its class name, the `Object` a job document writes, `required` on what a block completed by its
-    declarations must still state."""
-    return {name: {f.key: stated_descriptor(f, completed=True) for f in cls.__dict__['fields']}
-            for name, cls in declaring(module)}
+    its class name, the `Object` a job document writes."""
+    return {name: descriptors(cls.__dict__['fields']) for name, cls in declaring(module)}
 
 
 def emit_market_prices(module):
@@ -754,7 +748,7 @@ def emit_structures(base):
                      for other in own[index + 1:] + own[:index])
         fields = {}
         for f in cls.__dict__['fields']:
-            published = stated_descriptor(f)
+            published = f.descriptor()
             if f in base.SELECTORS:
                 published = dict({k: v for k, v in published.items() if k != 'value'},
                                  selector='required' if needed else 'optional')
@@ -774,29 +768,6 @@ def emit_answers(base):
     """The `types` of `mapping['Answer']` - each subclass of `base` holding the descriptors of the
     keys its answer carries, keyed by the class name, as a calculation type holds its own."""
     return {cls.__name__: descriptors(cls.fields) for cls in base.__subclasses__()}
-
-
-def undeclared(node, path=()):
-    """`[(store, type, key)]` - every field a store publishes at its top level offering no default:
-    not required, not a convention and no value, so its reader can only find it missing. A
-    container's children and a table's columns are reached through their field, never here."""
-    found = []
-    for key, child in node.items():
-        if isinstance(child, dict) and 'widget' in child:
-            if child.get('value') is None and not (child.get('required') or child.get('convention')):
-                found.append((path[0], [p for p in path if p not in ('types', 'fields')][-1], key))
-        elif isinstance(child, dict):
-            found.extend(undeclared(child, path + (key,)))
-    return found
-
-
-def refuse_undeclared(stores):
-    """Refuse at import, naming each, every top-level field `stores` publishes offering no default
-    (`undeclared`) - the judge of each store where it is assembled."""
-    found = undeclared(stores)
-    if found:
-        raise TypeError('a top-level field declares a default, REQUIRED or a convention: {}'.format(
-            ', '.join('{} {}.{}'.format(*name) for name in found)))
 
 
 def partition_factor(type_name, block):
@@ -1310,5 +1281,3 @@ mapping = {
         'vernacular': _vernacular
     }
 }
-
-refuse_undeclared(mapping)

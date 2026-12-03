@@ -116,9 +116,9 @@ class ConstructMarkdown(object):
     STORE_NOTES = {
         'Instrument': (
             'A **Required** field must be stated: `validate()` reports one missing or blank, and the '
-            'deal is never completed from the panel value shown. Every other field is a convention: '
-            'omitted, it reads as its default. An undeclared key is kept in the block but read by '
-            'nothing, so a misspelt convention silently takes its default.'),
+            'deal is never completed from the panel value shown. Every other field omitted reads as '
+            'its default. An undeclared key is kept in the block but read by nothing, so a misspelt '
+            'field silently takes its default.'),
         'MarketPrices': (
             "These fields sit under a block's `instrument` object; table rows are objects keyed by "
             'the column names. An omitted field reads as the same field of the family\'s '
@@ -130,9 +130,10 @@ class ConstructMarkdown(object):
             '[precedence](../bootstrapper_configuration.md#precedence). The family\'s tables and '
             'containers belong to its blocks and are listed on its Market Prices page.'),
         'Calculation': (
-            'A field the `Calculation` block omits reads as its default, and a container the block '
-            "states is completed from its children's declarations at every depth it states, so an "
-            'omitted sub-field reads as the default listed. '
+            'A **Required** field must be stated; any other the `Calculation` block omits reads as '
+            "its default, and a container the block states is completed from its children's "
+            'declarations at every depth it states, so an omitted sub-field reads as the default '
+            'listed. '
             '[Calculations](../calculations.md#containers) says what each one left blank means, the '
             'keys a runner adds and how overrides merge.'),
     }
@@ -681,7 +682,7 @@ class ConstructMarkdown(object):
         lines = []
         for f in fields:
             anchor = '{}.{}'.format(path, f.key)
-            carried = ('always shown' if f.default is schema.REQUIRED
+            carried = ('always shown' if schema.required(f)
                        else 'shown only where it applies')
             held = f.parts.__name__ if isinstance(f.parts, type) else None
             shape = ', each as [`{0}`](#{0}) declares it'.format(held) if held else ''

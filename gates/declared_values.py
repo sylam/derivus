@@ -10,8 +10,8 @@ sections' menus; and every class-level ADMISSION in `ADMISSIONS`, a tuple or dic
 reader compares a stated field against (`OptionQuoteFamily.tabular_surfaces`, a deal's
 `spot_models`). A row is `(reader, field)`: the values it admits, the values the documents reaching
 it state, and its HOLES, the admitted values none states. A field a document omits or states blank
-states the default a read completes it to, a deal's convention or another store's default; a
-table's column declares none.
+states the default a read completes it to, where its field declares one; a table's column
+declares none.
 
 HOW A DOCUMENT IS PLACED. A pytest plugin in `fixture_degeneracy.py`'s shape. A document is what
 `Context.load_json` returns and what each run entry point is handed (`run_baseval`, `run_cmc`,
@@ -108,20 +108,19 @@ def descriptors(mapping):
                     yield store, kind, fields.get('fields', fields)
 
 
-def menus(fields, deal, path=()):
+def menus(fields, path=()):
     """`[(path, values, default)]` for every menu among `fields`, its containers and tables, the
-    default what a read completes an omission to: a deal's convention, any other store's default,
-    and a table column nothing."""
+    default what a read completes an omission to: the field's declared default, and nothing where
+    it must be stated or is a table's column."""
     for key, d in fields.items():
         if not isinstance(d, dict):
             continue
         if d.get('values') is not None:
-            yield path + (key,), tuple(d['values']), d.get('value') if (
-                d.get('convention') if deal else not d.get('required')) else None
+            yield path + (key,), tuple(d['values']), None if d.get('required') else d.get('value')
         for column, kind in zip(d.get('col_names', ()), d.get('sub_types', ())):
             if kind.get('source') is not None:
                 yield path + (key, column), tuple(kind['source']), None
-        yield from menus(d.get('sub_fields') or {}, deal, path + (key,))
+        yield from menus(d.get('sub_fields') or {}, path + (key,))
 
 
 def admitted(spec):
@@ -137,7 +136,7 @@ def build_rows(g, mapping):
     """Every census row: each store type's menus, each admission's readers, each `MUST`'s."""
     rows, defaults = [], {}
     for store, kind, fields in descriptors(mapping):
-        for path, values, default in menus(fields, store == 'Instrument'):
+        for path, values, default in menus(fields):
             rows.append(Row('{}.{}'.format(store, kind), '.'.join(path), values,
                             ((SECTIONS.get(store), kind, path),), default, 'type'))
             defaults[(SECTIONS.get(store), kind, path)] = default

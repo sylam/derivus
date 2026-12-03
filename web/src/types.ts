@@ -7,11 +7,9 @@ export type Descriptor = {
   widget: string;
   description: string;
   value: unknown;
-  /** Inside the `Instrument` store this is MUST BE STATED - a term, whose `value` is only what a
-   * blank panel shows; on every other store it is still `default=REQUIRED`. */
+  /** MUST BE STATED: the field declares no default, its `value` only what a blank panel shows;
+   * leaving out a field not `required` MEANS its `value`, so an author may say nothing. */
   required?: boolean;
-  /** Instrument only: leaving this field out MEANS `value`, so an author may say nothing. */
-  convention?: boolean;
   /** Instrument only: an amount of the instrument, which a position of q units scales q times. */
   sized?: boolean | string;
   /** Instrument only: what a date settles, each payment naming the field stating its currency and
@@ -114,7 +112,7 @@ export type Quote = {
   quote_id: string; structure: string; params: Record<string, unknown>;
   variation: string | null; client: { buys: string; sells: string } | null;
   netting_set: string | null; legs: QuotedLeg[]; net: number; net_mid: number;
-  charged_on: string; edge: number; currency: string;
+  charged_on: string; edge: number; currency: string; premium: { amount: number; currency: string };
   spot: { source: string; note: string | null; value_market: number };
   forward: number; spread_note: string | null; notes: string[] | null;
   risk?: { note?: string | null; scale?: number | null };

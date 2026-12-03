@@ -445,11 +445,10 @@ def describe_instrument_type(name: str) -> dict:
 
     `fields` is keyed by the JSON key you write in the deal. Each entry says what the field is
     (`description`), what it defaults to (`value`), whether you must STATE it (`required` - also
-    summarised in the top-level `required` list), whether leaving it out MEANS that default
-    (`convention`), and for a choice exactly which strings are valid (`values` - a field with
-    `values` accepts nothing else). State every `required` field: the rest are conventions and an
-    omitted one is read as its `value`, while a required one left out - or sent as `null` - is
-    refused by name, because its default is what a blank panel shows rather than a term anybody
+    summarised in the top-level `required` list), and for a choice exactly which strings are valid
+    (`values` - a field with `values` accepts nothing else). State every `required` field: any
+    other left out is read as its `value`, while a required one left out - or sent as `null` - is
+    refused by name, because its `value` is what a blank panel shows rather than a term anybody
     meant. Dates are
     `{".Timestamp": "YYYY-MM-DD"}`, percentages `{".Percent": 2.5}` (already in percent), rate
     curves are named by a string that must match a `Price Factors` block. `accepts_children` says

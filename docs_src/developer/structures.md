@@ -77,7 +77,7 @@ consistent with everything the ticket states. `buy_currency` / `sell_currency` m
 pair and fix which side the client buys; a stated parameter that is some variation's own admits only
 the variations declaring it. None consistent refuses naming the contradiction; more than one refuses
 naming what to state — a structure quoted on the desk's guess of which way round it went is a
-booking nobody agreed. "Stated" is one predicate, `stated()`, the falsy rule a ticket's `REQUIRED`
+booking nobody agreed. "Stated" is one predicate, `stated()`, the falsy rule a ticket's required
 parameter is held to as well (`declared`): a blank (`0.0`, `''`) is not a statement, because a front
 end round-trips unfilled fields that way, where a deal's required number stated as zero is stated
 (`schema.stated`). **Held by**
@@ -97,7 +97,7 @@ variation rather than the ticket, so the booking and the account of it agree.
    and the CVA projection live there), so a set the book does not carry refuses before anything is
    priced; then `margin_value`; then `declared()` completes the parameters from their declared
    defaults and refuses what the schema's judges say against them, as they say it of a deal: a
-   missing `REQUIRED` one (`schema.validate_block`: a strike the client did not name is a strike
+   missing required one (`schema.validate_block`: a strike the client did not name is a strike
    nobody agreed), then a value that is not what its field declares or a parameter no form takes
    (`schema.stated_messages`: a misspelt gearing would quote at a default nobody agreed).
 2. `materialize` turns each leg into a wire-form deal ([axes](#axes), [accruals](#accrual)).

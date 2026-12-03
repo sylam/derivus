@@ -720,9 +720,9 @@ class FxRate(Factor0D):
           description='The currency\'s own curve, which its forward and a blank discount curve read, '
                       'its own code where blank'),
         F('Spot', 'Float', default=0.0, bind='value', description='Spot rate in base currency'),
-        F('Settlement_Days', 'Integer', default=2, convention=True,
+        F('Settlement_Days', 'Integer', default=2,
           description='Business days from a day to its spot date on a pair of this currency against USD'),
-        F('Holiday_Calendar', 'Text', default='', convention=True,
+        F('Holiday_Calendar', 'Text', default='',
           description='Name of the calendar in the calendar file this currency settles on')
     ]
 
@@ -752,7 +752,8 @@ class PriceIndex(Factor0D):
     positive = True
     risk_move = PERCENT
     fields = [
-        F('Index', 'Curve', description='Series of (date, value) pairs, the date an excel integer'),
+        F('Index', 'Curve', default=None,
+          description='Series of (date, value) pairs, the date an excel integer'),
         F('Next_Publication_Date', 'Date', default=''),
         F('Last_Period_Start', 'Date', default=''),
         F('Publication_Period', 'Text', default='Monthly', values=['Monthly', 'Quarterly']),
@@ -799,9 +800,9 @@ class EquityPrice(Factor0D):
         F('Interest_Rate', 'Text', default='', description='The equity repo curve, its currency\'s own where blank'),
         F('Spot', 'Float', default=0.0, bind='value',
           description='Spot price in the specified Currency'),
-        F('Settlement_Days', 'Integer', default=3, convention=True,
+        F('Settlement_Days', 'Integer', default=3,
           description='Business days from a day to its spot date on a deal on this share'),
-        F('Holiday_Calendar', 'Text', default='', convention=True,
+        F('Holiday_Calendar', 'Text', default='',
           description='Name of the calendar in the calendar file its spot date counts business days on')
     ]
 
@@ -893,7 +894,7 @@ class DividendRate(Factor1D):
     risk_move = BASIS_POINT
     fields = [
         F('Currency', 'Text', default='', description='The currency this factor is denominated in'),
-        F('Curve', 'Curve', bind='value', description='Continuous dividend yield')
+        F('Curve', 'Curve', default=None, bind='value', description='Continuous dividend yield')
     ]
 
     def __init__(self, param):
@@ -941,7 +942,8 @@ class SurvivalProb(Factor1D):
         F('Recovery_Rate', 'Float', default=0.4, bind='value',
           description='The assumed recovery amount, entered as 0.4 for 40%'),
         F('Issuer', 'Text', default=''),
-        F('Curve', 'Curve', bind='value', description='Negative log survival probability')
+        F('Curve', 'Curve', default=None, bind='value',
+          description='Negative log survival probability')
     ]
 
     def get_day_count(self):
@@ -984,7 +986,8 @@ class InterestRate(Factor1D):
           values=['ACT_365', 'ACT_360', 'ACT_365_ISDA', '_30_360', '_30E_360', 'ACT_ACT_ICMA']),
         F('Accrual_Calendar', 'Text', default=''),
         F('Currency', 'Text', default='', description='The currency this factor is denominated in'),
-        F('Curve', 'Curve', bind='value', description='Continuously compounded interest rate'),
+        F('Curve', 'Curve', default=None, bind='value',
+          description='Continuously compounded interest rate'),
         F('Near_Interpolation', 'Text', default='',
           description='Interpolation to use up to Near Date, when the near end is quoted differently'),
         F('Near_Date', 'Date', default='')
@@ -1014,7 +1017,8 @@ class InflationRate(Factor1D):
           values=['ACT_365', 'ACT_360', 'ACT_365_ISDA', '_30_360', '_30E_360', 'ACT_ACT_ICMA']),
         F('Accrual_Calendar', 'Text', default=''),
         F('Currency', 'Text', default='', description='The currency this factor is denominated in'),
-        F('Curve', 'Curve', bind='value', description='Continuously compounded inflation growth rate')
+        F('Curve', 'Curve', default=None, bind='value',
+          description='Continuously compounded inflation growth rate')
     ]
 
     def get_day_count(self):
@@ -1029,7 +1033,7 @@ class ForwardPrice(Factor1D):
     risk_move = PERCENT
     fields = [
         F('Currency', 'Text', default='', description='The currency this factor is denominated in'),
-        F('Curve', 'Curve', bind='value',
+        F('Curve', 'Curve', default=None, bind='value',
           description='(excel date, price) pairs giving the forward price at each contract expiry'),
         F('Fixings', 'Text', default='')
     ]
@@ -1056,7 +1060,7 @@ class ForwardRate(ForwardPrice):
     risk_move = BASIS_POINT
     fields = [
         F('Currency', 'Text', default='', description='The currency this factor is denominated in'),
-        F('Curve', 'Curve', bind='value',
+        F('Curve', 'Curve', default=None, bind='value',
           description='(excel date, rate) pairs giving the rate at each contract expiry')
     ]
 
@@ -1066,7 +1070,7 @@ class ReferencePrice(Factor1D):
     Used to represent how lookups on the Forward/Futures curve are performed.
     """
     fields = [
-        F('Fixing_Curve', 'Curve',
+        F('Fixing_Curve', 'Curve', default=None,
           description='(date, reference date) pairs giving the delivery date for a particular '
                       'date, both in excel format'),
         F('ForwardPrice', 'Text', default='',
@@ -1179,7 +1183,7 @@ class LogVar2FJModelParameters(CurveModelParameters):
         F('Rho_L', 'Float', default=0.0, bind='value', description='Slow leverage $\\rho_\\ell$'),
         F('Kappa_S', 'Float', default=0.0, bind='value',
           description='Fast reversion speed $\\kappa_s$, per year'),
-        F('Cap_A', 'Float', convention=True,
+        F('Cap_A', 'Float', default=None,
           description='Log-variance corner $a$, the walk taking $\\min(\\ell+s, a)$; null is '
                       'unbounded - STRUCTURAL'),
         F('Steps_Per_Year', 'Float', default=252.0,
@@ -1203,18 +1207,18 @@ class LogVar2FJModelParameters(CurveModelParameters):
         F('Stickiness_Band', 'Float', default=0.0,
           description='The band, in VOL POINTS, Skew_Gradient\'s reserve is taken over; 0 '
                       'reports no reserve - STRUCTURAL'),
-        F('Xi_Curve', 'Curve', bind='value',
+        F('Xi_Curve', 'Curve', default=None, bind='value',
           description='Expected forward variance $\\xi(t)=E[h_t]$, piecewise constant and '
                       'strictly positive on the segment each knot (years of 365 days) starts, '
                       'flat beyond the last'),
-        F('Rho_S', 'Curve', bind='value',
+        F('Rho_S', 'Curve', default=None, bind='value',
           description='Fast leverage $\\rho_s(t)$, piecewise constant on buckets starting at its '
                       'knots (years of 365 days)'),
-        F('Beta', 'Curve', bind='value',
+        F('Beta', 'Curve', default=None, bind='value',
           description='NIG residual skew $\\beta(t)$, piecewise constant on the same buckets'),
-        F('Sigma_S', 'Curve', bind='value',
+        F('Sigma_S', 'Curve', default=None, bind='value',
           description='Fast vol-of-log-variance $\\sigma_s(t)$, on the same buckets'),
-        F('Alpha', 'Curve', bind='value',
+        F('Alpha', 'Curve', default=None, bind='value',
           description='NIG residual tail thickness $\\alpha(t)$, on the same buckets')
     ]
     #: one source of truth for each name set - utils owns the canonical tuples, which the free
@@ -1335,9 +1339,9 @@ class GBMAssetPriceTSModelParameters(Factor1D):
     fields = [
         # NOT bind='value': get_quanto_fx() returns None when this array is all zeros, so the
         # NUMBERS decide whether the implied tensor is published at all
-        F('Quanto_FX_Volatility', 'Curve',
+        F('Quanto_FX_Volatility', 'Curve', default=None,
           description='Vol of the payoff-currency FX rate, read only when quanto'),
-        F('Vol', 'Curve', bind='value',
+        F('Vol', 'Curve', default=None, bind='value',
           description='Term structure of the bootstrapped asset volatility'),
         # NOT bind='value' either: get_tenor_indices branches on its TRUTHINESS, so the leaf set
         # follows the number
@@ -1371,17 +1375,17 @@ class HullWhite2FactorModelParameters(Factor1D):
     """
     fields = [
         # NOT bind='value': get_quanto_fx()'s all-zero test makes this a code path, not a value
-        F('Quanto_FX_Volatility', 'Curve',
+        F('Quanto_FX_Volatility', 'Curve', default=None,
           description='Vol of the payoff-currency FX rate, read only when quanto'),
         F('Alpha_1', 'Float', default=0.0, bind='value',
           description='Mean reversion speed of the first factor'),
-        F('Sigma_1', 'Curve', bind='value',
+        F('Sigma_1', 'Curve', default=None, bind='value',
           description='Volatility term structure of the first factor'),
         F('Quanto_FX_Correlation_1', 'Float', default=0.0, bind='value',
           description='Correlation between the first factor and the payoff-currency FX rate'),
         F('Alpha_2', 'Float', default=0.0, bind='value',
           description='Mean reversion speed of the second factor'),
-        F('Sigma_2', 'Curve', bind='value',
+        F('Sigma_2', 'Curve', default=None, bind='value',
           description='Volatility term structure of the second factor'),
         F('Quanto_FX_Correlation_2', 'Float', default=0.0, bind='value',
           description='Correlation between the second factor and the payoff-currency FX rate'),
@@ -1464,28 +1468,28 @@ class HullWhite2FactorModelParameters(Factor1D):
 VOL_SURFACE = [
     F('Surface_Type', 'Text', default='Explicit',
       values=['Explicit', 'SVI', 'Skew', 'Malz', 'Relative_Forward']),
-    F('Surface', 'Surface', bind='value',
+    F('Surface', 'Surface', default=None, bind='value',
       description='(moneyness, expiry, volatility) triples, flat extrapolated and linearly '
                   'interpolated, read when Surface Type is Explicit'),
     F('Moneyness_Rule', 'Text', default='Sticky_Moneyness',
       values=['Sticky_Strike', 'Sticky_Moneyness', 'Sticky_Delta']),
     # NOT bind='value': update() runs the Malz solver on these and rebuilds Surface on an
     # x-grid refined against the numbers, so the moneyness grid follows them
-    F('Delta_Surface', 'Surface',
+    F('Delta_Surface', 'Surface', default=None,
       description='(delta, expiry, volatility) triples, read when Surface Type is Malz'),
-    F('ATM_Ref', 'Curve', description='Skew and SVI parameter'),
-    F('ATM_Vol', 'Curve', description='Skew and SVI parameter'),
-    F('a', 'Curve', description='SVI parameter'),
-    F('b', 'Curve', description='SVI parameter'),
-    F('s', 'Curve', description='Skew parameter'),
-    F('L', 'Curve', description='Skew parameter'),
-    F('R', 'Curve', description='Skew parameter'),
-    F('C', 'Curve', description='Skew parameter'),
-    F('D', 'Curve', description='Skew parameter'),
-    F('lam', 'Curve', description='Skew parameter'),
-    F('rho', 'Curve', description='Skew and SVI parameter'),
-    F('m', 'Curve', description='SVI parameter'),
-    F('sigma', 'Curve', description='SVI parameter'),
+    F('ATM_Ref', 'Curve', default=None, description='Skew and SVI parameter'),
+    F('ATM_Vol', 'Curve', default=None, description='Skew and SVI parameter'),
+    F('a', 'Curve', default=None, description='SVI parameter'),
+    F('b', 'Curve', default=None, description='SVI parameter'),
+    F('s', 'Curve', default=None, description='Skew parameter'),
+    F('L', 'Curve', default=None, description='Skew parameter'),
+    F('R', 'Curve', default=None, description='Skew parameter'),
+    F('C', 'Curve', default=None, description='Skew parameter'),
+    F('D', 'Curve', default=None, description='Skew parameter'),
+    F('lam', 'Curve', default=None, description='Skew parameter'),
+    F('rho', 'Curve', default=None, description='Skew and SVI parameter'),
+    F('m', 'Curve', default=None, description='SVI parameter'),
+    F('sigma', 'Curve', default=None, description='SVI parameter'),
     F('Currency', 'Text', default='', description='The currency this factor is denominated in'),
     # bind='value' because it TRAVELS WITH THE VOLS: a tick delivers new numbers and the time
     # it saw them, and a stamp that invalidated the plan would recompile on every tick
@@ -1502,7 +1506,7 @@ VOL_SURFACE = [
 
 def delta_convention(default):
     """The `Premium_Adjusted` field a vol surface declares, `default` its asset class's own."""
-    return F('Premium_Adjusted', 'Text', default=default, convention=True, values=['Yes', 'No'],
+    return F('Premium_Adjusted', 'Text', default=default, values=['Yes', 'No'],
              description='The delta a Delta_Surface pillar names, read when Surface Type is Malz: '
                          'Yes the premium-adjusted forward delta (K/F)N(d2) with its ATM at '
                          'K = F exp(-sigma^2 T/2), No the plain forward delta N(d1) with its ATM '
@@ -1552,7 +1556,7 @@ class InterestYieldVol(Factor3D):
     #: normal vol, a hundred times what the class would claim
     risk_move = None
     fields = [
-        F('Surface', 'Space', bind='value',
+        F('Surface', 'Space', default=None, bind='value',
           description='(moneyness, expiry, tenor, volatility) quads, flat extrapolated and '
                       'linearly interpolated'),
         F('Shift', 'Percent', default=0.0,
@@ -1631,7 +1635,7 @@ class InterestYieldVol(Factor3D):
 class InterestRateVol(Factor3D):
     """A caplet volatility space, read at (moneyness, expiry, underlying tenor)."""
     fields = [
-        F('Surface', 'Space', bind='value',
+        F('Surface', 'Space', default=None, bind='value',
           description='(moneyness, expiry, tenor, volatility) quads, flat extrapolated and '
                       'linearly interpolated')
     ]
@@ -1645,7 +1649,7 @@ class ForwardPriceVol(Factor3D):
     MONEYNESS_INDEX = 2
 
     fields = [
-        F('Surface', 'Space', bind='value',
+        F('Surface', 'Space', default=None, bind='value',
           description='(delivery, expiry, moneyness, volatility) quads, flat extrapolated and '
                       'linearly interpolated')
     ]

@@ -37,7 +37,7 @@ from .instruments import (Deal, barrier_monitoring_rows, get_fxrate_factor, get_
 from .pricing import SensitivitiesEstimator, fixed_payments
 from . import utils, instruments, pricing, riskfactors
 from . import schema
-from .schema import (F, REQUIRED, declared_block, declared_defaults, declared_settlements,
+from .schema import (F, declared_block, declared_defaults, declared_settlements,
                      index_named, settlement_days)
 from .utils import (CASHFLOW_INDEX_FixedAmt, CASHFLOW_INDEX_FixedRate, CASHFLOW_INDEX_Nominal,
                     CASHFLOW_INDEX_Pay_Day, CASHFLOW_INDEX_Year_Frac, RESET_INDEX_Reset_Day,
@@ -354,7 +354,7 @@ class Calculation(object):
 
     #: `Quasi_Seed`, declared once for the calculations whose pricers draw a quasi-random stream.
     QUASI_SEED = F(
-        'Quasi_Seed', 'Integer', default=schema.QUASI_SEED, convention=True,
+        'Quasi_Seed', 'Integer', default=schema.QUASI_SEED,
         description='Scramble seed of every quasi-random draw: the inner Monte Carlo paths, the '
                     'Sobol-driven processes and the walks keyed off it')
 
@@ -414,7 +414,7 @@ class Calculation(object):
     @classmethod
     def refusals(cls, params):
         """What this calculation's declarations say against `params` completed as a run completes
-        them (`declared_defaults`): a REQUIRED field left unstated, or a value that is not what its
+        them (`declared_defaults`): a field it must state left unstated, or a value that is not what its
         field declares."""
         return schema.validate_block(cls, declared_defaults(cls, params))
 
@@ -1081,8 +1081,8 @@ class CreditMonteCarlo(Calculation):
     ])
 
     fields = [
-        F('Base_Date', 'Date', default=''),
-        F('Currency', 'Text', default=REQUIRED),
+        F('Base_Date', 'Date', shown=''),
+        F('Currency', 'Text'),
         F('Time_Grid', 'Text', default='0d 2d 1w(1w) 3m(1m) 2y(3m)'),
         F('Percentile', 'Text', default='95'),
         F('MCMC_Simulations', 'Integer', default=2048),
@@ -1125,7 +1125,7 @@ class CreditMonteCarlo(Calculation):
           description='Checkpoint the SCENARIO generator\'s own internal walk, recomputing each '
                       'segment\'s intermediates and redrawing its shocks in backward() instead of '
                       'taping them'),
-        F('Credit_Valuation_Adjustment', 'Container',
+        F('Credit_Valuation_Adjustment', 'Container', default={},
           parts=[
               F('Calculate', 'Text', default='No', values=['Yes', 'No']),
               F('Counterparty', 'Text', default=''),
@@ -1139,7 +1139,7 @@ class CreditMonteCarlo(Calculation):
               F('CDS_Tenors', 'Container', default=[],
                 description='Tenors in years to add to the survival curve so CDS rates can be '
                             'interpolated off it')]),
-        F('Funding_Valuation_Adjustment', 'Container',
+        F('Funding_Valuation_Adjustment', 'Container', default={},
           parts=[
               F('Calculate', 'Text', default='No', values=['Yes', 'No']),
               F('Counterparty', 'Text', default=''),
@@ -1152,11 +1152,11 @@ class CreditMonteCarlo(Calculation):
               F('Deflate_Stochastically', 'Text', default='No', values=['Yes', 'No']),
               F('Stochastic_Funding', 'Text', default='No', values=['Yes', 'No']),
               F('Gradient', 'Text', default='No', values=['Yes', 'No'])]),
-        F('Collateral_Valuation_Adjustment', 'Container',
+        F('Collateral_Valuation_Adjustment', 'Container', default={},
           parts=[
               F('Calculate', 'Text', default='No', values=['Yes', 'No']),
               F('Gradient', 'Text', default='No', values=['Yes', 'No'])]),
-        F('Initial_Margin', 'Container',
+        F('Initial_Margin', 'Container', default={},
           description='The LCH-style initial margin add-on',
           parts=[
               F('Calculate', 'Text', default='No', values=['Yes', 'No']),
@@ -2270,8 +2270,8 @@ class BaseValuation(Calculation):
     state = Base_Reval_State
 
     fields = [
-        F('Base_Date', 'Date', default=''),
-        F('Currency', 'Text', default=REQUIRED),
+        F('Base_Date', 'Date', shown=''),
+        F('Currency', 'Text'),
         F('MCMC_Simulations', 'Integer', default=1 << 14,
           description='Inner Monte Carlo paths a simulated pricer spends per reporting row, '
                       'mirrored (z, -z); an analytic deal never reads it'),
@@ -3005,9 +3005,9 @@ class ScenarioValuation(BaseValuation):
     state = Scenario_State
 
     fields = [
-        F('Base_Date', 'Date', default=''),
-        F('Currency', 'Text', default=REQUIRED),
-        F('Valuation_Date', 'Date', default='', convention=True,
+        F('Base_Date', 'Date', shown=''),
+        F('Currency', 'Text'),
+        F('Valuation_Date', 'Date', default='',
           description='The date the deals are valued on, each scenario a market there; the base '
                       'date where blank'),
         F('Scenarios', 'Container', default=[],
@@ -3181,10 +3181,10 @@ class HedgeMonteCarlo(CreditMonteCarlo):
     ])
 
     fields = [
-        F('Base_Date', 'Date', default=''),
-        F('Currency', 'Text', default=REQUIRED),
+        F('Base_Date', 'Date', shown=''),
+        F('Currency', 'Text'),
         F('Time_Grid', 'Text', default='0d 1d(1d) 4m'),
-        F('Calendar', 'Text', default='', convention=True,
+        F('Calendar', 'Text', default='',
           description='Holiday calendar naming the business day the roll and every law step on'),
         F('Simulation_Batches', 'Integer', default=1,
           description='Batches of Batch_Size paths simulated: simulate_only pools them into one '
@@ -3213,11 +3213,11 @@ class HedgeMonteCarlo(CreditMonteCarlo):
         F('Scenario_Factors', 'Container', default=[],
           description='Price factors no deal reaches but the scenario set must simulate, named '
                       'as `type.name` strings'),
-        F('Observed_Scenario', 'Text', default='', convention=True,
+        F('Observed_Scenario', 'Text', default='',
           description='Path to an npz of realized factor paths that replace the simulated draw, '
                       'each `<factor>,Filled_Rows` array marking the rows that column was '
                       'forward-filled on'),
-        F('Hedging_Problem', 'Container',
+        F('Hedging_Problem', 'Container', default={},
           description='The hedging problem itself - tradables, liabilities, objective, solver',
           parts=[
               F('History_Lookback_Business_Days', 'Integer', default=30,
@@ -3235,27 +3235,27 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                 description='Deal blocks keyed by Object then by Reference'),
               F('Liabilities', 'Container', default={},
                 description='Deal blocks keyed by Object then by Reference'),
-              F('Portfolio_State', 'Container', convention=True,
+              F('Portfolio_State', 'Container', default={},
                 description='Opening positions, cash balances and posted margin; none when omitted',
                 parts=[
-                    F('Positions', 'Container', default={}, convention=True,
+                    F('Positions', 'Container', default={},
                       description='The opening book, whole contracts by hedge leg; flat when omitted'),
-                    F('Cash_Balances', 'Container', default={}, convention=True,
+                    F('Cash_Balances', 'Container', default={},
                       description='Each cash account\'s opening balance in the calculation '
                                   'Currency; zero when omitted'),
-                    F('Margin_Balances', 'Container', default={}, convention=True,
+                    F('Margin_Balances', 'Container', default={},
                       description='The margin each cash account has posted at the start, in the '
                                   'calculation Currency, read under futures accounting alone; zero '
                                   'when omitted'),
-                    F('Spot_Price_History', 'Container', default={}, convention=True,
+                    F('Spot_Price_History', 'Container', default={},
                       description='Realized `{Dates, Prices}` by CommodityPrice factor before the base date, '
                                   'the rolling features\' lookback, unread at a '
                                   'History_Lookback_Business_Days of 0; none when omitted'),
                 ]),
-              F('Objective', 'Container',
+              F('Objective', 'Container', shown={},
                 description='The utility SHAPE and its parameters, dispatched on Object',
                 parts=[
-                    F('Object', 'Text', default=REQUIRED,
+                    F('Object', 'Text',
                       values=['AsymmetricUtility_Symlog', 'AsymmetricUtility_Huber',
                               'AsymmetricUtility_CARA', 'LogWealth'],
                       description='The utility shape the DP recursion works in; LogWealth is '
@@ -3266,13 +3266,13 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                       description='How the utility scale c is derived from the book; '
                                   'conditional_sim measures a per-decision-step schedule off the '
                                   'warmup batch instead of one number'),
-                    F('Utility_Scale_Explicit', 'Float', default=None, convention=True,
+                    F('Utility_Scale_Explicit', 'Float', default=None,
                       description='Literal c in money, overriding the vol_scaled_notional formula, '
                                   'unread under conditional_sim'),
                     F('Utility_Scale_Floor_Frac', 'Float', default=0.05,
                       description='Floor of the conditional_sim schedule, as a fraction of its '
                                   'terminal entry; inert under every other scale mode'),
-                    F('Reference_Mode', 'Text', default=None, convention=True,
+                    F('Reference_Mode', 'Text', default=None,
                       values=['Fixed', 'Running_Wealth'],
                       description='What a utility shape is applied to, TERMINAL wealth (when '
                                   "omitted) or the day's wealth increment, a per-step reward the "
@@ -3297,16 +3297,16 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                     F('CARA_Gamma', 'Float', default=1.0,
                       description='Absolute risk aversion of u = (1-exp(-gamma x))/gamma, read '
                                   'under AsymmetricUtility_CARA alone')]),
-              F('Evaluator', 'Container',
+              F('Evaluator', 'Container', shown={},
                 description='The accounting, the hedge legs\' boxes and frictions, and the action universe',
                 parts=[
                     F('Accounting_Mode', 'Text', default='futures',
                       values=['futures', 'cash_account'],
                       description='Whether a rebalance settles variation margin or moves cash'),
-                    F('Cash_Instruments', 'Container', default=[], convention=True,
+                    F('Cash_Instruments', 'Container', default=[],
                       description='The tradables that are cash accounts, every other being a hedge leg; '
                                   'when omitted every leg books to one unmarked money ledger'),
-                    F('Position_Limits', 'Container', default=REQUIRED,
+                    F('Position_Limits', 'Container',
                       description='Each hedge leg\'s `{Min_Position, Max_Position}` box, whole contracts'),
                     F('Transaction_Cost_Per_Unit', 'Float', default=0.0,
                       description='A flat fee in the calculation Currency per contract traded, '
@@ -3314,16 +3314,16 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                     F('Bid_Offer_Spread_Bps', 'Float', default=0.0,
                       description='Full quoted spread in bps on notional, half of it charged on each trade, '
                                   'of every leg `Bid_Offer_Spread_Per_Instrument` does not name'),
-                    F('Bid_Offer_Spread_Per_Instrument', 'Container', default={}, convention=True,
+                    F('Bid_Offer_Spread_Per_Instrument', 'Container', default={},
                       description='A leg\'s own full quoted spread in bps, by hedge leg; none when omitted'),
-                    F('Bid_Offer_Spread_Vol_Scale', 'Container',
+                    F('Bid_Offer_Spread_Vol_Scale', 'Container', shown={},
                       description='Scales every spread by (vol / Ref_Vol) ** Beta at the step\'s vol; '
                                   'vol-independent when omitted',
-                      parts=[F('Ref_Vol', 'Float', default=REQUIRED,
+                      parts=[F('Ref_Vol', 'Float',
                                     description='The annualized vol a quoted spread holds at'),
-                                  F('Beta', 'Float', default=0.0, convention=True,
+                                  F('Beta', 'Float', default=0.0,
                                     description='The power of the vol ratio; 0 when omitted')]),
-                    F('Calendar_Spread_Bps', 'Float', default=None, convention=True,
+                    F('Calendar_Spread_Bps', 'Float', default=None,
                       description='Full spread bps of a calendar roll leg, half of it charged on a matched leg; setting it arms the '
                                   'matched-leg pricing everywhere'),
                     F('IM_Funding_Spread_Bps', 'Float', default=0.0,
@@ -3345,19 +3345,19 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                       description='Standard errors of the paired inner-draw difference by which '
                                   'the argmax must beat HOLDING the book before it trades; 0 = '
                                   'trade on any improvement'),
-                    F('Total_Position_Schedule', 'Table', default=None, convention=True,
+                    F('Total_Position_Schedule', 'Table', default=None,
                       parts=[F('Step', 'Integer', default=0),
                                F('Min_Total', 'Float', default=0.0),
                                F('Max_Total', 'Float', default=0.0)],
                       description='Piecewise-constant corridor on the signed book total, each knot '
                                   'in force from its Step, a simulation row'),
-                    F('Allocation_Mode', 'Text', default='Cartesian', convention=True,
+                    F('Allocation_Mode', 'Text', default='Cartesian',
                       values=['Cartesian', 'Exposure', 'Carry_Variance'],
                       description='The action universe: Cartesian searches the product of per-leg '
                                   'levels, Exposure one ladder over the net cover split by '
                                   'Allocation_Weights, Carry_Variance that ladder split by weights '
                                   'the solver derives from the warmup sims'),
-                    F('Allocation_Weights', 'Table', default=None, convention=True,
+                    F('Allocation_Weights', 'Table', default=None,
                       parts=[F('Step', 'Integer', default=0),
                                F('Instrument', 'Text', default=''),
                                F('Weight', 'Float', default=0.0)],
@@ -3365,10 +3365,10 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                                   'legs, each knot in force from its Step, a simulation row, read '
                                   'under Allocation_Mode Exposure alone, which splits it evenly '
                                   'over the live active legs when omitted')]),
-              F('Solver', 'Container',
+              F('Solver', 'Container', shown={},
                 description='The value-function solver and its schedule, dispatched on Object',
                 parts=[
-                    F('Object', 'Text', default=REQUIRED,
+                    F('Object', 'Text',
                       values=['DiffSolver', 'DiffSolverV2'],
                       description='The value-function solver: DiffSolver, or DiffSolverV2, which '
                                   'trains on its constructed policy\'s bank'),
@@ -3392,10 +3392,10 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                       description='The training bank\'s exploration noise, a fraction of each '
                                   'leg\'s [Min, Max] range, or under DiffV2_Bank_Along_Ladder of '
                                   'the ladder band\'s width on the net'),
-                    F('Active_Hedge_Indices', 'Container', default=None, convention=True,
+                    F('Active_Hedge_Indices', 'Container', default=None,
                       description='The hedge legs the solver varies, by index in maturity order, the rest '
                                   'held at zero; every leg when omitted'),
-                    F('DiffV2_Book_Floor_Per_Unit', 'Float', default=1.0, convention=True,
+                    F('DiffV2_Book_Floor_Per_Unit', 'Float', default=1.0,
                       description='The constructed bank policy\'s wealth floor per unit of the liability\'s '
                                   'leg volume'),
                     F('DiffV2_Risk_Aversion', 'Float', default=1.0,
@@ -3437,7 +3437,7 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                       description='Twin-loss weight on the pathwise-gradient term'),
                     F('DiffV2_Risk_Kappa', 'Float', default=0.0,
                       description='Downside semideviation penalty at the argmax; 0 = plain E[C]'),
-                    F('DiffV2_Risk_Horizon', 'Integer', default=1, convention=True,
+                    F('DiffV2_Risk_Horizon', 'Integer', default=1,
                       description='Decisions the candidate book is held for the continuation '
                                   'whose downside semideviation DiffV2_Risk_Kappa penalises, '
                                   'capped at the terminal; 1 = the next decision'),
@@ -3451,12 +3451,12 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                       description="The repositioning charge's quadratic term in money per "
                                   'contract^2, taken wherever DiffV2_Repositioning_Charge takes '
                                   'the turnover charge, so nowhere under No; 0 = off'),
-                    F('DiffV2_Minvar_Charge', 'Float', default=0.0, convention=True,
+                    F('DiffV2_Minvar_Charge', 'Float', default=0.0,
                       description='The charge per decision step on the net beyond the minimum-'
                                   'variance book, in money per unit of the underlying, the book '
                                   'the diagonal min-var hedge of the outer moves or, on a one-path '
                                   "batch, of the decision's fork; 0 = none"),
-                    F('DiffV2_Repositioning_Charge', 'Text', default='No', convention=True,
+                    F('DiffV2_Repositioning_Charge', 'Text', default='No',
                       values=['No', 'Argmax', 'State'],
                       description='What the move from the standing book is charged: No nothing, '
                                   'Argmax the turnover charge at the execution argmax alone, '
@@ -4253,7 +4253,7 @@ class NettingSetCalculation(Calculation):
     aside (`base`), which `value` prices over given markets. `SIMM` and `SACCR` are its two."""
 
     #: `Quasi_Seed`, declared once for the calculations over netting sets.
-    QUASI_SEED = F('Quasi_Seed', 'Integer', default=schema.QUASI_SEED, convention=True,
+    QUASI_SEED = F('Quasi_Seed', 'Integer', default=schema.QUASI_SEED,
                    description="The scramble seed every pricing's quasi-random draws run on, each "
                                "trade's inner paths its own whatever is booked beside it")
 
@@ -4478,13 +4478,13 @@ class SIMM(NettingSetCalculation):
     FORTNIGHT, RESIDUAL, VOLATILITY_INDICES = 14.0, 'Residual', '12'
     Q99, Q995 = scipy.stats.norm.ppf([0.99, 0.995])
     fields = [
-        F('Base_Date', 'Date', default=''),
-        F('Currency', 'Text', default=REQUIRED,
+        F('Base_Date', 'Date', shown=''),
+        F('Currency', 'Text',
           description='The calculation currency the CRIF amounts are in'),
-        F('Mapping', 'Text', default=REQUIRED,
+        F('Mapping', 'Text',
           description='Path to the regime mapping: per price factor its SIMM coordinates, or null '
                       'where ISDA names no risk factor for it'),
-        F('Parameters', 'Text', default=REQUIRED,
+        F('Parameters', 'Text',
           description='Path to the ISDA SIMM parameters file, whose interest-rate weights name the '
                       'vertices the rate and vol rows land on'),
         F('Horizon', 'Text', default='Horizon_10d',
@@ -5641,13 +5641,13 @@ class SACCR(NettingSetCalculation):
               'SupervisoryFactor', 'AdjustedNotional', 'Delta', 'MaturityFactor',
               'EffectiveNotional', 'Value')
     fields = [
-        F('Base_Date', 'Date', default=''),
-        F('Currency', 'Text', default=REQUIRED,
+        F('Base_Date', 'Date', shown=''),
+        F('Currency', 'Text',
           description='The calculation currency the exposures are in'),
-        F('Mapping', 'Text', default=REQUIRED,
+        F('Mapping', 'Text',
           description='Path to the regime mapping: per instrument type its SA-CCR asset class, per '
                       'credit factor its rating and per price factor its SIMM bucket'),
-        F('Parameters', 'Text', default=REQUIRED,
+        F('Parameters', 'Text',
           description='Path to the SA-CCR parameters file, the supervisory numbers of CRE52 each '
                       'beside the paragraph it is read from'),
         ScenarioValuation.MCMC_SIMULATIONS,
