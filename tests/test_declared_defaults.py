@@ -1831,3 +1831,22 @@ def test_the_store_publishes_the_flag_and_the_must_state_list():
         'Pay_Rate_Type', 'Principal', 'Swap_Rate']
     assert swap['Swap_Rate']['value'] == 0.0 and swap['Object']['value'] == ''
     assert swap['Pay_Timing']['convention'] is True and swap['Pay_Timing']['value'] == 'End'
+
+
+@pytest.mark.parametrize('name', sorted(schema.mapping['Calculation']['types']))
+def test_a_calculation_publishes_required_what_a_block_naming_only_its_type_is_refused(name):
+    """A calculation is completed before it is judged, so what it must state is REQUIRED and a
+    placeholder declared blank, `Base_Date` on every type: the store marks exactly the fields
+    `validate` refuses a block stating only its `Object` for, so a host told the list states the
+    date (`schema.stated_descriptor`).
+
+    Killing mutation: the calculation store published by `F.descriptor` alone, which marks no
+    `Base_Date` while every type refuses a block omitting it."""
+    job = book([])
+    job['Calc']['Calculation'] = {'Object': name}
+    context = derivus.Context()
+    context.load_json((json.dumps(job, cls=CustomJsonEncoder), 'bare'))
+    refused = [message.split()[0] for message in context.validate()['calculation']]
+    published = schema.mapping['Calculation']['types'][name]
+    assert 'Base_Date' in refused
+    assert sorted(refused) == sorted(key for key, meta in published.items() if meta.get('required'))

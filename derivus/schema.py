@@ -589,15 +589,20 @@ def validate_block(cls, block):
     messages = []
     for key, field in declared_fields(cls).items():
         value = block.get(key)
-        if unstated(field, value):
-            message = '{} is required'.format(key)
-        elif value in (None, '') and field.default is not None and not field.convention:
-            message = '{} is not stated'.format(key)
-        else:
-            message = value_message(field, value)
+        message = missing(field, value) or value_message(field, value)
         if message:
             messages.append(message)
     return messages
+
+
+def missing(field, value):
+    """What `value` leaves missing of `field` where its author must state it, or None: a REQUIRED
+    field not `stated` is required, and a placeholder null or blank is not stated."""
+    if unstated(field, value):
+        return '{} is required'.format(field.key)
+    if value in (None, '') and field.default is not None and not field.convention:
+        return '{} is not stated'.format(field.key)
+    return None
 
 
 def unstated(field, value):
@@ -641,15 +646,12 @@ def validate_instrument(deal):
     return validate_block(type(deal), deal.field) + (list(own()) if own else [])
 
 
-def deal_descriptor(field):
-    """One deal field's descriptor, carrying `required` for everything an author MUST STATE.
-
-    A CONVENTION folds, so what is left - REQUIRED, and every default the declaration does not call
-    one - is the question a host and a panel both ask. Deals only: no other store classifies its
-    defaults, and none is completed by name.
-    """
+def stated_descriptor(field, completed=False):
+    """One field's descriptor, carrying `required` where a block leaving it out is refused
+    (`missing`): judged as authored, a deal's or a structure ticket's, every placeholder; judged
+    once `declared_defaults` has `completed` it, a calculation's, a placeholder declared blank."""
     d = field.descriptor()
-    if field.default is not None and not field.convention:
+    if missing(field, offered([field]).get(field.key) if completed else None):
         d['required'] = True
     return d
 
@@ -675,7 +677,7 @@ def emit_instrument(module):
         if getattr(cls, 'accepts_children', False):
             containers.append(deal_type)
         for g in groups:
-            sections.setdefault(g.name, {f.key: deal_descriptor(f) for f in g.fields})
+            sections.setdefault(g.name, {f.key: stated_descriptor(f) for f in g.fields})
             titles.setdefault(g.name, g.title)
     return types, sections, sorted(containers), vernacular, titles
 
@@ -740,8 +742,10 @@ def emit_interpolation(module):
 
 def emit_calculation(module):
     """The `types` of `mapping['Calculation']` - each calculation TYPE holding its own, keyed by
-    its class name, the `Object` a job document writes."""
-    return {cls.__name__: {f.key: f.descriptor() for f in cls.__dict__['fields']}
+    its class name, the `Object` a job document writes, `required` on what a block completed by its
+    declarations must still state."""
+    return {cls.__name__: {f.key: stated_descriptor(f, completed=True)
+                           for f in cls.__dict__['fields']}
             for cls in vars(module).values()
             if isinstance(cls, type) and isinstance(cls.__dict__.get('fields'), list)}
 
@@ -834,7 +838,7 @@ def emit_structures(base):
                      for other in own[index + 1:] + own[:index])
         fields = {}
         for f in cls.__dict__['fields']:
-            published = f.descriptor()
+            published = stated_descriptor(f)
             if f in base.SELECTORS:
                 published = dict({k: v for k, v in published.items() if k != 'value'},
                                  selector='required' if needed else 'optional')
