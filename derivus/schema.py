@@ -101,8 +101,9 @@ TOKENS = ('Period', 'Percent', 'Basis') + tuple(name for name in BLANK_TABLE if 
 #: What one declared field's value must BE once `decode_wire` has run, and the wire form to name
 #: where it is not, keyed by its `type`. A declaration absent here is one nothing checkable can be
 #: said about from the descriptor alone - a Text, a table, a shape, and a Period, which is a
-#: `DateOffset` on a deal and the bare string a desk posts a convention as. A scaled number is a
-#: number: the tag says which unit it was authored in.
+#: `DateOffset` on a deal and the bare string a desk posts a convention as - save a Text naming a
+#: price factor, which is a name (`value_message`). A scaled number is a number: the tag says
+#: which unit it was authored in.
 AUTHORED = {'Date': ((pd.Timestamp,), '{".Timestamp": "2027-01-15"}'),
             'Float': ((numbers.Real, utils.Scaled), 'a number'),
             'Integer': ((numbers.Real, utils.Scaled), 'a number')}
@@ -535,8 +536,9 @@ def value_message(field, value):
 
     A wire tag is the author's spelling and the loader has already turned it into what the engine
     reads, so a bare string where a date belongs survives decoding unchanged - which is what naming
-    the wire form is for. A `bool` is not a number, `True` pricing as 1.0, and a field declaring
-    `values` accepts nothing outside them. A value not `stated` is read against nothing: an
+    the wire form is for. A `bool` is not a number, `True` pricing as 1.0, a field declaring
+    `values` accepts nothing outside them, and a Text declaring `factors` holds a factor's name,
+    which discovery splits on its dots. A value not `stated` is read against nothing: an
     optional field declares an empty default, and a required one missing is a different message.
     """
     if not stated(value):
@@ -544,6 +546,8 @@ def value_message(field, value):
     if field.values is not None and value not in field.values:
         return '{} is {!r}, not one of {}'.format(field.key, value, ', '.join(field.values))
     wanted = AUTHORED.get(field.type)
+    if field.type == 'Text' and field.factors:
+        wanted = ((str,), 'the name of a price factor ({})'.format(', '.join(field.factors)))
     if wanted is None or (not isinstance(value, bool) and isinstance(value, wanted[0])):
         return None
     return '{} must be {}, not {!r}'.format(field.key, wanted[1], value)

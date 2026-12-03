@@ -809,20 +809,23 @@ def test_a_booking_naming_market_data_the_book_lacks_is_refused(book):
 
 def test_a_malformed_booking_is_refused_by_name_and_writes_nothing(book):
     """Nothing malformed reaches the file. A misspelt `Object`, a missing one, an amount authored
-    as text and a date authored as a bare string are each an ANSWER naming the field and the form
-    it takes, and the file stands still through all four.
+    as text, a date authored as a bare string and a percentage where a curve's name belongs are
+    each an ANSWER naming the field and the form it takes, and the file stands still through all.
 
     KILLING MUTATION: every one of these was WRITTEN with `book_issues: 1` - the first two loading
     as a node carrying no deal at all, the string amount making every later validate of the book
     die `can only concatenate str (not "float") to str`, and the bare date answering a 500 out of
-    `discover_factors` comparing a Timestamp with a str.
+    `discover_factors` comparing a Timestamp with a str. Judging a field naming a price factor as
+    any other Text in `schema.value_message` answers the percentage a 500, `AttributeError: 'Percent'
+    object has no attribute 'split'`, out of the same walk.
     """
     before = book.read_bytes()
     refused = {}
     for label, deal in [('typo', dict(BOOKED, Object='FixedCashflwDeal')),
                         ('nameless', {'Reference': 'CF3', 'Amount': 1.0}),
                         ('text amount', dict(BOOKED, Amount='1e6')),
-                        ('bare date', dict(BOOKED, Payment_Date='2027-01-15'))]:
+                        ('bare date', dict(BOOKED, Payment_Date='2027-01-15')),
+                        ('rate as a percent', dict(BOOKED, Discount_Rate=utils.Percent(3.8)))]:
         answer = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': deal}),
                              headers=JSON)
         assert answer.status_code == 200, (label, answer.text)
@@ -834,6 +837,8 @@ def test_a_malformed_booking_is_refused_by_name_and_writes_nothing(book):
     assert refused['text amount']['refused'] == ["Amount must be a number, not '1e6'"]
     assert refused['bare date']['refused'] == [
         'Payment_Date must be {".Timestamp": "2027-01-15"}, not \'2027-01-15\'']
+    assert refused['rate as a percent']['refused'] == [
+        'Discount_Rate must be the name of a price factor (InterestRate), not 3.8%']
     # A DEAL IS AN OBJECT: no deal at all, a string and a list are each refused by name rather
     # than reaching the splice - a 500 out of `dict.update`, or a 200 that wrote nothing
     for body in ({'deal': None}, {'deal': 'EURZAR'}, {'deal': []}):
