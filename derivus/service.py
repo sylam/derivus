@@ -2712,12 +2712,12 @@ def answered(rows, lsn=None):
     return answers
 
 
-def announced(document, rows=None):
+def announced(document, rows=None, book_etag=None):
     """The book's own diary `rows` - the hub's (`hub_diary`) where none are handed in - with the
     premiums its fills move (`spine.premiums`) and the rows the latest carry left unpaid that
     neither announces (`spine.carried`), in the diary's order and each as the record answers
     it (`answered`); neither of the two where no home is configured."""
-    rows = hub_diary(document)['rows'] if rows is None else rows
+    rows = hub_diary(document, book_etag=book_etag)['rows'] if rows is None else rows
     if not spine.configured():
         return answered(rows)
     own = rows + spine.premiums(book_name(document), folds())
@@ -2752,14 +2752,20 @@ def diary_etag(compiled):
     return stamp(compiled, 'Deals', 'Calculation', 'CalendDataFile')
 
 
-def diary_of(document, actor, wait=True, here=False):
+def diary_of(document, actor, wait=True, here=False, book_etag=None):
     """The book's diary (`DiaryView`): compiled at the record's nets and prints on the request
     thread, its schedules read on the queue (`DiaryJob`) under the seat `actor`, asked before the
     cache is read, and kept under the compile's `diary_etag`, its result id's too, so two asks over
-    an unmoved book and record are one job. With `wait` false a miss answers None until that job
-    has landed, and a book whose diary will not compile None; waiting, a 422. `here` reads a miss
-    on this thread, the queue not asked: a write that may itself run on the one worker so reads."""
+    an unmoved book and record are one job; and under `book_etag`, the etag the caller read the
+    book at, beside where the record stands (`spine.platter`), so a read with neither moved compiles
+    nothing. With `wait` false a miss answers None until that job has landed, and a book whose
+    diary will not compile None; waiting, a 422. `here` reads a miss on this thread, the queue not
+    asked: a write that may itself run on the one worker so reads."""
     spine.admit(spine.TELEMETRY, actor, book_name(document))
+    diaries, read = live_book().diaries, book_etag and (book_etag, spine.platter())
+    kept = read and diaries.get(read)
+    if kept is not None:
+        return kept
     try:
         # a READ never refuses: the book is compiled as written plus whatever the declared source
         # orders can fill, and an index nobody ordered reads unresolved on its own rows
@@ -2770,37 +2776,38 @@ def diary_of(document, actor, wait=True, here=False):
     else:
         etag = diary_etag(compiled)
         result_id = content_hash({'diary': etag})
-        kept = live_book().diaries.get(etag)
+        kept = diaries.get(etag)
+        if kept is None:
+            job = DiaryJob(document, compiled)
+            if here:
+                try:
+                    stored = {'status': 'done', 'stats': as_json(job.run_job()[1]['Stats'])}
+                except Exception as error:  # what the worker would have filed of it
+                    stored = {'error': str(error)}
+            else:
+                queued(Job(result_id, job, {}, spine.TELEMETRY, actor=actor,
+                           book=book_name(document)))
+                stored = waited(result_id) if wait else EXECUTOR.result(result_id) or {}
+            if stored.get('status') == 'done':
+                kept = diaries.put(etag, dict(stored['stats']['Diary'], etag=etag,
+                                              result_id=result_id))
+            # SUCCESSES ONLY, the `/book/risk` discipline: a diary that failed on what its etag
+            # does not hold - the market - must re-run once the desk fixes it
+            elif stored.get('status') == 'error':
+                EXECUTOR.forget(result_id)
         if kept is not None:
-            return kept
-        job = DiaryJob(document, compiled)
-        if here:
-            try:
-                stored = {'status': 'done', 'stats': as_json(job.run_job()[1]['Stats'])}
-            except Exception as error:  # what the worker would have filed of it
-                stored = {'error': str(error)}
-        else:
-            queued(Job(result_id, job, {}, spine.TELEMETRY, actor=actor,
-                       book=book_name(document)))
-            stored = waited(result_id) if wait else EXECUTOR.result(result_id) or {}
-        if stored.get('status') == 'done':
-            return live_book().diaries.put(etag, dict(stored['stats']['Diary'], etag=etag,
-                                                      result_id=result_id))
-        # SUCCESSES ONLY, the `/book/risk` discipline: a diary that failed on what its etag does
-        # not hold - the market - must re-run once the desk fixes it
-        if stored.get('status') == 'error':
-            EXECUTOR.forget(result_id)
+            return diaries.put(read, kept) if read else kept
     if not wait:
         return None
     raise HTTPException(422, 'the book will not compile a diary: {}'.format(stored.get('error')))
 
 
-def hub_diary(document, wait=True, here=False):
+def hub_diary(document, wait=True, here=False, book_etag=None):
     """The diary a READ answers from: the hub's own cache, compiled under `DV_SPINE_ACTOR` with the
     request's seat set aside (`spine.deployed`) - a read runs under no requester, whose seat only
-    narrows what it is answered. `wait` and `here` are `diary_of`'s."""
+    narrows what it is answered. `wait`, `here` and `book_etag` are `diary_of`'s."""
     with spine.deployed() as seat:
-        return diary_of(document, seat, wait, here)
+        return diary_of(document, seat, wait, here, book_etag)
 
 
 def waited(result_id):
@@ -4621,8 +4628,8 @@ def book_diary(due_before: str = None, actor: str = None):
     the book's own compile at the instrument's net: presentation, not a per-node compile. The
     compile is the hub's own, run under `DV_SPINE_ACTOR` whoever reads it.
     """
-    document, _ = live_book().read()
-    answer = hub_diary(document)
+    document, etag = live_book().read()
+    answer = hub_diary(document, book_etag=etag)
     see = sighted(document, spine.sight(actor))
     rows = [row for row in announced(document, answer['rows']) if see(row['instrument'])]
     if due_before:
@@ -5071,8 +5078,8 @@ def book_close_check(date: str):
     is legal over the book's own diary (`close_verdict`), and the money due by it and not settled.
     Nothing is declared here. 404 where no home is configured."""
     day = read_day(date)
-    document, _ = recording().read()
-    return close_verdict(announced(document), day)
+    document, etag = recording().read()
+    return close_verdict(announced(document, book_etag=etag), day)
 
 
 @app.post('/book/close', summary='Declare the official close - behind the check\'s own verdict')
@@ -5083,7 +5090,7 @@ def book_close(request: dict):
     the record designates for the P&L (`official_market`), `date` to the book's own day, parsed
     as the check parses it. A day the check calls illegal is refused naming what each row waits on
     and the verb that files it, with nothing appended. 404 where no home is configured."""
-    document, _ = recording().read()
+    document, etag = recording().read()
     # the verb the declaration itself demands under the map in force, asked before the diary
     spine.entitled(spine.demands()['official_close_declared'], request.get('actor'), None,
                    'official_close_declared', 'no close is declared')
@@ -5091,7 +5098,7 @@ def book_close(request: dict):
     # names nothing is a value to refuse, and an empty day is one a string compare calls legal
     market = official_market() if request.get('market') is None else request['market']
     day = spine.base_day(document) if request.get('date') is None else read_day(request['date'])
-    verdict = close_verdict(announced(document), day)
+    verdict = close_verdict(announced(document, book_etag=etag), day)
     if not verdict['legal']:
         outstanding, demands = verdict['outstanding'], spine.demands()
         raise HTTPException(422, 'a close on {} is not legal and nothing is declared: {}{}. A seat '
@@ -5149,7 +5156,7 @@ def book_settlements(request: dict):
     where `due_before` is not stated, where the seat does not hold `settle`, before anything is
     compiled where no market is designated or the name designated stands nowhere, and where a row's
     amount is not determined or it names no currency. 404 where no home is configured."""
-    document, _ = recording().read()
+    document, etag = recording().read()
     spine.entitled(spine.SETTLE, request.get('actor'), book_name(document), 'settlement_export',
                    'no settlement file is struck')
     if request.get('due_before') is None:
@@ -5158,7 +5165,7 @@ def book_settlements(request: dict):
                                  'the book will ever make would instruct the whole book')
     day = read_day(request['due_before'])
     market = spine.designated_market(spine.SETTLEMENT_EXPORT)
-    rows = announced(document)
+    rows = announced(document, book_etag=etag)
     try:
         exported = export_settlements(rows, market['values_hash'], day)
     except ValueError as error:
@@ -5609,7 +5616,7 @@ def book_xva_view():
             'lacks_refused': view['lacks_refused']}
 
 
-def overdue(document, _):
+def overdue(document, etag):
     """`{netting set: {amounts, days}}` - what each client owes the bank past its due date on the
     book's own day: every row `close_verdict` names unsettled at an age of a day or more whose
     outstanding money the bank receives, summed by currency, `days` the oldest age. Read off the
@@ -5617,7 +5624,7 @@ def overdue(document, _):
     has landed; empty where no home is configured."""
     if not spine.configured():
         return {}
-    diary = hub_diary(document, wait=False)
+    diary = hub_diary(document, wait=False, book_etag=etag)
     if diary is None:
         return None
     found = {}

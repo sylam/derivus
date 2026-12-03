@@ -1868,6 +1868,39 @@ def test_the_diary_never_runs_on_the_poll_path(unrecorded, tmp_path):
     assert len(payments(third['rows'])) == 2 * len(payments(first['rows']))
 
 
+def test_a_diary_kept_for_a_book_is_never_served_once_its_text_or_its_record_moved(recorded,
+                                                                                    tmp_path):
+    """A DIARY IS KEPT BY THE BOOK'S TEXT AND WHERE THE RECORD STANDS, and served off neither once
+    it moves. A fixed leg booked at one unit is read twice, the second read the first's; a fill
+    halving it filed on the record alone, the book file untouched, reads every coupon at half; and
+    the file edited by hand to hold a second leg reads that leg's coupons beside them.
+
+    Killing mutations: the diary kept by the book's text alone, which serves the whole coupons
+    after the record's fill; kept by where the record stands alone, which serves one leg after the
+    edit.
+    """
+    path = serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
+    booked = CLIENT.post('/book/deals', content=dump(
+        {'action': 'add', 'deal': fixed_leg(), 'parent_reference': CLIENT_SET, 'quantity': 1.0,
+         'execution_reference': 'EXEC-WHOLE'}), headers=JSON).json()
+    assert booked['written'] is True, booked
+    first = diary_rows()
+    assert diary_rows() == first
+    half = {row['key']: row['amount'] / 2.0 for row in payments(first['rows'])}
+
+    spine.book(json.loads(dump(fixed_leg())), -0.5, 'CPTY_A', CLIENT_SET, 'EXEC-HALF',
+               book_name='diary-desk')
+    assert {row['key']: row['amount'] for row in payments(diary_rows()['rows'])} == \
+        pytest.approx(half, rel=1e-12), 'a fill on the record went unread'
+
+    edited = json.loads(path.read_text())
+    edited['Calc']['Deals']['Deals']['Children'][0]['Children'].append(
+        json.loads(dump(node(fixed_leg('SECOND')))))
+    path.write_text(json.dumps(edited, indent=2), newline='\n')
+    assert {row['reference'] for row in payments(diary_rows()['rows'])} == {'FIXLEG', 'SECOND'}, \
+        'an edit of the book file went unread'
+
+
 def test_a_fill_moving_a_net_moves_the_diary_and_the_settlement_file(recorded, tmp_path):
     """THE DIARY IS KEPT BY WHAT ITS COMPILE READS, the record's nets among it. A fixed leg booked
     at one unit and half unwound by a fill against its node leaves the book's deals as they were,

@@ -594,9 +594,13 @@ date and the reporting currency, `service.diary_document`), at the record's nets
 request thread (`service.diary_of`), and `service.diary_etag` stamps that compile, so a fill moving
 a net moves the diary and the settlement file read off it while the file's deals stand still, and a
 field only a valuation reads - a `Greeks` setting the engine refuses - neither refuses the diary
-and the positions read off it nor moves its cache; a run of the book answers that refusal.
+and the positions read off it nor moves its cache; a run of the book answers that refusal. A read
+handing the etag it read the book at - the diary, the close, its check, the settlement file and
+the XVA rows' `overdue` - is answered off that etag and where the record stands
+(`spine.platter`), compiling nothing where neither moved, and never once either has.
 **Held by**
-`test_diary.py::test_a_fill_moving_a_net_moves_the_diary_and_the_settlement_file`,
+`test_diary.py::test_a_diary_kept_for_a_book_is_never_served_once_its_text_or_its_record_moved`,
+`::test_a_fill_moving_a_net_moves_the_diary_and_the_settlement_file`,
 `test_pnl.py::test_the_positions_compile_on_what_the_diary_reads_of_a_calculation_the_engine_refuses`.
 
 **Premiums.** The book's diary also announces what its fills paid or received
