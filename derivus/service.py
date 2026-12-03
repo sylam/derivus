@@ -2414,17 +2414,17 @@ def file_positions(document, known):
     reported: a netting set, empty or not, and a container the record never booked that holds a
     node it did. A container nobody booked anything in is a trade nobody booked, whole.
     """
-    containers, found = mapping['Instrument']['containers'], {}
-
-    def frame(node):
-        return spine.instrument_address(node) not in known and (
-            is_set(node) or node['Instrument']['.Deal'].get('Object') in containers
-            and any(spine.instrument_address(inner) in known
-                    for _, inner in walk_job_deals(node.get('Children', []))))
-
-    for path, node in walk_job_deals(document, frame):
-        if not frame(node):
-            found.setdefault(spine.instrument_address(node), []).append(
+    containers, found, frames = mapping['Instrument']['containers'], {}, set()
+    # the walk asks whether to go under a node after the loop has read it, so each is hashed once
+    for path, node in walk_job_deals(document, lambda node: id(node) in frames):
+        address = spine.instrument_address(node)
+        if address not in known and (
+                is_set(node) or node['Instrument']['.Deal'].get('Object') in containers
+                and any(spine.instrument_address(inner) in known
+                        for _, inner in walk_job_deals(node.get('Children', [])))):
+            frames.add(id(node))
+        else:
+            found.setdefault(address, []).append(
                 {'deal_path': path, 'reference': node['Instrument']['.Deal'].get('Reference')})
     return found
 
@@ -7260,7 +7260,7 @@ def status_of(document, etag):
                         'Base_Date': spine.base_day(document),
                         'paths': calculation.get('MCMC_Simulations') or structures.declared_paths(),
                         'paths_note': structures.thin_paths(calculation)},
-        'deals': sum(map(len, file_positions(document, ()).values())),
+        'deals': sum(not is_set(node) for _, node in walk_job_deals(document, is_set)),
         'netting_sets': [node['Instrument']['.Deal'].get('Reference')
                          for _, node in netting_sets(document)],
         'curves': [{'curve': entry['curve'], 'currency': entry['currency'],
