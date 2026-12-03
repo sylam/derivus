@@ -1866,7 +1866,7 @@ def book_price(request: dict):
     overrides, increment = request.get('calculation_overrides') or {}, request.get('xva_increment')
     document = priced(document, 'CreditMonteCarlo' if increment else overrides.get('Object'))
     deal_path = request.get('deal_path')
-    try:
+    with refusals():
         if deal_path is not None:
             if candidate or not increment:
                 raise ValueError(
@@ -1883,8 +1883,6 @@ def book_price(request: dict):
             deal_path = outcome['deal_path']
         with_overrides(document, overrides)
         jobs, terms = xva_pair(document, deal_path) if increment else ([document], None)
-    except ValueError as error:
-        raise HTTPException(422, str(error))
     run = load(jobs[0])
     contexts, stamp = [run], replay(run)
     if increment:
@@ -8509,20 +8507,16 @@ def book_solve(request: dict):
     if 'deal' not in request:
         raise HTTPException(422, 'a solve names the deal it solves')
     document, etag = live_book().read()
-    try:
+    with refusals():
         baseline = live_book().baseline(document, etag)
         job_children(document)[:] = []
         written, outcome = deal_edit(document, request['deal'], None, baseline)
-    except ValueError as error:
-        raise HTTPException(422, str(error))
     if not written:
         raise HTTPException(422, '; '.join(outcome['refused']))
     deal_path = outcome['deal_path']
-    try:
+    with refusals():
         with_overrides(document, dict(request.get('calculation_overrides', {}),
                                       Object='BaseValuation'))
-    except ValueError as error:
-        raise HTTPException(422, str(error))
     solve = {key: request[key] for key in ('field', 'target', 'bounds', 'tolerance')
              if key in request}
     if 'field' not in solve:
@@ -8531,10 +8525,8 @@ def book_solve(request: dict):
     # against a number exactly as it always has
     margin = None
     if isinstance(solve.get('target'), dict):
-        try:
+        with refusals():
             margin = structures.margin_value(document, solve['target'])
-        except ValueError as error:
-            raise HTTPException(422, str(error))
         solve['target'] = margin['value']
     # the identity is the request against this exact book state - the same solve twice is one run;
     # a solve is base valuations under the hood, so light to jump a draining recalc
@@ -9169,14 +9161,12 @@ def book_structure(request: dict):
     # validated on THIS thread: a 422 a salesperson can read beats an `error` status to poll for.
     # The margin is read against the book as it stands; the quote converts it again on its own
     # copy, at the spot it prices on
-    try:
+    with refusals():
         # a client's declared agreement brings its set, as the acceptance will splice it
         materialised(document, netting_set)
         structures.check_netting_set(document, netting_set)
         structures.margin_value(document, margin)
         portfolio = placed(request.get('portfolio'), book_name(document))
-    except ValueError as error:
-        raise HTTPException(422, str(error))
     # a quote is an ACT, not a function of the book: asking twice is two quotes, both filed
     result_id = content_hash({'book': etag, 'structure': structure, 'params': params,
                               'netting_set': netting_set, 'margin': margin,
