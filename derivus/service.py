@@ -7420,6 +7420,13 @@ class Progressing:
         return None, {'Results': {}, 'Stats': {self.STATS: dict(
             self.BLANK, **fields, seconds=round(time.perf_counter() - self.started, 2))}}
 
+    def submit(self, lane, act, actor, book):
+        """This job queued in `lane` under the seat `actor` over `book`, filed under the hash of
+        `act` and the submission clock - an ACT against the terminal rather than a function of the
+        files, so two asks are two trips and never one coalesced result (`queued`)."""
+        self.result_id = content_hash(dict(act, at=time.perf_counter()))
+        return queued(Job(self.result_id, self, {}, lane, actor=actor, book=book))
+
 
 class BloombergJob(Progressing):
     """A terminal round trip as ONE unit of queued work: the security map provisioned, every
@@ -7442,9 +7449,8 @@ class BloombergJob(Progressing):
     STATS = 'Bloomberg'
     BLANK = {'written': False, 'refused': [], 'held_out': [], 'unrouted': [], 'spots': {}}
 
-    def __init__(self, book, scope, result_id, routine=False):
-        self.book, self.scope, self.result_id = book, scope, result_id
-        self.routine = routine
+    def __init__(self, book, scope, routine=False):
+        self.book, self.scope, self.routine = book, scope, routine
 
     def run_job(self):
         from derivus_bloomberg import discover
@@ -7501,13 +7507,11 @@ def submit_bloomberg(scope, routine=False, actor=None):
     document, etag = live.read()
     if not market_of(document)['Bootstrapper Configuration']:
         raise HTTPException(422, NO_BOOTSTRAPPER)
-    # a fetch is an ACT against the terminal rather than a function of the book, so the submission
-    # clock names it: two ticks against an unmoved book are two trips, never one coalesced result
-    result_id = content_hash({'book': etag, 'bloomberg': scope, 'at': time.perf_counter()})
     # the tick is TELEMETRY - a repaint superseded by the next one before anything could cite it -
     # and light, or the book stops ticking for a whole-book recalc and then drains a burst of stale beats
-    return queued(Job(result_id, BloombergJob(live, scope, result_id, routine), {}, spine.TELEMETRY,
-                      actor=actor or spine.hub(), book=book_name(document)))
+    return BloombergJob(live, scope, routine).submit(
+        spine.TELEMETRY, {'book': etag, 'bloomberg': scope}, actor or spine.hub(),
+        book_name(document))
 
 
 @app.post('/book/bloomberg', summary="Fetch the desk's surfaces and curve rows and tick the book")
@@ -7785,8 +7789,8 @@ class VerifyJob(Progressing):
 
     STATS = 'Securities'
 
-    def __init__(self, scope, result_id):
-        self.scope, self.result_id = scope, result_id
+    def __init__(self, scope):
+        self.scope = scope
 
     def run_job(self):
         from derivus_bloomberg import discover
@@ -7821,11 +7825,7 @@ class VerifyJob(Progressing):
 
 def submit_verify(scope, actor=None):
     """The verification of `scope` as a queued job, admitted under the seat `actor` that asked."""
-    # a verification is an ACT against the terminal rather than a function of the files, so the
-    # submission clock names it: two verifications of one scope are two trips
-    result_id = content_hash({'securities': scope, 'at': time.perf_counter()})
-    return queued(Job(result_id, VerifyJob(scope, result_id), {}, spine.TELEMETRY, actor=actor,
-                      book=book_served()))
+    return VerifyJob(scope).submit(spine.TELEMETRY, {'securities': scope}, actor, book_served())
 
 
 @app.post('/book/securities/verify', summary='Re-verify the ticker vocabulary against the terminal')
@@ -8206,8 +8206,8 @@ class SetupJob(Progressing):
     BLANK = {'written': False, 'installed': [], 'refused': [], 'not_supplied': [], 'held_out': [],
              'check': [], 'discovered': {'added': {}, 'revived': {}}}
 
-    def __init__(self, book, scope, result_id):
-        self.book, self.scope, self.result_id = book, scope, result_id
+    def __init__(self, book, scope):
+        self.book, self.scope = book, scope
 
     def want(self, document, etag, seed, mapped):
         """`({(block, key): the walk's row}, the wanted factors, the rows nothing seeds)` - the
@@ -8450,11 +8450,8 @@ def book_setup(request: dict):
         scope = setup_scope(request, document, live.baseline(document, etag))
     except (BloombergFXError, ValueError) as error:
         raise HTTPException(422, str(error))
-    # a set-up is an ACT against the terminal rather than a function of the book, so the submission
-    # clock names it: two set-ups of one pair are two trips
-    result_id = content_hash({'book': etag, 'setup': scope, 'at': time.perf_counter()})
-    return queued(Job(result_id, SetupJob(live, scope, result_id), {}, spine.TELEMETRY,
-                      actor=request.get('actor'), book=book_name(document)))
+    return SetupJob(live, scope).submit(spine.TELEMETRY, {'book': etag, 'setup': scope},
+                                        request.get('actor'), book_name(document))
 
 
 def spot_model_family(family):
