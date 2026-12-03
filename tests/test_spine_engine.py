@@ -5196,7 +5196,7 @@ def test_a_plan_named_and_a_plan_run_are_one_plan(recorded, desk):
     first: a client that streams a plan once and ticks a delta runs the plan the record makes, not
     the one that was typed.
 
-    Killing mutation: `/prepare` loading the raw document, under which the plan id it hands back
+    Killing mutation: `/prepare` loading the raw document, under which the plan hash it hands back
     names the terms-only program and the two routes to one job are two runs.
     """
     declare(recorded, policy.FIXINGS_POLICY, {'sources': {INDEX: ['EXCHANGE']}})
@@ -5204,8 +5204,8 @@ def test_a_plan_named_and_a_plan_run_are_one_plan(recorded, desk):
 
     terms = barrier_book()
     named = CLIENT.post('/prepare', content=dump(terms), headers=JSON).json()
-    assert named['plan_id'] == plan_of(spine.compiled_job(terms))
-    assert named['plan_id'] != plan_of(terms), 'the record holds a close this plan did not read'
+    assert named['plan_hash'] == plan_of(spine.compiled_job(terms))
+    assert named['plan_hash'] != plan_of(terms), 'the record holds a close this plan did not read'
 
     posted = CLIENT.post('/execute', content=dump(terms), headers=JSON).json()
     streamed = CLIENT.post('/execute', content=dump({'plan_id': named['plan_id']}),
@@ -6937,7 +6937,7 @@ def test_a_credit_job_a_seat_posts_whole_runs_at_its_own_calculation_under_any_p
         document['Calc']['Calculation'], Object='CreditMonteCarlo', Simulation_Batches=5))}
 
     def planned():
-        return CLIENT.post('/prepare', content=dump(posted), headers=JSON).json()['plan_id']
+        return CLIENT.post('/prepare', content=dump(posted), headers=JSON).json()['plan_hash']
 
     own = planned()
     assert policy_posted(

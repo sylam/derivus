@@ -332,10 +332,13 @@ def plain(label):
 
 
 class PlanCache(utils.LRUCache):
-    """The parsed job, kept under the name of its plan, so EXECUTE can be plan plus values patch.
+    """The parsed job, kept under the name of its plan at its values, so EXECUTE can be plan plus
+    values patch.
 
     What is cached is the PARSE - decoding a job document and building its Deals, Curves and
-    DateLists - not the compile; `plan_id` is the content hash either way.
+    DateLists - not the compile. A patch is a delta over the copy prepared, so `plan_id` names that
+    copy: the content hash of its `plan_hash` and its `values_hash`, one structure prepared at two
+    markets being two names.
 
     The entry is pristine and every read a deep copy, because an execute patches the market and a
     describe calls `reset` on every instrument, so two executes off one plan cannot contaminate
@@ -343,8 +346,8 @@ class PlanCache(utils.LRUCache):
     record of anything - the replay tuple is.
     """
 
-    def put(self, context):
-        plan_id = context.plan_hash()
+    def put(self, context, plan_hash, values_hash):
+        plan_id = content_hash({'plan_hash': plan_hash, 'values_hash': values_hash})
         super().put(plan_id, context)
         return plan_id
 
@@ -931,7 +934,8 @@ def factor_processes(config):
 
 @app.post('/prepare', summary='Parse a job and name it by its plan')
 def prepare(job: dict):
-    """Parse the job, name it by its plan hash and keep the parse under that name.
+    """Parse the job and keep the parse under `plan_id`, the name of its plan at its values
+    (`PlanCache`), beside its `plan_hash` and `values_hash`.
 
     `/execute` then takes `{"plan_id": ..., "Patch": {...}}` in place of the document, which is what
     a client streaming market values wants: the plan is sent once and a tick is a delta.
@@ -942,8 +946,9 @@ def prepare(job: dict):
     spine.admit(spine.CURIOSITY, job.get('actor'), book_name(job))
     job = spine.compiled_job(job, folds=folds())
     context = context_for(job)
-    return {'plan_id': PLANS.put(context), 'values_hash': context.values_hash(),
-            'engine_version': __version__}
+    plan_hash, values_hash = context.plan_hash(), context.values_hash()
+    return {'plan_id': PLANS.put(context, plan_hash, values_hash), 'plan_hash': plan_hash,
+            'values_hash': values_hash, 'engine_version': __version__}
 
 
 def lane_of(body, default=DEFAULT_LANE):

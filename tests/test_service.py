@@ -5394,7 +5394,7 @@ def test_a_simulation_stating_no_batch_or_grid_is_estimated_at_its_declared_ones
 
 def test_a_plan_id_execute_is_the_document_execute():
     """Content addressing does not care how the job arrived: `/prepare` names the parse by its plan
-    hash, and executing that name unpatched lands on the id the whole document landed on.
+    at its values, and executing that name unpatched lands on the id the whole document landed on.
 
     Killing mutation: every submission queued anew, which runs one job twice under one name.
     """
@@ -5403,10 +5403,32 @@ def test_a_plan_id_execute_is_the_document_execute():
     from_document, _ = run(document)
     from_plan = CLIENT.post('/execute', json={'plan_id': prepared['plan_id']}).json()
 
-    assert prepared['plan_id'] == in_process(document).plan_hash()
+    assert prepared['plan_hash'] == in_process(document).plan_hash()
     assert prepared['values_hash'] == in_process(document).values_hash()
     assert from_plan['result_id'] == from_document
     assert from_plan['status'] == 'done'
+
+
+def test_a_plan_prepared_again_at_other_values_leaves_the_first_where_it_was():
+    """A PLAN ID NAMES THE COPY IT WAS PREPARED AT, plan and values both: one structure prepared at
+    two spots is two names, so executing the first after the second was prepared runs the first
+    document - the id its whole document lands on - and the second its own, the two sharing one
+    `plan_hash`.
+
+    Killing mutation: the plan id keyed on `plan_hash` alone, under which the second prepare files
+    over the first and the first's id runs on the second's values.
+    """
+    first = job(Quasi_Seed=19)
+    second = job(factors=dict(FACTORS, **{'FxRate.ZAR': dict(FACTORS['FxRate.ZAR'],
+                                                              Spot=SPOT * 2)}), Quasi_Seed=19)
+    prepared = [CLIENT.post('/prepare', content=dump(document), headers=JSON).json()
+                for document in (first, second)]
+    ran = [CLIENT.post('/execute', json={'plan_id': answer['plan_id']}).json()['result_id']
+           for answer in prepared]
+
+    assert ran == [run(first)[0], run(second)[0]] and ran[0] != ran[1]
+    assert prepared[0]['plan_id'] != prepared[1]['plan_id']
+    assert prepared[0]['plan_hash'] == prepared[1]['plan_hash'] == in_process(first).plan_hash()
 
 
 def test_a_patched_execute_leaves_the_plan_as_it_found_it():
@@ -5444,9 +5466,13 @@ def test_a_plan_falls_out_of_the_cache_least_recently_used_first():
     plans = [in_process(job(deals=(dict(CASHFLOW, Reference=name),)))
              for name in ('CF1', 'CF2', 'CF3')]
     cache = service.PlanCache(size=2)
-    first, second = cache.put(plans[0]), cache.put(plans[1])
+
+    def put(plan):
+        return cache.put(plan, plan.plan_hash(), plan.values_hash())
+
+    first, second = put(plans[0]), put(plans[1])
     cache.get(first)
-    third = cache.put(plans[2])
+    third = put(plans[2])
 
     assert cache.get(first) is not None
     assert cache.get(second) is None

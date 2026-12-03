@@ -613,13 +613,18 @@ of the copy it overwrote, null where that copy would not read as text. Under a s
 refused 422 before anything is filed, the desk's book being the record's fold. `GET /book/document` answers the served book as the file it is, byte for byte
 and under its own name: the desk's own, or an opened copy with every edit made to it.
 
-**Plan then patch.** `POST /prepare` parses a job, names it by its `plan_hash` and keeps the parse
-under that name, so `/execute` takes either the whole document or the plan:
+**Plan then patch.** `POST /prepare` parses a job and keeps the parse under `plan_id`, the content
+hash of its `plan_hash` and its `values_hash`, all three in the answer, so `/execute` takes either
+the whole document or the plan:
 
 ```json
 {"plan_id": "89db21b1…", "Patch": {"FxRate.ZAR": {"Spot": 0.05263}}}
 ```
 
+A `Patch` is a delta over the copy prepared, so the id names its values as well as its plan: one
+structure prepared at two markets is two ids, and each runs on its own. **Held by**
+`tests/test_service.py::test_a_plan_prepared_again_at_other_values_leaves_the_first_where_it_was`,
+`::test_a_plan_id_execute_is_the_document_execute`.
 `/validate` and `/describe` take `{"plan_id": …}` the same way. An unknown `plan_id` is a `404`. A job a
 verb reads - `/describe`, `/prepare`, `/execute` - is refused `422` where a deal leaves a field its
 declarations require unstated, naming the deal and the field (`NS_1: Collateralized is required`),
