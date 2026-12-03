@@ -6126,7 +6126,7 @@ def book_xva_profile(reference: str):
             'profile': row['profile']}
 
 
-#: What a tick cannot do without, in the one wording both market verbs refuse in.
+#: What a tick cannot do without, in the one wording every market verb refuses in (`bootstraps`).
 NO_BOOTSTRAPPER = ('the book declares no Bootstrapper Configuration - nothing can turn quotes '
                    'into price factors')
 
@@ -6144,6 +6144,13 @@ QUOTE_NOT_A_PATCH = ('{} is a Market Prices block - post it under `quotes`, whic
 #: which seat's act it is, and the cadence keeps beating.
 UNPROVISIONED = ('this desk has no security map, and {} never verifies its securities - a seat '
                  'holding mark does, by ticking the market from a Bloomberg terminal once')
+
+
+def bootstraps(market):
+    """Refuse by name a `market` declaring no `Bootstrapper Configuration`, which turns no quote
+    into a price factor (`NO_BOOTSTRAPPER`)."""
+    if not market['Bootstrapper Configuration']:
+        raise ValueError(NO_BOOTSTRAPPER)
 
 
 def bootstrap_selection(market, outcome, patch, families=()):
@@ -6223,8 +6230,8 @@ def market_edit(document, quotes, patch, bootstrap=None, authored=(), reading=Co
     quoted = sorted(set(patch) & set(params['Market Prices']))
     if quoted:
         raise ValueError(QUOTE_NOT_A_PATCH.format(', '.join(quoted)))
-    if wants_bootstrap and not params['Bootstrapper Configuration']:
-        raise ValueError(NO_BOOTSTRAPPER)
+    if wants_bootstrap:
+        bootstraps(params)
     if not (wants_bootstrap or patch):
         return (bool(outcome['installed'] or outcome['updated'] or retire),
                 dict(outcome, written=True))
@@ -7340,8 +7347,8 @@ def submit_bloomberg(scope, routine=False, actor=None):
     """
     live = live_book()
     document, etag = live.read()
-    if not market_of(document)['Bootstrapper Configuration']:
-        raise HTTPException(422, NO_BOOTSTRAPPER)
+    with refusals():
+        bootstraps(market_of(document))
     # the tick is TELEMETRY - a repaint superseded by the next one before anything could cite it -
     # and light, or the book stops ticking for a whole-book recalc and then drains a burst of stale beats
     return BloombergJob(live, scope, routine).submit(
@@ -8283,8 +8290,8 @@ def book_setup(request: dict):
     marking(request, 'market_setup')
     live = live_book()
     document, etag = live.read()
-    if not market_of(document)['Bootstrapper Configuration']:
-        raise HTTPException(422, NO_BOOTSTRAPPER)
+    with refusals():
+        bootstraps(market_of(document))
     if not terminal_status()['present']:
         raise HTTPException(422, NO_TERMINAL)
     try:
@@ -8348,9 +8355,7 @@ def spot_model_edit(document, pair, family):
     the surface before the fit reads it.
     """
     market = explicit(document)
-    configured = market_of(document)['Bootstrapper Configuration']
-    if not configured:
-        raise ValueError(NO_BOOTSTRAPPER)
+    bootstraps(market_of(document))
     calibrator, name, block = spot_model_block(document, pair, family)
     # the section is keyed by what a family writes, and its entry names the stem it routes on
     entry = calibrator.__name__
