@@ -618,9 +618,9 @@ def stated_messages(owner, fields, block, known=()):
     declares, and a container's keys, or a table row's stated by its columns' names, against its
     children - the judge of a block laid over another, whose absences are the other's."""
     declared = {f.key: f for f in fields}
-    roster = ', '.join(sorted(set(declared).union(known)))
-    messages = ['{} declares no {} - it declares {}'.format(owner, key, roster)
-                for key in sorted(set(block).difference(declared, known))]
+    messages = ['{} declares no {} - it declares {}'.format(
+        owner, key, ', '.join(sorted(set(declared).union(known))))
+        for key in sorted(set(block).difference(declared, known))]
     for key in sorted(set(block).intersection(declared)):
         field, value = declared[key], block[key]
         if field.sub_fields and isinstance(value, dict):
