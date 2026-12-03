@@ -420,8 +420,6 @@ export type XvaSet = {
    * `Balance_Currency` - null where they do not collateralise it, and on a row whose set left the
    * book. */
   held: { currency: string; balance: number } | null;
-  /** The currency the set's terms keep its collateral balance in, as the service reads them. */
-  balance_currency: string | null;
   /** The price factors the set's terms name that the market lacks, by the engine's walk of the set
    * alone - null on a row whose set left the book. */
   lacks: string[] | null;

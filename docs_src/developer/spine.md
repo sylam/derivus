@@ -820,9 +820,11 @@ mean outside a calculation is the record's reading (`CSA.collateralised`, `CSA.b
 `Collateralized` stated `'True'` alone collateralises a set, and its balance is kept in its stated
 `Balance_Currency` where it does and in none where it does not, the agreement's currency no
 fallback. The service serves it and reads it through `spine.package()`, never the web's reading of
-the flag: `collateralized` and `balance_currency` on each agreement `GET /book/agreements` answers
-and on each row of `GET /book/xva`, a set's stated holding (nothing where its terms collateralise
-nothing) and the record's balances. The engine parses both fields as stated for its own
+the flag: `collateralized` and `balance_currency` on each agreement `GET /book/agreements` answers,
+and on each row of `GET /book/xva` `collateralized` beside `held`, the set's stated holding and the
+currency it is kept in (nothing where its terms collateralise nothing), which a client's page reads
+for that currency where the desk keeps no record (`agreementsOf` in `web/src/client.ts`), and the
+record's balances. The engine parses both fields as stated for its own
 calculations (`NettingCollateralSet.collateralised`, the `collateralized_sets` a job's `/describe`
 names): `Collateralized` is required of every set and `Balance_Currency` of a collateralised one,
 terms breaking either refused by name when an agreement is declared, at a booking and by the run.

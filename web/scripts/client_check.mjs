@@ -102,13 +102,16 @@ check("a client's agreements are those legal declares with it, and on a desk kee
       + 'row says',
       "another entity's agreement taken; the walk kept to the top level, which loses a set nested "
       + 'under a book node; a set read off its type name rather than the credit support it states; '
-      + "or another set's row read for its collateral or what it lacks",
+      + "another set's row read for its collateral or what it lacks; or the balance's currency "
+      + 'read off another key than what the row says the set holds',
       [client.agreementsOf('ALD', PAPER, ROWS, []).map((row) => row.agreement),
        client.agreementsOf('ALD', null, ROWS, [
-         { deal_path: '0', collateralized: false, lacks: ['FxRate.SEK'] },
-         { deal_path: '1/0', collateralized: true, lacks: ['FxRate.CHF'] }])
-         .map((row) => [row.agreement, row.entity, row.collateralized, row.lacks])],
-      [['ISDA-NEW'], [['CSA-ALD', 'ALD', true, ['FxRate.CHF']]]]);
+         { deal_path: '0', collateralized: false, lacks: ['FxRate.SEK'], held: null },
+         { deal_path: '1/0', collateralized: true, lacks: ['FxRate.CHF'],
+           held: { currency: 'CHF', balance: 0 } }])
+         .map((row) => [row.agreement, row.entity, row.collateralized, row.lacks,
+                        row.balance_currency])],
+      [['ISDA-NEW'], [['CSA-ALD', 'ALD', true, ['FxRate.CHF'], 'CHF']]]);
 
 const ENTITIES = [{ entity: 'KES', name: 'Kestrel', parent: null },
                   { entity: 'ALD', name: 'Alderby', parent: 'KES' },

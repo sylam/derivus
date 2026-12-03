@@ -32,8 +32,8 @@ export function openClient(dispatch: Dispatch<Action>, id: string) {
 
 /** A client's agreements: on a desk that records, the ones its record declares with the entity; on
  * one that does not, every row of the book (`rowsByPath`, the caller's) whose credit support names
- * it - a netting set's terms being its agreement - collateralised, and lacking, as the XVA read's
- * row of that set (`sets`) says. */
+ * it - a netting set's terms being its agreement - collateralised, lacking and holding its balance
+ * in a currency as the XVA read's row of that set (`sets`) says. */
 export function agreementsOf(id: string, declared: Agreement[] | null,
                              rows: Map<string, BlotterRow>, sets: XvaSet[]): Agreement[] {
   if (declared) return declared.filter((row) => row.entity === id);
@@ -43,7 +43,7 @@ export function agreementsOf(id: string, declared: Agreement[] | null,
       const set = sets.find((one) => one.deal_path === row.path);
       return { agreement: row.reference, entity: id, kind: '', terms: row.deal,
                collateralized: !!set?.collateralized, lacks: set?.lacks ?? null,
-               balance_currency: set?.balance_currency ?? null };
+               balance_currency: set?.held?.currency ?? null };
     });
 }
 

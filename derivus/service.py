@@ -5585,7 +5585,7 @@ def projection_entry(row, **book):
     row = row or {}
     entry = dict({'reference': None, 'deal_path': None, 'counterparty': row.get('counterparty'),
                   'collateralized': row.get('collateralized'), 'note': None, 'held': None,
-                  'lacks': None, 'balance_currency': None}, **book)
+                  'lacks': None}, **book)
     entry.update({key: row.get(key) for key in XVA_COLUMNS + ('error', 'missing')},
                  status=row.get('status', 'never run'))
     return entry
@@ -5949,9 +5949,6 @@ class XvaRow(Answer):
           description="The price factors the set's terms name that the book's market holds no "
                       "block for, blank where the set has left the book or the book's calculation "
                       'would not work them out'),
-        F('balance_currency', 'Text', default=REQUIRED,
-          description="The currency the set's terms keep its collateral balance in, blank where "
-                      'the set is not collateralised'),
         F('cva', 'Float', default=REQUIRED,
           description="The credit valuation adjustment of the set's last run, the expected loss on "
                       "the counterparty's default as a positive cost to the bank, in the row's "
@@ -6136,8 +6133,7 @@ def xva_entries(document, rows=None):
         seen.add(reference)
         entries.append(projection_entry(
             rows.get(reference), reference=reference, deal_path=deal_path,
-            counterparty=counterparty, collateralized=collateralized,
-            balance_currency=spine.package().projections.CSA.balance_currency(deal)))
+            counterparty=counterparty, collateralized=collateralized))
     for reference in sorted(set(rows) - seen):
         entries.append(projection_entry(rows[reference], reference=reference, note=(
             'no NettingCollateralSet called {!r} is in the book any more - this row is the last '
