@@ -8,6 +8,7 @@ import {
 } from '../spine';
 import { grantsRead, noneShown, opened, spineOf, unread, useApp } from '../state';
 import type { ActivityRow, Reconcile } from '../types';
+import { Term } from './Desk';
 
 /** Where the book FILE stands against the record, in the app frame beside the book's own header.
  *
@@ -99,7 +100,7 @@ export function WorklistBanner() {
                 <tr key={`${row.kind}/${row.key}/${row.lsn}`} className="pick"
                     onClick={() => (list === 'rejected' ? opened(dispatch, state.doc, row.deal_path)
                       : dispatch({ type: 'TAB', tab: clearedOn[list] ?? 'backoffice' }))}>
-                  <td>{row.kind}</td>
+                  <td><Term of={{ answer: 'WorkRow', name: 'kind' }}>{row.kind}</Term></td>
                   <td>{row.what}</td>
                   <td>{stampText(row.since)}</td>
                 </tr>
@@ -188,7 +189,8 @@ export function ActivityStrip() {
       </button>
       {newest ? (
         <span>
-          <b className="mono">LSN {newest.lsn}</b> {newest.by}: {newest.summary}
+          <b className="mono"><Term of={{ answer: 'ActivityRow', name: 'lsn' }}>LSN</Term>{' '}
+            {newest.lsn}</b> {newest.by}: {newest.summary}
           {' · '}{stampText(newest.record_time)}
         </span>
       ) : <span>{unread({ data: state.record.rows })
@@ -218,7 +220,7 @@ export function RecordRow({ row, under }: { row: ActivityRow; under?: ReactNode 
     <tr className={opens ? 'pick' : ''} title={opens ? `open ${opens}` : undefined}
         onClick={() => opened(dispatch, state.doc, row.deal_path, row.agreement ?? row.entity)}>
       <td className="n mono">{row.lsn}</td>
-      <td title={row.effective_time ? stampText(row.effective_time) : 'no truth-time of its own'}>
+      <td title={row.effective_time ? stampText(row.effective_time) : undefined}>
         {stampText(row.record_time)}</td>
       <td>{row.by}</td>
       <td className="prose">{row.summary}{under}</td>

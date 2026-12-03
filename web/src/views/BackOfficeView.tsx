@@ -4,6 +4,7 @@ import {
 } from '../api';
 import { baseDateOf, rowsByPath, toRows, type BlotterRow } from '../blotter';
 import { paperLine } from '../client';
+import { Gated, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import { paymentNotes, stampText } from '../desk';
 import { NO_PAPER } from '../positions';
@@ -55,7 +56,8 @@ export function BackOfficeView() {
         <Tickets key={worklist.seat ?? ''} worklist={worklist} />
         {LISTS.map(({ list, title, act }) => (
           <section className="card" key={list}>
-            <h3>{title} ({worklist.counts[list]}){' '}
+            <h3><Term of={{ answer: 'WorklistView', name: list }}>{title}</Term>{' '}
+              ({worklist.counts[list]}){' '}
               <span className="hint">{grantsRead(state)?.read?.demands[act]}</span></h3>
             {worklist[list].length ? (
               <div className="tablewrap">
@@ -63,7 +65,7 @@ export function BackOfficeView() {
                   <tbody>
                     {worklist[list].map((row, position) => (
                       <Clearing key={`${row.key}/${row.agreement ?? ''}/${position}`} list={list}
-                                row={row} day={worklist.date} />
+                                act={act} row={row} day={worklist.date} />
                     ))}
                   </tbody>
                 </table>
@@ -87,9 +89,9 @@ const nothing = (hold: string | null, none: string) =>
 type Said = { status: string | null; text: string };
 
 /** The tickets waiting for a second seat: those this seat signs, each with its two verdicts, then
- * those it is shown waiting on another seat, each with the record's sentence why - once on the
- * card where every one says the same - which it reads and never clears. What a verdict answered
- * stays after its row leaves, which it does when the record's head moves past it. */
+ * those it is shown waiting on another seat, each with its verdicts held by the record's sentence
+ * why, which it reads and never clears. What a verdict answered stays after its row leaves, which
+ * it does when the record's head moves past it. */
 function Tickets({ worklist }: { worklist: Worklist }) {
   const { state } = useApp();
   const { doc, schema } = state;
@@ -125,14 +127,13 @@ function Tickets({ worklist }: { worklist: Worklist }) {
                onSaid={setSaid} />
     );
   };
-  // what holds this seat from signing: once on a card where it holds every row, else per row
+  // what holds this seat from signing: the book's verdict, else each row's own
   const hold = heldBack(state, 'approval');
-  const holds = elsewhere.map((row) => row.may ?? null);
-  const once = hold ?? (new Set(holds).size === 1 ? holds[0] : null);
   return (
     <>
       <section className="card">
-        <h3>Tickets to sign ({worklist.counts.pending}) <span className="hint">approve, or refuse
+        <h3><Term of={{ answer: 'WorklistView', name: 'pending' }}>Tickets to sign</Term>{' '}
+          ({worklist.counts.pending}) <span className="hint">approve, or refuse
           with a reason</span></h3>
         <div className="nested">
           {(desk.error ?? quotes.error) && (
@@ -147,18 +148,18 @@ function Tickets({ worklist }: { worklist: Worklist }) {
               <span>{said.text}</span>
             </div>
           )}
-          {worklist.pending.map((row) => signing(row, hold && ''))}
+          {worklist.pending.map((row) => signing(row, hold))}
           {(hold || !worklist.pending.length)
             && nothing(clearsNone(state, 'approval') ?? hold, 'nothing waits on this seat to sign')}
         </div>
       </section>
       {elsewhere.length > 0 && (
         <section className="card">
-          <h3>Waiting on another seat ({worklist.counts.elsewhere}){' '}
-            <span className="hint">read only</span></h3>
+          <h3>
+            <Term of={{ answer: 'WorklistView', name: 'elsewhere' }}>Waiting on another seat</Term>
+            {' '}({worklist.counts.elsewhere}) <span className="hint">read only</span></h3>
           <div className="nested">
-            {once && <div className="note">{once}</div>}
-            {elsewhere.map((row, at) => signing(row, hold || holds[at] === once ? '' : holds[at]))}
+            {elsewhere.map((row) => signing(row, hold ?? row.may ?? null))}
           </div>
         </section>
       )}
@@ -169,8 +170,8 @@ function Tickets({ worklist }: { worklist: Worklist }) {
 /** One pending ticket as its signer reads it: the client and the trade in one line, its reference
  * opening its page; who booked it, when and how long it has waited; why it waits, in the tier's own
  * words, and each check that sent it past an earlier tier, a line each; what it was quoted at, its
- * ticket a click away; the paper it books under - then its two verdicts, or what holds for this
- * seat, blank where its card says it. Either refusal is the service's sentence, verbatim. */
+ * ticket a click away; the paper it books under - then its two verdicts, held where `hold` or the
+ * seat's grant to refuse says. Either refusal is the service's sentence, verbatim. */
 function Signing({ row, trade, now, hold, execution, quote, onSaid }: {
   row: WorkRow; trade?: BlotterRow; now: number; hold: string | null; execution?: string;
   quote?: PendingQuote | null; onSaid: (said: Said) => void;
@@ -206,9 +207,13 @@ function Signing({ row, trade, now, hold, execution, quote, onSaid }: {
     const { net, currency, margin } = quote.quote;
     return (
       <>
-        net <b>{formatNumber(net, 'money')} {currency}</b>
-        {margin && <>, sales margin <b>{formatNumber(margin.amount, 'money')} {margin.currency}</b></>}
-        , quoted by <b>{quote.quoted_by ?? 'no seat named'}</b> at {stampText(quote.quoted_at)}{' '}
+        <Term of={{ answer: 'PendingQuote', name: 'quote.net' }}>net</Term>{' '}
+        <b>{formatNumber(net, 'money')} {currency}</b>
+        {margin && <>
+          , <Term of={{ answer: 'PendingQuote', name: 'quote.margin' }}>sales margin</Term>{' '}
+          <b>{formatNumber(margin.amount, 'money')} {margin.currency}</b></>}
+        , <Term of={{ answer: 'PendingQuote', name: 'quoted_by' }}>quoted by</Term>{' '}
+        <b>{quote.quoted_by ?? 'no seat named'}</b> at {stampText(quote.quoted_at)}{' '}
         <button className="ghost" onClick={() => setShowing(!showing)}>
           {showing ? 'hide its ticket' : 'show its ticket'}
         </button>
@@ -228,39 +233,44 @@ function Signing({ row, trade, now, hold, execution, quote, onSaid }: {
                 onClick={() => opened(dispatch, state.doc, row.deal_path)}>{reference} ›</button>
       </div>
       <dl className="signfacts">
-        <dt>booked</dt>
+        <dt><Term of={{ answer: 'WorkRow', name: 'booker' }}>booked</Term></dt>
         <dd>by <b>{row.booker}</b> at {stampText(row.since)}
           {typeof row.price === 'number' && `, done at ${formatNumber(row.price, 'money')} ${
             row.currency ?? ''}`} · <b>waiting {waitedText(row.since, now)}</b></dd>
-        <dt>waits</dt>
-        <dd>{row.tier ? <>tier <b>{row.tier}</b>: {row.waits_on}</> : 'on a second seat'}</dd>
+        <dt><Term of={{ answer: 'WorkRow', name: 'waits_on' }}>waits</Term></dt>
+        <dd>{row.tier ? <><Term of={{ answer: 'WorkRow', name: 'tier' }}>tier</Term>{' '}
+          <b>{row.tier}</b>: {row.waits_on}</> : 'on a second seat'}</dd>
         {!!row.fell_past?.length && (
           <>
-            <dt>fell past</dt>
+            <dt><Term of={{ answer: 'WorkRow', name: 'fell_past' }}>fell past</Term></dt>
             <dd>{row.fell_past.map((sentence) => <div key={sentence}>{sentence}</div>)}</dd>
           </>
         )}
-        <dt>quoted</dt>
+        <dt><Term of={{ answer: 'PendingQuote', name: 'quote' }}>quoted</Term></dt>
         <dd>{quoted()}</dd>
-        <dt>paper</dt>
+        <dt><Term of={{ answer: 'WorkRow', name: 'agreement' }}>paper</Term></dt>
         <dd>{row.agreement ? paperLine(row.agreement, paper.agreements) : ''}</dd>
       </dl>
       {showing && quote && <TicketCard pending={quote} />}
-      {hold !== null ? hold && <div className="note">{hold}</div> : (
-        <div className="statusrow">
-          <span className="editcell">
+      <div className="statusrow">
+        <span className="editcell">
+          <Gated hold={hold}>
             <button className="ghost" disabled={filing}
-                    onClick={() => decide(() => approveTicket(row.key))}>approve</button>
-            <input type="text" className="reason" placeholder="reason"
-                   title="why it is refused - the record keeps it on the row" value={reason}
-                   onChange={(event) => setReason(event.target.value)} />
-            <button className="ghost" disabled={filing || !reason.trim()}
-                    onClick={() => decide(() => rejectTicket(row.key, reason.trim()),
-                                          reason.trim())}>refuse</button>
-            {refused && <span className="refusal">{refused}</span>}
-          </span>
-        </div>
-      )}
+                    onClick={() => decide(() => approveTicket(row.key))}>
+              <Term of={{ act: 'approval' }}>approve</Term></button>
+            <Gated hold={hold ? null : heldBack(state, 'rejection')}>
+              <input type="text" className="reason" placeholder="reason"
+                     title="why it is refused - the record keeps it on the row" value={reason}
+                     onChange={(event) => setReason(event.target.value)} />
+              <button className="ghost" disabled={filing || !reason.trim()}
+                      onClick={() => decide(() => rejectTicket(row.key, reason.trim()),
+                                            reason.trim())}>
+                <Term of={{ act: 'rejection' }}>refuse</Term></button>
+            </Gated>
+          </Gated>
+          {refused && <span className="refusal">{refused}</span>}
+        </span>
+      </div>
     </div>
   );
 }
@@ -269,7 +279,9 @@ function Signing({ row, trade, now, hold, execution, quote, onSaid }: {
  * the row carries; a fill `confirmed`; a call `settled` as a kind the row says it settles as, its
  * agreement the subject. The amount and the value date start at the row's own, the reference is
  * the settlement system's to state. */
-function Clearing({ list, row, day }: { list: List; row: WorkRow; day: string }) {
+function Clearing({ list, act, row, day }: { list: List; act: Act; row: WorkRow; day: string }) {
+  // the worklist lists a row where the seat clears it at its node, which the row does not name
+  const hold = clearsNone(useApp().state, act);
   const [amount, setAmount] = useState(row.amount === null || row.amount === undefined
     ? '' : String(row.amount));
   const [valueDate, setValueDate] = useState(list === 'payments' ? row.since ?? day : day);
@@ -330,9 +342,11 @@ function Clearing({ list, row, day }: { list: List; row: WorkRow; day: string })
       ) : <td colSpan={4} />}
       <td>
         <span className="editcell">
-          <button className="ghost" disabled={filing} onClick={file}>
-            {moves ? 'settled' : 'confirmed'}
-          </button>
+          <Gated hold={hold}>
+            <button className="ghost" disabled={filing} onClick={file}>
+              <Term of={{ act }}>{moves ? 'settled' : 'confirmed'}</Term>
+            </button>
+          </Gated>
           {refused && <span className="refusal">{refused}</span>}
         </span>
       </td>
@@ -362,19 +376,21 @@ function CloseCheck({ check }: { check: CloseVerdict }) {
 
   return (
     <section className="card">
-      <h3>The close of {check.date}</h3>
+      <h3><Term of={{ answer: 'CloseVerdict', name: 'date' }}>The close of</Term> {check.date}</h3>
       <div className="statusrow">
         <span className={`chip ${check.legal ? 'done' : 'error'}`}>
-          {check.legal ? 'legal' : `waits on ${check.outstanding.length}`}
+          {check.legal ? <Term of={{ answer: 'CloseVerdict', name: 'legal' }}>legal</Term> : <>
+            <Term of={{ answer: 'CloseVerdict', name: 'outstanding' }}>waits on</Term>{' '}
+            {check.outstanding.length}</>}
         </span>
-        <span className="hint">{check.due} due by the day</span>
-        {!hold && (
+        <span className="hint">{check.due}{' '}
+          <Term of={{ answer: 'CloseVerdict', name: 'due' }}>due by the day</Term></span>
+        <Gated hold={hold}>
           <button className="ghost" disabled={!check.legal || closing} onClick={close}>
-            declare the close
+            <Term of={{ act: 'official_close_declared' }}>declare the close</Term>
           </button>
-        )}
+        </Gated>
       </div>
-      {hold && <div className="note">{hold}</div>}
       {refused && <div className="error-box">{refused}</div>}
       {!check.legal && (
         <div className="tablewrap">
@@ -382,9 +398,10 @@ function CloseCheck({ check }: { check: CloseVerdict }) {
             <tbody>
               {check.outstanding.map((row, position) => (
                 <tr key={position}>
-                  <td>{row.kind}</td>
+                  <td><Term of={{ answer: 'DiaryRow', name: 'kind' }}>{row.kind}</Term></td>
                   <td>{row.leg}</td>
-                  <td>{row.due_date ?? 'every day'}</td>
+                  <td>{row.due_date
+                    ?? <Term of={{ answer: 'DiaryRow', name: 'due_date' }}>every day</Term>}</td>
                   <td className="mono" title={row.instrument ?? ''}>
                     {row.instrument?.slice(0, 12) ?? ''}
                   </td>

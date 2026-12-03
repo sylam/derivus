@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { EXPORTS, MARKED, saveCsv } from '../blotter';
 import {
   OPEN_FILE, QUOTE_HEADS, bucketAxes, factorFamily, lagsBook, markHolds, marksExport,
@@ -8,11 +8,11 @@ import {
 } from '../desk';
 import { EmptyState } from '../components/EmptyState';
 import { closed, positionName, type Position } from '../positions';
-import { bookRisk, clockOf, marketOf, openTrade, useApp } from '../state';
+import { bookRisk, clockOf, marketOf, openTrade, useApp, type TermOf } from '../state';
 import { axisText, formatNumber } from '../tokens';
 import { tradeAt } from '../trade';
 import type { BookRisk, GreekRow } from '../types';
-import { Amount, OnStrip, Stat } from '../components/Desk';
+import { Amount, OnStrip, Stat, Term } from '../components/Desk';
 
 /** The consolidated risk: the book's own mark and its whole-book gradient, counterparty-blind.
  *
@@ -108,14 +108,13 @@ export function RiskView() {
                 ))}
               <span className="hint">
                 {quotes ? (
-                  <><b>Risk in quotes</b> — the report-currency change per each quote's move,
-                    through the calibration that builds the factor: a vol quote per vol point, any
-                    other quote per unit as quoted; a factor no quote builds keeps its own row
+                  <><Term of={{ answer: 'RiskView', name: 'quotes' }}><b>Risk in quotes</b></Term>
+                    {' '}— a factor no quote builds keeps its own row
                     {left > 0 && `, and the ${plural(left, 'quote')} the book does not move with `
                       + `${left === 1 ? 'is' : 'are'} left off`}</>
                 ) : (
-                  <><b>Risk as a desk reads it</b> — the report-currency change per the move each
-                    factor is quoted by, over the whole book; hover a number for the derivative per
+                  <><Term of={{ answer: 'RiskView', name: 'greeks' }}>
+                    <b>Risk as a desk reads it</b></Term> — hover a number for the derivative per
                     unit it was read from</>
                 )}
               </span>
@@ -134,17 +133,19 @@ export function RiskView() {
                   <thead>
                     <tr>
                       <SortTh
-                        label={QUOTE_HEADS[0]} mine="factor" key_={key} descending={descending}
-                        onSort={sortBy}
+                        label={<Either head={QUOTE_HEADS[0]} quote="block" factor="factor" />}
+                        mine="factor" key_={key} descending={descending} onSort={sortBy}
                         title="sorted by name, each factor's coordinates in curve order beneath it"
                       />
-                      <th>{QUOTE_HEADS[1]}</th>
+                      <th><Either head={QUOTE_HEADS[1]} quote="quote" factor="tenor" /></th>
                       <SortTh
-                        label={`${QUOTE_HEADS[2]}${currency ? ` (${currency})` : ''}`} mine="magnitude"
-                        key_={key} descending={descending} onSort={sortBy} numeric
+                        label={<><Term of={{ answer: 'QuoteRisk', name: 'risk' }}>
+                          {QUOTE_HEADS[2]}</Term>{currency ? ` (${currency})` : ''}</>}
+                        mine="magnitude" key_={key} descending={descending} onSort={sortBy} numeric
                         title="sorted by size of exposure per each row's move, sign carried but not sorted on"
                       />
-                      <th>{QUOTE_HEADS[3]}</th>
+                      <th>
+                        <Term of={{ answer: 'QuoteRisk', name: 'per' }}>{QUOTE_HEADS[3]}</Term></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -200,9 +201,12 @@ function DeskReading({ rows, currency }: { rows: GreekRow[]; currency: string })
           <table className="data desk">
             <thead>
               <tr>
-                <th>Factor</th>
-                <th className="n">Level</th>
-                <th className="n">{`Delta ${per ?? ''}${unit}`}</th>
+                <th><Term of={{ answer: 'FactorRisk', name: 'factor' }}>Factor</Term></th>
+                <th className="n">
+                  <Term of={{ answer: 'FactorRisk', name: 'level' }}>Level</Term></th>
+                <th className="n">
+                  <Term of={{ answer: 'FactorRisk', name: 'risk' }}>{`Delta ${per ?? ''}`}</Term>
+                  {unit}</th>
               </tr>
             </thead>
             <tbody>
@@ -235,7 +239,12 @@ function DeskReading({ rows, currency }: { rows: GreekRow[]; currency: string })
           <h3>Read per unit — no move is declared for these</h3>
           <table className="data desk">
             <thead>
-              <tr><th>Factor</th><th>Coordinates</th><th className="n">{`per unit${unit}`}</th></tr>
+              <tr>
+                <th><Term of={{ answer: 'FactorRisk', name: 'factor' }}>Factor</Term></th>
+                <th><Term of={{ answer: 'FactorRisk', name: 'tenor' }}>Coordinates</Term></th>
+                <th className="n">
+                  <Term of={{ answer: 'FactorRisk', name: 'value' }}>per unit</Term>{unit}</th>
+              </tr>
             </thead>
             <tbody>
               {reading.units.map((row, position) => (
@@ -268,8 +277,11 @@ function LadderCard({ ladder, unit }: { ladder: Ladder; unit: string }) {
       <table className="data desk">
         <thead>
           <tr>
-            <th>{axes.join(' / ') || 'coordinates'}</th>
-            <th className="n">{`${ladder.per ?? 'risk'}${unit}`}</th>
+            <th><Term of={{ answer: 'FactorRisk', name: 'tenor' }}>
+              {axes.join(' / ') || 'coordinates'}</Term></th>
+            <th className="n">
+              <Term of={{ answer: 'FactorRisk', name: 'risk' }}>{ladder.per ?? 'risk'}</Term>
+              {unit}</th>
             {summed && <th className="n">nodes</th>}
           </tr>
         </thead>
@@ -328,6 +340,16 @@ function Risk({ row }: { row: GreekRow }) {
   return <Amount value={riskOf(row)} kind="money" title={perUnitText(row)} />;
 }
 
+/** What each head of the marks names (`marksHeads`): a mark's own key, or a key of the positions
+ * inside it on a desk that records. */
+const MARK_HEADS: Record<string, TermOf> = {
+  Reference: { answer: 'DealMark', name: 'reference' },
+  Client: { answer: 'Position', name: 'counterparty' },
+  Path: { answer: 'DealMark', name: 'deal_path' },
+  'Waiting on a second seat': { answer: 'Position', name: 'status' },
+  [MARKED]: { answer: 'DealMark', name: 'value' },
+};
+
 /** The per-deal marks, the desk's side of each: one row per TOP-LEVEL trade, so a structure or a
  * netting set appears once with its net and `mtm` is exactly this column's total. The legs are not
  * here on purpose - they are inside the row their container reports, and adding them again would
@@ -348,9 +370,11 @@ function Marks({ risk, currency }: { risk: BookRisk; currency: string }) {
   return (
     <>
       <div className="stats">
-        <Stat label="Book MTM" value={risk.mtm} currency={currency} />
+        <Stat label={<Term of={{ answer: 'RiskView', name: 'mtm' }}>Book MTM</Term>}
+              value={risk.mtm} currency={currency} />
         <div className="stat">
-          <div className="label">Marked</div>
+          <div className="label">
+            <Term of={{ answer: 'RiskView', name: 'per_deal' }}>Marked</Term></div>
           <div className="value">
             {risk.per_deal.length}<span className="unit">
               top-level {risk.per_deal.length === 1 ? 'row' : 'rows'}</span>
@@ -358,20 +382,19 @@ function Marks({ risk, currency }: { risk: BookRisk; currency: string }) {
         </div>
         {recording && (
           <div className={`stat${waiting.length ? ' warn' : ''}`}>
-            <div className="label">Pending approval</div>
+            <div className="label">
+              <Term of={{ answer: 'Position', name: 'status' }}>Pending approval</Term></div>
             <div className="value">
               {positions ? waiting.length : '…'}<span className="unit">
-                {positions ? `${waiting.length === 1 ? 'trade' : 'trades'} inside these marks, `
-                  + 'priced all the same' : 'reading the record'}</span>
+                {positions ? `${waiting.length === 1 ? 'trade' : 'trades'} inside these marks`
+                  : 'reading the record'}</span>
             </div>
           </div>
         )}
       </div>
       <div className="blotterbar">
         <span className="hint">
-          <b>Per-deal marks</b> — the desk's side of each: positive is worth that much to the
-          desk; one row per top-level node of the book, a structure and a netting set each
-          reporting their net
+          <Term of={{ answer: 'RiskView', name: 'per_deal' }}><b>Per-deal marks</b></Term>
         </span>
         <span className="spacer" />
         <button className="ghost" title={EXPORTS} onClick={() => saveCsv(
@@ -384,10 +407,11 @@ function Marks({ risk, currency }: { risk: BookRisk; currency: string }) {
         <table className="data desk marks">
           <thead>
             <tr>
-              {marksHeads(recording).map((head) => (head !== MARKED ? <th key={head}>{head}</th> : (
-                <th key={head} className="n" title="the mark from the desk's side: positive is worth that much to the desk">
-                  {`${head}${currency ? ` (${currency})` : ''}`}</th>
-              )))}
+              {marksHeads(recording).map((head) => (
+                <th key={head} className={head === MARKED ? 'n' : undefined}>
+                  {MARK_HEADS[head] ? <Term of={MARK_HEADS[head]}>{head}</Term> : head}
+                  {head === MARKED && currency ? ` (${currency})` : ''}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -409,8 +433,8 @@ function Marks({ risk, currency }: { risk: BookRisk; currency: string }) {
                   )}
                   <td className="path">
                     {row.deal_path ?? (
-                      <span className="hint" title="this reference is not unique in the book, so no positional identity is offered for it">
-                        not unique
+                      <span className="hint">
+                        <Term of={{ answer: 'DealMark', name: 'deal_path' }}>not unique</Term>
                       </span>
                     )}
                   </td>
@@ -423,7 +447,7 @@ function Marks({ risk, currency }: { risk: BookRisk; currency: string }) {
               <tr><td colSpan={recording ? 5 : 3} className="hint">this book marks nothing.</td></tr>
             )}
             <tr className="total">
-              <td>Book</td>
+              <td><Term of={{ answer: 'RiskView', name: 'mtm' }}>Book</Term></td>
               <td />
               {recording && <><td /><td /></>}
               <Amount value={risk.mtm} kind="money" />
@@ -438,14 +462,26 @@ function Marks({ risk, currency }: { risk: BookRisk; currency: string }) {
 function PendingCell({ held }: { held: Position[] }) {
   if (!held.length) return <span className="hint">—</span>;
   return (
-    <span className="badge pending" title="booked, and waiting on a second seat to approve it: the mark prices it all the same">
-      {plural(held.length, 'trade')} pending: {held.map(positionName).join(', ')}
+    <span className="badge pending">
+      {plural(held.length, 'trade')}{' '}
+      <Term of={{ answer: 'Position', name: 'status' }}>pending</Term>
+      : {held.map(positionName).join(', ')}
     </span>
   );
 }
 
+/** A quote ladder's head, its rows a quote's or a factor's no quote builds (`quoteView`): each half
+ * of it by the key it names in the answer of its kind. */
+function Either({ head, quote, factor }: { head: string; quote: string; factor: string }) {
+  const [first, second] = head.split(' · ');
+  return (
+    <><Term of={{ answer: 'QuoteRisk', name: quote }}>{first}</Term>{' · '}
+      <Term of={{ answer: 'FactorRisk', name: factor }}>{second}</Term></>
+  );
+}
+
 function SortTh({ label, mine, key_, descending, onSort, numeric, title }: {
-  label: string; mine: GreekKey; key_: GreekKey; descending: boolean;
+  label: ReactNode; mine: GreekKey; key_: GreekKey; descending: boolean;
   onSort: (key: GreekKey) => void; numeric?: boolean; title: string;
 }) {
   const on = key_ === mine;

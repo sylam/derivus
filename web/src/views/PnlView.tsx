@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { getMarkedDays, getPnl } from '../api';
 import { declaredOn, unmarked } from '../client';
-import { Amount, Gated, Money, Stat } from '../components/Desk';
+import { Amount, Gated, Money, Stat, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import {
   behind, breakPosition, explained, factorLabel, FIGURES, noPnl, noWindow, opensOn, pnlQuery,
@@ -16,6 +16,15 @@ import { NO_PAPER, positionName } from '../positions';
 
 /** What a figure nobody can know says on its dash. */
 const UNKNOWN = 'not known: the lines above name what is missing';
+
+/** A break's columns: the key of the answer each shows, and its head. */
+const BREAK_HEADS = [['reference', 'Settlement'], ['instrument', 'Position'],
+  ['value_date', 'Value date'], ['determined', 'Determined'], ['settled', 'Settled'],
+  ['difference', 'Difference']];
+
+/** An explained factor's columns, as `BREAK_HEADS`. */
+const FACTOR_HEADS = [['factor', 'Risk factor'], ['delta', 'Sensitivity'], ['start', 'Start'],
+  ['end', 'End'], ['move', 'Move'], ['pnl', 'P&L']];
 
 /** The desk's P&L between two marked days, or from the last marks to the book as it stands - per
  * position and in total, narrowed by portfolio, agreement or client - and, asked for, the explain
@@ -92,19 +101,23 @@ export function PnlView() {
     <div className="main">
       <div className="panel">
         <div className="blotterbar">
-          <label className="hint">From{' '}
+          <label className="hint"><Term of={{ answer: 'PnlView', name: 'start' }}>From</Term>{' '}
             <select value={from || answer.start.day} onChange={(event) => setStart(event.target.value)}>
               {(days?.days ?? []).slice(0, toNow ? -1 : undefined).map((marked) => (
                 <option key={marked.day} value={marked.day}>{marked.day}</option>))}
             </select>
           </label>
-          <label className="hint">to{' '}
+          <label className="hint"><Term of={{ answer: 'PnlView', name: 'end' }}>to</Term>{' '}
             <select value={to} onChange={(event) => setEnd(event.target.value)}>
               {!toNow && <option value="">now</option>}
               {later.map((marked) => <option key={marked.day} value={marked.day}>{marked.day}</option>)}
             </select>
           </label>
-          <Gated label="to now, or explained" hold={toNow} />
+          {toNow && (
+            <Gated hold={toNow}>
+              <span className="hint"><Term of={{ act: 'pnl_to_now' }}>to now</Term></span>
+            </Gated>
+          )}
           <input placeholder="portfolio path" value={path}
                  onChange={(event) => setPath(event.target.value)} onBlur={commit}
                  onKeyDown={(event) => { if (event.key === 'Enter') commit(); }} />
@@ -121,16 +134,19 @@ export function PnlView() {
               <option key={row.entity} value={row.entity}>{entityText(paper.entities, row.entity)}
               </option>))}
           </select>
-          {!toNow && (
+          <Gated hold={pnlHeld(state, to, true)}>
             <button className={`ghost${explain ? ' on' : ''}`} onClick={() => setExplain(!explain)}>
-              explain
+              <Term of={{ act: 'pnl_explain' }}>explain</Term>
             </button>
-          )}
+          </Gated>
           <span className="spacer" />
           {!loading && behind(to, readAt, etag) && (
-            <button className="ghost" onClick={() => setAgain(again + 1)}>
-              the book has moved - read again
-            </button>
+            <Gated hold={waits}>
+              <button className="ghost" onClick={() => setAgain(again + 1)}>
+                the book has moved -{' '}
+                <Term of={{ act: explain ? 'pnl_explain' : 'pnl_to_now' }}>read again</Term>
+              </button>
+            </Gated>
           )}
           {loading && <span className="hint">reading…</span>}
         </div>
@@ -138,21 +154,27 @@ export function PnlView() {
 
         <div className="stats">
           {(['pnl', 'realised', 'unrealised'] as const).map((figure) => (
-            <Stat key={figure} label={figure === 'pnl' ? 'P&L' : figure[0].toUpperCase() + figure.slice(1)}
-                  value={answer.total[figure] ?? null} currency={currency} />
+            <Stat key={figure} value={answer.total[figure] ?? null} currency={currency}
+                  label={<Term of={{ answer: 'PnlView', name: `total.${figure}` }}>{figure === 'pnl'
+                    ? 'P&L' : figure[0].toUpperCase() + figure.slice(1)}</Term>} />
           ))}
           <div className="stat">
             <div className="label">Window</div>
             <div className="value">
-              {answer.start.day} → {answer.end.live ? 'now' : answer.end.day}
+              {answer.start.day} →{' '}
+              {answer.end.live ? <Term of={{ answer: 'PnlMarks', name: 'live' }}>now</Term>
+                : answer.end.day}
             </div>
           </div>
           <div className="stat">
-            <div className="label">Complete</div>
+            <div className="label">
+              <Term of={{ answer: 'PnlView', name: 'complete' }}>Complete</Term></div>
             <div className="value">{answer.complete ? 'yes' : 'no'}</div>
           </div>
         </div>
-        <div className="hint">Realised at {answer.realised_method}.</div>
+        <div className="hint">
+          <Term of={{ answer: 'PnlView', name: 'realised_method' }}>Realised at</Term>{' '}
+          {answer.realised_method}.</div>
         {answer.unknown.map((named) => (
           <div className="banner" key={`${named.instrument}:${named.what}`}>{named.what}</div>))}
 
@@ -161,8 +183,14 @@ export function PnlView() {
           <table className="data desk">
             <thead>
               <tr>
-                <th>Position</th><th>Portfolio</th><th>Agreement</th><th>Quantity</th>
-                {FIGURES.map((figure) => <th key={figure.key}>{figure.label}</th>)}
+                <th><Term of={{ answer: 'PnlRow', name: 'reference' }}>Position</Term></th>
+                <th><Term of={{ answer: 'PnlRow', name: 'portfolio' }}>Portfolio</Term></th>
+                <th><Term of={{ answer: 'PnlRow', name: 'agreement' }}>Agreement</Term></th>
+                <th>Quantity <Term of={{ answer: 'PnlRow', name: 'quantity_start' }}>start</Term>
+                  {' → '}<Term of={{ answer: 'PnlRow', name: 'quantity_end' }}>end</Term></th>
+                {FIGURES.map((figure) => (
+                  <th key={figure.key}>
+                    <Term of={{ answer: 'PnlRow', name: figure.key }}>{figure.label}</Term></th>))}
               </tr>
             </thead>
             <tbody>
@@ -186,17 +214,13 @@ export function PnlView() {
 
         {answer.breaks.length > 0 && (
           <>
-            <h3>Breaks</h3>
-            <div className="hint">
-              Settlements that moved another amount than the payment they settle determines: the
-              P&L books the determined one.
-            </div>
+            <h3><Term of={{ answer: 'PnlView', name: 'breaks' }}>Breaks</Term></h3>
             <div className="tablewrap">
               <table className="data desk">
                 <thead>
                   <tr>
-                    <th>Settlement</th><th>Position</th><th>Value date</th><th>Determined</th>
-                    <th>Settled</th><th>Difference</th>
+                    {BREAK_HEADS.map(([name, head]) => (
+                      <th key={name}><Term of={{ answer: 'Break', name }}>{head}</Term></th>))}
                   </tr>
                 </thead>
                 <tbody>
@@ -207,9 +231,10 @@ export function PnlView() {
                       <td>{entry.value_date}</td>
                       <td className="n"><Money value={entry.determined} currency={entry.currency} /></td>
                       <td className="n"><Money value={entry.settled} currency={entry.asset} /></td>
-                      <td className="n">{entry.difference === null
-                        ? <span className="hint">in another currency</span>
-                        : <Money value={entry.difference} currency={entry.currency} />}</td>
+                      <td className="n">{entry.difference === null ? (
+                        <span className="hint"><Term of={{ answer: 'Break', name: 'difference' }}>
+                          in another currency</Term></span>
+                      ) : <Money value={entry.difference} currency={entry.currency} />}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -230,7 +255,7 @@ function Explained({ explain, currency }: { explain: NonNullable<Pnl['explain']>
   const share = residualShare(explain);
   return (
     <>
-      <h3>Explain</h3>
+      <h3><Term of={{ answer: 'PnlView', name: 'explain' }}>Explain</Term></h3>
       <div className="stats">
         {explained(explain).map((line) => (
           <Stat key={line.label} label={line.label} value={line.value} currency={currency} />
@@ -248,7 +273,10 @@ function Explained({ explain, currency }: { explain: NonNullable<Pnl['explain']>
       <div className="tablewrap">
         <table className="data desk">
           <thead>
-            <tr><th>Risk factor</th><th>Sensitivity</th><th>Start</th><th>End</th><th>Move</th><th>P&L</th></tr>
+            <tr>
+              {FACTOR_HEADS.map(([name, head]) => (
+                <th key={name}><Term of={{ answer: 'FactorMove', name }}>{head}</Term></th>))}
+            </tr>
           </thead>
           <tbody>
             {explain.factors.map((row) => (
