@@ -4,7 +4,7 @@
 schema-only: a pricer reading an unauthored field BY NAME raised `KeyError` inside
 `calc_dependencies`, the deal was logged and SKIPPED, and the job succeeded with the deal priced at
 nothing. The seam is `schema.DealFields`, which `Deal.__init__` wraps the authored block in: a read
-by name falls through to `schema.deal_defaults`, and nothing else does.
+by name falls through to its class's `defaults` (`schema.deal_defaults`), and nothing else does.
 
 WHICH DEFAULTS COMPLETE IS ON THE DECLARATION. `default=` says the declared value IS what
 omission means - `Pay_Timing: End`, a null calendar - a CONVENTION, and those complete.
@@ -383,7 +383,7 @@ def test_a_completed_default_is_the_deal_s_own(name, cls):
 
     Killing mutation: the class's own completion handed out."""
     one, two = (schema.DealFields({'Object': name}, cls) for _ in range(2))
-    store = schema.deal_defaults(cls)
+    store = cls.defaults
     assert store, '{} declares no convention at all'.format(name)
     for key in store:
         assert one[key] is one[key], '{}: a read must be stable'.format(key)
@@ -402,7 +402,7 @@ def test_no_declared_default_can_mint_a_price_factor():
     Killing mutation: the cap's `Discount_Rate_Volatility` convention declaring a surface."""
     minting = []
     for name, cls in deal_classes():
-        defaults = schema.deal_defaults(cls)
+        defaults = cls.defaults
         for key in getattr(cls, 'factor_fields', {}) or {}:
             head = key[0] if isinstance(key, tuple) else key
             value = defaults.get(head)
@@ -964,7 +964,7 @@ def furnished(block):
     """`block` with every CONVENTION its type declares written out at the declared value, legs
     included - the FULL document a sparse one has to price identically to."""
     cls = getattr(instruments, block['Object'])
-    full = dict(schema.deal_defaults(cls), **{k: v for k, v in block.items() if k != 'Children'})
+    full = dict(cls.defaults, **{k: v for k, v in block.items() if k != 'Children'})
     if 'Children' in block:
         full['Children'] = [furnished(child) for child in block['Children']]
     return full
@@ -974,7 +974,7 @@ def stripped(block):
     """`block` with every convention it states AT the declared value removed - what an author who
     wrote only the terms would have posted. A stated value that DIFFERS stands, as does every
     placeholder whatever it carries."""
-    declared = schema.deal_defaults(getattr(instruments, block['Object']))
+    declared = getattr(instruments, block['Object']).defaults
     out = {}
     for key, value in block.items():
         if key == 'Children':
@@ -1090,7 +1090,7 @@ def test_a_document_stating_only_its_terms_prices_the_full_one_to_the_bit():
 def blanked(block):
     """`block` stating only its terms, and every other convention its type declares a value for
     stated blank, legs included - what a front end posts back for a box nobody filled."""
-    declared = schema.deal_defaults(getattr(instruments, block['Object']))
+    declared = getattr(instruments, block['Object']).defaults
     lean = stripped(block)
     out = dict({key: '' for key, value in declared.items() if schema.stated(value)}, **lean)
     if 'Children' in block:
@@ -1771,7 +1771,7 @@ def decoded_blocks():
         blocks = {}
         for name, cls in deal_classes():
             fields = schema.declared_fields(cls)
-            conventions, offered = schema.deal_defaults(cls), schema.offered(fields.values())
+            conventions, offered = cls.defaults, schema.offered(fields.values())
             lean = {key: wire_default(field) if key in offered else 'X'
                     for key, field in fields.items() if key not in conventions}
             lean['Object'] = name
@@ -1810,7 +1810,7 @@ def test_completion_is_identity_for_every_declared_type(name, cls):
     """
     lean, full = decoded_blocks()[name]
     fields = schema.declared_fields(cls)
-    conventions = schema.deal_defaults(cls)
+    conventions = cls.defaults
 
     sparse, whole = schema.DealFields(lean, cls), schema.DealFields(full, cls)
     assert set(whole) - set(sparse) == set(conventions)

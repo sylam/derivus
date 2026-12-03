@@ -937,12 +937,12 @@ def declared(structure, params):
     fields = list(structure.fields)
     # what the ticket states is `stated`'s, a level posted 0.0 being a blank here
     ticket = {key: value for key, value in params.items() if stated(params, key)}
-    if not schema.validate_block(schema.Group(structure.__name__, None, fields), ticket):
+    if not schema.validate_block(fields, ticket):
         variation = variation_for(structure, params)[1]
         fields += variation.fields if variation else []
     others = {f.name for form in getattr(structure, 'variations', {}).values()
               for f in form.fields}.difference(f.name for f in fields)
-    refused = (schema.validate_block(schema.Group(structure.__name__, None, fields), ticket)
+    refused = (schema.validate_block(fields, ticket)
                or schema.stated_messages(structure.__name__, fields, params, others))
     if refused:
         raise ValueError('; '.join(refused))

@@ -47,7 +47,7 @@ REAL = ((numbers.Real, utils.Scaled), 'a number')
 
 
 def _table(empty):
-    """The loader's reading of a table whose empty value is `empty()`: `'null'` that, else its rows."""
+    """The loader's reading of a table whose empty value is `empty()`: `'null'` that, else rows."""
     return lambda value: empty() if value == 'null' else copy.deepcopy(value)
 
 
@@ -66,8 +66,8 @@ TYPES = {
     'Table': Type('Table', 'ResetArray', engine=_table(list), words='a list'),
     'DateList': Type('Table', cell='null', engine=_table(lambda: utils.DateList({})), wire=True),
     'DateEqualList': Type('Table', engine=_table(lambda: utils.DateEqualList([])), wire=True),
-    'CreditSupportList': Type('Table', cell='[[1,0]]', wire=True,
-                              engine=lambda value: utils.CreditSupportList(value['.CreditSupportList'])),
+    'CreditSupportList': Type('Table', cell='[[1,0]]', wire=True, engine=lambda value: (
+        utils.CreditSupportList(value['.CreditSupportList']))),
     'DateValueList': Type('Table', engine=_table(list), wire=True),
     'Container': Type('Container', 'Container', words='an object'),
     # 'Surface' draws BOTH surface types (a Space is a tenor-keyed surface), so a renderer branches
@@ -292,18 +292,18 @@ def read_row(columns, row):
 
 class DealFields(dict):
     """A deal's authored block, completed on a READ BY NAME from its class's declarations:
-    `field[key]` falls through to `deal_defaults` for a default the deal does not state
-    (`stated`), and a stated container's to its children's. A field only `shown` still raises,
-    refused by name at booking (`validate_instrument`). `get`, `in`, iteration, `len` and the JSON
-    round trip, so `plan_hash` and the factor universe, see exactly what the author wrote: a default
-    answers a read and never enters the program.
+    `field[key]` falls through to its class's `defaults` for a default the deal does not state
+    (`stated`), and a stated container's to its children's (`deal_defaults`). A field only `shown`
+    still raises, refused by name at booking (`validate_instrument`). `get`, `in`, iteration, `len`
+    and the JSON round trip, so `plan_hash` and the factor universe, see exactly what the author
+    wrote: a default answers a read and never enters the program.
     """
 
     def __init__(self, params=(), cls=None, declared=None):
         super(DealFields, self).__init__(params)
-        self.declared = deal_defaults(cls) if cls is not None else declared or {}
+        self.declared = cls.defaults if cls is not None else declared or {}
         self.furnished = {}
-        for key, children in getattr(cls, '_child_defaults', {}).items():
+        for key, children in getattr(cls, 'child_defaults', {}).items():
             if isinstance(self.get(key), dict):
                 self[key] = DealFields(self[key], declared=children)
 
@@ -480,15 +480,13 @@ def engine_default(field):
 
 
 def deal_defaults(cls):
-    """Every default a deal class declares, in engine form - what a read by name completes from, a
-    value a field is only `shown` at never among them. Built once per class and kept on it, beside
-    each container's children's defaults (`_child_defaults`)."""
-    if '_defaults' not in cls.__dict__:
-        fields = [f for group in getattr(cls, 'fields', []) or [] for f in group.fields]
-        cls._defaults = {f.name: engine_default(f) for f in fields if not required(f)}
-        cls._child_defaults = {f.name: {c.name: engine_default(c) for c in f.parts if not required(c)}
-                               for f in fields if holds(f) and not all(map(required, f.parts))}
-    return cls._defaults
+    """`(defaults, children's)`: every default a deal class declares, in engine form - what a read
+    by name completes from, a value a field is only `shown` at never among them - and each
+    container's children's, which `Deal` keeps on each class it declares."""
+    fields = [f for group in getattr(cls, 'fields', []) or [] for f in group.fields]
+    return ({f.name: engine_default(f) for f in fields if not required(f)},
+            {f.name: {c.name: engine_default(c) for c in f.parts if not required(c)}
+             for f in fields if holds(f) and not all(map(required, f.parts))})
 
 
 def value_message(field, value, rows=None):
@@ -528,13 +526,13 @@ def unreadable(deal):
                for key, value in deal.field.items() if key in declared)
 
 
-def validate_block(cls, block):
-    """Messages for one block - a deal's or a calculation's - against `cls`'s declarations in their
-    order, empty where they have nothing to say: what the block leaves `missing`, and every other
-    value judged by `value_message`."""
+def validate_block(fields, block):
+    """Messages for one block - a deal's, a calculation's or a ticket's - against the `fields` it
+    declares, in their order, empty where they have nothing to say: what the block leaves `missing`,
+    and every other value judged by `value_message`."""
     messages = []
-    for key, field in declared_fields(cls).items():
-        value = block.get(key)
+    for field in fields:
+        value = block.get(field.name)
         message = missing(field, value) or value_message(field, value)
         if message:
             messages.append(message)
@@ -589,7 +587,8 @@ def validate_instrument(deal):
     rules. Nothing in the valuation path calls this; a message never stops a deal.
     """
     own = getattr(deal, 'validate', None)
-    return validate_block(type(deal), deal.field) + (list(own()) if own else [])
+    return validate_block(declared_fields(type(deal)).values(), deal.field) + (
+        list(own()) if own else [])
 
 
 def declaring(module, attribute=None):

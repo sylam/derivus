@@ -380,7 +380,7 @@ def test_a_block_naming_no_discount_curve_is_judged_so_and_solves_nothing(family
     del omitted['instrument']['Discount_Rate']
 
     def judged(block, entry={}):
-        return schema.validate_block(family, schema.declared_defaults(
+        return schema.validate_block(family.fields, schema.declared_defaults(
             family, dict(entry, **block['instrument'])))
 
     assert [judged(blank), judged(omitted), judged(omitted, entry[family.__name__])] == [

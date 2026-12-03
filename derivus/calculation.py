@@ -414,9 +414,10 @@ class Calculation(object):
     @classmethod
     def refusals(cls, params):
         """What this calculation's declarations say against `params` completed as a run completes
-        them (`declared_defaults`): a field it must state left unstated, or a value that is not what its
-        field declares."""
-        return schema.validate_block(cls, declared_defaults(cls, params))
+        them (`declared_defaults`): a field it must state left unstated, or a value that is not what
+        its field declares."""
+        return schema.validate_block(schema.declared_fields(cls).values(),
+                                     declared_defaults(cls, params))
 
     @classmethod
     def judged(cls, params, unstated=()):

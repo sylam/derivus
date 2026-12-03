@@ -17,7 +17,7 @@ from functools import partial, reduce
 
 from . import utils, pricing
 from .schema import (
-    Cash, DAY_COUNTS, F, Group, Observes, own, DealFields, declared_factors,
+    Cash, DAY_COUNTS, F, Group, Observes, own, DealFields, deal_defaults, declared_factors,
     declared_fields, declared_settlements, engine_default, Exposure, KNOWN_CASH, settlement_days,
     unstated, deal_class)
 
@@ -926,6 +926,8 @@ class Deal(object):
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
         cls.factor_fields = declared_factors(cls)
+        # what a read by name completes an omitted field with (`schema.DealFields`)
+        cls.defaults, cls.child_defaults = deal_defaults(cls)
 
     @classmethod
     def quote(cls, deal, value, quote_type):
