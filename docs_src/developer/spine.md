@@ -778,7 +778,7 @@ declaration, so one nobody could read never lands; the last declaration stands (
 | name | shape | absent means |
 | --- | --- | --- |
 | `capabilities` | `{grants, read, verbs}`, [above](#identity) | no enforcement |
-| `tolerance` | `{"tolerances": {class: epsilon}}`, absolute, per top-level result class; a change of shape departs at any epsilon | nothing is pinned |
+| `tolerance` | `{"tolerances": {class: epsilon}}`, absolute, per top-level result class; a change of shape departs at any epsilon | nothing is pinned, and the oracle holds the P&L's sums to the bit |
 | `firmness` | `{"pillar_seconds": s}`, how old a quote's board may have been | nothing refused on staleness |
 | `fixings` | `{"sources": {index: [source, ...]}}`, ordered | no index resolves |
 | `tiers` | `{"tiers": [...], "designations": {process: market}}`, [below](#tiers) | fills land unsigned |
@@ -786,7 +786,8 @@ declaration, so one nobody could read never lands; the last declaration stands (
 | `limits` | `{"limits": {entity: {"amount": a, "currency": c}}}`, a credit limit per legal entity, [below](#credit-limits) | no exposure is held against anything |
 
 **Held by** `test_spine_verbs.py::test_a_policy_document_is_closed_at_the_field_level_and_refuses_where_it_is_declared`,
-`::test_the_tolerance_comparison_is_structural_first_and_numeric_second`.
+`::test_the_tolerance_comparison_is_structural_first_and_numeric_second`,
+`test_spine_oracle.py::test_a_pnl_held_to_no_epsilon_says_what_to_declare_and_where`.
 
 ### The official calculation {#official-calculation}
 
@@ -1267,7 +1268,7 @@ question could not be put.
 | 8 no delete | positions dense, cited blobs present |
 | 9 duplicates coalesce | each tag on one line |
 | 10 nothing outside its scope | each node-judged frame held its verb there |
-| 11 the P&L is additive | days sum to windows and portfolios to the book within the `pnl` tolerance |
+| 11 the P&L is additive | days sum to windows and portfolios to the book within the `pnl` tolerance, to the bit where none is declared, the evidence then naming the policy to declare (`oracle.UNTOLERATED`) |
 | 12 cash reconciles | payments match the diary, a row is paid once under each agreement |
 | 13 every close marked | each `pnl` close has marks while the book held anything |
 | 14 the call reads the record's holding | each call read reports the `cash` fold's holding at its position and day, under terms collateralising there; one nobody could work out carries no numbers |

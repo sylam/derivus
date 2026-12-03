@@ -920,12 +920,15 @@ def marked(log, day, rate, reference=None, market='official'):
     return dict(cited, day=day, lsn=closed['lsn'])
 
 
-def desk(tmp_path, name):
-    """The desk's home, marked on three days as `HOLDS` says, and its three marks."""
+def desk(tmp_path, name, tolerances=(('pnl', 1e-9),)):
+    """The desk's home, marked on three days as `HOLDS` says, and its three marks - declaring the
+    `tolerances` given, and no tolerance policy where they are None."""
     home = seeded(tmp_path, name, clips=())
     log = SpineLog(home)
     try:
-        policy.declare(log, ACTOR, policy.TOLERANCE_POLICY, {'tolerances': {'pnl': 1e-9}})
+        if tolerances is not None:
+            policy.declare(log, ACTOR, policy.TOLERANCE_POLICY,
+                           {'tolerances': dict(tolerances)})
         book(log, ACTOR, b'{"Reference":"CF1"}', 1.0, 'LEI-1', 'CSA-1', 'EXEC-FX', book=BOOK,
              price=0.5, currency='USD', portfolio=FX)
         marks = [marked(log, '2026-08-26', 1.0851)]
@@ -983,6 +986,35 @@ def test_a_pnl_that_does_not_sum_is_named(tmp_path):
     untiled = oracle.report(home, pnl=dict(sums, days=days[1:]))['the_pnl_is_additive']
     assert untiled['held'] is False and 'do not tile' in untiled['evidence'][0], untiled
     assert oracle.report(home, pnl={})['the_pnl_is_additive']['held'] is None
+
+
+def test_a_pnl_held_to_no_epsilon_says_what_to_declare_and_where(tmp_path):
+    """THE SPINE ADMITS NO TOLERANCE OF ITS OWN, AND SAYS WHICH ONE IS OWED. On a home declaring no
+    tolerance policy, a window that made 0.3 over days that made 0.1 and 0.2 - which floats sum to
+    0.30000000000000004 - is named, held to the last bit; its evidence says so and what the
+    operator declares, where: an epsilon for `pnl` in the tolerance policy's own shape, by the
+    command line that declares one. Declared, the same answers hold under that epsilon.
+
+    Killing mutation: the evidence reading "under a tolerance of none" where no epsilon for `pnl`
+    is declared, which names nothing to declare and nowhere to declare it.
+    """
+    home, marks = desk(tmp_path, 'untolerated', tolerances=None)
+    pnl = {'window': answered(marks, 0, 2, (FX, 0.3)), 'portfolios': [],
+           'days': [answered(marks, 0, 1, (FX, 0.1)), answered(marks, 1, 2, (FX, 0.2))]}
+    answers = oracle.report(home, pnl=pnl)
+    assert oracle.failed(answers) == ['the_pnl_is_additive'], answers
+    said = answers['the_pnl_is_additive']['evidence']
+    assert "'pnl' differs and the tolerance policy declares no epsilon for it" in said[0], said
+    assert 'to the last bit' in said[-1] and all(words in said[-1] for words in (
+        '{"tolerances": {"pnl": ', 'DV_Spine declare tolerance')), said[-1]
+
+    log = SpineLog(home)
+    try:
+        policy.declare(log, ACTOR, policy.TOLERANCE_POLICY, {'tolerances': {'pnl': 0.01}})
+    finally:
+        log.close()
+    held = oracle.report(home, pnl=pnl)['the_pnl_is_additive']
+    assert held['held'] is True and 'under a tolerance of 0.01;' in held['evidence'][-1], held
 
 
 def test_a_pnl_this_record_did_not_make_is_named(tmp_path):

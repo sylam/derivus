@@ -80,6 +80,13 @@ INSTRUCTED, CALLED = 'instructed', 'called'
 #: deployment's tolerance policy declares their epsilon under.
 ADDITIVE = ('premiums', 'payments', 'fees', 'pnl', 'realised', 'unrealised')
 PNL = 'pnl'
+#: What the P&L's sums are held to where the deployment declared no epsilon for them, and what an
+#: operator declares to hold them within one.
+UNTOLERATED = (
+    'no tolerance, so to the last bit, which floats summed in two orders need not meet: the '
+    'tolerance policy names no epsilon for {0!r}, and a seat holding admin declares one, an amount '
+    'of the reporting currency, in the file {{"{1}": {{"{0}": epsilon}}}} with `DV_Spine declare '
+    'tolerance <file> --actor <seat>`').format(PNL, TOLERANCE_SECTION)
 #: What names the marks run a P&L reads at one end: the day it valued, the position it cut the
 #: book at, and the values, job and result it attested.
 MARKED = ('day', 'lsn', 'values_hash', 'job', 'result')
@@ -645,11 +652,12 @@ def the_pnl_is_additive(log, pnl):
     except (AttributeError, KeyError, TypeError):
         return unasked('the P&L handed in is not {window, days, portfolios} of `GET /book/pnl` '
                        'answers, so there is nothing to sum (--pnl)')
-    return answer(failures, ['{} day(s) and {} portfolio(s) held to {} to {} under a tolerance '
-                             'of {}; the ends, quantities and premiums held to the record, the '
-                             'marks, payments and spots the engine\'s'.format(
+    return answer(failures, ['{} day(s) and {} portfolio(s) held to {} to {} under {}; the ends, '
+                             'quantities and premiums held to the record, the marks, payments and '
+                             'spots the engine\'s'.format(
                                  len(days), len(parts), window['start']['day'],
-                                 window['end']['day'], tolerances.get(PNL, 'none'))])
+                                 window['end']['day'], 'a tolerance of {}'.format(tolerances[PNL])
+                                 if PNL in tolerances else UNTOLERATED)])
 
 
 def _figures(window, answers, rows):
