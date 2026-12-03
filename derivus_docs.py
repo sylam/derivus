@@ -130,11 +130,11 @@ class ConstructMarkdown(object):
             '[precedence](../bootstrapper_configuration.md#precedence). The family\'s tables and '
             'containers belong to its blocks and are listed on its Market Prices page.'),
         'Calculation': (
-            'A field the `Calculation` block omits reads as its default. A container the block '
-            "states replaces that container's default whole and is not completed from the "
-            'declarations: an omitted sub-field reads as the fallback the code consuming it applies, '
-            'which is the default listed except where [Calculations](../calculations.md#containers) '
-            'says otherwise. That page also gives the keys a runner adds and how overrides merge.'),
+            'A field the `Calculation` block omits reads as its default, and a container the block '
+            "states is completed from its children's declarations at every depth it states, so an "
+            'omitted sub-field reads as the default listed. '
+            '[Calculations](../calculations.md#containers) says what each one left blank means, the '
+            'keys a runner adds and how overrides merge.'),
     }
 
     #: The generated JSON pages, one nav sub-section per store, in nav order: the `schema.mapping`
