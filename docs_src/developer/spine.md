@@ -567,10 +567,13 @@ the key names any.
 `test_price_swap_json.py::test_the_diary_announces_one_settlement_on_the_maturity_and_of_the_children_their_fixings_to_it`.
 
 The service compiles the book's diary on what it reads of the `Calculation` (`Diary.READS`: the base
-date and the reporting currency, `service.diary_document`), and `service.diary_etag` stamps those,
-so a field only a valuation reads - a `Greeks` setting the engine refuses - neither refuses the
-diary and the positions read off it nor moves its cache; a run of the book answers that refusal.
+date and the reporting currency, `service.diary_document`), at the record's nets and prints, on the
+request thread (`service.diary_of`), and `service.diary_etag` stamps that compile, so a fill moving
+a net moves the diary and the settlement file read off it while the file's deals stand still, and a
+field only a valuation reads - a `Greeks` setting the engine refuses - neither refuses the diary
+and the positions read off it nor moves its cache; a run of the book answers that refusal.
 **Held by**
+`test_diary.py::test_a_fill_moving_a_net_moves_the_diary_and_the_settlement_file`,
 `test_pnl.py::test_the_positions_compile_on_what_the_diary_reads_of_a_calculation_the_engine_refuses`.
 
 **Premiums.** The book's diary also announces what its fills paid or received

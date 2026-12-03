@@ -2365,23 +2365,20 @@ OFFICIAL_MARKET = 'official'
 
 
 class DiaryJob:
-    """The compile half as ONE unit of queued work: the book's deals constructed, their schedules
-    bound and read, and nothing priced.
+    """The diary half as ONE unit of queued work: the deals of `compiled`, the book `document`'s
+    diary compile (`diary_of`), constructed, their schedules bound and read, and nothing priced.
 
     It rides the same single-worker queue at a base valuation's cost class, so a diary jumps a
     simulation among the jobs still waiting and never sits behind one - and never runs on the poll
     path, a deal setup over the whole market being seconds rather than milliseconds.
     """
 
-    def __init__(self, document):
-        self.document = document
+    def __init__(self, document, compiled):
+        self.document, self.compiled = document, compiled
 
     def run_job(self):
-        # a READ never refuses: the book is compiled as written plus whatever the declared source
-        # orders can fill, and an index nobody ordered reads unresolved on its own rows
-        compiled = spine.compiled_job(diary_document(self.document), strict=False, runs=False)
         return None, {'Results': {}, 'Stats': {'Diary': {'as_of': as_of(), 'rows': diary(
-            load(compiled), booked_instruments(self.document))}}}
+            load(self.compiled), booked_instruments(self.document))}}}
 
 
 def booked_instruments(document):
@@ -2699,22 +2696,24 @@ def diary_document(document):
         key: calculation[key] for key in Diary.READS if key in calculation}))
 
 
-def diary_etag(document):
-    """What a DIARY compile reads, hashed - its cache key and the etag the answer carries.
+def diary_etag(compiled):
+    """What a DIARY reads, hashed - its cache key and the etag the answer carries.
 
-    The deals, what the diary reads of the calculation (`diary_document`) and the calendar the
-    schedules roll on (`stamp`). NOT the market: a schedule is built from terms and a day, so
-    a tick that moves every value moves no row, and keying on the market would throw the compile
-    away on every beat of the cadence.
+    The deals of its compile `compiled` (`diary_of`), at the record's nets and prints, what the
+    diary reads of the calculation (`diary_document`) and the calendar the schedules roll on
+    (`stamp`). NOT the market: a schedule is built from terms and a day, so a tick that moves every
+    value moves no row, and keying on the market would throw the compile away on every beat of the
+    cadence.
     """
-    return stamp(diary_document(document), 'Deals', 'Calculation', 'CalendDataFile')
+    return stamp(compiled, 'Deals', 'Calculation', 'CalendDataFile')
 
 
 def diary_of(document, actor, wait=True):
-    """The book's diary, computed on a MISS and cached under the etag of everything a compile
-    reads - the `/book/risk` discipline with the compile on the QUEUE rather than on the request
-    thread. Two asks over an unmoved book are ONE job: the result id is that etag's own, so the
-    second submission coalesces onto the first and both are served the id they share.
+    """The book's diary, read on a MISS and cached under the etag of what its compile holds - the
+    `/book/risk` discipline: the book compiled at the record's nets and prints on the request
+    thread, and its schedules read on the QUEUE. Two asks over an unmoved book and record are ONE
+    job: the result id is that etag's own, so the second submission coalesces onto the first and
+    both are served the id they share.
 
     `actor` is the seat the QUEUE admits the compile under: the request's, where the settlement
     export and the close name one, and the deployment's own on the reads (`hub_diary`).
@@ -2728,26 +2727,32 @@ def diary_of(document, actor, wait=True):
     may not wait on the one worker, behind whatever runs there, takes the diary that way.
     """
     spine.admit(spine.TELEMETRY, actor, book_name(document))
-    etag = diary_etag(document)
-    result_id = content_hash({'diary': etag})
-    kept = live_book().diaries.get(etag)
-    if kept is None:
-        queued(Job(result_id, DiaryJob(document), {}, spine.TELEMETRY, actor=actor,
+    try:
+        # a READ never refuses: the book is compiled as written plus whatever the declared source
+        # orders can fill, and an index nobody ordered reads unresolved on its own rows
+        compiled = spine.compiled_job(diary_document(document), strict=False, runs=False,
+                                      folds=folds(), market=market_of)
+    except (KeyError, ValueError) as refused:
+        stored = {'error': str(refused)}
+    else:
+        etag = diary_etag(compiled)
+        result_id = content_hash({'diary': etag})
+        kept = live_book().diaries.get(etag)
+        if kept is not None:
+            return kept
+        queued(Job(result_id, DiaryJob(document, compiled), {}, spine.TELEMETRY, actor=actor,
                    book=book_name(document)))
         stored = waited(result_id) if wait else EXECUTOR.result(result_id) or {}
-        if stored.get('status') != 'done':
-            # SUCCESSES ONLY, the `/book/risk` discipline: a compile that failed for a reason
-            # outside the book - a policy not yet declared - must re-run when the desk fixes it,
-            # and the store would otherwise answer the same refusal until the file moved
-            if stored.get('status') == 'error':
-                EXECUTOR.forget(result_id)
-            if not wait:
-                return None
-            raise HTTPException(422, 'the book will not compile a diary: {}'.format(
-                stored.get('error')))
-        kept = live_book().diaries.put(etag, dict(stored['stats']['Diary'], etag=etag,
-                                                  result_id=result_id))
-    return kept
+        if stored.get('status') == 'done':
+            return live_book().diaries.put(etag, dict(stored['stats']['Diary'], etag=etag,
+                                                      result_id=result_id))
+        # SUCCESSES ONLY, the `/book/risk` discipline: a diary that failed on what its etag does
+        # not hold - the market - must re-run once the desk fixes it
+        if stored.get('status') == 'error':
+            EXECUTOR.forget(result_id)
+    if not wait:
+        return None
+    raise HTTPException(422, 'the book will not compile a diary: {}'.format(stored.get('error')))
 
 
 def hub_diary(document, wait=True):

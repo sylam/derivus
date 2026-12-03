@@ -1807,6 +1807,30 @@ def test_the_diary_never_runs_on_the_poll_path(unrecorded, tmp_path):
     assert len(payments(third['rows'])) == 2 * len(payments(first['rows']))
 
 
+def test_a_fill_moving_a_net_moves_the_diary_and_the_settlement_file(recorded, tmp_path):
+    """THE DIARY IS KEPT BY WHAT ITS COMPILE READS, the record's nets among it. A fixed leg booked
+    at one unit and half unwound by a fill against its node leaves the book's deals as they were,
+    and the diary and the settlement file read every coupon at half its amount.
+
+    Killing mutation: the diary kept by the file's deals alone, which serves the whole coupons after
+    the unwind.
+    """
+    serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
+    struck(recorded)
+    booked = CLIENT.post('/book/deals', content=dump(
+        {'action': 'add', 'deal': fixed_leg(), 'parent_reference': CLIENT_SET, 'quantity': 1.0,
+         'execution_reference': 'EXEC-WHOLE'}), headers=JSON).json()
+    assert booked['written'] is True, booked
+    half = {row['key']: row['amount'] / 2.0 for row in payments(diary_rows()['rows'])}
+    unwound = CLIENT.post('/book/deals', content=dump(
+        {'action': 'fill', 'deal_path': booked['deal_path'], 'reference': 'FIXLEG',
+         'quantity': -0.5, 'execution_reference': 'EXEC-HALF'}), headers=JSON).json()
+    assert unwound['written'] is True, unwound
+    assert {row['key']: row['amount'] for row in payments(diary_rows()['rows'])} == \
+        pytest.approx(half, rel=1e-12)
+    assert dict(instructed('2099-01-01')[0]) == pytest.approx(half, rel=1e-12)
+
+
 # --------------------------------------------------------------------------------------------
 # The close, and the settlement file.
 
