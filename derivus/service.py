@@ -82,7 +82,7 @@ from . import (PATHS_FILE, Context, bootstrappers, content_hash, desk_file, dv_h
                riskfactors, solve_deal_field, spine, structures, utils)
 from .schema import (EXPOSURES, PRICES_KEY, mapping, completed, deal_at, declared_block,
                      declared_defaults, declared_factors, declared_fields, declared_settlements,
-                     instrument_of, job_children, live_deals, netting_sets, quote_plan,
+                     explicit, instrument_of, job_children, live_deals, netting_sets, quote_plan,
                      quote_stamps, quote_table, remove_deal, settlement_days, sniff_indent, splice_deal,
                      stated_messages, tables_of, tenor_fields, update_market_quote,
                      validate_instrument, value_message, walk, walk_job_deals)
@@ -6567,8 +6567,7 @@ def book_survival(request: dict):
 
     def edit(document, etag):
         added = configure(document, [SURVIVAL.__name__])
-        document['Calc']['MergeMarketData']['ExplicitMarketData'].get('Market Prices', {}).pop(
-            name, None)
+        explicit(document).get('Market Prices', {}).pop(name, None)
         return market_edit(document, {name: block}, {}, 'Yes', authored=(name,), families=added)
 
     with refusals():
@@ -6597,8 +6596,7 @@ def bootstrapper_entry(document, entry, fields):
               **(current if isinstance(current, dict) else {}), **fields}
     bootstrappers.construct_bootstrapper(entry, merged)
     if merged != current:
-        document['Calc']['MergeMarketData']['ExplicitMarketData'].setdefault(
-            'Bootstrapper Configuration', {})[entry] = merged
+        explicit(document).setdefault('Bootstrapper Configuration', {})[entry] = merged
     return entry, merged
 
 
@@ -6639,7 +6637,7 @@ def interpolation_rule(document, factor_type, name, method):
     which replaces a file's."""
     declared = mapping['Configuration']['Price Factor Interpolation']
     interpolation_method(factor_type, method)
-    market = document['Calc']['MergeMarketData']['ExplicitMarketData']
+    market = explicit(document)
     stated = (market.get('Price Factor Interpolation') or {}).get('.ModelParams') or {}
     standing = interpolation_rules(document).get(factor_type, [])
     rules = [rule for rule in standing if list(rule[0]) != [declared['key'], name]]
@@ -6669,8 +6667,7 @@ def interpolation_entry(document, entry, fields):
         interpolation_rule(document, entry, named, method)
     elif method:
         interpolation_method(entry, method)
-        params = document['Calc']['MergeMarketData']['ExplicitMarketData'].setdefault(
-            'Price Factor Interpolation', {}).setdefault(
+        params = explicit(document).setdefault('Price Factor Interpolation', {}).setdefault(
             '.ModelParams', {'modeldefaults': {}, 'modelfilters': {}})
         params[declared['entry']] = dict(params.get(declared['entry']) or {}, **{entry: method})
     else:
@@ -6708,7 +6705,7 @@ def configure_edit(document, section, entry, fields):
     if amend is None:
         raise ValueError('{} is no configuration section - this book configures {}'.format(
             section, ' and '.join(sorted(CONFIGURED_SECTIONS))))
-    market = document['Calc']['MergeMarketData']['ExplicitMarketData']
+    market = explicit(document)
     key, dials = amend(document, entry, fields)
     before = dict(market.get('Price Factors', {}))
     write, refusal = market_edit(document, {}, {}, bootstrap='Yes')
@@ -6819,8 +6816,7 @@ def stamp_base_date(document, base_date):
     """The book's two base dates, set together: `System Parameters.Base_Date`, what a curve's
     benchmarks roll off, and `Calculation.Base_Date`, what the pricers run on."""
     stamp = {'.Timestamp': base_date.isoformat()}
-    document['Calc']['MergeMarketData']['ExplicitMarketData'].setdefault(
-        'System Parameters', {})['Base_Date'] = stamp
+    explicit(document).setdefault('System Parameters', {})['Base_Date'] = stamp
     document['Calc']['Calculation']['Base_Date'] = stamp
 
 
@@ -6944,8 +6940,7 @@ def curve_edit(document, curves, base_date, quotes={}, patch={}, held=(), stated
         {}, [])
     curves, held = dict(rolled, **curves), list(dict.fromkeys([*held, *rolled_held]))
     stamp_base_date(document, base_date)
-    market, loaded = document['Calc']['MergeMarketData']['ExplicitMarketData'], market_of(
-        document, reading())
+    market, loaded = explicit(document), market_of(document, reading())
     prices = market.setdefault('Market Prices', {})
     reauthored = [name for name in sorted(curves) if name in loaded['Market Prices']
                   and quote_plan(loaded['Market Prices'][name]) != quote_plan(curves[name])]
@@ -8351,7 +8346,7 @@ class SetupJob(Progressing):
         self.note('installing and bootstrapping', len(factors), len(factors))
 
         def edit(document, etag):
-            market = document['Calc']['MergeMarketData']['ExplicitMarketData']
+            market = explicit(document)
             for name, value in sorted(spots.items()):
                 currency = name.split('.', 1)[1]
                 if name in factors:
@@ -8510,7 +8505,7 @@ def spot_model_edit(document, pair, family):
     `bootstrap_order`, what each writes before what reads it, so `FXVol` rebuilds
     the surface before the fit reads it.
     """
-    market = document['Calc']['MergeMarketData']['ExplicitMarketData']
+    market = explicit(document)
     configured = market_of(document)['Bootstrapper Configuration']
     if not configured:
         raise ValueError(NO_BOOTSTRAPPER)
@@ -9743,7 +9738,7 @@ def blank_book():
     job_children(document)[:] = []
     stamp_base_date(document, datetime.date.today())
     # keyed by the Price Factors type each family writes, with the Market Prices stem it routes on
-    document['Calc']['MergeMarketData']['ExplicitMarketData']['Bootstrapper Configuration'] = {
+    explicit(document)['Bootstrapper Configuration'] = {
         'FXVol': {'Prices': 'FXVol'}, 'InterestRate': {'Prices': 'InterestRate'}}
     return document
 

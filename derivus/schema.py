@@ -1369,6 +1369,12 @@ def job_children(document):
     return children
 
 
+def explicit(document):
+    """The market a wire-form job states in its own body, `MergeMarketData.ExplicitMarketData` - a
+    live reference into the document, which a market edit writes in place."""
+    return document['Calc']['MergeMarketData']['ExplicitMarketData']
+
+
 def walk(nodes, descend=None, path=()):
     """Every node of a tree kept under `Children` - a wire job's, a constructed one's, a
     benchmark block's - as `(deal_path, node)`, depth first, a node before what is under it.
@@ -1531,8 +1537,7 @@ def update_market_quote(document, name, block):
     """
     if not isinstance(block, dict) or 'instrument' not in block:
         raise ValueError('{}: a Market Prices block is {{"instrument": {{...}}}}'.format(name))
-    prices = document['Calc']['MergeMarketData']['ExplicitMarketData'].setdefault(
-        'Market Prices', {})
+    prices = explicit(document).setdefault('Market Prices', {})
     if name in prices:
         if quote_plan(prices[name]) != quote_plan(block):
             raise ValueError('{}: structure differs from the installed block - a moved node is a '
