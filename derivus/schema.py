@@ -1439,8 +1439,8 @@ def live_deals(children):
         if node.get('Children'):
             return live_deals(node['Children']) or getattr(
                 vars(instruments).get(kind), 'settles_children', False)
-        return kind not in ('NettingCollateralSet', 'StructuredDeal')
-    return any(node.get('Ignore') != 'True' and live(node) for node in children)
+        return not is_set(node) and kind != 'StructuredDeal'
+    return any(not ignored(node) and live(node) for node in children)
 
 
 def leaf_deals(node):
