@@ -15,8 +15,14 @@ it files. Whoever serves a record keeps its folds (`spine.advancing`), so copies
 
 A test marked `card` reads the device, or holds a number read on it (a banked float, a bound sized
 on its draw), and is skipped where no CUDA device is visible, so a red on the CPU is a defect.
+
+No test asks a real terminal: `blpapi` reads as absent in every test, as on a workstation with
+none, so a session refuses before it opens, unless the test enters a fake of its own or
+`DERIVUS_LIVE_BLOOMBERG` asks for the live smokes' pull.
 """
+import os
 import shutil
+import sys
 
 import pytest
 import torch
@@ -44,6 +50,13 @@ def pytest_collection_modifyitems(items):
 def _pin_default_dtype():
     torch.set_default_dtype(torch.float32)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_terminal(monkeypatch):
+    """`blpapi` absent for the test, which a fake it enters replaces, unless a live pull is asked."""
+    if not os.environ.get('DERIVUS_LIVE_BLOOMBERG'):
+        monkeypatch.setitem(sys.modules, 'blpapi', None)
 
 
 @pytest.fixture(scope='session')
