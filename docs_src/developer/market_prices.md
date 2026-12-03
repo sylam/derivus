@@ -298,15 +298,17 @@ valuation date. A row the screen held out keeps its number and its stamp and dat
 **Vocabulary and evidence.** The seed (`$DV_HOME/seed.json`) names what a desk could quote, read
 once as the packaged questionnaire with the desk's file over it entry by entry (`desk_seed`) by
 every verb that reads it, so the strip a set-up prices is the one the Curves screen offers and the
-leverage prior a fit takes is the one the Securities screen shows; the map
-(`$DV_HOME/security_map.json`) is what a terminal verified, beside a `rejected` ledger verification
-re-asks, a rejection being one day's answer; `used` joins each curve row to that evidence. A map of
-another schema, or an entry without its evidence, is refused saying so and never where the map sits
-(`security_map.load`). **Held by**
+leverage prior a fit takes is the one the Securities screen shows, a fit's id keyed on both files'
+stamps as on the book's (`vocabulary_files`), so a fit asked again under another prior runs again;
+the map (`$DV_HOME/security_map.json`) is what a terminal verified, beside a `rejected` ledger
+verification re-asks, a rejection being one day's answer; `used` joins each curve row to that
+evidence. A map of another schema, or an entry without its evidence, is refused saying so and never
+where the map sits (`security_map.load`). **Held by**
 `test_service.py::test_a_vocabulary_entry_is_merged_kept_and_refused_by_name`,
 `test_service.py::test_a_map_of_another_schema_is_refused_without_saying_where_it_sits`,
 `test_bloomberg_discover.py::test_a_map_entry_without_evidence_is_refused_by_name`,
 `test_cross_spot_model.py::test_both_spellings_of_one_pair_calibrate_to_one_law`,
+`test_service.py::test_a_calibration_asked_again_under_another_leverage_prior_is_a_second_fit`,
 `test_service.py::test_a_set_up_reads_the_curve_its_own_seed_verified`,
 `test_service.py::test_every_knot_names_the_print_it_was_solved_from`.
 

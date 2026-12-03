@@ -3051,6 +3051,39 @@ def test_a_pair_with_no_built_surface_refuses_at_the_verb(tmp_path):
         service.BOOK = None
 
 
+def test_a_calibration_asked_again_under_another_leverage_prior_is_a_second_fit(
+        tmp_path, monkeypatch):
+    """The desk's leverage prior is an input to the fit, so a calibration asked again once the seed
+    states another is a second execution under its own id on an unmoved book, while one asked again
+    over both unmoved is the first. The worker is held for the asks, and the fits queued behind it
+    find a book declaring no bootstrapper and refuse rather than run for minutes.
+
+    Killing mutation: the id keyed on the book and the pair alone, which answers the second prior
+    the first's id, so the fit it asks for never runs.
+    """
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
+    path = built_surface(tmp_path / 'book.json', desk_smile())
+    hold = threading.Event()
+    held = Held('held', [], hold)
+    try:
+        service.EXECUTOR.submit(service.Job('held-{}'.format(id(held)), held, {}), service.HEAVY)
+        held.started.wait(timeout=30)
+        first = CLIENT.post('/book/model', json={'pair': 'USDZAR'}).json()
+        again = CLIENT.post('/book/model', json={'pair': 'USDZAR'}).json()
+        assert CLIENT.post('/book/securities', json={
+            'block': 'fx_vol', 'key': 'leverage_prior', 'entry': {'USDZAR': -0.25}}).json()[
+                'written'] is True
+        moved = CLIENT.post('/book/model', json={'pair': 'USDZAR'}).json()
+
+        assert first['result_id'] == again['result_id'] != moved['result_id']
+        assert moved['status'] == 'queued'
+    finally:
+        path.write_text(json.dumps(json.loads(dump(job())), indent=2), newline='\n')
+        hold.set()
+        service.EXECUTOR.queue.join()
+        service.BOOK = None
+
+
 @pytest.fixture
 def desk(tmp_path):
     """A live book declaring the `FXVol` bootstrapper - what a market tick needs to turn quotes into

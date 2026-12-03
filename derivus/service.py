@@ -8435,9 +8435,10 @@ def book_model(request: dict):
         block_name = spot_model_block(document, pair, family)[1]
     except (ValueError, KeyError) as error:
         raise HTTPException(422, str(error))
-    # content addressed on the book it fits: the same calibration over an unmoved book is one
-    # execution, and a tick moves the etag, so asking again after one genuinely refits
-    result_id = content_hash({'book': etag, 'model': [family, pair]})
+    # content addressed on the book it fits and the vocabulary its prior is read from: the same
+    # calibration over both unmoved is one execution, and asking again after a tick refits
+    result_id = content_hash({'book': etag, 'model': [family, pair],
+                              'vocabulary': [settled(path) for path in vocabulary_files()]})
     return dict(queued(Job(result_id, SpotModelJob(live, pair, family, result_id), {},
                            spine.CURIOSITY, actor=request.get('actor'), book=book_name(document)),
                        HEAVY), factor=spot_model_factor(family, block_name))
