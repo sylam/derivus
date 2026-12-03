@@ -2020,7 +2020,8 @@ def declare_legal_entity(entity: str, name: str, parent: str | None = None,
 
     `entity` is its id as the legal system knows it, `name` what a reader is shown, `parent` the
     entity it is grouped under, if any. A second declaration under one id restates it, and a name
-    identifies one entity: one standing under another id is refused, naming that id. Answers
+    identifies one entity: one standing under another id, in any case or spacing, is refused,
+    naming that id. Answers
     `{recorded: {lsn}, entity}`.
     """
     return service().call('POST', '/book/entities', json=dict(

@@ -1388,22 +1388,23 @@ def test_paper_restated_and_then_restored_stands_restored(recorded):
 def test_a_name_another_entity_holds_is_refused_in_the_record_s_words(recorded):
     """Through the service: an entity declared under a name standing under another id answers 422
     with the record's own sentence - the name, the id that holds it, the remedy - and records
-    nothing, while the id that holds the name declares it again as the fact already standing.
+    nothing, while the id that holds the name declares it again as the fact already standing. The
+    name in capitals and spaced out is the same name.
 
-    Killing mutation: the check dropped from `declare_entity`, which answers 200 and files a
-    second id under the name.
+    Killing mutations: the check dropped from `declare_entity`, which answers 200 and files a
+    second id under the name; the name compared as written, which files `LEI-B` as `CLIENT A`.
     """
-    def declared(entity):
-        return CLIENT.post('/book/entities', content=dump({'entity': entity, 'name': 'Client A'}),
+    def declared(entity, name='Client A'):
+        return CLIENT.post('/book/entities', content=dump({'entity': entity, 'name': name}),
                            headers=JSON)
 
     assert declared('LEI-A').status_code == 200
     before = head(recorded)
-    refused = declared('LEI-B')
-    assert (refused.status_code, refused.json()['detail']) == (
+    refused = [declared('LEI-B', name) for name in ('Client A', 'CLIENT A', ' Client  A ')]
+    assert [(answer.status_code, answer.json()['detail']) for answer in refused] == [(
         422, "declare_entity: the name 'Client A' stands under entity 'LEI-A', and a name "
              "identifies one legal entity - restate 'LEI-A' if this is that entity, or give "
-             "'LEI-B' a name of its own")
+             "'LEI-B' a name of its own")] * 3
     assert declared('LEI-A').json()['recorded']['lsn'] == head(recorded) == before
     assert [row['entity'] for row in CLIENT.get('/book/entities').json()['entities']] == ['LEI-A']
 

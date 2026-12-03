@@ -1092,7 +1092,8 @@ counterparty (`Credit_Support_Amounts.Counterparty`). A later declaration under 
 one whose content it replaced (`supersedes`), as a file's does, so a return to earlier content is a
 new fact while the content in force declared again coalesces. An entity's name identifies one
 entity: `verbs.declare_entity` refuses, by name, a declaration whose name stands under another id,
-compared as written, and the fold reads two ids a log already holds under one name as it did. An
+compared as a person reads it, case and spacing set aside, and the fold reads two ids a log already
+holds under one name as it did. An
 agreement's id belongs to one entity: `verbs.declare_agreement` refuses, by name, a declaration
 under an id standing under another entity, and the fold reads an agreement a log already holds
 moved to another as it did. A fill's `quantity` is the signed
@@ -1106,7 +1107,7 @@ portfolios, two. The first booking or quote under a declared agreement splices i
 declared terms, and every compile writes the terms standing at its LSN over it
 ([the plan](#the-plan)). **Held by** `test_spine_paper.py::test_a_position_is_keyed_where_it_sits`,
 `test_spine_verbs.py::test_a_consideration_carries_its_currency_and_rate_and_a_close_its_day`,
-`::test_a_return_to_earlier_paper_is_a_new_fact_and_a_repeat_of_the_standing_paper_is_one`,
+`test_spine_paper.py::test_a_return_to_earlier_paper_is_a_new_fact_and_a_repeat_of_the_standing_paper_is_one`,
 `::test_a_name_identifies_one_legal_entity`,
 `::test_an_agreement_s_id_belongs_to_one_legal_entity`,
 `test_spine_engine.py::test_the_first_booking_under_a_declared_agreement_brings_its_set`,

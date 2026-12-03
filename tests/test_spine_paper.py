@@ -209,19 +209,22 @@ def test_a_name_identifies_one_legal_entity(tmp_path):
     """A name stands under one id. A declaration whose name stands under ANOTHER id - a first
     declaration or a rename onto it - is refused in the record's words, naming the name, the id it
     stands under and the remedy, and appends nothing. Under the id that holds the name nothing
-    moves: a repeat coalesces and a new parent is a new fact. The name is compared as written, so
-    another case is another name, and a name its entity was renamed away from is free. Two ids a
-    log already holds under one name fold as they did, the refusal being the verb's alone.
+    moves: a repeat coalesces and a new parent is a new fact. The name is compared as a person
+    reads it, so another case or other spacing is the same name, which the refusal names as it
+    stands, and a name its entity was renamed away from is free. Two ids a log already holds under
+    one name fold as they did, the refusal being the verb's alone.
 
     Killing mutations: the check dropped, which files `LEI-C` under `LEI-A`'s name; the check
-    refusing the id that holds the name too, which refuses `LEI-A`'s own repeat.
+    refusing the id that holds the name too, which refuses `LEI-A`'s own repeat; the name compared
+    as written, which files `LEI-C` as `CLIENT A` beside `LEI-A`'s `Client A`.
     """
     log = SpineLog(seeded(tmp_path, clips=()))
     first = declare_entity(log, ACTOR, 'LEI-A', 'Client A')
     head = declare_entity(log, ACTOR, 'LEI-B', 'Client B')['lsn']
-    for entity in ('LEI-C', 'LEI-B'):
+    for entity, name in (('LEI-C', 'Client A'), ('LEI-B', 'Client A'), ('LEI-C', 'CLIENT A'),
+                         ('LEI-C', ' client  a ')):
         with pytest.raises(MalformedEvent) as refused:
-            declare_entity(log, ACTOR, entity, 'Client A')
+            declare_entity(log, ACTOR, entity, name)
         assert str(refused.value) == (
             "declare_entity: the name 'Client A' stands under entity 'LEI-A', and a name "
             "identifies one legal entity - restate 'LEI-A' if this is that entity, or give "
@@ -231,15 +234,13 @@ def test_a_name_identifies_one_legal_entity(tmp_path):
     assert declare_entity(log, ACTOR, 'LEI-A', 'Client A')['lsn'] == first['lsn']
     filed = [declare_entity(log, ACTOR, entity, name, parent=parent)['lsn']
              for entity, name, parent in (('LEI-A', 'Client A', 'LEI-GROUP'),
-                                          ('LEI-C', 'client a', None),
                                           ('LEI-A', 'Client A plc', 'LEI-GROUP'),
-                                          ('LEI-B', 'Client A', None))]
-    assert filed == [head + 1, head + 2, head + 3, head + 4]
+                                          ('LEI-B', 'client a', None))]
+    assert filed == [head + 1, head + 2, head + 3]
     log.append('entity_declared', {'entity': 'LEI-D', 'name': 'Client A'}, actor=ACTOR)
     rows = PROJECTORS['entities'].rows(fold(log, PROJECTORS['entities']))
     assert [(row['entity'], row['name']) for row in rows] == [
-        ('LEI-A', 'Client A plc'), ('LEI-B', 'Client A'), ('LEI-C', 'client a'),
-        ('LEI-D', 'Client A')]
+        ('LEI-A', 'Client A plc'), ('LEI-B', 'client a'), ('LEI-D', 'Client A')]
     log.close()
 
 
