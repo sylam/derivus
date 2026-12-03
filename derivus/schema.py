@@ -11,20 +11,10 @@
 # warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 ########################################################################
 
-"""Field declarations, the emitters that read them off the classes, and `mapping`.
-
-A deal's schema composes named field GROUPS rather than the class hierarchy (`FXAdmin` is shared by
-eight deals with no common base, `Admin` by all 47), so a group is a module-level constant a class
-lists. A price factor's block is one flat dict, so a factor class declares a flat list. The
-create-deal menu is the only hand-written store.
-
-Authoring-time metadata for the UI, the docs generator and the Excel add-in - a type's entry IS its
-descriptors, keyed by the JSON key an author writes. `default=` is the exception the engine reads:
-`declared_defaults` completes a calculation's params from it and `DealFields` answers a deal's read
-by name, for `convention=True` fields only. `bind=` says which fields a job may change without
-recompiling - see `partition_factor`.
-
-`mapping` is assembled at the bottom, because the declaring modules import `F` from here.
+"""The field vocabulary (`F`, `Row`, `Group`), the completion and the judges of a block against its
+declarations, the emitters building every store of `mapping` off the classes, and the verbs reading
+and editing a wire-form job. `mapping` is assembled at the bottom, because the declaring modules
+import `F` from here.
 """
 
 import copy
@@ -99,11 +89,8 @@ BLANK_TABLE = {'DateList': lambda: utils.DateList({}),
 TOKENS = ('Period', 'Percent', 'Basis') + tuple(name for name in BLANK_TABLE if name != 'Table')
 
 #: What one declared field's value must BE once `decode_wire` has run, and the wire form to name
-#: where it is not, keyed by its `type`. A declaration absent here is one nothing checkable can be
-#: said about from the descriptor alone - a Text, a table, a shape, and a Period, which is a
-#: `DateOffset` on a deal and the bare string a desk posts a convention as - save a Text naming a
-#: price factor, which is a name (`value_message`). A scaled number is a number: the tag says
-#: which unit it was authored in.
+#: where it is not, keyed by its `type`; a type absent here, a Period among them, is checked by
+#: nothing but a menu, and a Text naming a price factor holds a name (`value_message`).
 AUTHORED = {'Date': ((pd.Timestamp,), '{".Timestamp": "2027-01-15"}'),
             'Float': ((numbers.Real, utils.Scaled), 'a number'),
             'Integer': ((numbers.Real, utils.Scaled), 'a number')}
@@ -179,39 +166,22 @@ class Row(object):
 
 
 class F(object):
-    """One field of one deal or one price factor.
+    """One declared key, filed under its `name`, the key an author writes.
 
-    `type` says what the value IS: Text, Float, Integer or Date; one of `TOKENS`, whose wire form is
-    that `utils` token - a Period, Percent or Basis scalar, or a table carried as a container; a
-    plain Table of rows; a Container; or a market-data shape (Curve/Surface/Space). The widget and
-    the `obj` token are derived from it when emitting `mapping`. A choice list, a flag's `Yes`/`No`
-    among them, is a Text with fixed `values`. A table declares its columns as a `Row`. The name is
-    the key an author writes.
-
-    `convention` says the declared default is what OMISSION MEANS - `Pay_Timing: End`, a null
-    calendar - so a deal completes it on a read by name. Unflagged, a
-    default is a PLACEHOLDER: a number the panel shows that nobody means by leaving it out, and a
-    deal missing one is refused by name rather than priced at it. A container declares none: its
-    default is what its children offer (`offered`), a nested container's included.
-
-    `bind` is STRUCTURAL by default. `bind='value'` says the engine reads this field's CONTENT and
-    that nothing about discovery, tenor grids, process wiring, correlation or the code paths depends
-    on it - see `partition_factor`. Declare it only from the consumption site: a wrong structural
-    costs a recompile, a wrong value corrupts a plan silently.
-
-    `sized` says the field is an AMOUNT of the instrument, so a position of q units prices it at q
-    times what was written - a scalar, or a table column. `sized='magnitude'` is an amount the
-    engine takes off another's magnitude - an amortisation step, whatever its principal's sign -
-    so it scales with the position's size and never takes its sign. `side` marks a two-valued
-    field saying which side the instrument is held on - every one a type marks flips for a
-    negative position, its mirror; a type marking none holds one as its sizes signed.
-
-    `settles` marks a date - a field, or a table's date column - the deal SETTLES cash on, one
-    `Cash` per payment that day, which is what its diary announces (`declared_settlements`).
-
-    `factors` names the price-factor types the field's value refers to; discovery finds a deal's
-    factors through them (`declared_factors`), and a front end offers the book's factors of those
-    types for it - a table's per column, as `settles` is.
+    `type` says what the value IS - Text, Float, Integer, Date, one of `TOKENS`, a Table, a
+    Container or a shape (Curve/Surface/Space) - and the widget and `obj` token derive from it; a
+    menu, `Yes`/`No` among them, is a Text with `values`, and a table declares its columns (`Row`).
+    `convention` says the default is what omission MEANS, read by name (`DealFields`); unflagged a
+    default is a PLACEHOLDER a panel shows, refused where a block leaves it out (`missing`); a
+    container's is what its children offer (`offered`).
+    `bind='value'` says nothing structural - discovery, tenor grids, process wiring, correlation, a
+    code path - reads the content (`partition_factor`): declared from the consumption site alone,
+    since a wrong structural costs a recompile and a wrong value corrupts a plan silently.
+    `sized` marks an amount a position of q units scales q times, `'magnitude'` one taken off
+    another amount's magnitude and never signed; `side` a two-valued field a short flips, a type
+    marking none holding a short as its sizes signed. `settles` marks a date the deal settles cash
+    on, one `Cash` per payment (`declared_settlements`); `factors` the price-factor types a value
+    names, which discovery (`declared_factors`) and a front end's picker read, a table's per column.
     """
     # 'Surface' covers BOTH shaped types (a Space is a tenor-keyed surface), so a renderer branches
     # on the value's row arity, never on the token.
@@ -318,17 +288,12 @@ class Answer(object):
 
 
 class DealFields(dict):
-    """A deal's authored block, completed on a READ BY NAME from its own class's declarations.
-
-    `field[key]` falls through to `deal_defaults` for a CONVENTION the author omitted or does not
-    state (`stated`) - null, as a file states a field it does not set, blank, as a front end sends
-    an empty box, or an empty table or container, a credit support list of no rows specifying no
-    amount - and a stated container's to its children's. A
-    placeholder still raises, because completing one silently
-    prices a schema-invalid block - which is what `validate_instrument` refuses by name at booking
-    instead. Everything else is exactly what the author wrote - `get`, `in`, iteration, `len`, the
-    JSON round trip, and therefore `plan_hash` and the factor universe. A default answers a read;
-    it does not enter the program.
+    """A deal's authored block, completed on a READ BY NAME from its class's declarations:
+    `field[key]` falls through to `deal_defaults` for a convention the deal does not state
+    (`stated`), and a stated container's to its children's. A placeholder still raises, refused by
+    name at booking (`validate_instrument`). `get`, `in`, iteration, `len` and the JSON round trip,
+    so `plan_hash` and the factor universe, see exactly what the author wrote: a default answers a
+    read and never enters the program.
     """
 
     def __init__(self, params=(), cls=None, declared=None):
@@ -497,14 +462,9 @@ def declared_block(fields, block, nested=True):
 
 
 def engine_default(field):
-    """One declared default in the form the ENGINE reads, not the form a widget shows.
-
-    A blank table is the string `'null'`, a period `'3M'`, a rate a whole number of percent, a
-    credit support list its wire token, so a default reaching a pricer is converted exactly as the
-    loader converts that field's wire form. A blank Text or Date stays blank: `Expiry_Date`
-    declares `''` and reaches a comparison as a `str`. A container's is its children's, each
-    converted.
-    """
+    """One declared default in the form the engine reads, converted as the loader converts the
+    field's wire form - a blank table, a period, a rate, a credit support list - a container's its
+    children's; a blank Text or Date stays blank."""
     if field.sub_fields is not None:
         return {child.key: engine_default(child) for child in field.sub_fields
                 if child.key in field.default}
@@ -522,13 +482,9 @@ def engine_default(field):
 
 
 def deal_defaults(cls):
-    """Every CONVENTION a deal class declares, in engine form - what a read by name completes from.
-
-    A placeholder is absent here: its declared default is what a blank panel shows, and answering
-    `FXBarrierOption.Strike_Price` 0.0 turns a schema-invalid block into a plausible wrong number -
-    741.53 against the 78.93 the author meant. Built once per class, kept on it beside each
-    container's children's conventions (`_child_defaults`), and never handed out directly.
-    """
+    """Every CONVENTION a deal class declares, in engine form - what a read by name completes from,
+    a placeholder never among them. Built once per class and kept on it, beside each container's
+    children's conventions (`_child_defaults`)."""
     if '_convention_defaults' not in cls.__dict__:
         fields = [f for group in getattr(cls, 'fields', []) or [] for f in group.fields]
         cls._convention_defaults = {f.key: engine_default(f) for f in fields if f.convention}
@@ -538,14 +494,10 @@ def deal_defaults(cls):
 
 
 def value_message(field, value):
-    """What one authored value gets wrong against its own declaration, or None.
-
-    A wire tag is the author's spelling and the loader has already turned it into what the engine
-    reads, so a bare string where a date belongs survives decoding unchanged - which is what naming
-    the wire form is for. A `bool` is not a number, `True` pricing as 1.0, a field declaring
-    `values` accepts nothing outside them, and a Text declaring `factors` holds a factor's name,
-    which discovery splits on its dots. A value not `stated` is read against nothing: an
-    optional field declares an empty default, and a required one missing is a different message.
+    """What one authored value gets wrong against its own declaration, or None: a value outside its
+    `values`, a value not what its `type` is once decoded, a bool where a number belongs among them,
+    naming the wire form to write (`AUTHORED`), or a Text naming a price factor that is no name.
+    A value not `stated` is judged by nothing here: what it leaves out is `missing`'s.
     """
     if not stated(value):
         return None
@@ -572,17 +524,9 @@ def unreadable(deal):
 
 
 def validate_block(cls, block):
-    """Messages for one block - a deal's or a calculation's - against `cls`'s declarations, in their
-    order; empty when they have nothing to say.
-
-    The declarations give the fields an author MUST STATE and what every authored value has to BE.
-    A REQUIRED field is missing where it is not `stated`, having no default to be confused with; a
-    PLACEHOLDER - any other declared default the class does not call a convention - is missing when
-    it is ABSENT, NULL OR A BLANK STRING, an empty container being some placeholders' own default.
-    Either way `Swap_Rate: 0.0` is a rate a benchmark states while a null or a blank is what a front
-    end round-trips for an empty box, and `Swap_Rate` unsaid is a swap with no fixed leg. Every
-    other value is judged (`value_message`).
-    """
+    """Messages for one block - a deal's or a calculation's - against `cls`'s declarations in their
+    order, empty where they have nothing to say: what the block leaves `missing`, and every other
+    value judged by `value_message`."""
     messages = []
     for key, field in declared_fields(cls).items():
         value = block.get(key)
@@ -669,14 +613,9 @@ def descriptors(fields):
 
 def emit_instrument(module):
     """The `types`, `sections`, `containers`, `vernacular` and `titles` of `mapping['Instrument']`,
-    from the classes.
-
-    Scans `module` for classes declaring their own `fields` list. Own-attr only, so a subclass
-    inheriting its parent's declaration is not a second deal type. Declaration order is the UI's
-    layout order. A section OWNS its descriptors, so `Payment_Timing` is `Touch`/`Expiry` on a
-    one-touch and `End`/`Begin`/`Discounted` on a cashflow leg and both are right. `containers` is
-    read off `Deal.accepts_children`, so a client renders it without importing the engine, and
-    `vernacular` off each type's own plain names - never a parent's, as `observes` is read.
+    off each class declaring its own `fields` (`declaring`), in the declaration order the UI lays
+    out. A section owns its descriptors, so one key may mean two things on two types; `containers`
+    reads `Deal.accepts_children`, and `vernacular` each type's own plain names, never a parent's.
     """
     types, sections, containers, vernacular, titles = {}, {}, [], {}, {}
     for deal_type, cls in declaring(module):
@@ -705,24 +644,16 @@ def factor_fields(module):
 
 
 def emit_factor(module):
-    """The `types` of `mapping['Factor']` - each factor TYPE holding its own descriptors.
-
-    A `Price Factors` block is one flat dict, so the type IS that list's descriptors, keyed by the
-    JSON key. Own-attr only, matching `emit_instrument`.
-    """
+    """The `types` of `mapping['Factor']`: each factor type its own flat list's descriptors, a
+    `Price Factors` block being one flat dict."""
     return {factor_type: descriptors(fields.values())
             for factor_type, fields in factor_fields(module).items()}
 
 
 def emit_process(module, factor_types):
-    """The `types` of `mapping['Process']`, and the `Process_factor_map` beside it.
-
-    A process is a class declaring `fields` AND `factor_types`; the calibration classes share this
-    module and declare `fields` and `model_type` - see `emit_calibration`. Own-attr only.
-
-    `Process_factor_map` is the same declaration read the other way round. Every factor type is a
-    key, including the ones no process drives, because a missing key is a KeyError not an empty menu.
-    """
+    """The `types` of `mapping['Process']`, each class declaring `fields` and `factor_types`, and
+    the `Process_factor_map` beside it, the same declarations read the other way round: every factor
+    type a key, one no process drives an empty menu rather than a missing key."""
     declared = declaring(module, 'factor_types')
     factor_map = {factor_type: [] for factor_type in factor_types}
     for name, cls in declared:
@@ -732,14 +663,10 @@ def emit_process(module, factor_types):
 
 
 def emit_interpolation(module):
-    """The `Interpolation_factor_map` beside the Factor store, from the factor declarations.
-
-    `Interpolation` is NOT a key an author writes: `construct_factor` reads it out of the `Price
-    Factor Interpolation` section and injects it, for the opted-in types only, so a class declares
-    which METHODS it can be set to rather than an `F` for the block. Every `Factor1D` honours one,
-    but only a routed type is given one, so publishing the rest would offer a setting the engine
-    drops.
-    """
+    """The `Interpolation_factor_map` beside the Factor store: the methods each routed factor type
+    declares (`interpolation_methods`), the setting `construct_factor` reads for it out of the
+    `Price Factor Interpolation` section - no key of a block, and offered to no other type, which
+    would drop it."""
     return {factor_type: list(methods)
             for factor_type, methods in declarations(module, 'interpolation_methods').items()}
 
@@ -761,18 +688,13 @@ def emit_market_prices(module):
 
 
 def emit_configuration(module, interpolation_default):
-    """`mapping['Configuration']` - one declaration per market-data SECTION a book states its
-    bootstrap in, keyed by the section's own name.
-
-    A `Bootstrapper Configuration` entry is keyed by its family's name, the type it WRITES, and its
-    dials are `Prices` - the stem of the `Market Prices` type it routes on - plus every scalar the
-    family declares. A Table or a Container is the quote BLOCK's (the ladders and the instrument
-    definitions), never the section's.
-
-    `Price Factor Interpolation` REFERENCES the menu beside it rather than restating it, names both
-    `ModelParams` halves - the `entry` one method per routed type is written in and the `rules` one
-    factor's own scheme is, keyed by `key` off its dotted name - and states what a routed factor is
-    built with where the section names neither.
+    """`mapping['Configuration']`, one declaration per market-data section a book states its
+    bootstrap in. A `Bootstrapper Configuration` entry, keyed by the family it writes, takes
+    `Prices`, the stem of the `Market Prices` type it routes on, and every scalar the family
+    declares, its tables and containers being its blocks'. `Price Factor Interpolation` names the
+    menu beside it, both `ModelParams` halves (`entry`, one method per routed type, and `rules`, one
+    per factor, keyed by `key`) and what a routed factor is built with where the section names
+    neither.
     """
     entries = {}
     for cls in module.FAMILIES:
@@ -789,13 +711,9 @@ def emit_configuration(module, interpolation_default):
 
 
 def emit_calibration(module):
-    """The `types` of `mapping['Calibration']` - each PROCESS holding its tuning block.
-
-    Keyed by the stochastic-process class name, what a `Calibrations` entry is filed under, while
-    the entry's own `Method` is the CALIBRATION class `construct_calibration_config` dispatches on.
-    A class states the process it calibrates with `model_type`. `Method` is stamped from the class
-    name rather than declared, so the dispatch key cannot drift from the class it dispatches to.
-    """
+    """The `types` of `mapping['Calibration']`: each calibration class's tuning block, keyed by the
+    process it states it calibrates (`model_type`), what a `Calibrations` entry is filed under, its
+    `Method` stamped from the class name, the class `construct_calibration_config` dispatches on."""
     return {cls.__dict__['model_type']: dict(
         {'Method': F('Method', 'Text', default=name,
                      description='The calibration class to run for this model').descriptor()},
@@ -804,25 +722,14 @@ def emit_calibration(module):
 
 
 def emit_structures(base):
-    """The `types` of `mapping['Structure']` - each subclass of `base`, a SALES structure, holding
-    what it is made of.
+    """The `types` of `mapping['Structure']`: each subclass of `base`, a sales structure, under the
+    name `structures.structure_named` dispatches on, with its `vernacular`, `fields` and `recipe`,
+    then either the `legs` it is dealt as or its `variations`, each with the side its client buys,
+    the parameters only it takes and its legs; a leg names a declared `Instrument` type.
 
-    Keyed by the class name, the registry key `structures.structure_named` dispatches on, so a menu
-    and the runner pricing the choice read the same word. `vernacular`, `fields` as descriptors and
-    `recipe` as the readable step list are published for every structure, and then EITHER `legs`,
-    where it is dealt one way, OR `variations` - each with the side of the pair its client buys, the
-    parameters only it takes and its own legs - where it is dealt more. Never both, so a consumer
-    reads which shape it has off the entry. A leg NAMES a declared `Instrument` type rather than
-    expanding its schema, so the two cannot drift.
-
-    A SELECTOR - one of `base.SELECTORS` - is published as one, with no `value`: it chooses which
-    variation is being quoted rather than filling a leg, so a front end must not ask a client to
-    state it like a parameter. It is the declared field OBJECT that says so and never its key, or a
-    structure's own parameter that merely shares the name would be published as a selector -
-    stripped of its value, and optional where it was declared required. Whether one MUST be stated
-    is computed from the declarations rather than listed: `"required"` where some variation's own
-    parameters do not tell it apart from another's (a strip's two forms name one level, so only the
-    client's side can say which is dealt) and `"optional"` where naming the level is enough.
+    A selector (the field object in `base.SELECTORS`, never its key) is published with no `value`,
+    choosing a variation rather than filling a leg: `required` where some variation's own parameters
+    do not tell it from another's, `optional` where naming the level is enough.
     """
     entries = {}
     for cls in base.__subclasses__():
@@ -926,13 +833,8 @@ def apply_values(type_name, structural, values):
 
 
 def without_clocks(patch):
-    """A market values patch with its CLOCKS projected out - what `values_hash` is taken of.
-
-    A MARKET'S IDENTITY IS ITS NUMBERS. When a board was read is data on the row and on the quote
-    that cites it, so a tick delivering the same numbers under a later stamp is the same market and
-    a rehash of it carries no information. Both clocks are read off the declarations rather than
-    listed here: `VALUE_CLOCKS` on a price factor and `MARKET_QUOTE_CLOCKS` on a quote row.
-    """
+    """A market values patch less its clocks (`VALUE_CLOCKS`, `MARKET_QUOTE_CLOCKS`) - what
+    `values_hash` is taken of, a market's identity being its numbers and not when they were read."""
     projected = {}
     for name, values in patch.items():
         clocks = VALUE_CLOCKS.get(utils.check_rate_name(name)[0])
@@ -983,16 +885,9 @@ def quote_rows(instrument):
 
 
 def quote_stamps(market):
-    """Every clock the market data carries, in whatever wire form it holds them - a value-bound
-    `Date` on a price factor and the stamp on each quote row.
-
-    What a reader asks how old a BOARD is, and it is EXACTLY what `without_clocks` projects out of
-    the values patch: one declaration answers both questions, so a book whose stamps live on the
-    surface rather than on quote rows has an age for the same reason it has an identity. `market` is
-    market data in the wire form an explicit block holds, whose two halves are read off
-    `VALUE_CLOCKS` and `MARKET_QUOTE_CLOCKS` at call time the way `quote_rows` reads its own
-    containers.
-    """
+    """Every clock wire-form `market` data carries, in the form it holds them - a price factor's
+    value-bound `Date` and each quote row's stamp - what a reader asks how old a board is: the
+    clocks `without_clocks` takes out of the market's identity."""
     stamps = [block[key] for name, block in (market.get('Price Factors') or {}).items()
               for key in VALUE_CLOCKS.get(utils.check_rate_name(name)[0], ()) if block.get(key)]
     stamps.extend(row[key] for block in (market.get('Market Prices') or {}).values()
@@ -1144,14 +1039,10 @@ def completed(block):
 
 
 def splice_deal(document, deal, parent_reference=None):
-    """Append `deal` to a wire-form job document IN PLACE and return the new node's `deal_path`.
-
-    The node is `{'Instrument': {'.Deal': deal}}`, gaining an empty `Children` when the booked type
-    is itself a container. A COMPOSED deal - one arriving with node-shaped legs under its own
-    `Children`, the way `structures.quote` hands a structure back - has them lifted onto the node,
-    because the engine walks `node['Children']` and never inside the deal block. The insertion point
-    is the root, or the single node whose Reference is `parent_reference`; an unknown, ambiguous or
-    non-container parent refuses by name.
+    """Append `deal` to a wire-form job document in place, under the root or the one container whose
+    `Reference` is `parent_reference`, and return its `deal_path`; an unknown, ambiguous or
+    non-container parent refuses by name. A container gains an empty `Children`, and the legs a
+    composed deal carries under its own `Children` are lifted onto its node, where the engine walks.
     """
     children = job_children(document)
     containers = mapping['Instrument']['containers']
