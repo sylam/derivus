@@ -6,7 +6,7 @@ import {
   WAITING, divergences, reconcileAt, reconcileVerdict, wantsReconcile, wantsWorklist, worklistAt,
   worklistLine,
 } from '../spine';
-import { noneShown, opened, spineOf, unread, useApp } from '../state';
+import { grantsRead, noneShown, opened, spineOf, unread, useApp } from '../state';
 import type { ActivityRow, Reconcile } from '../types';
 
 /** Where the book FILE stands against the record, in the app frame beside the book's own header.
@@ -119,7 +119,11 @@ export function WorklistBanner() {
 export function SeatControl() {
   const { state, dispatch } = useApp();
   const [seat, setSeat] = useState(state.seat);
-  if (stored(TOKEN)) return <span className="hint">signed in</span>;
+  // signed in, the seat is the one the service files this desk's acts under, as it answers it
+  const named = grantsRead(state)?.read?.seat;
+  if (stored(TOKEN)) {
+    return <span className="hint">{named ? <>signed in as <b>{named}</b></> : 'signed in'}</span>;
+  }
   const commit = () => {
     if (seat === state.seat) return;
     try {
