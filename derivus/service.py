@@ -9304,8 +9304,7 @@ def book_quote(request: dict):
 
     Refused 422 before anything appends: a `portfolio` posted here, a quote older than the book's
     `firm_seconds` or, under one, of no known age, a file no longer hashing to the `terms` it
-    pinned or struck before quotes stated a `premium`, a model pin whose parameters the book no
-    longer carries, and under a home a plan the book moved under with no firm window and a board
+    pinned, a model pin whose parameters the book no longer carries, and under a home a plan the book moved under with no firm window and a board
     past `pillar_seconds`.
     """
     live = live_book()
@@ -9328,12 +9327,11 @@ def book_quote(request: dict):
         raise HTTPException(422, read['policy_refused'])
     (word, _, age), firm = firmness(pending, read), read['firm_seconds']
     if word == 'lapsed' and age is None:
-        raise HTTPException(422, 'quote {} carries no quoted_at - it was filed before quotes '
-                                 'were stamped, so its age cannot be established, and an '
-                                 'unknown age is not an age inside a window: {} holds a quote '
-                                 'firm for {:.0f}s - re-quote: the market has had an unknown '
-                                 'number of seconds to move'.format(
-                                     quote_id, structures.Structure.POLICY.name, firm))
+        raise HTTPException(422, 'quote {} carries a quoted_at that does not read as a time, so '
+                                 'its age cannot be established, and an unknown age is not an '
+                                 'age inside a window: {} holds a quote firm for {:.0f}s - '
+                                 're-quote: the market has had an unknown number of seconds to '
+                                 'move'.format(quote_id, structures.Structure.POLICY.name, firm))
     if word == 'lapsed':
         # the age to a tenth: a zero-second window refused at 0.1s must name an age a desk can
         # tell from the window it broke
@@ -9345,13 +9343,10 @@ def book_quote(request: dict):
     quoted = pending.get('quote') or {}
     parent, models = quoted.get('netting_set'), quoted.get('valuation_configuration')
     terms = quoted_terms(pending['deal'], parent, models)
-    if terms != pending.get('terms'):
+    if terms != pending['terms']:
         raise HTTPException(422, 'quote {} pinned the terms {} and its file now books {} - the '
                                  'file no longer says what was quoted, so nothing is booked from '
-                                 'it: re-quote'.format(quote_id, pending.get('terms'), terms))
-    if 'premium' not in quoted:
-        raise HTTPException(422, 'quote {} was struck before a quote stated what the client pays, '
-                                 'so nothing is booked from it: re-quote'.format(quote_id))
+                                 'it: re-quote'.format(quote_id, pending['terms'], terms))
 
     def accept(book, etag):
         # read again under the book lock: an acceptance landing since the read above is answered

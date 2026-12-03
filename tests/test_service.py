@@ -6516,9 +6516,10 @@ def test_a_pending_trade_the_book_would_refuse_is_refused_in_the_booking_wording
                                                                                  tmp_path):
     """An approval is a BOOKING, so it is refused on what it would land in and in the same words as
     `test_a_bad_amendment_touches_nothing` - one validate-before-write seam, or the two paths have
-    drifted. The pending file is authored here, its terms pinned as a quote pins them, because that
-    is the only way to reach the refusal branch without asking the runner for a quote it would
-    rightly decline.
+    drifted. The pending file is authored here with what the runner files on every quote - its
+    stamp, its terms pinned as a quote pins them and what the client pays - because that is the
+    only way to reach the refusal branch without asking the runner for a quote it would rightly
+    decline.
 
     Killing mutation: validate-before-write switched off, which writes a deal the book refuses.
     """
@@ -6528,8 +6529,10 @@ def test_a_pending_trade_the_book_would_refuse_is_refused_in_the_booking_wording
     broken = json.loads(dump(dict(CASHFLOW, Reference='BROKEN', Currency='GBP',
                                   Discount_Rate='GBP')))
     (pending / 'authored.json').write_text(json.dumps({
-        'quote': {'quote_id': 'authored'}, 'deal': broken,
-        'terms': service.quoted_terms(broken, None, None)}, indent=2), newline='\n')
+        'quote': {'quote_id': 'authored', 'premium': {'amount': 0.0, 'currency': 'GBP'}},
+        'deal': broken, 'terms': service.quoted_terms(broken, None, None),
+        'quoted_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}, indent=2),
+        newline='\n')
 
     refused = CLIENT.post('/book/quote', json={'quote_id': 'authored'}).json()
 
@@ -10579,10 +10582,11 @@ def test_a_quote_is_firm_only_for_the_window_the_book_declares(quoting, tmp_path
     SAME pending quote books - absence of the policy is the off switch.
 
     A pending file lacking what the runner files on every quote - here its `quoted_at`, so no age
-    can be shown inside any window - is refused by name whatever the window, read or accepted.
+    can be shown inside any window - is refused by name whatever the window, read or accepted; one
+    whose stamp does not read as a time is of no age, which is none inside the window.
 
-    Killing mutation: the desk's firm window unread, which books a quote past the window it was firm
-    for.
+    Killing mutations: the desk's firm window unread, which books a quote past the window it was
+    firm for; the unreadable stamp's own refusal dropped, a 500 formatting an age nobody has.
     """
     quote = quote_of('ZeroCostCollar', COLLAR)
     pending = tmp_path / 'tmp' / (quote['quote_id'] + '.json')
@@ -10610,6 +10614,13 @@ def test_a_quote_is_firm_only_for_the_window_the_book_declares(quoting, tmp_path
     assert {(answer.status_code, answer.json()['detail']) for answer in (
         CLIENT.post('/book/quote', json={'quote_id': 'unstamped'}),
         CLIENT.get('/book/quote/unstamped'))} == {(422, service.FOREIGN_QUOTE.format('unstamped'))}
+    garbled = dict(stale, quoted_at='this morning', quote=dict(stale['quote'], quote_id='garbled'))
+    (tmp_path / 'tmp' / 'garbled.json').write_text(json.dumps(garbled, indent=2), newline='\n')
+    windowed = quoting.read_bytes()
+    refused = CLIENT.post('/book/quote', json={'quote_id': 'garbled'})
+    assert (refused.status_code, refused.json()['detail'].split(',')[0]) == (
+        422, 'quote garbled carries a quoted_at that does not read as a time'), refused.text
+    assert quoting.read_bytes() == windowed, 'a refused approval wrote to the book'
 
     # the same quote, the same book, no mandate: it books
     declare_policy(quoting)
