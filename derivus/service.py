@@ -695,7 +695,9 @@ class Book:
         """The WHOLE verdict the book already carries - every deal's messages and the factors it
         lacks - cached against the ETAG THE DOCUMENT WAS READ AT, a booking's before and after
         being the same walk where nothing has changed the file between them. Keyed by what the
-        caller read rather than by what the file now says, an edit running outside the lock."""
+        caller read rather than by what the file now says, an edit running outside the lock. It is
+        the book before a change, which `deal_verdict` compares the book after it with, and a
+        landing keeps that after-verdict here for the text it wrote (`_land`)."""
         if self._verdict[0] != etag:
             self._verdict = (etag, load(document).validate())
         return self._verdict[1]
