@@ -371,8 +371,9 @@ function Clearing({ list, act, hold, row, day }: {
 }
 
 /** The book's day's close behind the check's own verdict: legal, and declaring it is one act; not,
- * and what it waits on is listed. A seat that may not declare it is told which seat does, over the
- * firm whose fact a close is (`clearsNone`); the close refuses an illegal day in its own words. */
+ * and what it waits on is listed - days the record never carried in the service's own sentence.
+ * A seat that may not declare it is told which seat does, over the firm whose fact a close is
+ * (`clearsNone`); the close refuses an illegal day in its own words. */
 function CloseCheck({ check }: { check: CloseVerdict }) {
   const hold = clearsNone(useApp().state, 'official_close_declared', 'declare the close');
   const [refused, setRefused] = useState<string | null>(null);
@@ -395,9 +396,11 @@ function CloseCheck({ check }: { check: CloseVerdict }) {
       <h3><Term of={{ answer: 'CloseVerdict', name: 'date' }}>The close of</Term> {check.date}</h3>
       <div className="statusrow">
         <span className={`chip ${check.legal ? 'done' : 'error'}`}>
-          {check.legal ? <Term of={{ answer: 'CloseVerdict', name: 'legal' }}>legal</Term> : <>
-            <Term of={{ answer: 'CloseVerdict', name: 'outstanding' }}>waits on</Term>{' '}
-            {check.outstanding.length}</>}
+          {check.legal ? <Term of={{ answer: 'CloseVerdict', name: 'legal' }}>legal</Term>
+            : check.uncarried ? <Term of={{ answer: 'CloseVerdict', name: 'uncarried' }}>
+              days never carried</Term> : <>
+              <Term of={{ answer: 'CloseVerdict', name: 'outstanding' }}>waits on</Term>{' '}
+              {check.outstanding.length}</>}
         </span>
         <span className="hint">{check.due}{' '}
           <Term of={{ answer: 'CloseVerdict', name: 'due' }}>due by the day</Term>,{' '}
@@ -410,7 +413,8 @@ function CloseCheck({ check }: { check: CloseVerdict }) {
         </Gated>
       </div>
       {refused && <div className="error-box">{refused}</div>}
-      {!check.legal && (
+      {check.uncarried && <div className="error-box">{check.uncarried}</div>}
+      {check.outstanding.length > 0 && (
         <div className="tablewrap">
           <table className="data">
             <tbody>

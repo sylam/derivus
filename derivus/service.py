@@ -2530,18 +2530,12 @@ def restrike(was, became):
 def behind(document):
     """`{lsn, events_behind, positions_behind, uncarried}`: the LSN the book file was hydrated at,
     every event the record took since, and this book's fills and amendments among them, the only
-    events its positions are made of, each null where nothing pinned it; and `uncarried`, null
-    unless the book's day stands past the day after the latest carry (`spine.carried_to`), no write
-    through the service having moved it there, naming the days never carried (`UNCARRIED`)."""
-    book, day = book_name(document), pd.Timestamp(spine.base_day(document))
-    carried = spine.carried_to(official_market(), book, folds())
-    after = carried and pd.Timestamp(carried) + pd.Timedelta(days=1)
-    uncarried = UNCARRIED.format(day.date(), carried, after.date(), (
-        day - pd.Timedelta(days=1)).date()) if carried and day > after else None
+    events its positions are made of, each null where nothing pinned it; and the days the record
+    never carried (`uncarried`)."""
+    book, gap = book_name(document), uncarried(document)
     pinned = pin_of(document)
     if pinned is None:
-        return dict(dict.fromkeys(('lsn', 'events_behind', 'positions_behind')),
-                    uncarried=uncarried)
+        return dict(dict.fromkeys(('lsn', 'events_behind', 'positions_behind')), uncarried=gap)
 
     def counted(log):
         head = log.head()[0]
@@ -2550,7 +2544,29 @@ def behind(document):
                                         if frame['event_type'] in POSITION_EVENTS
                                         and frame['book'] == book)}
 
-    return dict(lsn=pinned['lsn'], uncarried=uncarried, **spine.folded(counted))
+    return dict(lsn=pinned['lsn'], uncarried=gap, **spine.folded(counted))
+
+
+def uncarried(document):
+    """The sentence naming the days the record never carried the book's unpaid money over
+    (`UNCARRIED`), where the book's day stands past the day after the latest carry
+    (`spine.carried_to`), which no write through the service leaves it, and the roll from that day
+    to the book's would carry a row its diary no longer announces; None otherwise."""
+    day = pd.Timestamp(spine.base_day(document))
+    carried = spine.carried_to(official_market(), book_name(document), folds())
+    after = carried and pd.Timestamp(carried) + pd.Timedelta(days=1)
+    if not carried or day <= after:
+        return None
+    # what `trailed` would carry rolling from the day after the carry, its diary read on this thread
+    before = deepcopy(document)
+    before['Calc']['Calculation']['Base_Date'] = {'.Timestamp': str(after.date())}
+    last = str((day - pd.Timedelta(days=1)).date())
+    lost = {row['key'] for row in close_verdict(announced(
+        before, hub_diary(before, here=True)['rows']), last)['unsettled'] if row['key']}
+    if not lost - {row['key'] for row in announced(
+            document, hub_diary(document, here=True)['rows'])}:
+        return None
+    return UNCARRIED.format(day.date(), carried, after.date(), last)
 
 
 #: What a book whose day was moved outside the service past its latest carry is told.
@@ -2597,8 +2613,9 @@ BEHIND = [
                   'positions are made of, blank on such a file'),
     F('uncarried', 'Text',
       description="Where the book's day was moved past the day after the record last carried its "
-                  'unpaid money, which only an edit outside the service does, the days never '
-                  'carried and what a seat does about them, blank otherwise')]
+                  'unpaid money, which only an edit outside the service does, over money that fell '
+                  'due and the book no longer announces, the days never carried and what a seat '
+                  'does about them, blank otherwise')]
 
 
 class SpineBlock(Answer):
@@ -5018,13 +5035,14 @@ def book_portfolio_declared(request: dict):
     return recorded_at(filed, path=request.get('path'))
 
 
-def close_verdict(rows, day):
+def close_verdict(rows, day, gap=None):
     """`CloseVerdict` over the already-compiled diary `rows`, so the check and the declaration judge
     one document: a close on `day` is legal where nothing that determines a value is `outstanding`
     - a fixing no declared source printed, an expiry vesting a choice nobody elected, and on every
-    day an `unreadable` row - and `unsettled` is every payment or premium due by `day` the record
-    does not read settled (`answered`), with what is `outstanding` (`spine.owed`) and its `age` in
-    days to `day`."""
+    day an `unreadable` row - and no day stands `uncarried`, `gap` the book's (`uncarried`), which a
+    close would carry on from and never bring back; `unsettled` is every payment or premium due by
+    `day` the record does not read settled (`answered`), with what is `outstanding` (`spine.owed`)
+    and its `age` in days to `day`."""
     due = [row for row in rows if row['due_date'] and row['due_date'] <= day]
     # a deal nobody could read is outstanding on EVERY day: it has no date, and a close declared
     # over a book the engine could not read is a clean bill nobody earned
@@ -5034,8 +5052,8 @@ def close_verdict(rows, day):
     unsettled = [dict(row, outstanding=spine.owed(row), age=(
         pd.Timestamp(day) - pd.Timestamp(row['due_date'])).days) for row in due
         if row['kind'] in SETTLES and row['state'] != SETTLED]
-    return {'date': day, 'legal': not outstanding, 'due': len(due), 'outstanding': outstanding,
-            'unsettled': unsettled}
+    return {'date': day, 'legal': not outstanding and gap is None, 'due': len(due),
+            'outstanding': outstanding, 'unsettled': unsettled, 'uncarried': gap}
 
 
 def carrying(unsettled):
@@ -5077,7 +5095,8 @@ class CloseVerdict(Answer):
     fields = [
         F('date', 'Date', description='The day a close is asked about'),
         F('legal', 'Bool',
-          description='True where nothing is outstanding and a close may be declared on the day'),
+          description='True where nothing is outstanding, no day stands uncarried, and a close may '
+                      'be declared on the day'),
         F('due', 'Integer',
           description='How many diary rows of any kind and state fall due on or before the day'),
         F('outstanding', 'Table', parts=DiaryRow,
@@ -5087,7 +5106,11 @@ class CloseVerdict(Answer):
         F('unsettled', 'Table', parts=DiaryRow,
           description='Every payment and premium due by the day that is not settled, each with '
                       'what is outstanding and its age, which holds no close and which the close '
-                      'carries until the money moves')]
+                      'carries until the money moves'),
+        F('uncarried', 'Text',
+          description="The days the record never carried the book's unpaid money over and what a "
+                      'seat does about them, as the record block of the status says it, which hold '
+                      'every close until they are carried, blank where none stand')]
 
 
 @app.get('/book/close/check', summary='Whether a close on this date is legal, and what it waits on')
@@ -5097,7 +5120,7 @@ def book_close_check(date: str):
     Nothing is declared here. 404 where no home is configured."""
     day = read_day(date)
     document, etag = recording().read()
-    return close_verdict(announced(document, book_etag=etag), day)
+    return close_verdict(announced(document, book_etag=etag), day, uncarried(document))
 
 
 @app.post('/book/close', summary='Declare the official close - behind the check\'s own verdict')
@@ -5106,8 +5129,9 @@ def book_close(request: dict):
     carrying the rows it leaves `unsettled`: `{recorded, market, date, values_hash,
     supersedes_lsn}`, the last the close of its day it stands over. `market` defaults to the one
     the record designates for the P&L (`official_market`), `date` to the book's own day, parsed
-    as the check parses it. A day the check calls illegal is refused naming what each row waits on
-    and the verb that files it, with nothing appended. 404 where no home is configured."""
+    as the check parses it. A day the check calls illegal is refused, with nothing appended, in the
+    sentence naming the days the record never carried where any stand (`uncarried`), else naming
+    what each row waits on and the verb that files it. 404 where no home is configured."""
     document, etag = recording().read()
     # the verb the declaration itself demands under the map in force, asked before the diary
     spine.entitled(spine.demands()['official_close_declared'], request.get('actor'), None,
@@ -5116,7 +5140,10 @@ def book_close(request: dict):
     # names nothing is a value to refuse, and an empty day is one a string compare calls legal
     market = official_market() if request.get('market') is None else request['market']
     day = spine.base_day(document) if request.get('date') is None else read_day(request['date'])
-    verdict = close_verdict(announced(document, book_etag=etag), day)
+    verdict = close_verdict(announced(document, book_etag=etag), day, uncarried(document))
+    if verdict['uncarried']:
+        raise HTTPException(422, 'a close on {} is not legal and nothing is declared: {}'.format(
+            day, verdict['uncarried']))
     if not verdict['legal']:
         outstanding, demands = verdict['outstanding'], spine.demands()
         raise HTTPException(422, 'a close on {} is not legal and nothing is declared: {}{}. A seat '

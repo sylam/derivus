@@ -877,18 +877,26 @@ def test_a_roll_of_the_book_s_day_carries_what_it_leaves_unpaid(closes, recorded
     assert instructed(rolled_to) == ([], {})
 
 
-def test_a_day_moved_by_hand_past_unpaid_money_is_named(recorded, tmp_path, monkeypatch):
-    """WHAT NOBODY CARRIED IS NAMED. A fixed leg's first coupon falls due and nobody pays it. The
-    book file's day is edited outside the service, which carries nothing: on its first day, with
-    nothing ever carried, nothing can be named; rolled through the service to the day before the
-    coupon and then edited two days past it, the coupon leaves the diary, and the status's record
-    block and the reconcile say the book's day, the day the record last carried to, the days never
-    carried and what to do. A close declared on the moved day does not bring the coupon back. Set
-    back and rolled forward through the service, the coupon is on the diary again and nothing is
-    named; on a desk keeping no record there is no record to name it against.
+def test_a_day_moved_by_hand_past_unpaid_money_is_named_and_holds_the_close(recorded, tmp_path,
+                                                                             monkeypatch):
+    """WHAT NOBODY CARRIED IS NAMED, AND NO CLOSE IS DECLARED OVER IT. A fixed leg's first coupon
+    falls due and nobody pays it. The book file's day is edited outside the service, which carries
+    nothing: on its first day, with nothing ever carried, nothing can be named; rolled through the
+    service to the day before the coupon and then edited two days past it, the coupon leaves the
+    diary, and the status's record block and the reconcile say the book's day, the day the record
+    last carried to, the days never carried and what to do. The close check says the same sentence
+    and is not legal, and a close on the moved day is refused in it with nothing filed - it would
+    carry on from that day and never bring the coupon back. Set back and rolled forward through the
+    service, nothing is named, the coupon is on the diary, the worklist and the day's settlement
+    file again, and the close is declared. Edited two days on from there, over days nothing fell
+    due on, nothing is named and the close is legal; on a desk keeping no record there is no record
+    to name it against.
 
-    Killing mutation: the gap unread (`behind` answering no `uncarried`), under which the coupon
-    leaves every list with nobody told.
+    Killing mutations: the gap unread (`behind` answering no `uncarried`), under which the coupon
+    leaves every list with nobody told; the close declared over the gap (`book_close` reading no
+    `uncarried`), which files a close the coupon is on no list of and silences the sentence; the
+    gap read on its days alone (`uncarried` comparing no rows), which names days nothing was lost
+    over and holds their close.
     """
     path = serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
     struck(recorded)
@@ -931,11 +939,28 @@ def test_a_day_moved_by_hand_past_unpaid_money_is_named(recorded, tmp_path, monk
     assert coupon() == []
     gap = service.UNCARRIED.format(on(2), on(-2), on(-1), on(1))
     assert named() == gap
-    assert CLIENT.post('/book/close', json={'date': on(1)}).status_code == 200
-    assert coupon() == [], 'a close on the moved day brought back what was never carried'
+    head = CLIENT.get('/book/status').json()['spine']['head_lsn']
+    for asked in (on(2), on(1)):
+        verdict = CLIENT.get('/book/close/check', params={'date': asked}).json()
+        assert (verdict['legal'], verdict['uncarried']) == (False, gap), verdict
+        refused = CLIENT.post('/book/close', json={'date': asked})
+        assert refused.status_code == 422 and gap in refused.json()['detail'], refused.text
+    assert CLIENT.get('/book/status').json()['spine']['head_lsn'] == head, 'a refused close filed'
+    assert named() == gap and coupon() == []
     dated(on(-1))
     dated(on(2))
-    assert named() is None and len(coupon()) == 1
+    assert named() is None
+    (row,) = coupon()
+    assert [entry['key'] for entry in CLIENT.get('/book/worklist').json()['payments']] == [
+        row['key']]
+    assert instructed(on(2)) == ([(row['key'], row['amount'])], {'ZAR': row['amount']})
+    verdict = CLIENT.get('/book/close/check', params={'date': on(2)}).json()
+    assert (verdict['legal'], verdict['uncarried']) == (True, None), verdict
+    assert CLIENT.post('/book/close', json={'date': on(2)}).status_code == 200
+    assert named() is None and coupon() == [row]
+    by_hand(on(4))
+    assert named() is None, 'days nothing was lost over were named'
+    assert CLIENT.get('/book/close/check', params={'date': on(4)}).json()['legal'] is True
     monkeypatch.delenv('DV_SPINE_HOME')
     assert CLIENT.get('/book/status').json()['spine'] is None
 

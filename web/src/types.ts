@@ -631,6 +631,9 @@ export type CloseVerdict = {
   outstanding: { kind: string; leg: string; due_date: string | null; instrument: string | null;
                  reason: string | null }[];
   unsettled: { key: string | null; outstanding: number | null; age: number }[];
+  /** The service's sentence for days the record never carried, which hold every close; null
+   * where none stand. */
+  uncarried: string | null;
 };
 
 /** One agreement's call on a marked close, `GET /book/collateral`, every amount in its `currency`:

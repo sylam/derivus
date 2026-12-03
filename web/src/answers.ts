@@ -255,7 +255,7 @@ export type CashView = {
 export type CloseVerdict = {
   /** The day a close is asked about */
   date: string | null;
-  /** True where nothing is outstanding and a close may be declared on the day */
+  /** True where nothing is outstanding, no day stands uncarried, and a close may be declared on the day */
   legal: boolean | null;
   /** How many diary rows of any kind and state fall due on or before the day */
   due: number | null;
@@ -263,6 +263,8 @@ export type CloseVerdict = {
   outstanding: DiaryRow[] | null;
   /** Every payment and premium due by the day that is not settled, each with what is outstanding and its age, which holds no close and which the close carries until the money moves */
   unsettled: DiaryRow[] | null;
+  /** The days the record never carried the book's unpaid money over and what a seat does about them, as the record block of the status says it, which hold every close until they are carried, blank where none stand */
+  uncarried: string | null;
 };
 
 export type CollateralCall = {
@@ -1012,7 +1014,7 @@ export type ReconcileView = {
   events_behind: number | null;
   /** How many of them are this book's fills and restrikes, the only facts its positions are made of, blank on such a file */
   positions_behind: number | null;
-  /** Where the book's day was moved past the day after the record last carried its unpaid money, which only an edit outside the service does, the days never carried and what a seat does about them, blank otherwise */
+  /** Where the book's day was moved past the day after the record last carried its unpaid money, which only an edit outside the service does, over money that fell due and the book no longer announces, the days never carried and what a seat does about them, blank otherwise */
   uncarried: string | null;
 };
 
@@ -1132,7 +1134,7 @@ export type SpineBlock = {
   events_behind: number | null;
   /** How many of them are this book's fills and restrikes, the only facts its positions are made of, blank on such a file */
   positions_behind: number | null;
-  /** Where the book's day was moved past the day after the record last carried its unpaid money, which only an edit outside the service does, the days never carried and what a seat does about them, blank otherwise */
+  /** Where the book's day was moved past the day after the record last carried its unpaid money, which only an edit outside the service does, over money that fell due and the book no longer announces, the days never carried and what a seat does about them, blank otherwise */
   uncarried: string | null;
   /** The hash of the record's last fact when the book file was last written, blank on a file the service never wrote while the record was kept */
   head: string | null;
