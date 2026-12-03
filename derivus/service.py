@@ -3926,10 +3926,8 @@ def held_job(market, terms, quantities):
     """A job holding `quantities` of the instruments `terms` on the market and day of the job
     `market` - each instrument's unit held at its quantity, as a position is."""
     job = PnL.marks_job(market, terms)
-    job['Calc']['Deals']['Deals']['Children'] = [
-        spine.scaled(node, quantities[node['Instrument']['.Deal']['Reference']])
-        for node in job['Calc']['Deals']['Deals']['Children']]
-    return job
+    return around(job, *(spine.scaled(node, quantities[node['Instrument']['.Deal']['Reference']])
+                         for node in job_children(job)))
 
 
 def sensed(job, reading, lsn):
@@ -4010,10 +4008,9 @@ def window_payments(first, last, fills, amended, document, marks, movements):
     read = {row['job']: row['files'] for row in marks.values()}
     rows = []
     for job, nodes in units.items():
-        marked = (jobs.get(job) or spine.stored(job))['Calc']
+        marked = {'Calc': (jobs.get(job) or spine.stored(job))['Calc']}
         for group in PnL.apart(nodes):
-            rows.extend(diary_rows({'Calc': dict(marked, Deals=dict(marked['Deals'], Deals={
-                'Children': group}))}, last['lsn'], read.get(job)))
+            rows.extend(diary_rows(around(marked, *group), last['lsn'], read.get(job)))
     keys, earlier = {row['key'] for row in rows}, {}
     for movement in movements:
         if movement['kind'] != 'payment' or movement['subject'] in keys:
