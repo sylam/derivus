@@ -10559,6 +10559,19 @@ def test_the_frames_read_is_the_twelve_fields_and_the_strip_is_six(recorded):
     assert canonical_bytes(CLIENT.get('/spine/frames').json()['frames']) == canonical_bytes(held)
 
 
+def test_a_position_below_nought_is_refused_by_both_reads_that_walk_the_record(recorded):
+    """The record's positions start at nought, so `?since=-1` names none: the strip and the frames
+    read each refuse it by name, as they refuse one that is no whole number.
+
+    Killing mutation: `read_lsn` taking any whole number as a position, where the strip seeds its
+    fold at -1 and both answer a page.
+    """
+    for route in ('/book/activity', '/spine/frames'):
+        answer = CLIENT.get(route, params={'since': -1})
+        assert (answer.status_code, answer.json()['detail']) == (
+            422, service.NOT_AN_LSN.format('-1')), route
+
+
 def test_a_blob_is_served_by_address_to_a_seat_the_record_admits_to_read_it(recorded, monkeypatch):
     """The second read a replica needs, and the one that is gated. A blob is self-verifying by
     hash, so the serving side needs no trust; what it does need is the asking seat's READ row,

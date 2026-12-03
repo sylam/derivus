@@ -2739,14 +2739,16 @@ def read_lsn(since):
     is what a strip's first paint and a hand-typed URL both leave.
 
     `0` is a position and not an absence: it walks from genesis. Anything that is not a whole
-    number refuses by name rather than reading as one in silence.
+    number of nought or more refuses by name rather than reading as one in silence.
     """
     if since is None or since == '':
         return None
     try:
-        return int(since)
+        if int(since) >= 0:
+            return int(since)
     except ValueError:
-        raise HTTPException(422, NOT_AN_LSN.format(since))
+        pass
+    raise HTTPException(422, NOT_AN_LSN.format(since))
 
 
 def recorded():

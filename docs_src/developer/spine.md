@@ -730,7 +730,10 @@ poll key once read. **Held by**
 `test_diary.py::test_an_unpaid_premium_holds_no_close_and_is_carried_aged_and_shown_to_credit`.
 
 `GET /book/activity` is the strip: with `?since=` the oldest rows after it, the cursor the last
-delivered, so a capped walk loses nothing. The status's `head_lsn` (`service.spine_block`) is
+delivered, so a capped walk loses nothing, and a `since` that is no position of nought or more is
+refused by name there and on `GET /spine/frames` (`service.read_lsn`, **Held by**
+`test_service.py::test_a_position_below_nought_is_refused_by_both_reads_that_walk_the_record`).
+The status's `head_lsn` (`service.spine_block`) is
 where the log stands, and the web's beat asks the strip for a page on its first paint and after it
 only where that head moved from the cursor it holds - from the cursor where the head stands past
 it, from the start where it fell below it, the rows past it dropped (`stripFrom`, `readRecord` in
