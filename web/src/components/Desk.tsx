@@ -145,10 +145,11 @@ export function Amount({ value, currency, absent, title, kind = 'whole' }: {
 }
 
 /** A control in its place: where the seat is held from it (`hold`), the control still there and
- * disabled, the record's own sentence on it and beside it, after its `label` where one is given;
- * else the control. The one way a control is held back from what `may` answers. */
-export function Gated({ label, hold, children }: {
-  label?: string; hold: string | null; children?: ReactNode;
+ * disabled, the record's own sentence on it and beside it, after its `label` where one is given -
+ * on it alone where the control repeats beside every entry of a list (`repeated`); else the
+ * control. The one way a control is held back from what `may` answers. */
+export function Gated({ label, hold, repeated, children }: {
+  label?: string; hold: string | null; repeated?: boolean; children?: ReactNode;
 }) {
   if (!hold) return <>{children}</>;
   // held, a control stays where it is, disabled, with the record's own sentence on it and beside it
@@ -156,7 +157,7 @@ export function Gated({ label, hold, children }: {
     <fieldset className="gated" disabled title={hold}>
       {label !== undefined && <span className="hint">{label}</span>}
       {children}
-      <span className="held">{hold}</span>
+      {!repeated && <span className="held">{hold}</span>}
     </fieldset>
   );
 }

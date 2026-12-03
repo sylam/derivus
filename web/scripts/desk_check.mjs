@@ -898,19 +898,21 @@ check("a run's peaks are its row's: the expected exposure's and each PFE column'
 // --- the primitives of `components/Desk.tsx`, as the markup they draw
 const draw = await drawer('Desk');
 check('a control the seat is held from stays where it is, disabled, the line holding it on it and '
-      + 'beside it after its label; the control where nothing holds it, and nothing where none is '
-      + 'given',
+      + 'beside it after its label, on it alone where it repeats beside every entry of a list; the '
+      + 'control where nothing holds it, and nothing where none is given',
       'the control enabled under a hold, which offers a seat a button whose press files a denial; '
       + 'the control hidden, which leaves a seat not knowing it exists; the line holding it '
-      + 'dropped, which names a control and not why it is disabled; or the label said where '
-      + 'nothing holds',
+      + 'dropped, which names a control and not why it is disabled; the line said again beside '
+      + 'every entry of a list; or the label said where nothing holds',
       [draw('Gated', { label: 'run', hold: HOLD }, 'Run'),
        draw('Gated', { label: 'run', hold: null }, 'Run'), draw('Gated', { label: 'run', hold: null }),
-       draw('Gated', { hold: HOLD }, 'Form'), draw('Gated', { hold: null }, 'Form')],
+       draw('Gated', { hold: HOLD }, 'Form'), draw('Gated', { hold: null }, 'Form'),
+       draw('Gated', { hold: HOLD, repeated: true }, 'Retire')],
       [`<fieldset class="gated" disabled="" title="${HOLD}"><span class="hint">run</span>Run`
        + `<span class="held">${HOLD}</span></fieldset>`, 'Run', '',
        `<fieldset class="gated" disabled="" title="${HOLD}">Form<span class="held">${HOLD}`
-       + '</span></fieldset>', 'Form']);
+       + '</span></fieldset>', 'Form',
+       `<fieldset class="gated" disabled="" title="${HOLD}">Retire</fieldset>`]);
 check("an amount's cell draws a negative in the loss colour, the exact value on its hover unless its "
       + 'title says what the figure is, the currency after the amount; one not known is a dash '
       + 'under what is missing, and an empty cell where that is not said',
