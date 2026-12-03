@@ -320,6 +320,9 @@ class Structure(object):
     SURFACE = 'FXVol'
     #: The model an accrual leg is priced under where the book carries a calibration for its pair.
     spot_model = 'LogVar2FJ'
+    #: What it calls a strike of each option sense on the pair, lowest first: its strikes keep
+    #: that order, and a strike its recipe solves across a stated one refuses (`ordered_strikes`).
+    order = None
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -381,6 +384,7 @@ class ZeroCostCollar(Structure):
         [Structure.strike('cap', 'The protected level; the floor is solved to fund it')])
     recipe = [Price('protection'),
               Solve('financing', 'Strike_Price', -Premium('protection'))]
+    order = {'Put': 'floor', 'Call': 'cap'}
 
 
 class Seagull(Structure):
@@ -403,6 +407,7 @@ class Seagull(Structure):
          Structure.strike('upper_cap', 'Where protection stops, sold back against the cap')])
     recipe = [Price('protection'), Price('participation'),
               Solve('financing', 'Strike_Price', -Premium('protection', 'participation'))]
+    order = {'Put': 'floor', 'Call': 'cap'}
 
 
 class ForwardExtra(Structure):
@@ -1873,7 +1878,37 @@ def run_recipe(book, structure, params, reference, spot, charge=0.0, seed=None, 
     if unpriced:
         raise ValueError('{}: the recipe never prices {}'.format(
             structure.__name__, ', '.join(unpriced)))
+    ordered_strikes(structure, params, legs, solved, forward)
     return legs, premiums, solved, params
+
+
+def ordered_strikes(structure, params, legs, solved, forward):
+    """Refuse a strike the recipe solved that lands across one the ticket states, on the pair, in
+    a structure declaring the order its strikes keep (`Structure.order`): the solved strike, the
+    stated one and the pair's forward (`forward`), in the structure's own words. A stated strike
+    is the client's and is never judged against another."""
+    if not structure.order:
+        return
+    variation = variation_for(structure, params)[1]
+    declared = {leg.role: leg for leg in (variation.legs if variation else structure.legs)}
+    senses = list(structure.order)
+    struck = [(leg.role, senses.index(declared[leg.role].pinned['Option_Type']),
+               leg.to_market(leg.deal['Strike_Price'])) for leg in legs]
+    for role, rank, strike in struck:
+        if 'Strike_Price' not in solved.get(role, {}):
+            continue
+        for other, held, level in struck:
+            if other in solved or held == rank or (
+                    strike < level if rank < held else strike > level):
+                continue
+            stated = declared[other].slots['Strike_Price']
+            raise ValueError(
+                "{}: the {} solves to {:.6g}, {} the {} of {:.6g} the ticket states, and a {} "
+                "strikes its {}s below its {}s. The pair's forward is {:.6g}: state a {} {} "
+                'it'.format(structure.__name__, structure.order[senses[rank]], strike,
+                            'below' if rank > held else 'above', stated, level,
+                            structure.vernacular.split(',')[0], *structure.order.values(),
+                            forward(), stated, 'below' if held < rank else 'above'))
 
 
 def run_unknown(book, structure, params, reference, step, spot, charge, seed, forward):

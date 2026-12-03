@@ -414,6 +414,40 @@ def test_a_zero_cost_collar_costs_nothing(book):
         protection['premium'], rel=1e-9), 'the same floor repriced differently'
 
 
+def test_a_collar_whose_solved_strike_crosses_the_level_it_protects_refuses_by_name(book):
+    """A collar strikes its floor below its cap. A protected level the forward has already passed
+    is funded only by a strike past it - a cap stated below the forward solves its floor above
+    it - and those terms are no collar: the quote refuses naming the solved strike, the stated
+    one and the forward, whichever level the client states. A seagull's solved cap is judged the
+    same way against its stated floor, and a level short of the forward quotes as it always did.
+
+    Killing mutation: a strike the recipe solved left out of the judgement, which judges stated
+    strikes alone and quotes the crossed collar.
+    """
+    def refusal(structure, **levels):
+        with pytest.raises(ValueError) as refused:
+            structures.quote(book, structure, params(**levels))
+        return str(refused.value)
+
+    said = refusal('ZeroCostCollar', cap=SPOT * 0.97)
+    assert re.fullmatch(
+        r"ZeroCostCollar: the floor solves to (\d+\.\d+), above the cap of 17\.945 the ticket "
+        r"states, and a zero-cost collar strikes its floors below its caps\. The pair's forward "
+        r"is 18\.5: state a cap above it", said), said
+    assert float(re.search(r'solves to (\d+\.\d+)', said).group(1)) > SPOT
+    assert refusal('ZeroCostCollar', floor=SPOT * 1.03).startswith(
+        'ZeroCostCollar: the cap solves to ')
+    assert ', below the floor of 19.055 the ticket states' in refusal(
+        'ZeroCostCollar', floor=SPOT * 1.03)
+    seagull = refusal('Seagull', floor=SPOT * 1.05, lower_floor=SPOT * 0.90)
+    assert seagull.startswith('Seagull: the cap solves to ') and (
+        'below the floor of 19.425 the ticket states, and a seagull strikes its floors below its '
+        "caps. The pair's forward is 18.5: state a floor below it") in seagull, seagull
+
+    assert leg(structures.quote(book, 'ZeroCostCollar', params(cap=SPOT * 1.03)), 'financing')[
+        'strike_market'] < SPOT * 1.03
+
+
 #: The desk's charge, as a client agrees one: an amount and the currency it is stated in. Against
 #: the notional below it is a quarter of a percent - a real sales margin, and hundreds of times any
 #: solve tolerance. The book prices in DOLLARS and this is rand, so nothing reads it unconverted.

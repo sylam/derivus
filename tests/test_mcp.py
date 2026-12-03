@@ -1081,7 +1081,7 @@ def test_the_quoting_day_runs_from_a_structure_name_to_a_booked_collar(tmp_path,
         # reciprocal: the desk asks in market terms and the runner does the inversion, which is
         # the convention under test. A floor 5% out of the money.
         asked = {'pair': 'USDZAR', 'expiry': expiry, 'notional': 1_000_000.0,
-                 'notional_currency': 'USD', 'floor': 1.0 / (SPOT * 0.95)}
+                 'notional_currency': 'USD', 'floor': 0.95 / SPOT}
         quote = asyncio.run(mcp_server.solve_structure('ZeroCostCollar', asked))
 
         assert quote['structure'] == 'ZeroCostCollar' and quote['quote_id']
@@ -1237,7 +1237,7 @@ def test_a_recorded_desk_books_and_accepts_through_the_binding(recorded, tmp_pat
 
         quote = asyncio.run(mcp_server.solve_structure('ZeroCostCollar', {
             'pair': 'USDZAR', 'expiry': '1Y', 'notional': 1_000_000.0,
-            'notional_currency': 'USD', 'floor': 1.0 / (SPOT * 0.95)},
+            'notional_currency': 'USD', 'floor': 0.95 / SPOT},
             netting_set='CLIENT_A', actor='subject-desk-one', portfolio='service/FX'))
         assert mcp_server.declare_portfolio('service/FX', actor='subject-desk-one')['path']
         assert [row['path'] for row in mcp_server.describe_portfolios()['portfolios']] == [

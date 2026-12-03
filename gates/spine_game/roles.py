@@ -305,7 +305,7 @@ def quote(table, seat_asking, named):
 
     struck = asyncio.run(binding.solve_structure(
         STRUCTURE, {'pair': 'USDZAR', 'expiry': '1Y', 'notional': 1_000_000.0,
-                    'notional_currency': 'USD', 'floor': 1.0 / (SPOT * 0.95)},
+                    'notional_currency': 'USD', 'floor': 0.95 / SPOT},
         netting_set='CSA-A', portfolio=node('FX', BOOKS['FX']), actor=seat_asking))
     table.did(seat_asking, 'solve_structure {} for {}'.format(STRUCTURE, named), lane=CURIOSITY,
               quote_id=struck['quote_id'])

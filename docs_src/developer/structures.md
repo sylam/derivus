@@ -283,6 +283,14 @@ straddle, so the answer is the full bracket's either way. No root in the bracket
 economics stated ("cannot be financed at these parameters"). **Held by**
 `test_a_seeded_solve_costs_less_and_a_missed_seed_still_answers_the_full_bracket`.
 
+A root is judged where the structure declares the order its strikes keep on the pair
+(`Structure.order`, by option sense, lowest first: a collar's and a seagull's floors below their
+caps). A strike the recipe solved across one the ticket states refuses by name, both in market terms
+beside the pair's forward (`ordered_strikes`): a protected level the forward has passed is funded
+only by a strike past it, and those terms are no collar. A stated strike is the client's and is
+never judged against another. **Held by**
+`test_a_collar_whose_solved_strike_crosses_the_level_it_protects_refuses_by_name`.
+
 ### The parameter solve {#parameter-solve}
 
 `SolveUnknown(target)` moves a TICKET parameter rather than a deal field: a cake's coupon enters
