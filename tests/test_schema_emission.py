@@ -389,10 +389,14 @@ def test_a_published_obj_is_the_wire_token_its_type_names():
 def test_every_top_level_field_declares_a_default():
     """A top-level field is REQUIRED, a convention or offers a value, so its reader indexes the block
     its declarations complete rather than finding a key missing; a table's columns and a container's
-    children are reached through their field.
+    children are reached through their field. The answers are judged too, their store assembled
+    where the service declares them.
 
-    Killing mutation: the import-time check removed and `ChainedBasisModel.Next_Const` declaring no
-    default again."""
+    Killing mutations: the import-time check removed and `ChainedBasisModel.Next_Const` declaring no
+    default again; the service's check of its answers removed and `Funding.refused` declaring no
+    convention."""
+    from derivus import service
+    assert service.mapping is schema.mapping and 'Answer' in schema.mapping
     assert schema.undeclared(schema.mapping) == []
 
 

@@ -87,7 +87,7 @@ from .schema import (EXPOSURES, PRICES_KEY, mapping, ancestors, completed, deal_
                      settlement_days, sniff_indent, splice_deal, stated_messages, tables_of,
                      tenor_fields, update_market_quote, validate_instrument, value_message, walk,
                      walk_job_deals)
-from .schema import REQUIRED, Answer, F, emit_answers
+from .schema import REQUIRED, Answer, F, emit_answers, refuse_undeclared
 from ._version import __version__
 from .config import Config, ModelParams, as_json, family_entries
 from .instruments import construct_instrument
@@ -9773,8 +9773,10 @@ def mount_ui(application, directory, at='/ui'):
 
 
 #: What each answer a reader is shown carries, emitted once every answer this module and those it
-#: imports declare stands - the section of `mapping` a front end reads an answer's keys from.
+#: imports declare stands - the section of `mapping` a front end reads an answer's keys from,
+#: judged as every other store is.
 mapping['Answer'] = {'types': emit_answers(Answer)}
+refuse_undeclared({'Answer': mapping['Answer']})
 
 
 def main():

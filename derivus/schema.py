@@ -871,6 +871,15 @@ def undeclared(node, path=()):
     return found
 
 
+def refuse_undeclared(stores):
+    """Refuse at import, naming each, every top-level field `stores` publishes offering no default
+    (`undeclared`) - the judge of each store where it is assembled."""
+    found = undeclared(stores)
+    if found:
+        raise TypeError('a top-level field declares a default, REQUIRED or a convention: {}'.format(
+            ', '.join('{} {}.{}'.format(*name) for name in found)))
+
+
 def partition_factor(type_name, block):
     """Split one `Price Factors` block into `(structural, values)`.
 
@@ -1715,6 +1724,4 @@ mapping = {
     }
 }
 
-if undeclared(mapping):
-    raise TypeError('a top-level field declares a default, REQUIRED or a convention: {}'.format(
-        ', '.join('{} {}.{}'.format(*name) for name in undeclared(mapping))))
+refuse_undeclared(mapping)
