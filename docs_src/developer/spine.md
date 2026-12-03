@@ -766,8 +766,9 @@ posts: the `pending` tickets with approve and refuse-with-a-reason, those `elsew
 beside the record's sentence for why this seat does not sign them, then the `payments`,
 `unconfirmed` and `calls` lists - each the list of its own verb - every row beside the fact that
 clears it, with the day's close check and the close behind its verdict. A list the seat clears at
-no node (every `may` of its act refused) says so in plain words with the verb a seat clearing it
-holds (`clearsNone`), quoting no denial, since nothing was asked, and so do the close card and
+no node (every `may` of its act refused) counts nothing, its worklist holding none of it whatever
+is due, and says so in plain words with the verb a seat clearing it holds (`clearsNone`), quoting
+no denial, since nothing was asked, and so do the close card and
 the Paper workspace's entity and agreement forms, a seat that may not declare them told which verb
 does over the scope the service says the act is judged at, the firm for these (`firm`); the
 record's sentence stands where any other control would file one. A list of rows held for one

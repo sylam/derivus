@@ -55,12 +55,13 @@ export function BackOfficeView() {
         {check && <CloseCheck check={check} />}
         <Tickets key={worklist.seat ?? ''} worklist={worklist} />
         {LISTS.map(({ list, title, act }) => {
-          // the list says once that the seat clears none of it, each row's control on its hover
+          // the list says once that the seat clears none of it, each row's control on its hover;
+          // a count of what waits on a seat that clears none would read as nothing due
           const hold = clearsNone(state, act);
           return (
             <section className="card" key={list}>
               <h3><Term of={{ answer: 'WorklistView', name: list }}>{title}</Term>{' '}
-                ({worklist.counts[list]}){' '}
+                {!hold && `(${worklist.counts[list]}) `}
                 <span className="hint">{grantsRead(state)?.read?.demands[act]}</span></h3>
               {worklist[list].length > 0 && (
                 <div className="tablewrap">
@@ -134,11 +135,12 @@ function Tickets({ worklist }: { worklist: Worklist }) {
   };
   // what holds this seat from signing: the book's verdict, else each row's own
   const hold = heldBack(state, 'approval');
+  const signsNone = clearsNone(state, 'approval');
   return (
     <>
       <section className="card">
         <h3><Term of={{ answer: 'WorklistView', name: 'pending' }}>Tickets to sign</Term>{' '}
-          ({worklist.counts.pending}) <span className="hint">approve, or refuse
+          {!signsNone && `(${worklist.counts.pending}) `}<span className="hint">approve, or refuse
           with a reason</span></h3>
         <div className="nested">
           {(desk.error ?? quotes.error) && (
@@ -155,7 +157,7 @@ function Tickets({ worklist }: { worklist: Worklist }) {
           )}
           {worklist.pending.map((row) => signing(row, hold, true))}
           {(hold || !worklist.pending.length)
-            && nothing(clearsNone(state, 'approval') ?? hold, 'nothing waits on this seat to sign')}
+            && nothing(signsNone ?? hold, 'nothing waits on this seat to sign')}
         </div>
       </section>
       {elsewhere.length > 0 && (
