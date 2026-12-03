@@ -5424,8 +5424,11 @@ def book_xva(request: dict):
     names and the desk's quotes keep jumping the queue while the sets drain.
 
     Each job runs the `CreditMonteCarlo`s `xva_runs` composes over the book carrying THAT set's
-    subtree, with both adjustment blocks on against the counterparty the set's own
-    `Credit_Support_Amounts` names, so `cva` and `fva` share an `as_of` and a replay tuple. A
+    subtree against the counterparty its own `Credit_Support_Amounts` names - a credit run, the
+    CVA alone on, which the exposure, its peaks, the profile and the CVA are read off, and a
+    funding run, the FVA alone on and at both periods 0 for a margined set, or the credit run
+    alone with an `fva` of 0.0 where the calculation states no funding curve (`xva_results`) -
+    landing as one row under one `as_of`. A
     reference that names no netting set refuses BY NAME and queues nothing at all. WHAT IT RUNS AT
     is the book file's own calculation, and on a desk that records the `calculation` policy's
     credit block over it: the official run.
