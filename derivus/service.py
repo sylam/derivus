@@ -3915,7 +3915,7 @@ def explaining(first, last, document):
             opened, note = sensed(opening, reading, first['lsn'])
             closed, _ = sensed(held_job(ending, terms, quantities),
                                spine.reading(ending, last.get('files')), last['lsn'])
-            kept = live_book().explains.put(key, (opened, closed, carried(
+            kept = live_book().explains.put(key, (opened, closed, rolled(
                 opening, last['day'], reading, last['lsn']), note))
         return kept
 
@@ -3943,17 +3943,17 @@ def sensed(job, reading, lsn):
             'quoted': quoted, 'greeks': [] if gradient is None else greek_rows(gradient)}, note
 
 
-def carried(job, day, reading, lsn):
+def rolled(job, day, reading, lsn):
     """What `job` is worth rolled onto `day` at its own quotes, as `POST /book/date` rolls a book,
     compiled as the record stood at `lsn`; refused in the bootstrap's own words where that
     complains. `reading` makes the contexts it loads on (`spine.reading`)."""
-    rolled = deepcopy(job)
-    write, outcome = curve_edit(rolled, {}, read_stamp(day), stated=True, reading=reading)
+    job = deepcopy(job)
+    write, outcome = curve_edit(job, {}, read_stamp(day), stated=True, reading=reading)
     if not write:
         raise ValueError('the start would not roll onto {}: {}'.format(
             day, '; '.join(outcome['refused'])))
     _, out = utils.run_whole(load(spine.compiled_job(
-        rolled, lsn=lsn, strict=False, folds=folds()), reading()).run_job)
+        job, lsn=lsn, strict=False, folds=folds()), reading()).run_job)
     return sum(PnL.unit_marks(as_json(out['Results'])).values())
 
 
