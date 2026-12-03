@@ -477,7 +477,7 @@ acceptance also checks the plan and the board's age and reports the market's mov
 `test_a_quote_is_firm_only_for_the_window_the_book_declares`.
 
 **Read** (`GET /book/quotes`, `GET /book/quote/{id}`): each quote with where it stands at the read
-(`standing`) - `booked`, `accepted`, `refused` where the policy will not read, else `firm` until
+(`quote_stands`) - `booked`, `accepted`, `refused` where the policy will not read, else `firm` until
 `firm_until` or `lapsed` - measured by `firmness`, the helper the acceptance refuses by, to the
 read's own `as_of`, beside the window (`firm_seconds`) or the policy's refusal (`policy_refused`).
 A client renders them and flips a firm quote to lapsed between reads once the time from `as_of` to

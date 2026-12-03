@@ -8723,7 +8723,7 @@ def shown_quote(quote_id, actor):
     return pending
 
 
-def standing(pending, read):
+def quote_stands(pending, read):
     """Where a quote stands at a `quote_read`: `{stands, firm_until}` - `booked` or `accepted` as
     the acceptance wrote them, `refused` where the book's policy will not read, else its
     `firmness`, with the stamp its window closes at."""
@@ -8744,7 +8744,7 @@ QUOTE_READ = [
     F('policy_refused', 'Text', default=REQUIRED,
       description="Why the book's quote policy will not read, blank where it reads")]
 
-#: Where a quote stands at the read that carried it (`standing`).
+#: Where a quote stands at the read that carried it (`quote_stands`).
 STANDS = [
     F('stands', 'Text', default=REQUIRED,
       values=['booked', 'accepted', 'refused', 'firm', 'lapsed', 'quoted'],
@@ -8840,10 +8840,10 @@ class QuotesView(Answer):
 
 @app.get('/book/quote/{quote_id}', summary='The pending trade filed under a quote id')
 def book_quote_shown(quote_id: str, actor: str = None):
-    """`shown_quote`, with where it stands at this read (`standing`) beside the read's own
+    """`shown_quote`, with where it stands at this read (`quote_stands`) beside the read's own
     `as_of`, `firm_seconds` and `policy_refused` (`quote_read`)."""
     read, pending = quote_read(), shown_quote(quote_id, actor)
-    return dict(pending, **read, **standing(pending, read))
+    return dict(pending, **read, **quote_stands(pending, read))
 
 
 @app.get('/book/quotes', summary='Every quote the desk has given, newest first')
@@ -8854,13 +8854,13 @@ def book_quotes(actor: str = None):
     `quoted_by`, the `portfolio` it books at, `accepted` and `booked` as the acceptance wrote them,
     both null while it is only quoted, `booked` also naming the `reference` of the deal it booked,
     which a path a node ahead of it moves does not - and where it stands at this read, `stands` and
-    `firm_until` (`standing`). A file that will not read is its `quote_id` and the sentence why,
+    `firm_until` (`quote_stands`). A file that will not read is its `quote_id` and the sentence why,
     `unreadable`. `actor` is the seat reading, which is shown the quotes `quotes_shown` shows it."""
     live, read, directory, shown = live_book(), quote_read(), quote_dir(), quotes_shown(actor)
     paths = [os.path.join(directory, name) for name in (
         os.listdir(directory) if os.path.isdir(directory) else ()) if name.endswith('.json')]
     live.quotes = {path: quote_row(path, live.quotes.get(path)) for path in paths}
-    rows = [row if 'unreadable' in row else dict(row, **standing(row, read))
+    rows = [row if 'unreadable' in row else dict(row, **quote_stands(row, read))
             for _, row in live.quotes.values() if shown(row)]
     # newest first by the instant given, an unstamped one last: a stamp carries its own offset
     aged = [(quote_age(row.get('quoted_at'), read['as_of']), row) for row in rows]
