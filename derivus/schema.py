@@ -476,24 +476,20 @@ def offered(fields):
 
 
 def declared_defaults(cls, params):
-    """A block completed by its own declarations (`declared_fields`, a deal's groups included) -
-    the `F` default under every key the author omitted that `offered` offers, so a reader may index
-    directly. Mutable defaults are deep-copied per call."""
-    merged = {key: copy.deepcopy(default)
-              for key, default in offered(declared_fields(cls).values()).items()}
-    merged.update(params)
-    return merged
+    """`params` completed by the declarations of `cls` (`declared_fields`, a deal's groups
+    included), each container it omits offered whole (`declared_block`)."""
+    return declared_block(declared_fields(cls).values(), params, nested=False)
 
 
-def declared_block(fields, block):
-    """`block` completed by `fields` as `declared_defaults` completes a class's, and every container
-    it states, or a convention container it omits, completed by that container's own children, so
-    a reader indexes any key a stated block offers at any depth; any other container left unstated
-    stays absent."""
+def declared_block(fields, block, nested=True):
+    """`block` completed by `fields`, so a reader may index directly: a deep copy of the default
+    `offered` under every key it omits, a container's whole unless `nested`. Nested, every container
+    it states, or a convention one it omits, is completed by its own children in turn, so a reader
+    indexes any key a stated block offers at any depth, and any other left unstated stays absent."""
     merged = {key: copy.deepcopy(default) for key, default in offered(
-        [f for f in fields if f.sub_fields is None]).items()}
+        [f for f in fields if not nested or f.sub_fields is None]).items()}
     merged.update(block)
-    for f in fields:
+    for f in fields if nested else ():
         stated = block.get(f.key, {} if f.convention else None)
         if f.sub_fields is not None and isinstance(stated, dict):
             merged[f.key] = declared_block(f.sub_fields, stated)
