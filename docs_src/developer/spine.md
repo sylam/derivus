@@ -1250,12 +1250,14 @@ the movements in its currency under its agreement, a restated one standing in pl
 restates, reach that amount in whole minor units (`verbs.minor`, ISO 4217's places in
 `verbs.MINOR_UNITS`, two where it names none), an overpayment included. Until then the row reads
 `due` carrying what is `settled` and what is `outstanding`: the worklist lists, the close names
-and the settlement file instructs what is outstanding. Money in no currency the row is due in is
-compared with nothing, and the filing reads as filed - the P&L lists it as a break. A row settled
-in parts is one settlement everywhere: the oracle's twelfth holds the payments standing against a
-row to its amount summed (`verbs.paid`), more being a row paid twice and less naming what is
-outstanding, and the P&L reads the money standing against a determined payment as one
-settlement (`PnL._breaks`). **Held by**
+and the settlement file instructs what is outstanding. A sentence states an amount as
+`verbs.money` writes it, in its currency's minor units grouped in thousands, its places written
+only where it holds part of a unit, while a row carries the number. Money in no currency the row
+is due in is compared with nothing, and the filing reads as filed - the P&L lists it as a break.
+A row settled in parts is one settlement everywhere: the oracle's twelfth holds the payments
+standing against a row to its amount summed (`verbs.paid`), more being a row paid twice and less
+naming what is outstanding, and the P&L reads the money standing against a determined payment as
+one settlement (`PnL._breaks`). **Held by**
 `test_diary.py::test_a_premium_settled_in_part_is_due_for_the_rest_and_money_compares_in_minor_units`,
 `test_spine_oracle.py::test_a_row_settled_in_parts_is_one_settlement_and_one_in_part_names_what_is_outstanding`,
 `test_pnl.py::test_a_payment_settled_in_two_parts_is_one_settlement_and_breaks_nothing`.

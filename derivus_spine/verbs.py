@@ -122,6 +122,16 @@ def minor(amount, currency):
                .to_integral_value(decimal.ROUND_HALF_EVEN))
 
 
+def money(amount, currency):
+    """`amount` of `currency` as a sentence states it: struck in whole minor units (`minor`),
+    grouped in thousands, its places written where it holds part of a unit, and the currency
+    named after it - `80,000 USD`, `1,208,326.67 USD`."""
+    places, units = MINOR_UNITS.get(currency, 2), minor(amount, currency)
+    whole, part = divmod(abs(units), 10 ** places)
+    return '{}{:,}{} {}'.format('-' if units < 0 else '', whole,
+                                '.{:0{}d}'.format(part, places) if part else '', currency)
+
+
 def paid(amount, currency, movements, agreement=None):
     """`(settled, outstanding)` - the money standing in `movements` (`cash` rows) against a row
     owing `amount` of `currency`, signed from the bank's side: what they moved in its currency

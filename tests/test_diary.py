@@ -894,8 +894,9 @@ def test_a_hold_keeps_the_bank_s_payments_under_an_agreement_out_of_the_file_unt
 def test_a_premium_settled_in_part_is_due_for_the_rest_and_money_compares_in_minor_units(
         recorded, tmp_path):
     """A SETTLEMENT IS COMPLETE WHEN THE MONEY DUE HAS MOVED. A premium of 100,000 rand received,
-    settled with 60,000, reads `due` with 60,000 `settled` and 40,000 `outstanding`: the worklist
-    lists the 40,000 in a sentence naming both, the close of its day names it unsettled at 40,000,
+    settled with 60,000, reads `due` with 60,000 `settled` and 40,000 `outstanding`: the worklist,
+    whose sentences state money in its currency's minor units grouped in thousands, lists the
+    40,000 in a sentence naming both, the close of its day names it unsettled at 40,000,
     and the settlement file instructs 40,000. A second filing of 40,000 under its own reference
     settles it; that filing restated at 30,000 under the same reference replaces it, leaving
     10,000 outstanding; and a `settled` stating no amount then settles it whole. A premium of
@@ -904,8 +905,9 @@ def test_a_premium_settled_in_part_is_due_for_the_rest_and_money_compares_in_min
     Killing mutations: the row's state read off the last filing's status alone, which reads the
     60,000 settled and nothing unsettled; the settlement file instructing the row's amount, 100,000
     again; a restated movement counted beside the one it restates, 130,000 settled; money compared
-    as floats, which leaves the cents filing short; and money deciding over a later `settled`
-    stating no amount, which leaves 10,000 outstanding.
+    as floats, which leaves the cents filing short; money deciding over a later `settled`
+    stating no amount, which leaves 10,000 outstanding; and a sentence stating money as a raw
+    float, 57050.38202072487 where it pays 57,050.38.
     """
     serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
     struck(recorded)
@@ -927,14 +929,17 @@ def test_a_premium_settled_in_part_is_due_for_the_rest_and_money_compares_in_min
         (row,) = [row for row in premiums(diary_rows()['rows']) if row['reference'] == name]
         return row['state'], row.get('settled'), row.get('outstanding')
 
+    assert sorted(entry['what'] for entry in CLIENT.get('/book/worklist').json()['payments']) == [
+        "{}'s premium EXEC-{} on {} pays {} ZAR and no settlement is filed against it".format(
+            name, name, day, said) for name, said in (('CENTS', '57,050.38'), ('OWED', '100,000'))]
     filed('CENTS', amount=57_050.38, reference='CENTS-1')
     filed('OWED', amount=60_000.0, reference='OWED-1')
     assert (read('CENTS'), read('OWED')) == ((spine.SETTLED, None, None),
                                              (Diary.DUE, 60_000.0, 40_000.0))
     assert [(entry['key'], entry['amount'], entry['what']) for entry in
             CLIENT.get('/book/worklist').json()['payments']] == [(owed, 40_000.0, (
-                "OWED's premium EXEC-OWED on {} pays 100000.0 ZAR, 60000.0 of it settled and "
-                '40000.0 outstanding'.format(day)))]
+                "OWED's premium EXEC-OWED on {} pays 100,000 ZAR, 60,000 ZAR of it settled and "
+                '40,000 ZAR outstanding'.format(day)))]
     verdict = CLIENT.get('/book/close/check', params={'date': day}).json()
     assert [(row['key'], row['outstanding']) for row in verdict['unsettled']] == [
         (owed, 40_000.0)]

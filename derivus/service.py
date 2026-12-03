@@ -5039,12 +5039,13 @@ def waiting_on(row):
         return '{} of {} has no print from a declared source'.format(trade, row['index'])
     if row['kind'] == Diary.EXPIRY:
         return '{} vests a choice nobody has elected'.format(trade)
+    money, currency = spine.package().verbs.money, row['currency']
     if row.get('settled') is not None:
-        return '{} pays {} {}, {} of it settled and {} outstanding'.format(
-            trade, row['amount'], row['currency'], row['settled'], row['outstanding'])
-    return '{} pays {} {} and no settlement is filed against it'.format(
-        trade, 'an undetermined amount' if row['amount'] is None else row['amount'],
-        row['currency'])
+        return '{} pays {}, {} of it settled and {} outstanding'.format(trade, *(
+            money(row[key], currency) for key in ('amount', 'settled', 'outstanding')))
+    return '{} pays {} and no settlement is filed against it'.format(trade, (
+        'an undetermined amount of {}'.format(currency) if row['amount'] is None
+        else money(row['amount'], currency)))
 
 
 class CloseVerdict(Answer):
