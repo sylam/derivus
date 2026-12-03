@@ -454,11 +454,12 @@ def test_a_standing_run_attests_at_birth_and_the_other_lanes_mint_nothing(record
 
 
 def test_a_synthetic_tick_sequence_mints_nothing_and_the_absence_is_asserted(recorded, quoting):
-    """A telemetry repaint mints no event, asserted by absence over a synthetic tick sequence: four
+    """A telemetry repaint mints no run, asserted by absence over a synthetic tick sequence: four
     market ticks moving the ATM vol, each installing quotes, re-bootstrapping the surface and
     rewriting the file, with a what-if priced between them. Every one is a READING, superseded
-    before anything could cite it. The assertion is the HEAD and not a filtered count, which would
-    pass on a log full of the wrong events.
+    before anything could cite it, and what the record holds past genesis is each tick's own
+    trail, four `market_written` and nothing else. The assertion is every fact past the head and
+    not a filtered count, which would pass on a log full of the wrong events.
 
     Killing mutation: the what-if submitted in the standing lane with its evidence, which files a
     run for every repaint.
@@ -474,9 +475,10 @@ def test_a_synthetic_tick_sequence_mints_nothing_and_the_absence_is_asserted(rec
         # run still in flight at the last tick has not finished minting nothing
         service.EXECUTOR.queue.join()
 
-    assert head(recorded) == genesis, 'a repaint reached the book of record'
+    assert [event_type for lsn, event_type, _ in facts(recorded) if lsn > genesis] == \
+        ['market_written'] * 4, 'a repaint reached the book of record'
     assert facts(recorded, 'run_completed') == []
-    assert verify_home(recorded)['events'] == genesis
+    assert verify_home(recorded)['events'] == genesis + 4
 
 
 def test_a_standing_run_whose_numbers_already_exist_still_attests(recorded, desk):
@@ -2862,8 +2864,8 @@ def test_the_advanced_fold_answers_the_position_it_is_asked_for(recorded, quotin
     # so it is the genesis key that drops the pair rather than the pair standing ahead of it
     elsewhere = quoting.parent / 'second-spine'
     init_home(elsewhere, ACTOR)
-    for seconds in (1.0, 2.0):
-        declare(elsewhere, policy.FIRMNESS_POLICY, {'pillar_seconds': seconds})
+    for seconds in range(signed['lsn'] - head(elsewhere)):
+        declare(elsewhere, policy.FIRMNESS_POLICY, {'pillar_seconds': seconds + 1.0})
     log = opened(elsewhere)
     try:
         assert log.head()[0] == signed['lsn'], 'not the pair\'s position - this proved nothing'
@@ -6812,6 +6814,51 @@ def test_the_seat_keeping_the_paper_declares_the_credit_limits_and_no_other_poli
                          actor=CREDIT), CREDIT, 'admin')
     denied(policy_posted('limits', {'LEI-A': limit}, actor=ACTOR), ACTOR, 'document')
     assert CLIENT.get('/book/limits').json()['limits'] == {'LEI-A': raised}
+    assert oracle.failed(oracle.report(recorded)) == []
+
+
+def test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_either_side(recorded,
+                                                                                        desk):
+    """EVERY CHANGE TO A VALUE USED FOR VALUATION IS LOGGED, with who made it and what changed. On
+    a desk keeping a record the rand's spot patched and then the book's date moved each file a
+    `market_written` at the book under the seat that wrote it: its act, what it moved by name -
+    the rand's rate; the date, which the system and the calculation both carry, once - never a
+    value, and the market's stamp before and after, the second write starting where the first
+    left off. A patch to the value standing moves nothing and files nothing, a seat the record
+    refuses files its denial and no trail, the strip tells each write by what it did and what it
+    moved, and the oracle holds every trail inside its seat.
+
+    Killing mutations: the trail not filed where the write lands, which leaves the spot moved
+    before any declaration with nothing on the record; and the strip not telling a write
+    (`telling`'s branch dropped), which reads it as the fold's bare sentence.
+    """
+    def posted(path, **body):
+        answer = CLIENT.post(path, content=dump(dict(body, actor=ACTOR)), headers=JSON)
+        assert answer.status_code == 200, answer.text
+        return service.market_stamp(json.loads(desk.read_text()))
+
+    stamps = [service.market_stamp(json.loads(desk.read_text())),
+              posted('/book/market', patch={'FxRate.ZAR': {'Spot': 19.0}}),
+              posted('/book/date', base_date='2024-07-01')]
+    assert posted('/book/market', patch={'FxRate.ZAR': {'Spot': 19.0}}) == stamps[-1]
+    entitle(recorded, [(ACTOR, 'admin', '*')])
+    refused = CLIENT.post('/book/market', content=dump({
+        'patch': {'FxRate.ZAR': {'Spot': 20.0}}, 'actor': ACTOR}), headers=JSON)
+    assert refused.status_code == 422, refused.text
+    assert facts(recorded, 'capability_denied')[-1][2]['attempted_type'] == 'market_tick'
+
+    assert [body for _, _, body in facts(recorded, 'market_written')] == [
+        {'act': 'market_tick', 'touched': ['FxRate.ZAR'], 'before': stamps[0], 'after': stamps[1]},
+        {'act': 'base_date', 'touched': ['Base_Date'], 'before': stamps[1], 'after': stamps[2]}]
+    log = opened(recorded)
+    try:
+        assert [(frame['actor'], frame['book']) for frame in log.frames()
+                if frame['event_type'] == 'market_written'] == [(ACTOR, 'spine-desk')] * 2
+    finally:
+        log.close()
+    assert [row['summary'] for row in CLIENT.get('/book/activity').json()['rows']
+            if row['event_type'] == 'market_written'] == [
+        "tick the market: moved FxRate.ZAR", "move the book's date: moved Base_Date"]
     assert oracle.failed(oracle.report(recorded)) == []
 
 

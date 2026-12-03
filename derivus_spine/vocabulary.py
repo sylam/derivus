@@ -215,6 +215,10 @@ FACT_TYPES = {
         ('subject', TEXT), ('status', TEXT)),
         optional=(('amount', NUMBER), ('asset', TEXT), ('kind', TEXT), ('reference', TEXT),
                   ('agreement', TEXT), ('reason', TEXT), SUPERSEDES)),
+    # A write of the book's market: the act that wrote it, what it moved by name and never a value,
+    # and the market's stamp before and after, so a value moved before any declaration has a trail.
+    'market_written': _validator('market_written', (
+        ('act', TEXT), ('touched', TEXTS), ('before', HASH), ('after', HASH))),
     # A market is a name resolved by a fold over these; officialness is a property of the name.
     'market_declared': _validator('market_declared', (
         ('name', TEXT), ('values_hash', HASH)), optional=(SUPERSEDES,)),
@@ -358,6 +362,7 @@ EVENT_VERB = {
     'rejection': APPROVE,
     # mark: what the market is said to be - the verb mismark monitoring watches.
     'result_pinned': MARK,              # a tuple the hub did not witness, given standing
+    'market_written': MARK,             # the book's market written, judged at its book
     'market_declared': MARK,
     'official_close_declared': MARK,
     'fixing_observed': MARK,
@@ -401,6 +406,8 @@ EVENT_MEANING = {
                   'still standing'),
     'result_pinned': ('give a run standing', "Gives a run's numbers standing once the record has "
                       'run them again and they reproduced within the tolerance policy'),
+    'market_written': ('write the market', "Files a write of the book's market: who wrote it, "
+                       'what it moved by name and the market as it stood before and after'),
     'market_declared': ('name a market', 'Points a market name at a set of market values'),
     'official_close_declared': ('declare the close', "Declares a market's official close for a "
                                 'day on the values it stands on'),

@@ -154,6 +154,9 @@ def attempts(log):
         ('determination', {'subject': HASH_A, 'ruling': 'the barrier was touched at 14:02'},
          BOOK_ONE),
         ('market_declared', {'name': 'official', 'values_hash': values}, None),
+        # mark at the book: a write of its market, by what it moved
+        ('market_written', {'act': 'market_tick', 'touched': ['FxRate.EUR'], 'before': HASH_A,
+                            'after': HASH_B}, BOOK_ONE),
         ('official_close_declared', {'market': 'official', 'values_hash': values}, None),
         ('fixing_observed', {'index': 'EURUSD-ECB', 'date': '2026-08-26', 'source': 'ECB',
                              'value': 1.0851}, None),

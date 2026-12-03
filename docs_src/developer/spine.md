@@ -278,7 +278,7 @@ another, each demanded by these acts under the vocabulary's map:
 | `validate` | nothing: work the queue admits |
 | `book` | `fill`, `amendment`, `election`, `quote_filed` |
 | `approve` | `approval`, `rejection` |
-| `mark` | `market_declared`, `official_close_declared`, `fixing_observed`, `determination`, `file_declared`, `result_pinned` |
+| `mark` | `market_written` (at its book), `market_declared`, `official_close_declared`, `fixing_observed`, `determination`, `file_declared`, `result_pinned` |
 | `document` | `entity_declared`, `agreement_declared`, `policy_declared` of the credit `limits` |
 | `settle` | `status_transition` paying: `settled` moving no money, a `payment`, a `premium` or a `fee` |
 | `confirm` | `status_transition` matching a trade: `confirmed` |
@@ -1113,6 +1113,23 @@ is the next day's. Every read of the marks - the marks, the P&L, the calls, the 
 (`service.pnl_marks`), the closes walked once a request; the market resolves to a position and a
 hash, its vector read only by the one that patches it. **Held by** `test_pnl.py::test_a_ticket_booked_while_the_marks_wait_is_the_next_day_s_and_marks_run_forward`,
 `test_spine_engine.py::test_a_market_resolves_by_name_and_a_private_one_resolves_for_its_owner`.
+
+**The trail of a market write.** Every write of the book's market or its date - a tick, a patch,
+the date, a curve, a credit curve, a configuration entry, a terminal tick, a set-up, a spot
+model - passes `service.marking`, which asks `mark` and, on a desk keeping a record, holds the
+seat and the act for the rest of the request and for a job it queues (`service.MARKING`). Where
+that write lands (`Book._land`, every write of the book file) and the market moved, it files
+`market_written` at the book before the file is written: the act, the names it moved - each entry
+of the explicit market's sections, the file the merge names, each field of the calculation
+(`service.market_entries`) - never a value, and the market's stamp before and after it
+(`service.market_stamp`, the hash of the `Calc` less its deals, a file it names standing for its
+content), so who moved a spot before any declaration is on the record. A write moving nothing
+files nothing, and with no home nothing is filed. The path remap, the security map and the ticker
+vocabulary are desk files no write of the book passes, and leave none. **Held by**
+`test_spine_engine.py::test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_either_side`,
+`::test_a_synthetic_tick_sequence_mints_nothing_and_the_absence_is_asserted`. **Not gated**: the
+trail of a write a queued job lands - a terminal tick, a set-up, a spot model's fit - which a
+spot-model calibration on a recording desk would hold.
 
 **The files a job names.** A job names its market data file and its calendar by path and a job
 standing alone runs off what they hold; the record declares their content. `file_declared`

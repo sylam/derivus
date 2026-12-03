@@ -54,6 +54,7 @@ doorbell carry an ID token that set verifies, whose subject IS the seat; narrow 
 
 import asyncio
 import contextlib
+import contextvars
 import datetime
 import json
 import logging
@@ -435,7 +436,7 @@ class ComputeExecutor:
         with self.lock:
             if job.result_id not in self.results:
                 self.results[job.result_id] = {'status': 'queued'}
-                self.queue.put((cost, next(self.arrival), job))
+                self.queue.put((cost, next(self.arrival), job, MARKING.get()))
             elif attests(job) and self.results[job.result_id]['status'] in ('queued', 'running'):
                 # first standing declaration wins - one run, one attestation
                 self.standing.setdefault(job.result_id, job)
@@ -508,7 +509,9 @@ class ComputeExecutor:
         thread survives it and the next job runs; a run that skipped what it could not price fails
         (`utils.run_whole`)."""
         while True:
-            _, _, job = self.queue.get()
+            _, _, job, marked = self.queue.get()
+            # the market write the submitter was admitted to, so a job writing the book files it
+            MARKING.set(marked)
             with self.lock:
                 self.results[job.result_id] = {'status': 'running'}
             try:
@@ -732,6 +735,7 @@ class Book:
         if not write:
             return dict(outcome, etag=etag)
         if spine.configured():
+            trailed(MARKING.get(), self._cache[3], document)
             # the pin is a SIBLING of `Calc`: the engine reads `Calc` alone and the plan hash is
             # taken of its params and deals, so nothing written here can move a plan
             document[SPINE_PIN] = spine.pin()
@@ -3170,7 +3174,8 @@ UNTOLD = dict.fromkeys(('deal_path', 'agreement', 'entity', 'changed'))
 
 def telling(rows):
     """The strip's `rows`, each its `summary` naming the trade, agreement or client it is about -
-    a refusal, a hold and a release with the reason it states - `by` who did it - the refused seat
+    a refusal, a hold and a release with the reason it states, a write of the market the act and
+    what it moved - `by` who did it - the refused seat
     on a denial, the tier on the hub's own approval - and the `deal_path`, `agreement` and
     `entity` it opens, null where it names none. A restrike's `changed` is the fields it moved
     (`restrike`), null on every other row and where this box's store lacks either set of terms. A
@@ -3276,6 +3281,9 @@ def telling(rows):
             return dict(answer, agreement=paper, summary='{} {}{}{}'.format(
                 body['status'], paper or body['subject'], money(body),
                 ': ' + body['reason'] if body.get('reason') else ''))
+        if kind == 'market_written':
+            return dict(answer, summary='{}: moved {}'.format(
+                MARKET_MEANING[body['act']][0], ', '.join(body['touched'])))
         return answer
 
     def money(body):
@@ -6327,12 +6335,51 @@ def written(name):
     return spine.MARK, MARKET_WRITES[name], False, [book_served()]
 
 
+#: `(seat, act)` of the market write a request or the job it queued was admitted to (`marking`),
+#: which the write files the trail of where it lands (`trailed`); None on a desk keeping no record.
+MARKING = contextvars.ContextVar('marking', default=None)
+
+
 def marking(request, attempted):
     """Let the seat `request` names write the market - market data and its set-up are the marking
     seat's (`written`) - or refuse in the record's own words, the denial of `attempted` landed.
-    Every seat where no home is configured."""
+    Every seat where no home is configured. Under a home the seat and `attempted` stand for the
+    rest of the request (`MARKING`), so the write it makes leaves its trail."""
     verb, refused, anywhere, (book,) = written(attempted)
     spine.entitled(verb, request.get('actor'), book, attempted, refused, anywhere)
+    if spine.configured():
+        MARKING.set((spine.actor(request.get('actor')), attempted))
+
+
+def market_entries(document):
+    """`{(section, name): value}` of what `document`'s market is read from: each entry of each
+    section of its explicit market, and each other field of its merge - the file it names - and of
+    every other part of its `Calc` but its deals."""
+    calc = document['Calc']
+    merge = dict(calc.get('MergeMarketData') or {})
+    explicit = merge.pop('ExplicitMarketData', None) or {}
+    sections = dict({key: part for key, part in calc.items()
+                     if key not in ('Deals', 'MergeMarketData')}, MergeMarketData=merge, **explicit)
+    return {(section, name): value for section, part in sections.items()
+            for name, value in (part.items() if isinstance(part, dict) else [(section, part)])}
+
+
+def trailed(marked, text, document):
+    """File the trail of the market write `marked`, `(seat, act)`, that moved the market of the
+    book from the file's `text` to `document`: what it moved by name, never a value, and the
+    market's stamp either side (`market_stamp`). Nothing where no market write was admitted or it
+    moved nothing."""
+    if marked is None:
+        return
+    # both sides as the file holds them, so a value is compared in the one spelling JSON has
+    before, after = json.loads(text), json.loads(json.dumps(document))
+    was, now = market_stamp(before), market_stamp(after)
+    if was == now:
+        return
+    old, new = market_entries(before), market_entries(after)
+    moved = {key[1] for key in set(old) | set(new) if old.get(key) != new.get(key)}
+    spine.market_written(marked[1], sorted(moved), was, now, actor_name=marked[0],
+                         book_name=book_name(after))
 
 
 #: The family a credit curve is solved by, and the quotes block it is solved from.

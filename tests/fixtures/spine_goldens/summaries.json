@@ -13,6 +13,7 @@
   "fixing_observed": "an observation was printed",
   "key_wrapped": "a class key was wrapped to a seat",
   "market_declared": "a market name was pointed at a values vector",
+  "market_written": "the book's market was written",
   "official_close_declared": "the official close was declared",
   "policy_declared": "a policy document was declared",
   "portfolio_declared": "a portfolio was declared",

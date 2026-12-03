@@ -61,6 +61,7 @@ SUMMARIES = {
     'fixing_observed': 'an observation was printed',
     'determination': 'a ruling was made',
     'status_transition': 'a state was moved',
+    'market_written': "the book's market was written",
     'market_declared': 'a market name was pointed at a values vector',
     'official_close_declared': 'the official close was declared',
     'file_declared': 'a file a job names was declared by its content',

@@ -1746,6 +1746,15 @@ def declare_market(name, values, actor_name=None, effective_time=None):
                                     effective_time=effective_time)
 
 
+def market_written(act, touched, before, after, actor_name=None, book_name=None):
+    """File the trail of a write of `book_name`'s market under `act`: the names it `touched`, never
+    a value, and the market's stamp `before` and `after` it. `mark` at the book, which the writer
+    enforces."""
+    body = {'act': act, 'touched': touched, 'before': before, 'after': after}
+    with writing() as log:
+        return log.append('market_written', body, actor(actor_name, log), book=book_name)
+
+
 def declare_close(market, values, actor_name=None, effective_time=None, date=None,
                   unsettled=()):
     """Declare the official close on `market` for the day `date` over a values vector, carrying
