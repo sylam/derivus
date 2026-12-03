@@ -1494,6 +1494,13 @@ def deal_at(document, deal_path):
         raise ValueError('no deal at path {!r}'.format(deal_path))
 
 
+def ancestors(document, deal_path):
+    """`[(deal_path, node)]` for every node `deal_path` sits inside, outermost first."""
+    positions = str(deal_path).split('/')
+    return [(path, deal_at(document, path)) for path in
+            ('/'.join(positions[:depth]) for depth in range(1, len(positions)))]
+
+
 def remove_deal(document, deal_path):
     """Remove and return the node at a positional `deal_path`, in place - the whole subtree goes
     with it, which is what deleting a structure means."""

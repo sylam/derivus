@@ -80,7 +80,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import (PATHS_FILE, Context, bootstrappers, content_hash, desk_file, dv_home, instruments,
                riskfactors, solve_deal_field, spine, structures, utils)
-from .schema import (EXPOSURES, PRICES_KEY, mapping, completed, deal_at, declared_block,
+from .schema import (EXPOSURES, PRICES_KEY, mapping, ancestors, completed, deal_at, declared_block,
                      declared_defaults, declared_factors, declared_fields, declared_settlements,
                      explicit, instrument_of, is_set, job_children, live_deals, netting_sets,
                      quote_plan, quote_stamps, quote_table, remove_deal, settlement_days,
@@ -1271,27 +1271,22 @@ def enclosing_set(document, deal_path):
     two reference fields come from. Walking outward rather than reading the immediate parent lets a
     trade booked inside a sub-container still name the set it belongs to.
     """
-    positions = str(deal_path).split('/')
-    for depth in range(len(positions) - 1, 0, -1):
-        node = deal_at(document, '/'.join(positions[:depth]))
-        if is_set(node):
-            return node['Instrument']['.Deal']
-    return None
+    return next((node['Instrument']['.Deal'] for _, node in
+                 reversed(ancestors(document, deal_path)) if is_set(node)), None)
 
 
 def held_structure(document, deal_path):
     """The path of the outermost structure above `deal_path` the record holds a position in, or
     None. A structure held whole is ONE instrument, its legs inside its own terms."""
-    segments, held = str(deal_path).split('/'), None
-    for depth in range(1, len(segments)):
-        node = deal_at(document, '/'.join(segments[:depth]))
+    held = None
+    for path, node in ancestors(document, deal_path):
         if is_set(node):
             continue
         if held is None:
             held = {row['instrument'] for row in spine.positions_of(
                 book_name(document), folds=folds()) if row['quantity']}
         if spine.instrument_address(node) in held:
-            return '/'.join(segments[:depth])
+            return path
     return None
 
 
