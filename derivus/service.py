@@ -5020,10 +5020,10 @@ class SettlementFile(Answer):
         F('totals', 'Container', default=REQUIRED,
           description='What the rows instruct summed in each currency, positive where the bank '
                       'receives net'),
-        F('rows', 'Table', sub_fields=spine.SettlementRow.fields,
+        F('rows', 'Table', default=REQUIRED, sub_fields=spine.SettlementRow.fields,
           description='Every payment and premium due by the day that is not settled and not held, '
                       'each at what it still owes'),
-        F('held', 'Table', sub_fields=spine.SettlementRow.fields,
+        F('held', 'Table', default=REQUIRED, sub_fields=spine.SettlementRow.fields,
           description='Every payment and premium due by the day that the bank pays under an '
                       'agreement a hold stands on, each with its hold, which the file does not '
                       'instruct and no total counts'),

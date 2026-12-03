@@ -198,8 +198,8 @@ class F(object):
                  factors=()):
         self.name = name
         self.type = type
-        self.default = offered(sub_fields) if sub_fields is not None else (
-            BLANK.get(type) if default is None else default)
+        self.default = default if default is REQUIRED else offered(sub_fields) if (
+            sub_fields is not None) else BLANK.get(type) if default is None else default
         self.description = description if description is not None else name.replace('_', ' ')
         self.values = values
         self.row = row

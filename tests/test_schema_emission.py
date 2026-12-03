@@ -404,7 +404,7 @@ def test_a_containers_default_is_what_its_children_offer():
     """A container's published value is its children's, each child's own value under the rule a
     block is completed by - a required child offering nothing, a null child nothing unless omission
     means it - nested containers included, so a panel writing the block and a reader completing it
-    read one spelling.
+    read one spelling. A container declared REQUIRED offers nothing, as a required scalar does.
 
     Killing mutations: a container's own dict declared again (the hedging problem's `{}`, against
     its nine children); a required child offered (the solver's `Object`)."""
@@ -412,8 +412,21 @@ def test_a_containers_default_is_what_its_children_offer():
         return {key: child['value'] for key, child in children.items()
                 if not child.get('required') and (child['value'] is not None or child.get('convention'))}
     wrong = {key: d['value'] for key, d in every_descriptor()
-             if 'sub_fields' in d and d['value'] != offered(d['sub_fields'])}
+             if 'sub_fields' in d and d['value'] not in ('', offered(d['sub_fields']))}
     assert not wrong, wrong
+
+
+def test_a_key_holding_rows_is_declared_carried_always_as_a_scalar_is():
+    """An answer's key holding rows or an object of its own is declared carried by every answer as
+    a scalar is (`default=REQUIRED`), published `required` offering nothing, so the gates holding
+    an answer to its declaration hold it carried: a settlement file's rows and its held rows.
+
+    Killing mutation: `F` dropping REQUIRED beside children, which publishes the rows offering
+    their children's defaults and required by nothing."""
+    from derivus import service
+    settlement = service.mapping['Answer']['types']['SettlementFile']
+    for key in ('rows', 'held'):
+        assert (settlement[key].get('required'), settlement[key]['value']) == (True, ''), key
 
 
 def test_a_field_naming_a_price_factor_publishes_the_types_it_names():
