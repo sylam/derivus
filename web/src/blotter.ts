@@ -10,6 +10,7 @@
 
 import { saveBlob } from './api';
 import { closed, netOf, type Position } from './positions';
+import type { TermOf } from './state';
 import { formatNumber, isBlank, isObject, sharedSections, token, type Kind } from './tokens';
 import type { TreeNode } from './tree';
 import type { DealNode, Descriptor, JobDoc, Market, Schema } from './types';
@@ -633,6 +634,21 @@ export const HEADS = ['Reference', 'Type', 'Desk side', 'On', 'Amount', 'Ccy', '
 /** The head of a column of the desk's own mark of a row. */
 export const MARKED = 'Mark';
 export const RECORD_HEADS = ['Qty', 'Portfolio', 'Client', 'Status', 'Booked by', MARKED];
+
+/** The declared key each head of the blotter and of the marks (`marksHeads`) shows: a node's own,
+ * or one of the positions under it on a desk that records; a head named nowhere here shows the book
+ * file's own rows, which no answer declares. */
+export const HEAD_TERMS: Record<string, TermOf> = {
+  Reference: { answer: 'DealMark', name: 'reference' },
+  Path: { answer: 'DealMark', name: 'deal_path' },
+  [MARKED]: { answer: 'DealMark', name: 'value' },
+  Qty: { answer: 'Position', name: 'quantity' },
+  Portfolio: { answer: 'Position', name: 'portfolio' },
+  Client: { answer: 'Position', name: 'counterparty' },
+  Status: { answer: 'Position', name: 'status' },
+  'Waiting on a second seat': { answer: 'Position', name: 'status' },
+  'Booked by': { answer: 'Position', name: 'booked.actor' },
+};
 
 /** The deal path a row's mark is read at: the node its position is held at, else its own key - a
  * deal path in the file's tree, and under the record's grouping a key no mark is filed at, a

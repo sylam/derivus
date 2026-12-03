@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
-import { EXPORTS, MARKED, saveCsv } from '../blotter';
+import { EXPORTS, HEAD_TERMS, MARKED, saveCsv } from '../blotter';
 import {
   OPEN_FILE, QUOTE_HEADS, bucketAxes, factorFamily, lagsBook, markHolds, marksExport,
   marksHeads, offBook, onPair, perOf, perUnitText, placeText, plural, positionsUnder,
@@ -8,7 +8,7 @@ import {
 } from '../desk';
 import { EmptyState } from '../components/EmptyState';
 import { closed, positionName, type Position } from '../positions';
-import { bookRisk, clockOf, marketOf, openTrade, useApp, type TermOf } from '../state';
+import { bookRisk, clockOf, marketOf, openTrade, useApp } from '../state';
 import { axisText, formatNumber } from '../tokens';
 import { tradeAt } from '../trade';
 import type { BookRisk, GreekRow } from '../types';
@@ -340,16 +340,6 @@ function Risk({ row }: { row: GreekRow }) {
   return <Amount value={riskOf(row)} kind="money" title={perUnitText(row)} />;
 }
 
-/** What each head of the marks names (`marksHeads`): a mark's own key, or a key of the positions
- * inside it on a desk that records. */
-const MARK_HEADS: Record<string, TermOf> = {
-  Reference: { answer: 'DealMark', name: 'reference' },
-  Client: { answer: 'Position', name: 'counterparty' },
-  Path: { answer: 'DealMark', name: 'deal_path' },
-  'Waiting on a second seat': { answer: 'Position', name: 'status' },
-  [MARKED]: { answer: 'DealMark', name: 'value' },
-};
-
 /** The per-deal marks, the desk's side of each: one row per TOP-LEVEL trade, so a structure or a
  * netting set appears once with its net and `mtm` is exactly this column's total. The legs are not
  * here on purpose - they are inside the row their container reports, and adding them again would
@@ -409,7 +399,7 @@ function Marks({ risk, currency }: { risk: BookRisk; currency: string }) {
             <tr>
               {marksHeads(recording).map((head) => (
                 <th key={head} className={head === MARKED ? 'n' : undefined}>
-                  {MARK_HEADS[head] ? <Term of={MARK_HEADS[head]}>{head}</Term> : head}
+                  {HEAD_TERMS[head] ? <Term of={HEAD_TERMS[head]}>{head}</Term> : head}
                   {head === MARKED && currency ? ` (${currency})` : ''}</th>
               ))}
             </tr>

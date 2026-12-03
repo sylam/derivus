@@ -1,9 +1,9 @@
 // Holds the screens to what the service declares: every term a view names resolves to a key of an
 // answer, an act or a field the service's own declarations state, read off the store the schema
 // emits (`schema.mapping` and the acts, asked of the engine itself, never a copy kept here); every
-// column a table heads goes through `Term`, or is one of the headers waiting on a declaration
-// below; no view explains a declared term in its own words beside it; and every act a tab shows,
-// or holds a control back on, is declared.
+// column a table heads, in words or from a column list, goes through `Term`, or is one of the
+// headers waiting on a declaration below; no view explains a declared term in its own words beside
+// it; and every act a tab shows, or holds a control back on, is declared.
 //
 //   node web/scripts/terms_check.mjs [src]   # src defaults to web/src; exits 1 on a miss
 
@@ -23,6 +23,8 @@ const schema = JSON.parse(execFileSync('python', ['-X', 'dvjob', '-c', [
 ].join('\n')], { cwd: ROOT, env: { ...process.env, CUDA_VISIBLE_DEVICES: '-1', PYTHONPATH: ROOT },
                  maxBuffer: 1 << 28 }).toString());
 const { declared } = await load('state');
+const { HEADS, RECORD_HEADS, HEAD_TERMS } = await load('blotter');
+const { marksHeads } = await load('desk');
 
 /** Every `.tsx`/`.ts` file under `src`, by its path under it, with its text. */
 function sources(dir, under = '') {
@@ -39,6 +41,8 @@ const files = sources(SRC.replace(/[\\/]$/, ''));
 const UNDECLARED = {
   'components/CreditCard.tsx': ['Tenor', 'Tenor', 'Spread, bp', 'Quote', 'As'],
   'components/TicketCard.tsx': ['Terms', 'Strike', 'On', 'Ccy', 'Barrier', 'Amount'],
+  'views/BlotterView.tsx': ['Type', 'Desk side', 'On', 'Amount', 'Ccy', 'Strike', 'Barrier',
+                            'Terms', 'Expiry', 'Next date', 'Days'],
   'views/ClientView.tsx': ['Type', 'Terms', 'Strike', 'On', 'Expiry', 'Desk side', 'Ccy',
                            'Barrier', 'Amount'],
   'views/MarketDataView.tsx': ['Values', 'Stands over', 'Official close', 'Market', 'LSN'],
@@ -49,7 +53,16 @@ const UNDECLARED = {
   'views/XvaView.tsx': ['Trades', 'Spread'],
 };
 
-// --- every term named in literal words resolves to a declaration
+/** The heads a table draws from a column list, by file, read off the module the view draws them
+ * from: each goes through `Term` where `HEAD_TERMS` names the key its column shows. */
+const LISTED = {
+  'views/BlotterView.tsx': [...HEADS, ...RECORD_HEADS],
+  'views/RiskView.tsx': marksHeads(true),
+};
+/** Where a table heads a frame the service sends with the frame's own columns, not a view's. */
+const FRAMES = ['components/DataTable.tsx'];
+
+// --- every term named in literal words, or by a column list's head, resolves to a declaration
 const named = files.flatMap(([path, text]) => [...text.matchAll(/<Term\s+of=\{\{([^}]*)\}\}/g)]
   .map((match) => {
     const said = Object.fromEntries([...match[1].matchAll(/(\w+):\s*'([^']*)'/g)]
@@ -57,7 +70,8 @@ const named = files.flatMap(([path, text]) => [...text.matchAll(/<Term\s+of=\{\{
     const whole = 'act' in said || ('answer' in said && 'name' in said)
       || ('store' in said && 'type' in said && 'name' in said);
     return whole ? [path, said] : null;
-  }).filter(Boolean));
+  }).filter(Boolean)).concat(Object.entries(LISTED).flatMap(([path, heads]) => heads
+    .filter((head) => HEAD_TERMS[head]).map((head) => [path, HEAD_TERMS[head]])));
 check('every term a view names in literal words is a key of an answer, an act or a field the '
       + 'service declares',
       'a term naming a key no answer declares (a misspelt or retired key), which shows no sentence '
@@ -69,9 +83,15 @@ check('the terms are read: views name declared terms in literal words',
       named.length > 100, true);
 
 // --- a table heads its columns through Term, or waits on a declaration listed above
-const headed = Object.fromEntries(files.map(([path, text]) => [path, [...text.matchAll(
-  /<th\b[^>]*>([^<{}=()]*[A-Za-z][^<{}=()]*)</g)].map((match) => match[1].trim())])
+const headed = Object.fromEntries(files.map(([path, text]) => [path, [...[...text.matchAll(
+  /<th\b[^>]*>([^<{}=()]*[A-Za-z][^<{}=()]*)</g)].map((match) => match[1].trim()),
+  ...(LISTED[path] ?? []).filter((head) => !HEAD_TERMS[head])]])
   .filter(([, heads]) => heads.length));
+check('every header a table draws from a list is read here: through a literal Term, off a column '
+      + "list above, or a frame's own columns",
+      'a header drawn from a list in plain words, which the scan of literal words never sees',
+      files.filter(([path, text]) => !LISTED[path] && !FRAMES.includes(path)
+        && /<th\b[^>]*\bkey=[^>]*>\s*(?!<Term\s+of=\{\{)\S/.test(text)).map(([path]) => path), []);
 check('every column a table heads in plain words is one waiting on a declaration, and no header '
       + 'waiting is now declared',
       'a column header written in plain words where its answer declares the key, which shows a '
