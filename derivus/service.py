@@ -223,12 +223,6 @@ def close_market(marks_of):
         {'job': marks_of['job'], 'files': marks_of['files']}))
 
 
-#: What `/execute` does with a lane it was never given. A run is recorded IFF its output will be
-#: cited by a fact, so silence is the safe reading. The two verbs that KNOW which lane they are in -
-#: the what-if and the quote - name their own below rather than defaulting here.
-DEFAULT_LANE = spine.CURIOSITY
-
-
 def evidence_for(document, context):
     """The two objects a standing attestation is checkable from, as the bytes they are stored as:
     the job document the plan recompiles from, and the values vector the run read - and beside
@@ -951,15 +945,15 @@ def prepare(job: dict):
             'values_hash': values_hash, 'engine_version': __version__}
 
 
-def lane_of(body, default=DEFAULT_LANE):
-    """The attestation lane this submission declared, checked - or None where this box records
-    nothing.
+def lane_of(body):
+    """The attestation lane this submission declared, checked, `curiosity` where it declares none
+    - silence records nothing - or None where this box records nothing.
 
     Without a spine home the lane is ACCEPTED AND INERT, an unknown one included. Where a home is
     configured the lane is a decision the record will act on, so an unknown one refuses by name -
     `derivus_spine.verbs.check_lane` owns that refusal, the lanes being the record's vocabulary.
     """
-    declared = body.get('lane', default)
+    declared = body.get('lane', spine.CURIOSITY)
     if not spine.configured():
         return None
     return spine.check_lane(declared)
@@ -8645,7 +8639,8 @@ def book_solve(request: dict):
 
 
 def quote_dir():
-    """Where a pending trade waits for its approval: `DV_HOME/tmp`, created on first use.
+    """Where a pending trade waits for its approval: `DV_HOME/tmp`, which the first quote given
+    creates (`StructureJob`).
 
     A quote is not a booking: `/book/structure` files the pending trade here under its `quote_id`
     and `/book/quote` books it from here, so the two desks meet in a FILE - and the file stays
@@ -8673,7 +8668,7 @@ def pinned_values(pending):
 QUOTE_SHEET_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 
-def pending_quote(quote_id, suffix='.json'):
+def pending_quote(quote_id):
     """The file a quote id names under `DV_HOME/tmp`, refused by name where the id is not one or
     nothing stands under it. A quote id names a file in the desk's own tmp and NEVER a path out of
     it, which is what the basename check is."""
@@ -8681,7 +8676,7 @@ def pending_quote(quote_id, suffix='.json'):
         raise HTTPException(422, 'a quote is addressed by the quote_id it was filed under')
     if quote_id != os.path.basename(quote_id):
         raise HTTPException(422, '{!r} is not a quote id'.format(quote_id))
-    path = os.path.join(quote_dir(), quote_id + suffix)
+    path = os.path.join(quote_dir(), quote_id + '.json')
     if not os.path.isfile(path):
         raise unknown_quote(quote_id)
     return path
@@ -8911,17 +8906,16 @@ def book_quote_sheet(quote_id: str, actor: str = None):
     return FileResponse(path, media_type=QUOTE_SHEET_MIME, filename=os.path.basename(path))
 
 
-def quote_age(stamp, until=None):
-    """How many seconds passed between `stamp` and `until` - now, where none is named - or None
-    where there is nothing readable to measure: a pending file from before quotes were stamped, or
-    a stamp that will not parse. None is not zero: an age nobody can establish is not an age inside
-    a window. A stamp carrying no zone reads as UTC."""
+def quote_age(stamp, until):
+    """How many seconds passed between `stamp` and `until`, or None where there is nothing readable
+    to measure: a pending file from before quotes were stamped, or a stamp that will not parse.
+    None is not zero: an age nobody can establish is not an age inside a window. A stamp carrying
+    no zone reads as UTC."""
     if not stamp:
         return None
     try:
         given = datetime.datetime.fromisoformat(stamp)
-        ended = datetime.datetime.now(datetime.timezone.utc) if until is None \
-            else datetime.datetime.fromisoformat(until)
+        ended = datetime.datetime.fromisoformat(until)
     except (TypeError, ValueError):
         return None
     given = given if given.tzinfo else given.replace(tzinfo=datetime.timezone.utc)
