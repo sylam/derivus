@@ -3692,6 +3692,25 @@ def test_the_vocabulary_reads_back_on_a_home_that_has_never_been_verified(book, 
     assert narrowed['seed']['rates'] == answer['seed']['rates']
 
 
+def test_a_map_of_another_schema_is_refused_without_saying_where_it_sits(book, vocabulary):
+    """A SECURITY MAP THIS PACKAGE DOES NOT READ IS REFUSED BY WHAT IT IS: the vocabulary read
+    answers 422 naming the desk's security map, the schema it states and the one it wants, and
+    what a seat does about it - never the folder of the home it sits in nor its file name, which no
+    reader at a desk can act on.
+
+    Killing mutation: the map's path put back into the refusal.
+    """
+    os.makedirs(vocabulary, exist_ok=True)
+    (vocabulary / 'security_map.json').write_text(json.dumps(
+        {'schema': 'other', 'blocks': {}}), newline='\n')
+    answer = CLIENT.get('/book/securities')
+    said = answer.json()['detail']
+
+    assert answer.status_code == 422 and "the desk's security map" in said, answer.text
+    assert "'other'" in said and 'a seat holding mark verifies the securities' in said, said
+    assert str(vocabulary) not in said and 'security_map.json' not in said, said
+
+
 def test_every_knot_names_the_print_it_was_solved_from(book, vocabulary):
     """THE IPV JOIN: a curve set up from hand-quoted rows, read back against a map authored here,
     so each knot carries the security it is quoted off, the print's own timestamp and whatever the

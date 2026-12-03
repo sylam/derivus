@@ -109,8 +109,9 @@ def load(path=None):
         document = json.load(handle)
     if document.get('schema') != SCHEMA:
         raise BloombergConfigurationError(
-            '{} is not a security map this package reads (schema {!r}, wanted {!r})'.format(
-                path, document.get('schema'), SCHEMA))
+            "the desk's security map is not one this package reads (schema {!r}, wanted {!r}), so "
+            'it is not read: a seat holding mark verifies the securities again'.format(
+                document.get('schema'), SCHEMA))
     for entry_path, entry in entries(document):
         for evidence in ('name', 'verified'):
             if not entry.get(evidence):
