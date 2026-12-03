@@ -317,6 +317,45 @@ class Answer(object):
     fields = []
 
 
+class DealFields(dict):
+    """A deal's authored block, completed on a READ BY NAME from its own class's declarations.
+
+    `field[key]` falls through to `deal_defaults` for a CONVENTION the author omitted or does not
+    state (`stated`) - null, as a file states a field it does not set, blank, as a front end sends
+    an empty box, or an empty table or container, a credit support list of no rows specifying no
+    amount - and a stated container's to its children's. A
+    placeholder still raises, because completing one silently
+    prices a schema-invalid block - which is what `validate_instrument` refuses by name at booking
+    instead. Everything else is exactly what the author wrote - `get`, `in`, iteration, `len`, the
+    JSON round trip, and therefore `plan_hash` and the factor universe. A default answers a read;
+    it does not enter the program.
+    """
+
+    def __init__(self, params=(), cls=None, declared=None):
+        super(DealFields, self).__init__(params)
+        self.declared = deal_defaults(cls) if cls is not None else declared or {}
+        self.furnished = {}
+        for key, children in getattr(cls, '_child_defaults', {}).items():
+            if isinstance(self.get(key), dict):
+                self[key] = DealFields(self[key], declared=children)
+
+    def __getitem__(self, key):
+        value = super(DealFields, self).__getitem__(key)
+        return self.__missing__(key) if not stated(value) and key in self.declared else value
+
+    def __missing__(self, key):
+        if key not in self.declared:
+            raise KeyError(key)
+        # deep-copied on first read, so a mutable default is this deal's own and never the class's
+        return self.furnished.setdefault(key, copy.deepcopy(self.declared[key]))
+
+    def read(self, key, otherwise=None):
+        """What `key` states, else the convention its type declares, else `otherwise`: an omitted
+        key and one not `stated` alike, on a type declaring the key or none."""
+        return next((value for value in (self.get(key), self.declared.get(key)) if stated(value)),
+                    otherwise)
+
+
 def own(cls_name, fields, role='Fields', title='Terms'):
     """A class's own block, named the way `mapping`'s sections are and titled `Terms` unless the
     declaration states another."""
@@ -500,45 +539,6 @@ def deal_defaults(cls):
         cls._child_defaults = {f.key: {c.key: engine_default(c) for c in f.sub_fields if c.convention}
                                for f in fields if any(c.convention for c in f.sub_fields or ())}
     return cls._convention_defaults
-
-
-class DealFields(dict):
-    """A deal's authored block, completed on a READ BY NAME from its own class's declarations.
-
-    `field[key]` falls through to `deal_defaults` for a CONVENTION the author omitted or does not
-    state (`stated`) - null, as a file states a field it does not set, blank, as a front end sends
-    an empty box, or an empty table or container, a credit support list of no rows specifying no
-    amount - and a stated container's to its children's. A
-    placeholder still raises, because completing one silently
-    prices a schema-invalid block - which is what `validate_instrument` refuses by name at booking
-    instead. Everything else is exactly what the author wrote - `get`, `in`, iteration, `len`, the
-    JSON round trip, and therefore `plan_hash` and the factor universe. A default answers a read;
-    it does not enter the program.
-    """
-
-    def __init__(self, params=(), cls=None, declared=None):
-        super(DealFields, self).__init__(params)
-        self.declared = deal_defaults(cls) if cls is not None else declared or {}
-        self.furnished = {}
-        for key, children in getattr(cls, '_child_defaults', {}).items():
-            if isinstance(self.get(key), dict):
-                self[key] = DealFields(self[key], declared=children)
-
-    def __getitem__(self, key):
-        value = super(DealFields, self).__getitem__(key)
-        return self.__missing__(key) if not stated(value) and key in self.declared else value
-
-    def __missing__(self, key):
-        if key not in self.declared:
-            raise KeyError(key)
-        # deep-copied on first read, so a mutable default is this deal's own and never the class's
-        return self.furnished.setdefault(key, copy.deepcopy(self.declared[key]))
-
-    def read(self, key, otherwise=None):
-        """What `key` states, else the convention its type declares, else `otherwise`: an omitted
-        key and one not `stated` alike, on a type declaring the key or none."""
-        return next((value for value in (self.get(key), self.declared.get(key)) if stated(value)),
-                    otherwise)
 
 
 def value_message(field, value):
