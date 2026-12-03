@@ -208,8 +208,9 @@ def fx_leg(object_type, reference, **extra):
         'Underlying_Currency': 'EUR', 'Discount_Rate': 'USD', 'FX_Volatility': 'EUR.USD',
         'Buy_Sell': 'Buy', 'Option_Type': 'Call', 'Strike_Price': 1.25,
         'Underlying_Amount': 1000.0}, **extra)
+    delivery = schema.declared_fields(getattr(instruments, object_type)).get('Delivery_Date')
     return dict({'Delivery_Date': block['Expiry_Date']}, **block) if 'Expiry_Date' in block and (
-        'Delivery_Date' in schema.required_fields(getattr(instruments, object_type))) else block
+        delivery and schema.required(delivery)) else block
 
 
 #: The ten types gate 2 prices both ways, each AUTHORED IN FULL: `stripped` takes the conventions

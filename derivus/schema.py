@@ -369,11 +369,6 @@ def required(field):
     return field.default is UNSET
 
 
-def required_fields(cls):
-    """Every field a class declares that a block must state, inherited declarations included."""
-    return [key for key, f in declared_fields(cls).items() if required(f)]
-
-
 def declared_settlements(cls):
     """`[(key, column, cash)]` - every date `cls` declares it settles on: a field's `key`, or a
     table's with the `column` its rows carry the date in, and each `Cash` paid that day. Read off
