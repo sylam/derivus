@@ -211,13 +211,15 @@ export function App() {
     return () => { live = false; };
   }, [grantsAt]);
 
-  // describe whenever the document moves
+  // describe whenever the document moves, for a seat the queue admits to a what-if as it admits a
+  // describe: a held seat's ask is refused and files a denial
+  const describable = runHeld(state) === null;
   useEffect(() => {
-    if (!state.doc) return;
+    if (!state.doc || !describable) return;
     postDescribe(state.doc)
       .then((describe) => dispatch({ type: 'DESCRIBED', describe }))
       .catch(() => undefined);
-  }, [state.doc]);
+  }, [state.doc, describable]);
 
   // tab mirrored to the hash - back/forward for free, no router (the static mount has no SPA
   // fallback, so a path-routed deep link would 404 on reload)

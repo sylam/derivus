@@ -662,6 +662,20 @@ check('a run the queue admits waits in its button\'s place while the seat\'s gra
        state.runHeld(seated(null, 'sales-1', { record: { spine: null } })),
        state.runHeld(seated(null), null), state.runHeld(mays(HELD_RUN), null)],
       [WAIT, WAIT, HOLD, null, null, WAIT, null]);
+// the client's own asks the queue admits as a what-if, each in the effect that sends it: asked only
+// behind a flag the effect's guard reads off `runHeld`
+const APP = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const admitted = [...APP.matchAll(/const (\w+) = [^;]*runHeld\(state\) === null;/g)]
+  .map((hit) => hit[1]);
+const unasked = (ask) => {
+  const effect = APP.split('useEffect(').find((block) => block.includes(`${ask}(`)) ?? '';
+  return admitted.some((flag) => new RegExp(`if \\([^)]*!${flag}\\b`).test(effect));
+};
+check('the risk read and the describe the client sends of its own accord wait for the seat\'s '
+      + 'grants and are never sent for a seat the queue holds from a what-if',
+      "the describe sent on the document's every move whatever the seat, which a seat holding no "
+      + 'validate meets as a refusal on its first load and files a denial for',
+      ['getBookRisk', 'postDescribe'].map(unasked), [true, true]);
 const PNL = { pnl_to_now: { HARBOURLINE: HOLD }, pnl_explain: { HARBOURLINE: SAID.book } };
 check("a P&L read that is a run is held by the service's verdict on that run - explained, whatever "
       + 'its window, or to now - and a window between two marked days read plain by none',

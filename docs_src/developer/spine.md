@@ -342,6 +342,9 @@ service's verdict on the act it performs (`may`, read by `heldBack` in `web/src/
 node, computing none of its own: a node the answer does not name is offered, the act judged when
 it is sent. An
 acceptance files a quote and its fill, so its control is held where either is (`acceptHeld`).
+What the client asks of its own accord that the queue admits as a what-if, the risk read and the
+describe of the document on screen, waits on the seat's grants and is never sent for a seat held
+from one (`runHeld`), whose ask would be refused and file a denial.
 `may` answers the verdict itself, act -> node -> null or the sentence the act is refused with
 there before its denial's LSN (`spine.may`): the writer's (`SpineLog.denied`) for each act the
 map has a seat's verb do, the queue's (`spine.admission`) for each run it admits (`RUNS`), at
