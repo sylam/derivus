@@ -956,18 +956,19 @@ def _scaled_value(field, value, factor):
     number = isinstance(value, numbers.Real) and not isinstance(value, bool)
     if field.sized and number:
         return value * (abs(factor) if field.sized == 'magnitude' else factor), 1
-    if field.sub_fields and isinstance(value, dict):
-        declared = {sub.key: sub for sub in field.sub_fields}
+    if schema.holds(field) and isinstance(value, dict):
+        declared = {sub.key: sub for sub in field.parts}
         moved = {key: _scaled_value(declared[key], item, factor) if key in declared else (item, 0)
                  for key, item in value.items()}
         return ({key: item for key, (item, _) in moved.items()},
                 sum(count for _, count in moved.values()))
-    columns = [column for column in field.row.fields if column.sized] if field.row else []
+    columns = [column for column in field.parts if column.sized] if (
+        field.type in schema.BLANK_TABLE and field.parts) else []
     token = next(iter(value)) if isinstance(value, dict) and len(value) == 1 else None
     rows = value[token] if token and token.startswith('.') else value
     if not columns or not isinstance(rows, list):
         return value, 0
-    positions = [field.row.fields.index(column) for column in columns]
+    positions = [field.parts.index(column) for column in columns]
     count, scaled = 0, []
     for row in rows:
         row = dict(row) if isinstance(row, dict) else list(row) if isinstance(row, list) else row
@@ -983,8 +984,7 @@ def _scaled_value(field, value, factor):
 
 def _sizes(field):
     """Whether `field` declares an amount anywhere in it - itself, a sub-field, a column."""
-    return bool(field.sized) or any(_sizes(part) for part in list(field.sub_fields or ()) + (
-        field.row.fields if field.row else []))
+    return bool(field.sized) or any(_sizes(part) for part in schema.parts_of(field))
 
 
 def scaled(node, quantity):
@@ -2325,7 +2325,7 @@ class SettlementRow(Answer):
         F('agreement', 'Text', default=REQUIRED,
           description="The agreement the row is due under, which its settlement names, blank where "
                       'the record declares none'),
-        F('held', 'Container', convention=True, sub_fields=Hold,
+        F('held', 'Container', convention=True, parts=Hold,
           description='On a row listed as held, the hold on its agreement that keeps it out of the '
                       'file')]
 
@@ -2473,10 +2473,10 @@ class Explain(Answer):
                       'first-order reading leaves unexplained'),
         F('reserves', 'Float', default=REQUIRED,
           description='Reserves, which the explain does not work out and shows blank'),
-        F('factors', 'Table', sub_fields=FactorMove,
+        F('factors', 'Table', parts=FactorMove,
           description='Each risk factor that moved and that the held positions are sensitive to, '
                       'largest part first'),
-        F('unknown', 'Table', sub_fields=Unknown,
+        F('unknown', 'Table', parts=Unknown,
           description='Each number of the explain nobody can know'),
         F('note', 'Text', default=REQUIRED,
           description="Why some quote blocks were read on their factors rather than their quotes, "
@@ -3291,7 +3291,7 @@ class CollateralCall(Answer):
         F('minimum_transfer', 'Float', default=REQUIRED,
           description='The minimum transfer the terms state for the side the call falls on, as '
                       'they state it'),
-        F('unknown', 'Table', sub_fields=Unknown,
+        F('unknown', 'Table', parts=Unknown,
           description='What the call cannot know - a mark, a spot, the currency - beside which '
                       'the worked figures read blank')]
 

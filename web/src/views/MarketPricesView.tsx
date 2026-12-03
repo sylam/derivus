@@ -5,39 +5,19 @@ import { Gated, Term } from '../components/Desk';
 import { DescriptorPanel, EditableScalar } from '../components/FieldView';
 import { Navigator } from '../components/Navigator';
 import { Whose } from '../components/Whose';
-import { factorFamily } from '../desk';
+import { factorFamily, quoteColumn, quoteColumns } from '../desk';
 import {
   blockHint, heldBack, marketOf, runHeld, useApp, useQueued, written,
 } from '../state';
 import { isObject } from '../tokens';
-import type { Descriptor, Schema, Section } from '../types';
-
-/** A quote row's columns: a table declares them by name, a container by its sub-fields - the two
- * `Points` families declare the same row both ways. A container sub-field is the INSTRUMENT the
- * quote is a price for, structure rather than a column, and the row's `Descriptor` names it. */
-const columnsOf = (declared: Descriptor) =>
-  declared.col_names ?? Object.entries(declared.sub_fields ?? {})
-    .filter(([, sub]) => sub.widget !== 'Container').map(([key]) => key);
-
-/** One quote column's descriptor: a container declares its sub-field outright, and a table
- * publishes a rendering type per column, which names the same scalar form. */
-function columnDescriptor(declared: Descriptor, column: string): Descriptor {
-  const sub = declared.sub_fields?.[column];
-  if (sub) return sub;
-  const kind = (declared.sub_types?.[columnsOf(declared).indexOf(column)] ?? {}) as
-    { type?: string };
-  return {
-    widget: kind.type === 'date' ? 'DatePicker' : kind.type === 'numeric' ? 'Float' : 'Text',
-    description: column, value: null,
-  };
-}
+import type { Schema, Section } from '../types';
 
 /** The block's own quote ladder: the declared field whose ROW declares every value column. That
  * predicate is the engine's own (`quote_containers`), read off the store the service publishes
  * rather than spelled as a table name here. */
 function quoteField(fields: Section | undefined, values: string[]) {
   return Object.entries(fields ?? {}).find(([, declared]) =>
-    values.every((name) => columnsOf(declared).includes(name)));
+    values.every((name) => quoteColumns(declared).includes(name)));
 }
 
 /** One `Market Prices` block: the quote ladder under its declared columns with the VALUE columns
@@ -56,7 +36,7 @@ function MarketPriceBlock({ schema, name, block, live }: {
   const quotes = quoteField(fields, schema.MarketPrices.values);
   const ladder = quotes && instrument[quotes[0]];
   const rows = Array.isArray(ladder) ? ladder as Record<string, unknown>[] : [];
-  const columns = quotes ? columnsOf(quotes[1]) : [];
+  const columns = quotes ? quoteColumns(quotes[1]) : [];
   const editable = new Set(live ? schema.MarketPrices.values : []);
 
   async function save(row: number, column: string, wire: unknown) {
@@ -85,7 +65,7 @@ function MarketPriceBlock({ schema, name, block, live }: {
           cell={(r, c) => (editable.has(columns[c]) ? (
             <EditableScalar
               key={`${r}.${columns[c]}`} name={columns[c]}
-              descriptor={columnDescriptor(quotes![1], columns[c])}
+              descriptor={quoteColumn(quotes![1], columns[c])}
               value={rows[r][columns[c]]}
               onAmend={(column, wire) => save(r, column, wire)} />
           ) : undefined)} />

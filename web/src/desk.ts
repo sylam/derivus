@@ -424,6 +424,25 @@ export function tableReading(name: string, columns: unknown[], dated: boolean, d
 
 /** The family a factor name opens with - `FxRate`, `InterestRate`, `FXVol`. What a desk groups by
  * when it reads a gradient, and it is the name's own first segment, not a list kept here. */
+/** A quote table's columns, by the names a row states them under, less the instrument a row holds
+ * as an object of its own, structure rather than a column, which the row's `Descriptor` names. */
+export const quoteColumns = (declared: Descriptor) =>
+  (declared.col_names ?? []).filter((_, at) => declared.obj?.[at] !== 'Container');
+
+/** One quote column's descriptor, off the rendering type the table publishes for it: a menu its
+ * choices, a number, a day or text. */
+export function quoteColumn(declared: Descriptor, column: string): Descriptor {
+  const kind = (declared.sub_types?.[(declared.col_names ?? []).indexOf(column)] ?? {}) as
+    { type?: string; source?: string[] };
+  if (kind.type === 'dropdown') {
+    return { widget: 'Dropdown', description: column, value: null, values: kind.source };
+  }
+  return {
+    widget: kind.type === 'date' ? 'DatePicker' : kind.type === 'numeric' ? 'Float' : 'Text',
+    description: column, value: null,
+  };
+}
+
 export function factorFamily(factor: string): string {
   const stop = factor.indexOf('.');
   return stop === -1 ? factor : factor.slice(0, stop);

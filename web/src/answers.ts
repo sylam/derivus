@@ -32,14 +32,7 @@ export type ActivityRow = {
   /** The legal entity a declaration of an entity or an agreement is about, blank on every other event */
   entity: string | null;
   /** On a restrike, each field the terms moved, blank on any other event */
-  changed: {
-    /** The field of the terms */
-    field: string | null;
-    /** What the field stated before the restrike, as the book file writes it */
-    was: string | null;
-    /** What the field states after it, as the book file writes it */
-    became: string | null;
-  }[] | null;
+  changed: Moved[] | null;
 };
 
 export type Agreement = {
@@ -426,16 +419,27 @@ export type Increment = {
   limits?: CreditLimit[] | null;
 };
 
+export type MarkedDay = {
+  /** The day of the close marked */
+  day: string | null;
+  /** The record's position the book was read at for that day's marks */
+  lsn: number | null;
+};
+
 export type MarkedDays = {
   /** The market the desk designates for the P&L, whose closes the marks value the book on */
   market: string | null;
   /** Every marked day, oldest first */
-  days?: {
-    /** The day of the close marked */
-    day: string | null;
-    /** The record's position the book was read at for that day's marks */
-    lsn: number | null;
-  }[] | null;
+  days?: MarkedDay[] | null;
+};
+
+export type Moved = {
+  /** The field of the terms */
+  field: string | null;
+  /** What the field stated before the restrike, as the book file writes it */
+  was: string | null;
+  /** What the field states after it, as the book file writes it */
+  became: string | null;
 };
 
 export type Movement = {

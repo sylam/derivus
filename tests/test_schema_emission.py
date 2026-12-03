@@ -106,7 +106,7 @@ def every_field(group):
     """A group's fields including nested container children and table columns."""
     def walk(f):
         yield f
-        for child in (f.sub_fields or []):
+        for child in schema.parts_of(f) if f.type == 'Container' else ():
             yield from walk(child)
     for top in group.fields:
         yield from walk(top)
@@ -457,14 +457,15 @@ def test_a_field_naming_a_price_factor_publishes_the_types_it_names():
     """
     def walk(f, d):
         yield f, d
-        for child in f.sub_fields or []:
+        for child in schema.parts_of(f) if f.type == 'Container' else ():
             yield from walk(child, d['sub_fields'][child.key])
 
     sections = INSTRUMENT['sections']
     pairs = [pair for groups in declared_classes().values() for group in groups
              for top in group.fields for pair in walk(top, sections[group.name][top.key])]
     for f, d in pairs:
-        columns = {c.name: list(c.factors) for c in (f.row.fields if f.row else ()) if c.factors}
+        columns = {c.name: list(c.factors) for c in (f.parts if f.type in schema.BLANK_TABLE and f.parts
+                                                      else ()) if c.factors}
         assert d.get('factors') == (columns or list(f.factors) or None), f.key
     named = {name for _, d in pairs for found in [d.get('factors') or []]
              for names in (found.values() if isinstance(found, dict) else [found])
@@ -616,9 +617,9 @@ def test_a_credit_support_table_declares_its_columns_in_the_order_a_row_travels(
               for f in every_field(group) if f.type == 'CreditSupportList']
     assert len(tables) == 5
     for f in tables:
-        assert [(column.name == 'Credit Rating', column.type) for column in f.row.fields] == [
+        assert [(column.name == 'Credit Rating', column.type) for column in f.parts] == [
             (True, 'Integer'), (False, 'Float')], f.name
-        assert f.descriptor()['col_names'] == [column.name for column in f.row.fields], f.name
+        assert f.descriptor()['col_names'] == [column.name for column in f.parts], f.name
 
 
 def test_the_factor_types_are_the_riskfactor_classes():
@@ -1248,8 +1249,8 @@ def answer_keys(fields, path):
     key naming another answer is that answer's to judge."""
     for f in fields:
         yield path + '.' + f.key, f
-        if not isinstance(f.sub_fields, type):
-            yield from answer_keys(f.sub_fields or (), path + '.' + f.key)
+        if not isinstance(f.parts, type):
+            yield from answer_keys(f.parts or (), path + '.' + f.key)
 
 
 #: Words a sentence a reader is shown never uses: a programmer's, or a name off the wire.
@@ -1284,9 +1285,9 @@ def test_every_answer_is_the_emitted_view_and_says_each_key_in_one_sentence():
     held, holding = set(), [answers[name] for name in gated]
     while holding:
         for _, f in answer_keys(holding.pop().fields, ''):
-            if isinstance(f.sub_fields, type) and f.sub_fields not in held:
-                held.add(f.sub_fields)
-                holding.append(f.sub_fields)
+            if isinstance(f.parts, type) and f.parts not in held:
+                held.add(f.parts)
+                holding.append(f.parts)
     assert sorted(name for name, cls in answers.items()
                   if name not in gated and cls not in held) == []
     wrong = sorted(path for name, cls in answers.items()

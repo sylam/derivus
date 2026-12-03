@@ -11,7 +11,7 @@ import {
   type CurveEdit, type CurveForm, type Editing,
 } from '../curves';
 import {
-  SURVIVAL, creditCounterparties, entityText, factorFamily, offBook,
+  SURVIVAL, creditCounterparties, entityText, factorFamily, offBook, quoteColumn, quoteColumns,
 } from '../desk';
 import { blockHint, heldBack, marketOf, useApp, useRead, written } from '../state';
 import { curveOf } from '../tokens';
@@ -108,7 +108,9 @@ function CurveCard({ schema, title, block, seeded, fields, panel, declared, fact
   const near = nearPair(form, typeScheme);
   const solved = block && solvedFactor(factors, block.curve);
   const knots = solved && Object.values(solved[1]).map(curveOf).find(Boolean)?.data.length;
-  const row = declared.Points?.sub_fields ?? {};
+  const points = declared.Points;
+  const row: Record<string, Descriptor> = points ? Object.fromEntries(
+    quoteColumns(points).map((column) => [column, quoteColumn(points, column)])) : {};
   return (
     <>
       {block && <div className="pager"><Whose path={['Market Prices', title]} /></div>}

@@ -683,13 +683,13 @@ class ConstructMarkdown(object):
             anchor = '{}.{}'.format(path, f.key)
             carried = ('always shown' if f.default is schema.REQUIRED
                        else 'shown only where it applies')
-            held = f.sub_fields.__name__ if isinstance(f.sub_fields, type) else None
+            held = f.parts.__name__ if isinstance(f.parts, type) else None
             shape = ', each as [`{0}`](#{0}) declares it'.format(held) if held else ''
             kind = self.ANSWER_TYPES[f.type]
             lines.append(f'{indent}- <a id="{anchor}"></a>**`{f.key}`** - '
                          f'{f.description.rstrip(".")}. *{kind}, {carried}{shape}.*')
-            if f.sub_fields and not held:
-                lines.extend(self._answer_lines(f.sub_fields, anchor, indent + '    '))
+            if f.parts and not held:
+                lines.extend(self._answer_lines(f.parts, anchor, indent + '    '))
         return lines
 
     def generate_answers(self):

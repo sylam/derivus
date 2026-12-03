@@ -158,8 +158,10 @@ def declared_amounts(field, path=()):
     path = path + (field.key,)
     if field.sized:
         return {path}
-    return set().union(set(), *(declared_amounts(sub, path) for sub in field.sub_fields or ()),
-                       *({path + (column.key,)} for column in (field.row.fields if field.row else ())
+    return set().union(set(), *(declared_amounts(sub, path) for sub in (
+        field.parts if schema.holds(field) else ())),
+                       *({path + (column.key,)} for column in (
+                           field.parts if field.type in schema.BLANK_TABLE and field.parts else ())
                          if column.sized))
 
 
@@ -169,12 +171,13 @@ def stated_amounts(field, value, path=()):
     if field.sized:
         return {path} if isinstance(value, (int, float)) and value else set()
     stated = set().union(set(), *(stated_amounts(sub, value[sub.key], path)
-                                  for sub in field.sub_fields or ()
+                                  for sub in (field.parts if schema.holds(field) else ())
                                   if isinstance(value, dict) and sub.key in value))
     rows = value
     if isinstance(value, dict) and len(value) == 1 and next(iter(value)).startswith('.'):
         rows = next(iter(value.values()))
-    for position, column in enumerate(field.row.fields if field.row and isinstance(rows, list)
+    for position, column in enumerate(field.parts if field.type in schema.BLANK_TABLE and field.parts
+                                      and isinstance(rows, list)
                                       else ()):
         cells = [row.get(column.key) if isinstance(row, dict) else
                  row[position] if isinstance(row, list) and position < len(row) else None
@@ -295,7 +298,7 @@ def test_every_type_a_position_is_held_in_declares_its_sizes_beside_its_trial():
     """
     def parts(field):
         yield field
-        for part in list(field.sub_fields or ()) + (field.row.fields if field.row else []):
+        for part in schema.parts_of(field):
             yield from parts(part)
 
     types = set(schema.mapping['Instrument']['types']) - {'NettingCollateralSet'}

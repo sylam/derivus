@@ -11,7 +11,7 @@
 # warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 ########################################################################
 
-"""The field vocabulary (`F`, `Row`, `Group`), the completion and the judges of a block against its
+"""The field vocabulary (`F`, `Group`), the completion and the judges of a block against its
 declarations, the emitters building every store of `mapping` off the classes, and the verbs reading
 and editing a wire-form job. `mapping` is assembled at the bottom, because the declaring modules
 import `F` from here.
@@ -71,12 +71,13 @@ WIDGET_FORMAT = {
     'Basis': {'type': 'numeric', 'numericFormat': {'pattern': '0,0.00'}},
     'Percent': {'type': 'numeric', 'numericFormat': {'pattern': '0.00 %'}},
     'Integer': {'type': 'numeric', 'numericFormat': {'pattern': '0.'}},
-    'Text': {}, 'Period': {}, 'Table': {},
+    'Text': {}, 'Period': {}, 'Table': {}, 'Container': {},
 }
 
 #: The `obj` token `mapping` uses per type, for a table declaring its columns positionally.
 OBJ_TOKEN = {'Date': 'DatePicker', 'Float': 'Float', 'Integer': 'Integer', 'Text': 'Text',
-              'Percent': 'Percent', 'Basis': 'Basis', 'Period': 'Period', 'Table': 'ResetArray'}
+              'Percent': 'Percent', 'Basis': 'Basis', 'Period': 'Period', 'Table': 'ResetArray',
+              'Container': 'Container'}
 
 #: A blank table by its type: a plain `Table`, or the `utils` container it is carried as. `'null'`
 #: is what a widget writes for an empty table, so it is the declared blank of every table on a deal.
@@ -153,25 +154,13 @@ class Exposure(namedtuple('Exposure', 'amount currency underlying price start lo
 KNOWN_CASH = Exposure(None)
 
 
-class Row(object):
-    """The ordered fields of one table row - each column a full `F`."""
-    __slots__ = ('fields',)
-
-    def __init__(self, fields):
-        self.fields = list(fields)
-
-    def read(self, row):
-        """`row` as `{column: cell}`, stated either by its columns' names or as its cells in their
-        declared order."""
-        return row if isinstance(row, dict) else dict(zip([f.key for f in self.fields], row))
-
-
 class F(object):
     """One declared key, filed under its `name`, the key an author writes.
 
     `type` says what the value IS - Text, Float, Integer, Date, one of `TOKENS`, a Table, a
     Container or a shape (Curve/Surface/Space) - and the widget and `obj` token derive from it; a
-    menu, `Yes`/`No` among them, is a Text with `values`, and a table declares its columns (`Row`).
+    menu, `Yes`/`No` among them, is a Text with `values`; `parts` are a table's columns in the order
+    a row travels or a container's children, or name the answer declaring them.
     `convention` says the default is what omission MEANS, read by name (`DealFields`); unflagged a
     default is a PLACEHOLDER a panel shows, refused where a block leaves it out (`missing`); a
     container's is what its children offer (`offered`).
@@ -191,20 +180,20 @@ class F(object):
               'Container': 'Container', 'Curve': 'Curve', 'Surface': 'Surface', 'Space': 'Surface',
               'Bool': 'Bool'}
 
-    __slots__ = ('name', 'type', 'default', 'description', 'values', 'row', 'sub_fields', 'bind',
+    __slots__ = ('name', 'type', 'default', 'description', 'values', 'parts', 'bind',
                  'convention', 'sized', 'side', 'settles', 'factors')
 
-    def __init__(self, name, type, default=None, description=None, values=None, row=None,
-                 sub_fields=None, bind=None, convention=False, sized=False, side=False, settles=(),
-                 factors=()):
+    def __init__(self, name, type, default=None, description=None, values=None, parts=None,
+                 bind=None, convention=False, sized=False, side=False, settles=(), factors=()):
         self.name = name
         self.type = type
-        self.default = default if default is REQUIRED else offered(children(sub_fields)) if (
-            sub_fields is not None) else BLANK.get(type) if default is None else default
+        self.parts = tuple(parts) if isinstance(parts, (list, tuple)) else parts
+        # a container's default, and an answer's rows', is what the keys it holds offer
+        self.default = default if default is REQUIRED else offered(parts_of(self)) if (
+            parts is not None and (type == 'Container' or self.parts is parts)) else (
+            BLANK.get(type) if default is None else default)
         self.description = description if description is not None else name.replace('_', ' ')
         self.values = values
-        self.row = row
-        self.sub_fields = sub_fields
         self.bind = bind
         # the declared default is what omission MEANS, rather than what a blank panel shows
         self.convention = convention
@@ -221,11 +210,9 @@ class F(object):
         return self.name
 
     def descriptor(self):
-        """This field as a `mapping[...]['fields']` entry.
-
-        `obj`, `col_names` and `sub_types` are derived from the type and the row rather than stored,
-        which keeps the parallel lists from drifting apart.
-        """
+        """This field as a `mapping[...]['fields']` entry: a table's columns as its `obj`,
+        `col_names` and `sub_types`, a container's children as its `sub_fields`, or the `answer`
+        naming the keys it holds."""
         widget = 'Dropdown' if self.values is not None else self.WIDGET[self.type]
         # a required field has no default to offer - it is blank until the author supplies it
         d = {'widget': widget, 'description': self.description,
@@ -248,21 +235,21 @@ class F(object):
             d['bind'] = self.bind
         if self.type in TOKENS:
             d['obj'] = self.type
-        if self.row is not None:
+        if isinstance(self.parts, type):
+            d['answer'] = self.parts.__name__
+        elif self.parts is not None and self.type == 'Container':
+            d['sub_fields'] = descriptors(self.parts)
+        elif self.parts is not None:
             if self.type == 'Table':
-                d['obj'] = [OBJ_TOKEN[f.type] for f in self.row.fields]
-            d['col_names'] = [f.name for f in self.row.fields]
+                d['obj'] = [OBJ_TOKEN[f.type] for f in self.parts]
+            d['col_names'] = [f.name for f in self.parts]
             d['sub_types'] = [{'type': 'dropdown', 'source': f.values} if f.values is not None
-                              else dict(WIDGET_FORMAT[f.type]) for f in self.row.fields]
-            if any(f.settles for f in self.row.fields):
+                              else dict(WIDGET_FORMAT[f.type]) for f in self.parts]
+            if any(f.settles for f in self.parts):
                 d['settles'] = {f.name: [cash._asdict() for cash in f.settles]
-                                for f in self.row.fields if f.settles}
-            if any(f.factors for f in self.row.fields):
-                d['factors'] = {f.name: list(f.factors) for f in self.row.fields if f.factors}
-        if isinstance(self.sub_fields, type):
-            d['answer'] = self.sub_fields.__name__
-        elif self.sub_fields is not None:
-            d['sub_fields'] = descriptors(self.sub_fields)
+                                for f in self.parts if f.settles}
+            if any(f.factors for f in self.parts):
+                d['factors'] = {f.name: list(f.factors) for f in self.parts if f.factors}
         return d
 
 
@@ -285,15 +272,27 @@ class Answer(object):
     """What the service answers a reader - a screen's table, a row of it, a verdict - declared as a
     subclass whose `fields` name each key one answer carries, REQUIRED where every answer of its
     kind carries the key and a null convention where one carries it only where it applies. A key
-    holding rows or an object of its own declares their keys as `sub_fields`, or names the answer
-    declaring them, which `/schema` publishes as its `answer`; one keyed by data (a currency, an
-    act) declares none, and its sentence says what keys it."""
+    holding an object of its own declares its keys as its `parts`, and one holding another answer's
+    rows or object names that answer, which `/schema` publishes as its `answer`; one keyed by data
+    (a currency, an act) declares none, and its sentence says what keys it."""
     fields = []
 
 
-def children(held):
-    """The fields a field's `sub_fields` hold: its own list, or the keys of the answer it names."""
-    return held.fields if isinstance(held, type) else held
+def parts_of(field):
+    """The fields `field` holds: a container's children, a table's columns, or the keys of the
+    answer it names; none where it holds none."""
+    return field.parts.fields if isinstance(field.parts, type) else field.parts or ()
+
+
+def holds(field):
+    """Whether `field` is a container declaring its children, which completion reaches into."""
+    return field.type == 'Container' and field.parts is not None
+
+
+def read_row(columns, row):
+    """A table's `row` as `{column: cell}`, stated either by its `columns`' names or as its cells in
+    their declared order."""
+    return row if isinstance(row, dict) else dict(zip([f.key for f in columns], row))
 
 
 class DealFields(dict):
@@ -355,7 +354,7 @@ def declared_factors(cls):
             key = path + (f.key,)
             if f.factors:
                 found[key if path else f.key] = list(f.factors)
-            walk(list(f.sub_fields or []) + (f.row.fields if f.row is not None else []), key)
+            walk(parts_of(f), key)
     walk(declared_fields(cls).values(), ())
     return found
 
@@ -382,8 +381,8 @@ def declared_settlements(cls):
     lists - a binary's own settlement date in place of the expiry its option base declares."""
     for group in reversed(getattr(cls, 'fields', []) or []):
         found = [(f.key, None, cash) for f in group.fields for cash in f.settles] + [
-            (f.key, position, cash) for f in group.fields if f.row is not None
-            for position, column in enumerate(f.row.fields) for cash in column.settles]
+            (f.key, position, cash) for f in group.fields if f.type in BLANK_TABLE
+            for position, column in enumerate(parts_of(f)) for cash in column.settles]
         if found:
             return found
     return []
@@ -461,12 +460,12 @@ def declared_block(fields, block, nested=True):
     it states, or a convention one it omits, is completed by its own children in turn, so a reader
     indexes any key a stated block offers at any depth, and any other left unstated stays absent."""
     merged = {key: copy.deepcopy(default) for key, default in offered(
-        [f for f in fields if not nested or f.sub_fields is None]).items()}
+        [f for f in fields if not (nested and holds(f))]).items()}
     merged.update(block)
     for f in fields if nested else ():
         stated = block.get(f.key, {} if f.convention else None)
-        if f.sub_fields is not None and isinstance(stated, dict):
-            merged[f.key] = declared_block(f.sub_fields, stated)
+        if holds(f) and isinstance(stated, dict):
+            merged[f.key] = declared_block(f.parts, stated)
     return merged
 
 
@@ -474,8 +473,8 @@ def engine_default(field):
     """One declared default in the form the engine reads, converted as the loader converts the
     field's wire form - a blank table, a period, a rate, a credit support list - a container's its
     children's; a blank Text or Date stays blank."""
-    if field.sub_fields is not None:
-        return {child.key: engine_default(child) for child in field.sub_fields
+    if holds(field):
+        return {child.key: engine_default(child) for child in field.parts
                 if child.key in field.default}
     if field.type == 'CreditSupportList':
         return utils.CreditSupportList(field.default['.CreditSupportList'])
@@ -497,8 +496,8 @@ def deal_defaults(cls):
     if '_convention_defaults' not in cls.__dict__:
         fields = [f for group in getattr(cls, 'fields', []) or [] for f in group.fields]
         cls._convention_defaults = {f.key: engine_default(f) for f in fields if f.convention}
-        cls._child_defaults = {f.key: {c.key: engine_default(c) for c in f.sub_fields if c.convention}
-                               for f in fields if any(c.convention for c in f.sub_fields or ())}
+        cls._child_defaults = {f.key: {c.key: engine_default(c) for c in f.parts if c.convention}
+                               for f in fields if holds(f) and any(c.convention for c in f.parts)}
     return cls._convention_defaults
 
 
@@ -579,13 +578,13 @@ def stated_messages(owner, fields, block, known=()):
         for key in sorted(set(block).difference(declared, known))]
     for key in sorted(set(block).intersection(declared)):
         field, value = declared[key], block[key]
-        if field.sub_fields and isinstance(value, dict):
-            messages += stated_messages(key, field.sub_fields, value)
-        elif field.row is not None and isinstance(value, list):
+        if holds(field) and isinstance(value, dict):
+            messages += stated_messages(key, field.parts, value)
+        elif field.type in BLANK_TABLE and field.parts and isinstance(value, list):
             # a positional row (a list of cells) is its columns in order, not a block
             logging.debug('%s: %d row(s) judged by their columns', key, len(value))
             messages += [message for row in value if isinstance(row, dict)
-                         for message in stated_messages(key, field.row.fields, row)]
+                         for message in stated_messages(key, field.parts, row)]
         elif not stated(value) and field.values is not None:
             messages.append('{} is blank, not one of {}'.format(key, ', '.join(field.values)))
         else:
@@ -881,8 +880,7 @@ def quote_table(family, block, market_price, key='Points'):
                 market_price or 'A Market Prices block', key,
                 found if len(found) < 48 else found[:45] + '...'))
     table = declared_fields(family)[key]
-    return [declared_block(table.row.fields if table.row is not None else table.sub_fields, row)
-            for row in rows]
+    return [declared_block(table.parts, row) for row in rows]
 
 
 def quote_rows(instrument):
@@ -1199,10 +1197,8 @@ from . import bootstrappers, calculation, instruments, riskfactors, stochasticpr
 # structures is last: its legs name Instrument types, meaningful only beside an emitted store
 from . import structures  # noqa: E402
 
-#: Each table a market-price family declares, by its key, and its row's fields: a table's columns
-#: or a container's children, as the `Points` families declare one row two ways.
-_quote_tables = [(f.key, f.row.fields if f.row is not None else f.sub_fields or [])
-                 for cls in bootstrappers.FAMILIES for f in cls.fields]
+#: Each table a market-price family declares, by its key, and its columns.
+_quote_tables = [(f.key, parts_of(f)) for cls in bootstrappers.FAMILIES for f in cls.fields]
 #: The tables whose rows travel the value plane: those whose row DECLARES every
 #: `MARKET_QUOTE_VALUES` key, whatever the table is called, so a family carrying only a mid stays
 #: plan-side and one growing the block joins by declaring it (`partition_market_price` reads it).

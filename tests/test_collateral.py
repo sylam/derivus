@@ -117,7 +117,7 @@ def test_a_call_clears_its_minimum_strictly_on_the_side_it_falls():
 
     declared = declared_fields(NettingCollateralSet).values()
     names = [field.key for field in declared] + [
-        part.key for field in declared for part in field.sub_fields or ()]
+        part.key for field in declared if field.type == 'Container' for part in field.parts or ()]
     assert not [name for name in names if 'round' in name.lower()],         'a rounding the terms declare is one the call must read'
     said = deal.call(144_000.123, {}, FX)
     assert said['call'] == said['required'] != round(said['call'], 2)

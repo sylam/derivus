@@ -37,7 +37,7 @@ from .instruments import (Deal, barrier_monitoring_rows, get_fxrate_factor, get_
 from .pricing import SensitivitiesEstimator, fixed_payments
 from . import utils, instruments, pricing, riskfactors
 from . import schema
-from .schema import (F, REQUIRED, Row, declared_block, declared_defaults, declared_settlements,
+from .schema import (F, REQUIRED, declared_block, declared_defaults, declared_settlements,
                      index_named, settlement_days)
 from .utils import (CASHFLOW_INDEX_FixedAmt, CASHFLOW_INDEX_FixedRate, CASHFLOW_INDEX_Nominal,
                     CASHFLOW_INDEX_Pay_Day, CASHFLOW_INDEX_Year_Frac, RESET_INDEX_Reset_Day,
@@ -1126,7 +1126,7 @@ class CreditMonteCarlo(Calculation):
                       'segment\'s intermediates and redrawing its shocks in backward() instead of '
                       'taping them'),
         F('Credit_Valuation_Adjustment', 'Container',
-          sub_fields=[
+          parts=[
               F('Calculate', 'Text', default='No', values=['Yes', 'No']),
               F('Counterparty', 'Text', default=''),
               F('Bank', 'Text', default=''),
@@ -1140,7 +1140,7 @@ class CreditMonteCarlo(Calculation):
                 description='Tenors in years to add to the survival curve so CDS rates can be '
                             'interpolated off it')]),
         F('Funding_Valuation_Adjustment', 'Container',
-          sub_fields=[
+          parts=[
               F('Calculate', 'Text', default='No', values=['Yes', 'No']),
               F('Counterparty', 'Text', default=''),
               F('Bank', 'Text', default=''),
@@ -1153,12 +1153,12 @@ class CreditMonteCarlo(Calculation):
               F('Stochastic_Funding', 'Text', default='No', values=['Yes', 'No']),
               F('Gradient', 'Text', default='No', values=['Yes', 'No'])]),
         F('Collateral_Valuation_Adjustment', 'Container',
-          sub_fields=[
+          parts=[
               F('Calculate', 'Text', default='No', values=['Yes', 'No']),
               F('Gradient', 'Text', default='No', values=['Yes', 'No'])]),
         F('Initial_Margin', 'Container',
           description='The LCH-style initial margin add-on',
-          sub_fields=[
+          parts=[
               F('Calculate', 'Text', default='No', values=['Yes', 'No']),
               F('Liquidity_Weights', 'Text', default='',
                 description='Path to the liquidity-weight csv, indexed by tenor bucket'),
@@ -3219,7 +3219,7 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                       'forward-filled on'),
         F('Hedging_Problem', 'Container',
           description='The hedging problem itself - tradables, liabilities, objective, solver',
-          sub_fields=[
+          parts=[
               F('History_Lookback_Business_Days', 'Integer', default=30,
                 description='The last rows of Portfolio_State.Spot_Price_History prepended before '
                             'the first simulated row, the realized vol\'s lookback; none where no '
@@ -3237,7 +3237,7 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                 description='Deal blocks keyed by Object then by Reference'),
               F('Portfolio_State', 'Container', convention=True,
                 description='Opening positions, cash balances and posted margin; none when omitted',
-                sub_fields=[
+                parts=[
                     F('Positions', 'Container', default={}, convention=True,
                       description='The opening book, whole contracts by hedge leg; flat when omitted'),
                     F('Cash_Balances', 'Container', default={}, convention=True,
@@ -3254,7 +3254,7 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                 ]),
               F('Objective', 'Container',
                 description='The utility SHAPE and its parameters, dispatched on Object',
-                sub_fields=[
+                parts=[
                     F('Object', 'Text', default=REQUIRED,
                       values=['AsymmetricUtility_Symlog', 'AsymmetricUtility_Huber',
                               'AsymmetricUtility_CARA', 'LogWealth'],
@@ -3299,7 +3299,7 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                                   'under AsymmetricUtility_CARA alone')]),
               F('Evaluator', 'Container',
                 description='The accounting, the hedge legs\' boxes and frictions, and the action universe',
-                sub_fields=[
+                parts=[
                     F('Accounting_Mode', 'Text', default='futures',
                       values=['futures', 'cash_account'],
                       description='Whether a rebalance settles variation margin or moves cash'),
@@ -3319,7 +3319,7 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                     F('Bid_Offer_Spread_Vol_Scale', 'Container',
                       description='Scales every spread by (vol / Ref_Vol) ** Beta at the step\'s vol; '
                                   'vol-independent when omitted',
-                      sub_fields=[F('Ref_Vol', 'Float', default=REQUIRED,
+                      parts=[F('Ref_Vol', 'Float', default=REQUIRED,
                                     description='The annualized vol a quoted spread holds at'),
                                   F('Beta', 'Float', default=0.0, convention=True,
                                     description='The power of the vol ratio; 0 when omitted')]),
@@ -3346,9 +3346,9 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                                   'the argmax must beat HOLDING the book before it trades; 0 = '
                                   'trade on any improvement'),
                     F('Total_Position_Schedule', 'Table', default=None, convention=True,
-                      row=Row([F('Step', 'Integer', default=0),
+                      parts=[F('Step', 'Integer', default=0),
                                F('Min_Total', 'Float', default=0.0),
-                               F('Max_Total', 'Float', default=0.0)]),
+                               F('Max_Total', 'Float', default=0.0)],
                       description='Piecewise-constant corridor on the signed book total, each knot '
                                   'in force from its Step, a simulation row'),
                     F('Allocation_Mode', 'Text', default='Cartesian', convention=True,
@@ -3358,16 +3358,16 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                                   'Allocation_Weights, Carry_Variance that ladder split by weights '
                                   'the solver derives from the warmup sims'),
                     F('Allocation_Weights', 'Table', default=None, convention=True,
-                      row=Row([F('Step', 'Integer', default=0),
+                      parts=[F('Step', 'Integer', default=0),
                                F('Instrument', 'Text', default=''),
-                               F('Weight', 'Float', default=0.0)]),
+                               F('Weight', 'Float', default=0.0)],
                       description='Piecewise-constant split of the net cover across the hedge '
                                   'legs, each knot in force from its Step, a simulation row, read '
                                   'under Allocation_Mode Exposure alone, which splits it evenly '
                                   'over the live active legs when omitted')]),
               F('Solver', 'Container',
                 description='The value-function solver and its schedule, dispatched on Object',
-                sub_fields=[
+                parts=[
                     F('Object', 'Text', default=REQUIRED,
                       values=['DiffSolver', 'DiffSolverV2'],
                       description='The value-function solver: DiffSolver, or DiffSolverV2, which '
@@ -3522,7 +3522,7 @@ class HedgeMonteCarlo(CreditMonteCarlo):
         """`CreditMonteCarlo.refusals`, and what `Hedging_Problem` states judged at every depth by
         `schema.stated_messages`: a key no declaration names, a blank or a value outside a menu."""
         return super().refusals(params) + schema.stated_messages(
-            'Hedging_Problem', schema.declared_fields(cls)['Hedging_Problem'].sub_fields,
+            'Hedging_Problem', schema.declared_fields(cls)['Hedging_Problem'].parts,
             params.get('Hedging_Problem', {}))
 
     def _init_shared_mem(self, seed, quasi_seed, nomodel, reporting_currency, mcmc_sim, job_id,
@@ -3628,7 +3628,7 @@ class HedgeMonteCarlo(CreditMonteCarlo):
         # hedging problem states
         params = declared_defaults(type(self), params)
         params['Hedging_Problem'] = declared_block(
-            schema.declared_fields(type(self))['Hedging_Problem'].sub_fields, params['Hedging_Problem'])
+            schema.declared_fields(type(self))['Hedging_Problem'].parts, params['Hedging_Problem'])
         base_date = pd.Timestamp(params['Run_Date'])
         self.input_time_grid = params['Time_Grid']
         params['Simulation_Batches'] = params['Simulation_Batches'] // num_jobs

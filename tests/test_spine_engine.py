@@ -7767,16 +7767,16 @@ def unheld(produced):
                 continue
             seen.add(id(f))
             value = answer[f.key]
-            for each in (value if isinstance(value, list) else [value]) if f.sub_fields else ():
+            for each in (value if isinstance(value, list) else [value]) if f.parts else ():
                 if isinstance(each, dict):
-                    judged(schema.children(f.sub_fields), each, path + '.' + f.key)
+                    judged(schema.parts_of(f), each, path + '.' + f.key)
 
     def never(fields, path):
         for f in fields:
             if id(f) not in seen:
                 yield path + '.' + f.key
             else:
-                yield from never(schema.children(f.sub_fields) or (), path + '.' + f.key)
+                yield from never(schema.parts_of(f), path + '.' + f.key)
 
     assert set(produced) <= set(declared), sorted(set(produced) - set(declared))
     for name, answers in produced.items():

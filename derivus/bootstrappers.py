@@ -26,7 +26,7 @@ import torch
 
 # Internal modules
 from . import utils, pricing, instruments, riskfactors, stochasticprocess, schema
-from .schema import (DAY_COUNTS, F, PRICES_KEY, REQUIRED, Row,
+from .schema import (DAY_COUNTS, F, PRICES_KEY, REQUIRED,
                      completed, deal_class, declared_defaults, leaf_deals, partition_market_price,
                      quote_table)
 from ._version import __version__
@@ -284,10 +284,10 @@ class CSForwardPriceModelParameters(ImpliedCalibration):
                       'sigma,alpha, each strictly inside its box; a block whose '
                       'parameter factor exists starts off that'),
         F('Energy_Futures_Options', 'Table', default='null',
-          row=Row(OPTION_QUOTE[:1] + [F('Settlement_Date', 'Date',
+          parts=OPTION_QUOTE[:1] + [F('Settlement_Date', 'Date',
                                         description='Futures settlement, which sets the '
                                                     'Clewlow-Strickland decay term')] +
-                  OPTION_QUOTE[1:]),
+                  OPTION_QUOTE[1:],
           description='The option quotes sigma and alpha are fitted to')
     ]
 
@@ -534,7 +534,7 @@ class OptionQuoteFamily(ImpliedCalibration):
                       'snapped to, in days of Days_Per_Year'),
         F('Minimum_Contracts', 'Integer', default=6,
           description='Distinct (expiry, strike) contracts the ladder must survive snapping with'),
-        F('European_Options', 'Table', default='null', row=Row(OPTION_QUOTE + QUOTE_TWO_WAY),
+        F('European_Options', 'Table', default='null', parts=OPTION_QUOTE + QUOTE_TWO_WAY,
           description='The option quotes the five parameters are fitted to, each with the two-way '
                       'it was dealt on and the print\'s own clock where the source printed them')]
 
@@ -2924,8 +2924,8 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
                  F('Expiry_Weights', 'Text', default='',
                    description='Optional tenor:weight list (3m:2,1y:0.5) weighting the fit along the term '
                                'structure, each rung matched to the quoted maturity nearest the tenor'),
-                 F('Param_Buckets', 'Table', default='null', row=Row([
-                     F('Tenor', 'Float', description='Years from the base date the bucket STARTS at')]),
+                 F('Param_Buckets', 'Table', default='null', parts=[
+                     F('Tenor', 'Float', description='Years from the base date the bucket STARTS at')],
                    description='Calendar-time buckets the four levers are piecewise constant on; empty is '
                                'one bucket, and Fit_Mode Bootstrap uses the wing expiries instead'),
                  F('Event_Days', 'Text', default='',
@@ -2965,13 +2965,13 @@ class LogVar2FJModelParameters(OptionQuoteFamily):
                                'forward-starts read off Forward_Smiles; Reference, a reference '
                                'model\'s forward smiles off the same table; None, no target and a '
                                'reserve line reported; Global mode only'),
-                 F('Forward_Smiles', 'Table', default='null', row=Row([
+                 F('Forward_Smiles', 'Table', default='null', parts=[
                      F('T1', 'Float', description='Forward start, in years'),
                      F('Delta', 'Float', description='Tenor of the forward-start option, in years'),
                      F('Strike', 'Float', description='Strike as a fraction of S_T1'),
                      F('Target_Vol', 'Float', description='The forward-start implied vol to hit'),
                      F('Weight', 'Float', default=1.0,
-                       description='Relative weight within the forward block')]),
+                       description='Relative weight within the forward block')],
                    description='The rows Forward_Smile_Source Quotes or Reference reads its targets from'),
                  F('Forward_Tenors', 'Text', default='6m:6m,1y:1y,1y:3m',
                    description='The (T1:Delta) windows the RESERVE LINE is reported on where the forward '
@@ -4436,7 +4436,7 @@ class HullWhite2FactorModelParameters(RiskNeutralInterestRateModel):
     fields = [
         F('Swaption_Volatility', 'Text', default=REQUIRED,
           description='The InterestYieldVol surface the benchmark swaptions are priced off'),
-        F('Instrument_Definitions', 'Table', default='null', row=Row([
+        F('Instrument_Definitions', 'Table', default='null', parts=[
             F('Start', 'Period', description='Forward start, from the base date'),
             F('Tenor', 'Period', description='Swap tenor, from the start'),
             F('Floating_Frequency', 'Period'), F('Fixed_Frequency', 'Period'),
@@ -4447,9 +4447,9 @@ class HullWhite2FactorModelParameters(RiskNeutralInterestRateModel):
             F('Market_Volatility', 'Percent',
               description='The quoted ATM vol, in the convention the surface declares: a lognormal '
                           'Black vol, or an absolute normal one where Distribution_Type is Normal'),
-            F('Weight', 'Float', description='Relative weight in the objective')]),
+            F('Weight', 'Float', description='Relative weight in the objective')],
           description='The forward starting swaps the swaptions are struck on'),
-        F('Sigma_Knots', 'Table', default='null', row=Row([F('Tenor', 'Period')]),
+        F('Sigma_Knots', 'Table', default='null', parts=[F('Tenor', 'Period')],
           description='The knots of both sigma term structures, as periods from the base date; absent, '
                       'the ten at 0, 1M, 3M, 6M, 1Y, 2Y, 4Y, 6Y, 8Y and 10Y'),
         F('Objective', 'Text', default='Analytic', values=['Monte_Carlo', 'Analytic'],
@@ -4500,7 +4500,7 @@ class HullWhite2FactorModelParameters(RiskNeutralInterestRateModel):
         F('Generate_Instruments', 'Text', default='No', values=['Yes', 'No'],
           description='Unbuilt: generate the definitions from Generation_Parameters instead'),
         F('Generation_Parameters', 'Container',
-          sub_fields=[
+          parts=[
               F('First_Start', 'Text', default='1Y'), F('Last_Start', 'Text', default='9Y'),
               F('First_Tenor', 'Text', default='1Y'), F('Last_Tenor', 'Text', default='9Y'),
               F('First_Maturity', 'Text', default='10Y'),
@@ -5305,8 +5305,8 @@ class InterestRate(Construction):
         F('Drift_Tolerance', 'Float', default=1e-3,
           description='How far out of par, in percent of quote, a Linear ride may leave this '
                       'block\'s own benchmarks before a refit is asked for'),
-        F('Points', 'Container',
-          sub_fields=[
+        F('Points', 'Table', default='null',
+          parts=[
               F('Use', 'Text', default='Yes', values=['Yes', 'No'],
                 description='Whether this quote enters the solve'),
               F('Deal', 'Container', default=REQUIRED,
@@ -5912,8 +5912,8 @@ class SurvivalProb(Construction):
           description='Daycount a default swap\'s coupon accrues on'),
     ] + [field for field in InterestRate.fields
          if field.key in ('N_Iter', 'Tol', 'Damping_Halvings', 'Quote_Sensitivity')] + [
-        F('Points', 'Container',
-          sub_fields=[
+        F('Points', 'Table', default='null',
+          parts=[
               F('Use', 'Text', default='Yes', values=['Yes', 'No'],
                 description='Whether this quote enters the solve'),
               F('Deal', 'Container', default={},
@@ -6116,8 +6116,8 @@ class InflationRate(Construction):
           description='Whether a reference straddles two months\' prints or reads one'),
     ] + [field for field in InterestRate.fields
          if field.key in ('N_Iter', 'Tol', 'Damping_Halvings', 'Quote_Sensitivity')] + [
-        F('Points', 'Container',
-          sub_fields=[
+        F('Points', 'Table', default='null',
+          parts=[
               F('Use', 'Text', default='Yes', values=['Yes', 'No'],
                 description='Whether this quote enters the solve'),
               F('Deal', 'Container', default={},
@@ -6395,7 +6395,7 @@ class FXVol(Construction):
           description='Keep the log-moneyness surface connected to the ATM / RR / BF '
                       'quotes it was built from, so a calculation\'s backward pass '
                       'reports dV/dq beside dV/dtheta'),
-        F('Points', 'Table', default='null', row=Row([
+        F('Points', 'Table', default='null', parts=[
             F('Use', 'Text', default='Yes', values=['Yes', 'No'],
               description='Whether this quote enters the surface'),
             F('Expiry', 'Float',
@@ -6408,7 +6408,7 @@ class FXVol(Construction):
                           'wing pair\'s average over ATM)'),
             F('Quoted_Market_Value', 'Float',
               description='The quote, in the surface\'s own units: 0.12 for 12 vols, and a risk '
-                          'reversal of -0.35 vols is -0.0035')] + QUOTE_TWO_WAY),
+                          'reversal of -0.35 vols is -0.0035')] + QUOTE_TWO_WAY,
           description='One quote: an expiry, a delta pillar, what kind of number is quoted, the '
                       'number, and when it was seen')
     ]

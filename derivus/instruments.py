@@ -17,7 +17,7 @@ from functools import partial, reduce
 
 from . import utils, pricing
 from .schema import (
-    Cash, DAY_COUNTS, F, Group, Observes, REQUIRED, Row, own, DealFields, declared_factors,
+    Cash, DAY_COUNTS, F, Group, Observes, REQUIRED, own, DealFields, declared_factors,
     declared_fields, declared_settlements, engine_default, Exposure, KNOWN_CASH, settlement_days,
     unstated, deal_class)
 
@@ -58,7 +58,7 @@ EQUITY_OPTION = Exposure('Units', underlying='Equity', long=('Buy_Sell', 'Buy'),
 #: The print an option's expiry fixed at, `[[Expiry_Date, print]]` - stated where the expiry is
 #: behind the base date, since a payoff settling after it is on that print and not on today's spot.
 EXPIRY_PRINT = F('Price_Fixing', 'DateValueList', default='null', convention=True,
-                 row=Row([F('Date', 'Date'), F('Value', 'Float')]))
+                 parts=[F('Date', 'Date'), F('Value', 'Float')])
 
 #: How often a barrier is watched, one declaration for every type that carries one.
 BARRIER_MONITORING = F('Barrier_Monitoring_Frequency', 'Period', default='0M', convention=True,
@@ -113,7 +113,7 @@ EQUITY_TOUCH = own('EquityOneTouchOption', [
     F('Payoff_Currency', 'Text', default='', convention=True, factors=['FxRate']),
     F('Equity', 'Text', default='', factors=['EquityPrice', 'DividendRate']),
     F('Payoff_Type', 'Text', default='Standard', convention=True, values=['Standard', 'Quanto', 'Compo']),
-    F('Barrier_Dates', 'Table', default='null', convention=True, row=Row([F('Date', 'Date')])),
+    F('Barrier_Dates', 'Table', default='null', convention=True, parts=[F('Date', 'Date')]),
     F('Barrier_Price', 'Float', default=0.0),
     F('Expiry_Date', 'Date', default='', settles=Cash('Payoff_Currency')),
     F('Equity_Volatility', 'Text', default='', factors=['EquityPriceVol'])
@@ -123,7 +123,7 @@ EQUITY_TOUCH = own('EquityOneTouchOption', [
 #: reference's fixing, paid in `Currency`.
 COMMODITY_TOUCH = own('CommodityOneTouchOption', [
     F('Payoff_Type', 'Text', default='Standard', convention=True, values=['Standard', 'Quanto', 'Compo']),
-    F('Barrier_Dates', 'Table', default='null', convention=True, row=Row([F('Date', 'Date')])),
+    F('Barrier_Dates', 'Table', default='null', convention=True, parts=[F('Date', 'Date')]),
     F('Barrier_Price', 'Float', default=0.0),
     F('Expiry_Date', 'Date', default='', settles=Cash('Currency')),
     F('Reference_Type', 'Text', default='', factors=['ReferencePrice']),
@@ -141,23 +141,23 @@ FX_TOUCH = own('FXOneTouchOption', [
 ])
 
 QEDI_CUSTOMAUTOCALLSWAP = Group('QEDI_CustomAutoCallSwap.Fields', 'Autocall terms', [
-    F('Price_Fixing', 'DateValueList', default='null', row=Row([F('Date', 'Date'), F('Value', 'Float')])),
+    F('Price_Fixing', 'DateValueList', default='null', parts=[F('Date', 'Date'), F('Value', 'Float')]),
     F('Barrier', 'Float', default=0.0, convention=True),
     F('Rebate', 'Float', default=0.0, convention=True,
       description='The fraction of the strike a breached put gives back, the put paying '
                   'S/K - 1 + Rebate of the notional, so 0 owes the whole loss below the strike'),
     F('Units', 'Float', default=0.0, sized=True),
-    F('Barrier_Dates', 'Table', default='null', convention=True, row=Row([F('Date', 'Date')]),
+    F('Barrier_Dates', 'Table', default='null', convention=True, parts=[F('Date', 'Date')],
       description="The put barrier's observation dates, each a coupon date or a price fixing in a "
                   "coupon's window, the put paying on that coupon's date"),
-    F('Autocall_Coupons', 'DateValueList', default='null', row=Row([
-        F('Date', 'Date', settles=Cash('Payoff_Currency')), F('Value', 'Float')])),
+    F('Autocall_Coupons', 'DateValueList', default='null', parts=[
+        F('Date', 'Date', settles=Cash('Payoff_Currency')), F('Value', 'Float')]),
     F('Coupon_Observations', 'Table', default='null', convention=True,
-      row=Row([F('Coupon', 'Date'), F('Observation', 'Date')]),
+      parts=[F('Coupon', 'Date'), F('Observation', 'Date')],
       description='Which price fixing each coupon is observed on, one row per coupon; absent, a '
                   'coupon observes every fixing after its predecessor up to and including its own '
                   'date'),
-    F('Autocall_Thresholds', 'DateValueList', default='null', row=Row([F('Date', 'Date'), F('Value', 'Float')])),
+    F('Autocall_Thresholds', 'DateValueList', default='null', parts=[F('Date', 'Date'), F('Value', 'Float')]),
     F('Payoff_Type', 'Text', default='Standard', convention=True, values=['Standard', 'Quanto', 'Compo']),
     F('FixFXRate', 'Float', default=1.0, convention=True,
       description='The fixed rate a quanto converts its payoff at, payoff currency per unit of '
@@ -172,7 +172,7 @@ QEDI_CUSTOMSWAP = Group('QEDI_CustomSwap.Fields', 'Swap leg', [
     F('Floating_Margin', 'Basis', default=0.0, convention=True),
     F('Reset_Frequency', 'Period', default='3M', convention=True),
     F('Autocall_Floating', 'DateValueList', default='null', convention=True,
-      row=Row([F('Date', 'Date'), F('Value', 'Float')]),
+      parts=[F('Date', 'Date'), F('Value', 'Float')],
       description="The swap leg's payment dates, a period's amount read only once it has started - "
                   'a later period is forecast off Forecast_Rate plus Floating_Margin')
 ])
@@ -234,7 +234,7 @@ COUPON_SCHEDULE = Group('CouponSchedule', 'Coupon schedule', [
     F('First_Coupon_Date', 'Date', default='', convention=True),
     F('Penultimate_Coupon_Date', 'Date', default='', convention=True),
     F('Amortisation', 'DateList', default='null', convention=True,
-      row=Row([F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')]))
+      parts=[F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')])
 ])
 
 #: What a cap and a floor both are - every term but the strike, which each names (`optionlet`).
@@ -242,7 +242,7 @@ CAP_FLOOR = Group('CapFloor', 'Cap/floor terms', [
     F('Buy_Sell', 'Text', default='Buy', values=['Buy', 'Sell'], side=True),
     F('Forecast_Rate', 'Text', default=REQUIRED, factors=['InterestRate']),
     F('Known_Rates', 'DateList', default='null', convention=True,
-      row=Row([F('Date', 'Date'), F('Amount', 'Float')])),
+      parts=[F('Date', 'Date'), F('Amount', 'Float')]),
     F('Maturity_Date', 'Date', default=''),
     F('Effective_Date', 'Date', default=''),
     F('Averaging_Method', 'Text', default='Average_Rate', convention=True,
@@ -1367,8 +1367,8 @@ class NettingCollateralSet(Deal):
         F('Base_Collateral_Call_Date', 'Date', default='', convention=True),
         F('Calendars', 'Text', default='', convention=True),
         F('Collateral_Assets', 'Container',
-          convention=True, sub_fields=[
-              F('Cash_Collateral', 'Table', default='null', row=Row([
+          convention=True, parts=[
+              F('Cash_Collateral', 'Table', default='null', parts=[
                   F('Currency', 'Text', factors=['FxRate'],
                     description='The currency the cash collateral is held in'),
                   F('Amount', 'Float',
@@ -1385,52 +1385,52 @@ class NettingCollateralSet(Deal):
                                 'Collateral_Rate is stated'),
                   F('Liquidation_Period', 'Integer',
                     description="Declared and not read, the set's own Liquidation_Period being "
-                                'the one a closeout reads')])),
-              F('Bond_Collateral', 'Table', default='null', row=Row([
+                                'the one a closeout reads')]),
+              F('Bond_Collateral', 'Table', default='null', parts=[
                   *HAIRCUTS, F('Liquidation_Period', 'Integer'),
                   F('Issuer', 'Text'), F('Currency', 'Text', factors=['FxRate']),
                   F('Discount_Rate', 'Text', factors=['InterestRate']), F('Maturity', 'Period'),
                   F('Principal', 'Float'), F('Coupon_Rate', 'Percent'), F('Coupon_Interval', 'Period'),
-                  F('Collateral_Rate', 'Text'), F('Funding_Rate', 'Text')])),
-              F('Equity_Collateral', 'Table', default='null', row=Row([
+                  F('Collateral_Rate', 'Text'), F('Funding_Rate', 'Text')]),
+              F('Equity_Collateral', 'Table', default='null', parts=[
                   F('Equity', 'Text', factors=['EquityPrice', 'DividendRate']), F('Units', 'Float'),
                   *HAIRCUTS, F('Collateral_Rate', 'Text'),
-                  F('Funding_Rate', 'Text'), F('Liquidation_Period', 'Integer')])),
-              F('Commodity_Collateral', 'Table', default='null', row=Row([
+                  F('Funding_Rate', 'Text'), F('Liquidation_Period', 'Integer')]),
+              F('Commodity_Collateral', 'Table', default='null', parts=[
                   F('Commodity', 'Text'), F('Units', 'Float'), *HAIRCUTS,
                   F('Collateral_Rate', 'Text'), F('Funding_Rate', 'Text'),
-                  F('Liquidation_Period', 'Integer')]))]),
+                  F('Liquidation_Period', 'Integer')])]),
         F('Collateral_Call_Frequency', 'Period', default='1D', convention=True),
         F('Collateralized', 'Text', default=REQUIRED, values=['True', 'False']),
         F('Netted', 'Text', default='True', convention=True, values=['True', 'False']),
         F('Credit_Support_Amounts', 'Container',
-          convention=True, sub_fields=[
+          convention=True, parts=[
               F('Bank', 'Text', default='',
                 description="Bank: the bank's own credit curve, which the set does not read"),
               F('Counterparty', 'Text', default='', factors=['SurvivalProb'],
                 description='Counterparty: the entity the agreement is with'),
               F('Independent_Amount', 'CreditSupportList', default=ZERO_SUPPORT, convention=True,
-                row=Row([CREDIT_RATING, F('Independent Amount', 'Float')]),
+                parts=[CREDIT_RATING, F('Independent Amount', 'Float')],
                 description='Independent amount the bank receives, in the agreement currency'),
               F('Received_Threshold', 'CreditSupportList', default=ZERO_SUPPORT, convention=True,
-                row=Row([CREDIT_RATING, F('Threshold Amount', 'Float')]),
+                parts=[CREDIT_RATING, F('Threshold Amount', 'Float')],
                 description="The level of the set's value to the bank above which the bank "
                             'receives collateral, the excess over it, in the agreement currency, '
                             'zero or positive - a level no value reaches, such as ten trillion, '
                             'writing an annex under which the bank never receives'),
               F('Posted_Threshold', 'CreditSupportList', default=ZERO_SUPPORT, convention=True,
-                row=Row([CREDIT_RATING, F('Threshold Amount', 'Float')]),
+                parts=[CREDIT_RATING, F('Threshold Amount', 'Float')],
                 description="The level of the set's value to the bank below which the bank posts "
                             'collateral, the shortfall under it, in the agreement currency, zero '
                             'or negative - a level no value reaches, such as minus ten trillion, '
                             'writing a one-way annex under which the bank never posts'),
               F('Minimum_Received', 'CreditSupportList', default=ZERO_SUPPORT, convention=True,
-                row=Row([CREDIT_RATING, F('Minimum Amount', 'Float')]),
+                parts=[CREDIT_RATING, F('Minimum Amount', 'Float')],
                 description='The smallest transfer the bank calls when it is owed collateral, a '
                             'positive amount in the agreement currency, a smaller call moving '
                             'nothing'),
               F('Minimum_Posted', 'CreditSupportList', default=ZERO_SUPPORT, convention=True,
-                row=Row([CREDIT_RATING, F('Minimum Posted', 'Float')]),
+                parts=[CREDIT_RATING, F('Minimum Posted', 'Float')],
                 description='The smallest transfer the bank posts when it owes collateral, a '
                             'positive amount in the agreement currency, a smaller call moving '
                             'nothing')]),
@@ -1831,7 +1831,7 @@ class NettingCollateralSet(Deal):
         names as it is and one stated as a list of cells as a row stating nothing, which
         `meaningless` names."""
         return {f.key: [row if isinstance(row, dict) else {} for row in assets[f.key]]
-                for f in declared_fields(cls)['Collateral_Assets'].sub_fields if (assets or {}).get(f.key)}
+                for f in declared_fields(cls)['Collateral_Assets'].parts if (assets or {}).get(f.key)}
 
     @classmethod
     def haircuts(cls, row):
@@ -3015,11 +3015,11 @@ class DepositDeal(Deal):
           values=['None', 'OIS', 'Include_Margin', 'Flat', 'Exclude_Margin']),
         F('FX_Reset_Offset', 'Integer', default=0, convention=True),
         F('Known_FX_Rates', 'DateList', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Amount', 'Float')])),
+          parts=[F('Date', 'Date'), F('Amount', 'Float')]),
         F('Amount', 'Float', default=0.0, sized=True),
         F('Interest_Rate', 'Text', default=REQUIRED, factors=['InterestRate']),
         F('Interest_Rate_Schedule', 'DateList', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Amount', 'Float')]))
+          parts=[F('Date', 'Date'), F('Amount', 'Float')])
     ])]
 
     documentation = ('Interest Rates', [
@@ -3131,7 +3131,7 @@ class SwapInterestDeal(Deal):
     fields = [ADMIN, PRICING, FLOATING_INDEX, own('SwapInterestDeal', [
         F('Rate_Multiplier', 'Float', default=1.0, convention=True),
         F('Known_Rates', 'DateList', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Amount', 'Float')])),
+          parts=[F('Date', 'Date'), F('Amount', 'Float')]),
         F('Maturity_Date', 'Date', default=''),
         F('Interest_Rate', 'Text', default=REQUIRED, factors=['InterestRate']),
         F('Interest_Rate_Volatility', 'Text', default='', convention=True, factors=['InterestRateVol']),
@@ -3142,7 +3142,7 @@ class SwapInterestDeal(Deal):
         F('Compounding_Method', 'Text', default='None', convention=True,
           values=['None', 'OIS', 'Include_Margin', 'Flat', 'Exclude_Margin']),
         F('Amortisation', 'DateList', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')])),
+          parts=[F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')]),
         F('Discount_Rate_Volatility', 'Text', default='', convention=True, factors=['InterestRateVol']),
         F('Swap_Rate', 'Float', default=0.0),
         F('Principal', 'Float', default=0.0, sized=True)
@@ -3265,14 +3265,14 @@ class CFFixedInterestListDeal(Deal):
     quoted = 'Cashflows'
     fields = [ADMIN, PRICING, CASHFLOWLISTDEAL, own('CFFixedInterestListDeal', [
         F('Cashflows', 'Container',
-          sub_fields=[
+          parts=[
               F('Compounding', 'Text', default='No', convention=True, values=['Yes', 'No']),
-              F('Items', 'Table', default='null', row=Row([
+              F('Items', 'Table', default='null', parts=[
                   F('Payment_Date', 'Date'), F('Notional', 'Float', sized=True), F('Rate', 'Percent'),
                   F('Accrual_Start_Date', 'Date'), F('Accrual_End_Date', 'Date'),
                   F('Accrual_Day_Count', 'Text', values=DAY_COUNTS), F('Accrual_Year_Fraction', 'Float'),
                   F('Fixed_Amount', 'Float', sized=True), F('Discounted', 'Text', values=['Yes', 'No']),
-                  F('FX_Reset_Date', 'Date'), F('Known_FX_Rate', 'Float')]))]),
+                  F('FX_Reset_Date', 'Date'), F('Known_FX_Rate', 'Float')])]),
         F('Settlement_Amount', 'Float', default=0.0, sized=True),
         F('Calendars', 'Text', default='', convention=True)
     ])]
@@ -3351,9 +3351,9 @@ class CFFixedListDeal(Deal):
         F('Buy_Sell', 'Text', default='Buy', values=['Buy', 'Sell'], side=True),
         F('Description', 'Text', default='', convention=True),
         F('Cashflows', 'Container',
-          sub_fields=[
+          parts=[
               F('Items', 'Table', default='null',
-                row=Row([F('Payment_Date', 'Date'), F('Fixed_Amount', 'Float', sized=True)]))])
+                parts=[F('Payment_Date', 'Date'), F('Fixed_Amount', 'Float', sized=True)])])
     ])]
 
     documentation = (
@@ -3457,19 +3457,19 @@ class CFFloatingInterestListDeal(Deal):
           factors=['InterestYieldVol']),
         F('Settlement_Amount', 'Float', default=0.0),
         F('Cashflows', 'Container',
-          sub_fields=[
-              F('Properties', 'Table', default='null', row=Row([
+          parts=[
+              F('Properties', 'Table', default='null', parts=[
                   F('Digital_Payoff_Rate', 'Percent'), F('Cap_Multiplier', 'Float'), F('Cap_Strike', 'Percent'),
-                  F('Floor_Multiplier', 'Float'), F('Floor_Strike', 'Percent')])),
+                  F('Floor_Multiplier', 'Float'), F('Floor_Strike', 'Percent')]),
               F('Compounding_Method', 'Text', default='None', convention=True,
                 values=['None', 'OIS', 'Include_Margin', 'Flat', 'Exclude_Margin']),
               F('Averaging_Method', 'Text', default='Average_Rate', convention=True,
                 values=['Average_Interest', 'Average_Rate', 'Pre_Aggregation', 'Post_Aggregation']),
-              F('Items', 'Table', default='null', row=Row([
+              F('Items', 'Table', default='null', parts=[
                   F('Payment_Date', 'Date'), F('Notional', 'Float', sized=True), F('Accrual_Start_Date', 'Date'),
                   F('Accrual_End_Date', 'Date'), F('Accrual_Day_Count', 'Text', values=DAY_COUNTS),
                   F('Accrual_Year_Fraction', 'Float'), F('Resets', 'Table'), F('Margin', 'Basis'),
-                  F('Fixed_Amount', 'Float', sized=True), F('FX_Reset_Date', 'Date'), F('Known_FX_Rate', 'Float')]))]),
+                  F('Fixed_Amount', 'Float', sized=True), F('FX_Reset_Date', 'Date'), F('Known_FX_Rate', 'Float')])]),
         F('Forecast_Rate_Cap_Volatility', 'Text', default='', convention=True,
           factors=['InterestRateVol']),
         F('Discount_Rate_Cap_Volatility', 'Text', default='', convention=True,
@@ -3592,7 +3592,7 @@ class YieldInflationCashflowListDeal(Deal):
     fields = [ADMIN, PRICING, CASHFLOWLISTDEAL, own('YieldInflationCashflowListDeal', [
         F('Index', 'Text', default='', factors=['InflationRate']),
         F('Index_Reference', 'Container',
-          sub_fields=[
+          parts=[
               F('Months_Lag', 'Integer', default=1),
               F('Quarters_Lag', 'Integer', default=0),
               F('Quarter_Reference_Month', 'Integer', default=1),
@@ -3600,14 +3600,14 @@ class YieldInflationCashflowListDeal(Deal):
               F('Reference_Day', 'Integer', default=1),
               F('Days_In_Period', 'Integer', default=0)]),
         F('Cashflows', 'Container',
-          sub_fields=[
-              F('Items', 'Table', default='null', row=Row([
+          parts=[
+              F('Items', 'Table', default='null', parts=[
                   F('Payment_Date', 'Date'), F('Notional', 'Float', sized=True), F('Base_Reference_Date', 'Date'),
                   F('Base_Reference_Value', 'Float'), F('Final_Reference_Date', 'Date'),
                   F('Final_Reference_Value', 'Float'), F('Accrual_Start_Date', 'Date'), F('Accrual_End_Date', 'Date'),
                   F('Accrual_Day_Count', 'Text', values=DAY_COUNTS), F('Accrual_Year_Fraction', 'Float'),
                   F('Yield', 'Percent'), F('Margin', 'Basis'), F('Rate_Multiplier', 'Float'),
-                  F('Is_Coupon', 'Text', values=['Yes', 'No'])]))]),
+                  F('Is_Coupon', 'Text', values=['Yes', 'No'])])]),
         F('Calendars', 'Text', default='', convention=True)
     ])]
 
@@ -3822,7 +3822,7 @@ class SwaptionDeal(Deal):
     fields = [ADMIN, PRICING, FLOATING_INDEX, own('SwaptionDeal', [
         F('Floating_Margin', 'Float', default=0.0, convention=True),
         F('Rate_Schedule', 'DateList', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Amount', 'Float')])),
+          parts=[F('Date', 'Date'), F('Amount', 'Float')]),
         F('Settlement_Style', 'Text', default='Physical', convention=True, values=['Physical', 'Cash']),
         F('Cash_Settlement_Method', 'Text', default='Cash_Price', convention=True,
           values=['Cash_Price', 'Par_Yield_Curve'],
@@ -3834,7 +3834,7 @@ class SwaptionDeal(Deal):
         F('Forecast_Rate_Volatility', 'Text', default='', convention=True, factors=['InterestYieldVol']),
         F('Settlement_Date', 'Date', default=''),
         F('Margin_Schedule', 'DateList', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Amount', 'Float')])),
+          parts=[F('Date', 'Date'), F('Amount', 'Float')]),
         F('Principal', 'Float', default=0.0, sized=True),
         F('Swap_Maturity_Date', 'Date', default=''),
         F('Swap_Effective_Date', 'Date', default=REQUIRED),
@@ -3842,7 +3842,7 @@ class SwaptionDeal(Deal):
         F('Payer_Receiver', 'Text', default='Payer', values=['Payer', 'Receiver'])
     ]), own('SwaptionDeal', [
         F('Pay_Amortisation', 'DateList', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')])),
+          parts=[F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')]),
         F('Pay_First_Coupon_Date', 'Date', default='', convention=True),
         F('Pay_Timing', 'Text', default='End', convention=True, values=['End', 'Begin', 'Discounted'],
           description=TIMING),
@@ -3857,7 +3857,7 @@ class SwaptionDeal(Deal):
         F('Receive_Day_Count', 'Text', default='ACT_365', convention=True, values=DAY_COUNTS),
         F('Receive_First_Coupon_Date', 'Date', default='', convention=True),
         F('Receive_Amortisation', 'DateList', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')])),
+          parts=[F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')]),
         F('Receive_Payment_Calendars', 'Text', default='', convention=True),
         F('Receive_Timing', 'Text', default='End', convention=True, values=['End', 'Begin', 'Discounted'],
           description=TIMING),
@@ -4352,7 +4352,7 @@ class FXDiscreteExplicitAsianOption(Deal):
         F('Is_Digital', 'Text', default='No', convention=True, values=['Yes', 'No']),
         F('Underlying_Amount', 'Float', default=0.0, sized=True),
         F('Sampling_Data', 'Table', default='null', description='Sampling_Data',
-          row=Row([F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')]))
+          parts=[F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')])
     ])]
 
     documentation = ('Fx And Equity', [
@@ -4416,10 +4416,10 @@ class FXDiscreteExplicitDoubleAsianOption(FXDiscreteExplicitAsianOption):
         F('Underlying_Amount', 'Float', default=0.0, sized=True),
         F('Strike_Multiplier', 'Float', default=1.0, convention=True),
         F('Sampling_Data_1', 'Table', default='null', description='Sampling_Data_1',
-          row=Row([F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')])),
+          parts=[F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')]),
         F('Sampling_Multiplier_1', 'Float', default=1.0, convention=True),
         F('Sampling_Data_2', 'Table', default='null', description='Sampling_Data_2',
-          row=Row([F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')])),
+          parts=[F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')]),
         F('Sampling_Multiplier_2', 'Float', default=1.0, convention=True)
     ])]
 
@@ -4452,7 +4452,7 @@ class EquityDiscreteExplicitAsianOption(Deal):
         F('Is_Digital', 'Text', default='No', convention=True, values=['Yes', 'No']),
         F('Units', 'Float', default=0.0, sized=True),
         F('Sampling_Data', 'Table', default='null', description='Sampling_Data',
-          row=Row([F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')])),
+          parts=[F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')]),
         F('Payoff_Type', 'Text', default='Standard', convention=True, values=['Standard', 'Quanto', 'Compo'])
     ])]
 
@@ -4537,7 +4537,7 @@ class EquityBarrierBinaryOption(Deal):
     exposure = EQUITY_OPTION._replace(amount='Cash_Payoff', digital=True)
     fields = [ADMIN, PRICING, EQUITYOPTIONBASE, own('EquityBarrierBinaryOption', [
         F('Barrier_Dates', 'Table', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Observed', 'Float')])),
+          parts=[F('Date', 'Date'), F('Observed', 'Float')]),
         F('Cash_Payoff', 'Float', default=REQUIRED, sized=True),
         F('Barrier_Type', 'Text', default='Down_And_In',
           values=['Down_And_In', 'Down_And_Out', 'Up_And_In', 'Up_And_Out']),
@@ -5388,7 +5388,7 @@ class EquityBarrierOption(BarrierLifecycle, Deal):
         F('Cash_Rebate', 'Float', default=0.0, convention=True, sized=True),
         F('Units', 'Float', default=0.0, sized=True),
         F('Barrier_Dates', 'Table', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Observed', 'Float')])),
+          parts=[F('Date', 'Date'), F('Observed', 'Float')]),
         BARRIER_MONITORING,
         F('Barrier_Type', 'Text', default='Down_And_In',
           values=['Down_And_In', 'Down_And_Out', 'Up_And_In', 'Up_And_Out']),
@@ -6055,7 +6055,7 @@ class CommodityAveragePriceSwapDeal(Deal):
         F('Fixed_Price', 'Float', default=0.0),
         F('Settlement_Date', 'Date', default=REQUIRED, settles=Cash('Currency')),
         F('Sampling_Data', 'Table', default=REQUIRED, description='Sampling_Data',
-          row=Row([F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')]))
+          parts=[F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')])
     ])]
 
     documentation = ('Energy', [
@@ -6396,13 +6396,13 @@ class EquitySwapletListDeal(Deal):
         F('Amount_Type', 'Text', default='Principal', convention=True, description='Amount_Type',
           values=['Principal', 'Shares']),
         F('Cashflows', 'Container',
-          sub_fields=[
-              F('Items', 'Table', default='null', row=Row([
+          parts=[
+              F('Items', 'Table', default='null', parts=[
                   F('Start_Date', 'Date'), F('End_Date', 'Date'), F('Payment_Date', 'Date'),
                   F('Amount', 'Float', sized=True), F('Start_Multiplier', 'Float'), F('End_Multiplier', 'Float'),
                   F('Dividend_Multiplier', 'Float'), F('Known_Start_Price', 'Float'), F('Known_End_Price', 'Float'),
                   F('Known_Start_FX_Rate', 'Float'), F('Known_End_FX_Rate', 'Float'), F('Quanto_FX_Rate', 'Float'),
-                  F('Known_Dividend_Sum', 'Float')]))]),
+                  F('Known_Dividend_Sum', 'Float')])]),
         F('Equity_Volatility', 'Text', default='', convention=True, factors=['EquityPriceVol'])
     ])]
 
@@ -6450,11 +6450,11 @@ class EquitySwapLeg(Deal):
         F('Equity', 'Text', default='', factors=['EquityPrice', 'DividendRate']),
         F('Equity_Volatility', 'Text', default='', convention=True, factors=['EquityPriceVol']),
         F('Equity_Known_Prices', 'DateEqualList', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Asset Price', 'Float'), F('FX Rate', 'Float')])),
+          parts=[F('Date', 'Date'), F('Asset Price', 'Float'), F('FX Rate', 'Float')]),
         F('Effective_Date', 'Date', default=''),
         F('First_Coupon_Date', 'Date', default='', convention=True),
         F('Known_Dividends', 'DateEqualList', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Value', 'Float')])),
+          parts=[F('Date', 'Date'), F('Value', 'Float')]),
         F('Maturity_Date', 'Date', default=''),
         F('Payment_Calendars', 'Text', default='', convention=True,
           description='The calendar the payment offset is rolled on; blank is the leg\'s own '
@@ -6790,8 +6790,8 @@ class FXTARFOptionDeal(Deal):
         # NO `tag`: a tag names the container the WIRE form uses, and this table is read by
         # iterating rows. Tagged `DateEqualList`, the decoder hands over a `utils.DateEqualList`,
         # which is not iterable.
-        F('TARF_ExpiryDates', 'Table', default='null', row=Row([
-            F('Fixing Date', 'Date'), F('Settlement Date', 'Date', settles=Cash('Currency')), F('Value', 'Float')])),
+        F('TARF_ExpiryDates', 'Table', default='null', parts=[
+            F('Fixing Date', 'Date'), F('Settlement Date', 'Date', settles=Cash('Currency')), F('Value', 'Float')]),
         F('Barrier', 'Float', default=0.0)
     ])]
 
@@ -6945,8 +6945,8 @@ class FXAccumulatorOptionDeal(Deal):
           description=FX_AXIS.format('Barrier price')),
         # NO `tag`: a tag names the utils container the wire form uses, and a tagged table
         # arrives as that object. This schedule is read by iterating rows.
-        F('Accumulator_ExpiryDates', 'Table', default='null', row=Row([
-            F('Fixing Date', 'Date'), F('Settlement Date', 'Date', settles=Cash('Currency')), F('Value', 'Float')]))
+        F('Accumulator_ExpiryDates', 'Table', default='null', parts=[
+            F('Fixing Date', 'Date'), F('Settlement Date', 'Date', settles=Cash('Currency')), F('Value', 'Float')])
     ])]
 
     spot_models = ('None', 'LogVar2FJ')
@@ -7090,9 +7090,9 @@ class FXExtendableForwardDeal(Deal):
         # NO `tag`, read by iterating rows - the accumulator's schedule states the reason.
         # `Extended` is a lifecycle fact (Yes/No once the exerciser has decided, blank otherwise),
         # never a model output.
-        F('Extendable_ExpiryDates', 'Table', default='null', row=Row([
+        F('Extendable_ExpiryDates', 'Table', default='null', parts=[
             F('Fixing Date', 'Date'), F('Settlement Date', 'Date', settles=Cash('Currency')), F('Value', 'Float'),
-            F('Extended', 'Text')]))
+            F('Extended', 'Text')])
     ])]
 
     documentation = (
@@ -7399,7 +7399,7 @@ class FXRangeAccrualDeal(Deal):
           description='Cash in Currency earned by each observation fixing inside the range'),
         F('Settlement_Date', 'Date', default='', settles=Cash('Currency')),
         F('Observation_Dates', 'Table', default='null',
-          row=Row([F('Date', 'Date'), F('Value', 'Float')]),
+          parts=[F('Date', 'Date'), F('Value', 'Float')],
           description='One row per observation: its date and, once known, the fixing')
     ])]
 
@@ -7483,7 +7483,7 @@ class FXRangeAccrualDeal(Deal):
 class CreditNthToDefault(Deal):
     vernacular = 'nth-to-default, first-to-default, basket default swap'
     fields = [ADMIN, PRICING, own('CreditNthToDefault', [
-        F('Names', 'Table', default='null', row=Row([F('Name', 'Text')]), factors=['SurvivalProb']),
+        F('Names', 'Table', default='null', parts=[F('Name', 'Text')], factors=['SurvivalProb']),
         F('Effective_Date', 'Date', default=''),
         F('Maturity_Date', 'Date', default=''),
         F('Correlation', 'Float', default=0.0, convention=True),
@@ -7500,7 +7500,7 @@ class CreditNthToDefault(Deal):
           values=['ACT_365', 'ACT_360', 'ACT_365_ISDA', 'ACT_ACT_ICMA'],
           description='Accrual day count, ACT family only'),
         F('Amortisation', 'DateList', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')])),
+          parts=[F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')]),
         F('CDS_Index', 'Text', default='', factors=['SurvivalProb'])
     ])]
 
@@ -7605,7 +7605,7 @@ class DealDefaultSwap(Deal):
         F('Name', 'Text', default='', factors=['SurvivalProb']),
         F('Buy_Sell', 'Text', default='Buy', values=['Buy', 'Sell'], side=True),
         F('Amortisation', 'DateList', default='null', convention=True,
-          row=Row([F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')])),
+          parts=[F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')]),
         F('Calendars', 'Text', default='', convention=True),
         F('Accrual_Day_Count', 'Text', default='ACT_365', convention=True, values=DAY_COUNTS),
         F('Is_Digital', 'Text', default='No', convention=True, values=['Yes', 'No']),
@@ -7830,12 +7830,12 @@ class FloatingEnergyDeal(Deal):
         F('Average_FX', 'Text', default='No', convention=True, values=['Yes', 'No']),
         F('Payer_Receiver', 'Text', default='Payer', values=['Payer', 'Receiver'], side=True),
         F('Payments', 'Container',
-          sub_fields=[
-              F('Items', 'Table', default='null', row=Row([
+          parts=[
+              F('Items', 'Table', default='null', parts=[
                   F('Payment_Date', 'Date'), F('Period_Start', 'Date'), F('Period_End', 'Date'),
                   F('Volume', 'Float', sized=True), F('Fixed_Basis', 'Float'), F('Price_Multiplier', 'Float'),
                   F('Realized_Average_Date', 'Date'), F('Realized_Average', 'Float'), F('FX_Period_Start', 'Date'),
-                  F('FX_Period_End', 'Date'), F('FX_Realized_Average', 'Float')]))]),
+                  F('FX_Period_End', 'Date'), F('FX_Realized_Average', 'Float')])]),
         F('Reference_Type', 'Text', default='', factors=['ReferencePrice']),
         F('Payoff_Currency', 'Text', default='', convention=True, factors=['FxRate']),
         F('Commodity', 'Text', default='', factors=['CommodityPrice'])
@@ -7933,9 +7933,9 @@ class FixedEnergyDeal(Deal):
         F('Payoff_Currency', 'Text', default='', convention=True, factors=['FxRate']),
         F('Payer_Receiver', 'Text', default='Payer', values=['Payer', 'Receiver'], side=True),
         F('Payments', 'Container',
-          sub_fields=[
+          parts=[
               F('Items', 'Table', default='null',
-                row=Row([F('Payment_Date', 'Date'), F('Volume', 'Float', sized=True), F('Fixed_Price', 'Float')]))])
+                parts=[F('Payment_Date', 'Date'), F('Volume', 'Float', sized=True), F('Fixed_Price', 'Float')])])
     ])]
 
     documentation = ('Energy', [

@@ -81,7 +81,7 @@ import time
 
 from . import utils
 from . import schema
-from .schema import F, REQUIRED, Answer, Row
+from .schema import F, REQUIRED, Answer
 
 
 class Leg(object):
@@ -525,7 +525,7 @@ class RangeAccrual(Structure):
     ticket.
     """
     vernacular = 'range accrual, wedding cake, corridor, fairway, digital range'
-    TIERS = F('tiers', 'Table', default=REQUIRED, row=Row([
+    TIERS = F('tiers', 'Table', default=REQUIRED, parts=[
         F('floor', 'Float', description='The tier\'s lower level in MARKET terms (USDZAR 17.50); '
                                         'blank is the unknown'),
         F('cap', 'Float', description='The tier\'s upper level in MARKET terms; blank is the '
@@ -534,10 +534,10 @@ class RangeAccrual(Structure):
                                          'notional - 5 meaning five percent a year - earned in '
                                          'full where every fixing lands inside the tier and '
                                          'apportioned equally over the fixings, blank where it '
-                                         'is the unknown')]),
+                                         'is the unknown')],
         description='One row per tier, nested; the innermost pays the most')
     #: A tier's cells, in the order a row states them.
-    CELLS = tuple(f.key for f in TIERS.row.fields)
+    CELLS = tuple(f.key for f in TIERS.parts)
     fields = [*Structure.QUOTED,
               F('fixing_frequency', 'Text', default=REQUIRED,
                 description='How often the strip fixes - 1M, 3M - the k-th fixing the expiry of a '
@@ -575,7 +575,7 @@ class RangeAccrual(Structure):
         the next wider one's, equal coupons being one tier.
         """
         rows = [(row, [cells.get(key) or None for key in cls.CELLS])
-                for row, cells in enumerate(map(cls.TIERS.row.read, params['tiers']))]
+                for row, cells in enumerate(schema.read_row(cls.TIERS.parts, row) for row in params['tiers'])]
         if len(rows) > len(cls.legs):
             raise ValueError('RangeAccrual: {} tiers - a cake is one to {}'.format(
                 len(rows), len(cls.legs)))
@@ -663,7 +663,8 @@ class RangeAccrual(Structure):
         """The ticket, its tiers as `[floor, cap, coupon]` whichever spelling they were stated in,
         with `value` written at `path` - one cell, or under `width` every tier's floor and cap, the
         k-th innermost at `F e^-kw` and `F e^kw` about `forward()`. `None` writes nothing."""
-        tiers = [[row.get(key) for key in cls.CELLS] for row in map(cls.TIERS.row.read, params['tiers'])]
+        tiers = [[row.get(key) for key in cls.CELLS]
+                 for row in (schema.read_row(cls.TIERS.parts, row) for row in params['tiers'])]
         if path == 'width':
             centre = forward()
             for k, (row, _) in enumerate(cls.ordered(params), 1):
@@ -2070,7 +2071,7 @@ class Quote(Answer):
         F('netting_set', 'Text', default=REQUIRED,
           description="The client's netting set the trade books into, blank where it books at the "
                       "book's root"),
-        F('legs', 'Table', sub_fields=QuotedLeg, description='One entry per leg'),
+        F('legs', 'Table', parts=QuotedLeg, description='One entry per leg'),
         F('net_mid', 'Float', default=REQUIRED,
           description="The legs' premiums summed, the client's paper at mid, which is what the "
                       'trade marks at once booked'),
@@ -2084,7 +2085,7 @@ class Quote(Answer):
         F('premium', 'Container',
           description='What the client pays for the structure, which an acceptance books the '
                       "bank's side at minus, per unit",
-          sub_fields=[
+          parts=[
               F('amount', 'Float', default=REQUIRED,
                 description='The money the client pays, positive where the client pays and '
                             'negative where it is paid: the premium the ticket states where a '

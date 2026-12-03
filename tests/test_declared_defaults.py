@@ -1742,8 +1742,8 @@ def wire_default(field):
     also writes a blank Table as JSON `null`, which the loader reads as `None` - a different value a
     reader takes alike.
     """
-    if field.sub_fields is not None:
-        return {child.key: wire_default(child) for child in field.sub_fields
+    if schema.holds(field):
+        return {child.key: wire_default(child) for child in field.parts
                 if child.key in field.default}
     if schema.F.WIDGET[field.type] == 'Table' and field.default == 'null':
         tag = {'DateList': '.DateList', 'DateEqualList': '.DateEqualList',

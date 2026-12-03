@@ -787,9 +787,8 @@ def committed_fields(class_name, table=None, at='HEAD'):
 
     Reading the committed state lets this file gate an engine declaration while another workflow is
     mid-edit in the same tree; parsing rather than importing avoids the engine's import cost.
-    `table` descends into that field's `row=Row([...])` or `sub_fields=[...]` and returns its
-    COLUMNS. `at=None` reads the working tree, for the one case HEAD cannot answer: a declaration
-    not yet committed.
+    `table` descends into that field's `parts` and returns its COLUMNS. `at=None` reads the
+    working tree, for the one case HEAD cannot answer: a declaration not yet committed.
     """
     tree = ast.parse(_committed('derivus/bootstrappers.py', at), filename='bootstrappers.py')
     for node in ast.walk(tree):
@@ -811,11 +810,10 @@ def _field_names(node, table):
         if name != table:
             continue
         for keyword in entry.keywords:
-            # a Table declares columns as `row=Row([...])`, a Container children as `sub_fields=`
-            if keyword.arg == 'row':
-                return [row.args[0].value for row in keyword.value.args[0].elts]
-            if keyword.arg == 'sub_fields':
-                return [child.args[0].value for child in keyword.value.elts]
+            # a table declares its columns, a container its children, as its `parts`
+            if keyword.arg == 'parts':
+                parts = keyword.value.left if isinstance(keyword.value, ast.BinOp) else keyword.value
+                return [part.args[0].value for part in parts.elts]
     if table is not None:
         raise AssertionError('no {} table in the committed declaration'.format(table))
     return names
