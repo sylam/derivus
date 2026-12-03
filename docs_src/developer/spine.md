@@ -1307,6 +1307,12 @@ price leaves the basis unknown, never zero. **Held by**
 - a position whose last day falls in the window closes there, its basis released;
 - what nobody can know is named under `unknown`, and a total over it is null.
 
+A window is stated in the currency its start's marks report in (`currency`), and one whose end
+reports in another, the book restated between them, is refused by name with each end's currency
+and the first day the book reads in the new one: the P&L is read up to the last marks before that
+day and from it on, each in its own currency. **Held by**
+`test_pnl.py::test_a_window_across_a_restated_reporting_currency_is_refused_by_name`.
+
 `explain` splits it into carry, market (factor moves times the start's sensitivities, per quote) and
 residual. Its runs compile the record where each close's marks stand (`service.explaining`): the
 start at its `lsn`, the end and the start rolled onto the end's day at the end's, which for a live

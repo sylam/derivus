@@ -511,6 +511,34 @@ def test_a_struck_window_s_explain_never_moves_and_a_live_one_reads_the_print_st
         'the live window did not read the restated print'
 
 
+def test_a_window_across_a_restated_reporting_currency_is_refused_by_name(recorded, desk):
+    """A P&L IS STATED IN ONE CURRENCY. The book is marked in dollars, restated to rand and marked
+    again, a trade priced in rand booked between: the window across the two closes, and the one to
+    now, are refused by name - each end's currency, the day the book is first read in rand, and the
+    windows to read instead - and the window from that day on reads in rand.
+
+    Killing mutation: no check, which answers in dollars over an end valued in rand, -16,813,657.23
+    on a position that moved by 2,922.10.
+    """
+    designated(recorded, fixings=False)
+    booked(LONG, 1.0, 'EXEC-A', BOOK + '/Rates', 17_800_000.0)
+    closed_and_marked()
+    rolled(desk, END, 18.5)
+    body = json.loads(desk.read_text())
+    body['Calc']['Calculation']['Currency'] = 'ZAR'
+    desk.write_text(json.dumps(body, indent=2), newline='\n')
+    booked(NEW, 1.0, 'EXEC-B', BOOK + '/Rates', 500_000.0, 'ZAR')
+    closed_and_marked()
+    for params in ({'start': '2024-06-28', 'end': '2024-07-01'}, {'start': '2024-06-28'}):
+        refused = CLIENT.get('/book/pnl', params=params)
+        assert refused.status_code == 422, refused.text
+        assert refused.json()['detail'] == (
+            'the book reports in USD at the marks of 2024-06-28 and in ZAR from 2024-07-01: a P&L '
+            'is stated in one currency, so read it up to the last marks before 2024-07-01 and '
+            'from 2024-07-01 on, each in its own currency'), params
+    assert between('2024-07-01')['currency'] == 'ZAR'
+
+
 #: A rand strip paying a coupon on the second marked day, on the day lived after the last marks,
 #: and a year on.
 STRIP_COUPONS = {'Object': 'CFFixedListDeal', 'Reference': 'CFL', 'Currency': 'ZAR',

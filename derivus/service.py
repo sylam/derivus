@@ -3706,8 +3706,8 @@ def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreemen
     it holds a grant at. `explain` adds why the positions the window started with made what they
     made (`PnL.explain`): three valuations run here and recorded nowhere. A read to now or explained
     asks the seat a what-if's question first. Refused where a day asked for has no marks, where the
-    window runs backwards and where `portfolio` is not under the book. 404 where no home is
-    configured.
+    window runs backwards, where its two ends report in different currencies and where `portfolio`
+    is not under the book. 404 where no home is configured.
     """
     document, _ = recording().read()
     book = book_name(document)
@@ -3733,6 +3733,15 @@ def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreemen
     if last['day'] < first['day'] or (end_day is not None and last['lsn'] <= first['lsn']):
         raise HTTPException(422, 'the P&L runs forward: the marks of {} do not come after those '
                                  'of {}'.format(last['day'], first['day']))
+    currency, ending = (structures.reporting_currency(marks_of.get('document') or document)
+                        for marks_of in (first, last))
+    if ending != currency:
+        restated = next((day for day in days if first['day'] < day <= last['day'] and ending == (
+            structures.reporting_currency(spine.stored(marks[day]['job'])))), last['day'])
+        raise HTTPException(422, 'the book reports in {} at the marks of {} and in {} from {}: a '
+                                 'P&L is stated in one currency, so read it up to the last marks '
+                                 'before {} and from {} on, each in its own currency'.format(
+                                     currency, first['day'], ending, restated, restated, restated))
     scope = {'portfolio': portfolio or book, 'agreement': agreement,
              'clients': None if client is None else clients_under(client),
              'sight': spine.sight(actor)}
@@ -3743,7 +3752,7 @@ def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreemen
     if explain:
         answer['explain'] = PnL.explain(answer['rows'], last_days, first['day'], last['day'],
                                         explaining(first, last, document))
-    return dict(answer, currency=structures.reporting_currency(first['document']),
+    return dict(answer, currency=currency,
                 scope=dict(scope, clients=None if client is None else sorted(scope['clients'])),
                 **{side: {field: marks_of[field] for field in (
                     'day', 'lsn', 'values_hash', 'job', 'result', 'live') if field in marks_of}
