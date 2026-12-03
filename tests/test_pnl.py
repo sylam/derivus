@@ -2358,8 +2358,9 @@ def test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement(r
     value of the positions under it - the unit marks less what a unit paid that day - with the
     day's payments added back where the set holds them, as the engine does by default, and not
     where the book's `Exclude_Paid_Today` excludes them, a position paying out on the close held
-    through it; crossed into the agreement's currency at the close's own spots. The dollar client's
-    call is settled through the back office's own verb as collateral and reads nothing due at once,
+    through it; crossed into the agreement's currency at the close's own spots, the call struck in
+    cents. The dollar client's call is settled through the back office's own verb as collateral and
+    reads nothing due at once,
     margin beside it moving no call and the consolidated risk's cache left where it was; the rand
     client's, settled value-dated the next day, reads due on the day it was called and held from
     the next, while the worklist, counting every movement filed, drops it the moment it lands; and
@@ -2405,11 +2406,12 @@ def test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement(r
     assert (a['currency'], a['entity'], a['unknown']) == ('USD', 'CPTY_A', [])
     assert a['exposure'] == pytest.approx(exposure, rel=1e-12)
     assert a['required'] == pytest.approx(exposure - 1_000_000.0, rel=1e-12)
-    assert (a['balance'], a['call'], a['direction'], a['minimum_transfer']) == (
-        0.0, a['required'], 'call', 100_000.0)
+    assert (a['balance'], a['direction'], a['minimum_transfer']) == (0.0, 'call', 100_000.0)
+    assert a['call'] == round(a['call'], 2) == pytest.approx(a['required'], abs=0.005), \
+        'the call is not struck in cents'
     assert (b['currency'], b['direction'], b['unknown']) == ('ZAR', 'post', [])
     assert b['exposure'] == pytest.approx(-unit(NEW, START, 18.5) / 18.5, rel=1e-12)
-    assert b['call'] == pytest.approx(b['exposure'] + 50_000.0, rel=1e-12)
+    assert b['call'] == round(b['call'], 2) == pytest.approx(b['exposure'] + 50_000.0, abs=0.005)
     assert (first['CSA-D']['exposure'], first['CSA-D']['direction']) == (0.0, None)
     assert [(row['key'], row['amount'], row['currency'], row['settles_as'])
             for row in worklist()['calls']] == [
@@ -2444,7 +2446,7 @@ def test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement(r
     assert a2['exposure'] == pytest.approx(gross, rel=1e-12), \
         "the day's payments are not the set's exposure"
     assert (a2['balance'], a2['direction']) == (a['call'], 'post')
-    assert a2['call'] == pytest.approx(a2['required'] - a['call'], rel=1e-12)
+    assert a2['call'] == pytest.approx(a2['required'] - a['call'], abs=0.005)
     assert b2['held'] == {'ZAR': b['call']} and b2['direction'] is None, 'held on its value date'
     # the strip's coupon and the cashflow, both paid on the close, out of the set's exposure
     for options, paid in (({'NettingCollateralSet': {'Exclude_Paid_Today': True}},

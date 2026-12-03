@@ -258,6 +258,59 @@ def test_a_mark_nobody_has_is_named_and_calls_nothing():
         {'instrument': None, 'what': 'the terms of CSA-4 state no Agreement_Currency'}])
 
 
+def test_the_call_the_record_states_is_struck_in_minor_units_and_recording_it_leaves_nothing(
+        recorded):
+    """A CALL IS A PAYMENT INSTRUCTION, stated in the smallest unit its currency moves in. Three
+    agreements with no threshold and no minimum, so every fraction of a unit would move: a dollar
+    call on 1,208,326.6682260032, a dollar post on 98,765.4321 and a yen call on 1,000 dollars at
+    0.0067 dollars a yen. The record states each struck in its currency's minor units - cents, and
+    whole yen for a currency with none - within half a unit of the engine's transfer. A seat
+    recording exactly what it was asked leaves nothing to call or post that day, the balance held
+    being what it recorded to the unit.
+
+    Killing mutations: the call unstruck, 1,208,326.6682260032 asked; struck after the side it
+    moves on is decided, which leaves a post of nothing standing on the residue of 0.0018 dollars.
+    """
+    def bare(name, currency):
+        return dict(TERMS, Reference=name, Agreement_Currency=currency, Balance_Currency=currency,
+                    Credit_Support_Amounts={'Counterparty': 'LEI-1'})
+
+    rates = dict(FX, JPY=0.0067)
+    spine.declare_entity('LEI-1', 'Client One')
+    for name, currency in (('CSA-CALL', 'USD'), ('CSA-POST', 'USD'), ('CSA-YEN', 'JPY')):
+        spine.declare_agreement(name, 'LEI-1', 'ISDA 2002 with CSA', bare(name, currency))
+    close = {'day': BASE, 'rates': rates, 'document': engine_job(TERMS), 'files': None}
+    valued = {'rows': [{'instrument': name, 'agreement': name, 'value_end': value,
+                        'quantity_end': 1.0, 'paid_end': 0.0} for name, value in (
+        ('CSA-CALL', 1_208_326.6682260032), ('CSA-POST', -98_765.4321), ('CSA-YEN', 1_000.0))],
+        'unknown': []}
+
+    def calls():
+        return {row['agreement']: row for row in Collateral.calls(
+            close, valued, Collateral.collateralised(spine.agreements()), spine.cash(), BASE)}
+
+    asked = calls()
+    assert {name: (row['call'], row['direction']) for name, row in asked.items()} == {
+        'CSA-CALL': (1_208_326.67, 'call'), 'CSA-POST': (-98_765.43, 'post'),
+        'CSA-YEN': (149_254.0, 'call')}
+    for name, places in (('CSA-CALL', 2), ('CSA-POST', 2), ('CSA-YEN', 0)):
+        row = asked[name]
+        engine = agreed(bare(name, row['currency'])).call(row['exposure'], {},
+                                                          {row['currency']: 1.0})
+        assert engine['required'] == row['required'] and engine['call'] != row['call'], name
+        assert abs(row['call'] - engine['call']) <= 0.5 * 10 ** -places, name
+
+    for name, row in asked.items():
+        spine.transition(name, 'settled', amount=row['call'], asset=row['currency'],
+                         kind='collateral', reference='COL-' + name,
+                         effective_time=BASE + 'T00:00:00.000000Z')
+    after = calls()
+    assert {name: (row['call'], row['direction']) for name, row in after.items()} == dict.fromkeys(
+        asked, (0.0, None)), 'a residue of a fraction of a unit was called'
+    assert {name: row['balance'] for name, row in after.items()} == {
+        name: row['call'] for name, row in asked.items()}
+
+
 def engine_job(terms):
     """A one-date collateralised credit Monte Carlo: 100,000 units of a year's equity forward
     struck near its forward, under the CSA `terms`, on the template's dollar market with the rand

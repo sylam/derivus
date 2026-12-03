@@ -3255,9 +3255,9 @@ class CollateralCall(Answer):
           description="What the collateral held is worth to the terms, posted assets after their "
                       'haircut'),
         F('call', 'Float', default=REQUIRED,
-          description='The change in that worth the terms ask for now, positive where the bank '
-                      'calls collateral in and negative where it must post, nought where nothing '
-                      'moves'),
+          description='The change in that worth the terms ask for now, to the smallest unit the '
+                      'currency moves in, positive where the bank calls collateral in and '
+                      'negative where it must post, nought where nothing moves'),
         F('direction', 'Text', default=REQUIRED, values=['call', 'post'],
           description='call where the bank calls collateral in, post where it must post, blank '
                       'where nothing moves or the call is not known'),
@@ -3337,10 +3337,11 @@ class Collateral:
         (`reading`), where the caller has not.
 
         `held` and `margin` are the two balances under it per asset, and the call reads the first
-        alone; `fx` is the close's spots in the agreement's currency, so with the exposure a call
-        replays off the record. What nobody can know - a mark, a spot the close carries none of, an
-        agreement currency the terms state none of - is named under `unknown`, and the call is null
-        over it.
+        alone, `call` the engine's transfer struck in the agreement currency's minor units
+        (`verbs.struck`); `fx` is the close's spots in the agreement's currency, so with the
+        exposure a call replays off the record. What nobody can know - a mark, a spot the close
+        carries none of, an agreement currency the terms state none of - is named under
+        `unknown`, and the call is null over it.
         """
         record, rates, answer = package().projections.CSA, close['rates'], []
         market = market_of(close['document'], context=reading(close['document'], close['files'])()) \
@@ -3362,9 +3363,15 @@ class Collateral:
                 {'instrument': None, 'what': 'the terms of {} state no Agreement_Currency'.format(
                     agreement)}] if currency in (None, '') else [])
             value = cls.exposure(agreement, valued, rates, currency, cls.paid_today(netting_set))
+            worked = dict.fromkeys(record.WORKED) if unknown else netting_set.call(
+                value, held['collateral'], fx)
+            if not unknown:
+                # the engine's transfer, struck in the minor units it moves in: one that strikes
+                # to nothing moves nothing, either way
+                call = package().verbs.struck(worked['call'], currency)
+                worked = dict(worked, call=call, direction=worked['direction'] if call else None)
             answer.append(dict(
-                dict.fromkeys(record.WORKED) if unknown else netting_set.call(
-                    value, held['collateral'], fx),
-                agreement=agreement, entity=declared['entity'], currency=currency, exposure=value,
-                fx=fx, held=held['collateral'], margin=held['margin'], unknown=unknown))
+                worked, agreement=agreement, entity=declared['entity'], currency=currency,
+                exposure=value, fx=fx, held=held['collateral'], margin=held['margin'],
+                unknown=unknown))
         return answer

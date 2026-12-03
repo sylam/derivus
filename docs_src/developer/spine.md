@@ -1357,9 +1357,14 @@ added back where the set holds it, its own `Exclude_Paid_Today`
 off (`Collateral.paid_today`); an unknown mark makes the call null, never zero. The balance is held
 as of the call's day - the movements the record holds at its head value dated on or before it - so
 a read replays, while the worklist's call counts every movement filed (`service.collateral_calls`,
-`filed`). **Held by**
+`filed`). A call is a payment instruction: the record states the engine's transfer struck in the
+minor units of the agreement's currency (`Collateral.calls`, `verbs.struck`), one striking to
+nothing moving nothing on either side, so a seat recording exactly what it was asked leaves
+nothing to call that day. The engine's own call and its simulated recursion strike nothing.
+**Held by**
 `test_pnl.py::test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement`,
-`test_collateral.py::test_the_support_required_is_the_engine_s_own_at`,
+`test_collateral.py::test_the_call_the_record_states_is_struck_in_minor_units_and_recording_it_leaves_nothing`,
+`::test_the_support_required_is_the_engine_s_own_at`,
 `::test_a_call_clears_its_minimum_strictly_on_the_side_it_falls`,
 `::test_what_the_bank_holds_counts_at_face_and_what_it_posted_one_less_its_haircut`,
 `::test_each_side_is_cut_by_its_own_haircut_and_the_call_is_the_engine_s_transfer`,

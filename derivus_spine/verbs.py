@@ -122,6 +122,11 @@ def minor(amount, currency):
                .to_integral_value(decimal.ROUND_HALF_EVEN))
 
 
+def struck(amount, currency):
+    """`amount` of `currency` struck in its whole minor units (`minor`): the amount that moves."""
+    return minor(amount, currency) / 10 ** MINOR_UNITS.get(currency, 2)
+
+
 def money(amount, currency):
     """`amount` of `currency` as a sentence states it: struck in whole minor units (`minor`),
     grouped in thousands, its places written where it holds part of a unit, and the currency
