@@ -768,9 +768,14 @@ class PriceIndex(Factor0D):
     fields = [
         F('Index', 'Curve', default=None,
           description='Series of (date, value) pairs, the date an excel integer'),
-        F('Next_Publication_Date', 'Date', default=''),
-        F('Last_Period_Start', 'Date', default=''),
-        F('Publication_Period', 'Text', default='Monthly', values=['Monthly', 'Quarterly']),
+        F('Next_Publication_Date', 'Date', default='',
+          description="The day the index's next value is published, later publications following "
+                      'every `Publication_Period`'),
+        F('Last_Period_Start', 'Date', default='',
+          description='The start of the latest period the index has a published value for, which '
+                      'is the value it reads today'),
+        F('Publication_Period', 'Text', default='Monthly', values=['Monthly', 'Quarterly'],
+          description='How often the index is published, monthly or quarterly'),
         F('Currency', 'Text', default='', description='The currency this factor is denominated in')
     ]
 
@@ -807,9 +812,13 @@ class EquityPrice(Factor0D):
     positive = True
     risk_move = PERCENT
     fields = [
-        F('Issuer', 'Text', default=''),
-        F('Respect_Default', 'Text', default='Yes', values=['Yes', 'No']),
-        F('Jump_Level', 'Percent', default=0.0),
+        F('Issuer', 'Text', default='',
+          description='The issuer the share belongs to, accepted and not read'),
+        F('Respect_Default', 'Text', default='Yes', values=['Yes', 'No'],
+          description="Whether the share jumps on its issuer's default, accepted and not read"),
+        F('Jump_Level', 'Percent', default=0.0,
+          description="The share's jump on default, as a percent of its price, accepted and not "
+                      'read'),
         F('Currency', 'Text', default='', description='The currency this factor is denominated in'),
         F('Interest_Rate', 'Text', default='', description='The equity repo curve, its currency\'s own where blank'),
         F('Spot', 'Float', default=0.0, bind='value',
@@ -878,7 +887,9 @@ class ForwardPriceSample(Factor0D):
         F('Holiday_Calendar', 'Text', default='',
           description='Name of the calendar to use in the calendar xml file'),
         F('Sampling_Convention', 'Text', default='ForwardPriceSampleDaily',
-          values=['ForwardPriceSampleDaily', 'ForwardPriceSampleBullet'])
+          values=['ForwardPriceSampleDaily', 'ForwardPriceSampleBullet'],
+          description='`ForwardPriceSampleDaily` samples every business day of a period, '
+                      '`ForwardPriceSampleBullet` once on its last business day')
     ]
 
     def current_value(self, tenors=None, offset=0.0):
@@ -955,7 +966,8 @@ class SurvivalProb(Factor1D):
     fields = [
         F('Recovery_Rate', 'Float', default=0.4, bind='value',
           description='The assumed recovery amount, entered as 0.4 for 40%'),
-        F('Issuer', 'Text', default=''),
+        F('Issuer', 'Text', default='',
+          description='The issuer the curve belongs to, accepted and not read'),
         F('Curve', 'Curve', default=None, bind='value',
           description='Negative log survival probability')
     ]
@@ -998,13 +1010,16 @@ class InterestRate(Factor1D):
           description='Set to BasisSpread if this curve is a spread over its parent'),
         F('Day_Count', 'Text', default='ACT_365', description='Daycount convention for this curve',
           values=['ACT_365', 'ACT_360', 'ACT_365_ISDA', '_30_360', '_30E_360', 'ACT_ACT_ICMA']),
-        F('Accrual_Calendar', 'Text', default=''),
+        F('Accrual_Calendar', 'Text', default='',
+          description="A calendar for the curve's accruals, accepted and not read"),
         F('Currency', 'Text', default='', description='The currency this factor is denominated in'),
         F('Curve', 'Curve', default=None, bind='value',
           description='Continuously compounded interest rate'),
         F('Near_Interpolation', 'Text', default='',
           description='Interpolation to use up to Near Date, when the near end is quoted differently'),
-        F('Near_Date', 'Date', default='')
+        F('Near_Date', 'Date', default='',
+          description='The date whose last curve point on or before it ends the '
+                      "`Near_Interpolation` stretch; the curve's own scheme runs beyond that point")
     ]
 
     def get_currency(self):
@@ -1029,7 +1044,8 @@ class InflationRate(Factor1D):
           description='Name of the associated PriceIndex factor'),
         F('Day_Count', 'Text', default='ACT_365', description='Daycount convention for this curve',
           values=['ACT_365', 'ACT_360', 'ACT_365_ISDA', '_30_360', '_30E_360', 'ACT_ACT_ICMA']),
-        F('Accrual_Calendar', 'Text', default=''),
+        F('Accrual_Calendar', 'Text', default='',
+          description="A calendar for the curve's accruals, accepted and not read"),
         F('Currency', 'Text', default='', description='The currency this factor is denominated in'),
         F('Curve', 'Curve', default=None, bind='value',
           description='Continuously compounded inflation growth rate')
@@ -1049,7 +1065,8 @@ class ForwardPrice(Factor1D):
         F('Currency', 'Text', default='', description='The currency this factor is denominated in'),
         F('Curve', 'Curve', default=None, bind='value',
           description='(excel date, price) pairs giving the forward price at each contract expiry'),
-        F('Fixings', 'Text', default='')
+        F('Fixings', 'Text', default='',
+          description='A fixings name for the forward curve, accepted and not read')
     ]
 
     def get_currency(self):
@@ -1481,12 +1498,17 @@ class HullWhite2FactorModelParameters(Factor1D):
 #: the base.
 VOL_SURFACE = [
     F('Surface_Type', 'Text', default='Explicit',
-      values=['Explicit', 'SVI', 'Skew', 'Malz', 'Relative_Forward']),
+      values=['Explicit', 'SVI', 'Skew', 'Malz', 'Relative_Forward'],
+      description='How the surface is stated: `Explicit` points, SVI or Skew parameter curves, '
+                  'Malz delta pillars, or `Relative_Forward` strikes over the forward'),
     F('Surface', 'Surface', default=None, bind='value',
       description='(moneyness, expiry, volatility) triples, flat extrapolated and linearly '
-                  'interpolated, read when Surface Type is Explicit'),
+                  'interpolated, read when Surface Type is Explicit, and on a Malz surface stating '
+                  'no `Delta_Surface` as its solved smile'),
     F('Moneyness_Rule', 'Text', default='Sticky_Moneyness',
-      values=['Sticky_Strike', 'Sticky_Moneyness', 'Sticky_Delta']),
+      values=['Sticky_Strike', 'Sticky_Moneyness', 'Sticky_Delta'],
+      description='On an SVI or Skew surface, `Sticky_Strike` reads the smile at the strike over '
+                  '`ATM_Ref`, `Sticky_Moneyness` at the strike over the forward'),
     # NOT bind='value': update() runs the Malz solver on these and rebuilds Surface on an
     # x-grid refined against the numbers, so the moneyness grid follows them
     F('Delta_Surface', 'Surface', default=None,

@@ -1194,10 +1194,22 @@ _process_types, _process_factor_map = emit_process(stochasticprocess, _factor_ty
 default = {kind.token or name: kind.cell for name, kind in TYPES.items() if kind.cell is not None}
 
 #: The `System Parameters` a job states, which `Config` reads.
-SYSTEM = [F('Base_Currency', 'Text', default='USD'), F('Base_Date', 'Date', default=''),
-          F('Exclude_Deals_With_Missing_Market_Data', 'Text', default='Yes', values=['Yes', 'No']),
+SYSTEM = [F('Base_Currency', 'Text', default='USD',
+            description='The currency every exchange rate in the market data is quoted against; '
+                        'each calculation reports in its own '
+                        '`Currency`'), F('Base_Date', 'Date', default='',
+                                                       description='The day the market data is '
+                                                                   'dated: bootstrappers solve '
+                                                                   'their quotes on it and SIMM '
+                                                                   'values on it; other runs value '
+                                                                   'at their own `Base_Date`'),
+          F('Exclude_Deals_With_Missing_Market_Data', 'Text', default='Yes', values=['Yes', 'No'],
+            description='Yes drops a deal its market data cannot price from the run, No keeps it '
+                        'in, marked at zero'),
           F('Correlations_Healing_Method', 'Text', default='Eigenvalue_Raising',
-            values=['Eigenvalue_Raising', 'Alternating_Projections'])]
+            values=['Eigenvalue_Raising', 'Alternating_Projections'],
+            description='How a correlation matrix that is not positive definite is repaired: by '
+                        'raising its negative eigenvalues, or by alternating projections')]
 
 #: Every JSON store a front end renders from. Only the create-deal menu is hand-written; the rest
 #: is emitted from the declarations.

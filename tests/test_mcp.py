@@ -584,18 +584,19 @@ def test_the_fx_strike_axis_is_published_on_the_field_a_model_fills_in():
     field a desk gets wrong is the one that has to say which way round it is and where market
     terms are taken instead. The engine reads no description, so this moves no number.
 
-    Killing mutation: the description left to default to the field name, which is what a model
-    then reads as 'the strike' and fills in with 17.50 - and the equity barrier beside it, which
-    is NOT on this axis, is what says the sweep did not describe every strike in the file.
+    Killing mutation: the axis sentence taken off the strike's declaration, which leaves a model
+    reading 'the strike' and filling in 17.50 - and the equity barrier beside it, which is NOT on
+    this axis, is what says the sweep did not describe every strike in the file.
     """
     strike = mcp_server.describe_instrument_type('FXOptionDeal')['fields']['Strike_Price']
     barrier = mcp_server.describe_instrument_type('FXBarrierOption')['fields']['Barrier_Price']
     equity = mcp_server.describe_instrument_type('EquityBarrierOption')['fields']['Barrier_Price']
 
-    assert 'reporting currency per unit of Underlying_Currency' in strike['description']
-    assert '1/17.50' in strike['description'] and 'solve_structure' in strike['description']
-    assert barrier['description'].startswith('Barrier price on the ENGINE axis')
-    assert equity['description'] == 'Barrier Price', 'an equity barrier is not on the FX axis'
+    assert 'in `Currency` per unit of `Underlying_Currency`' in strike['description']
+    assert '1/17.50' in strike['description'] and 'structure ticket' in strike['description']
+    assert barrier['description'].startswith('Barrier price in `Currency` per unit')
+    assert 'Underlying_Currency' not in equity['description'], \
+        'an equity barrier is not on the FX axis'
 
 
 #: The tools that sit on a run and therefore have to speak while they sit.

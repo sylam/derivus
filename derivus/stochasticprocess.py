@@ -751,8 +751,12 @@ class GBMAssetPriceModel(StochasticProcess):
 
     factor_types = ('EquityPrice', 'FxRate')
     fields = [
-        F('Vol', 'Float', default=0.0),
-        F('Drift', 'Float', default=0.0)
+        F('Vol', 'Float', default=0.0,
+          description='The constant annualised lognormal volatility of the simulated factor, as a '
+                      'decimal'),
+        F('Drift', 'Float', default=0.0,
+          description='The constant annualised real-world drift of the simulated factor, as a '
+                      'decimal, estimated from history rather than the carry')
     ]
 
     def __init__(self, factor, param, implied_factor=None):
@@ -882,7 +886,9 @@ class GBMAssetPriceTSModelImplied(StochasticProcess):
 
     factor_types = ('EquityPrice', 'FxRate')
     fields = [
-        F('Risk_Premium', 'Curve', default=None)
+        F('Risk_Premium', 'Curve', default=None,
+          description='A risk premium curve, declared and not read: no risk premium enters the '
+                      'simulation')
     ]
 
     def __init__(self, factor, param, implied_factor=None):
@@ -1003,8 +1009,12 @@ class GBMPriceIndexModel(StochasticProcess):
 
     factor_types = ('PriceIndex',)
     fields = [
-        F('Vol', 'Float', default=0.0),
-        F('Drift', 'Float', default=0.0),
+        F('Vol', 'Float', default=0.0,
+          description='The constant annualised lognormal volatility of the simulated factor, as a '
+                      'decimal'),
+        F('Drift', 'Float', default=0.0,
+          description='The constant annualised real-world drift of the simulated factor, as a '
+                      'decimal, estimated from history rather than the carry'),
     ]
 
     def __init__(self, factor, param, implied_factor=None):
@@ -1161,8 +1171,12 @@ class HullWhite2FactorImpliedInterestRateModel(StochasticProcess):
 
     factor_types = ('InterestRate',)
     fields = [
-        F('Lambda_1', 'Float', default=0.0),
-        F('Lambda_2', 'Float', default=0.0)
+        F('Lambda_1', 'Float', default=0.0,
+          description="The first factor's constant market price of risk, which moves the simulated "
+                      'drift off the risk-neutral one; 0 for none'),
+        F('Lambda_2', 'Float', default=0.0,
+          description="The second factor's constant market price of risk, which moves the "
+                      'simulated drift off the risk-neutral one; 0 for none')
     ]
 
     def __init__(self, factor, param, implied_factor):
@@ -1574,9 +1588,14 @@ class HullWhite1FactorInterestRateModel(StochasticProcess):
 
     factor_types = ('InterestRate', 'InflationRate', 'DividendRate')
     fields = [
-        F('Alpha', 'Float', default=0.0),
-        F('Lambda', 'Float', default=0.0),
-        F('Sigma', 'Curve', default=None),
+        F('Alpha', 'Float', default=0.0,
+          description='The constant mean-reversion speed of the short rate, per year'),
+        F('Lambda', 'Float', default=0.0,
+          description='The constant market price of risk, which moves the simulated drift off the '
+                      'risk-neutral one; 0 for none'),
+        F('Sigma', 'Curve', default=None,
+          description="The short rate's absolute volatility over time, linear between its knots "
+                      'and flat beyond the last'),
         F('Quanto_FX_Correlation', 'Float', default=0.0,
           description='Correlation between the factor and the payoff-currency FX rate'),
         F('Quanto_FX_Volatility', 'Curve', default=None,
@@ -1776,9 +1795,13 @@ class HWHazardRateModel(StochasticProcess):
 
     factor_types = ('SurvivalProb',)
     fields = [
-        F('Alpha', 'Float', default=0.0),
-        F('Lambda', 'Float', default=0.0),
-        F('Sigma', 'Float', default=0.0)
+        F('Alpha', 'Float', default=0.0,
+          description='The constant mean-reversion speed of the hazard rate, per year'),
+        F('Lambda', 'Float', default=0.0,
+          description='The constant market price of risk, which moves the simulated drift off the '
+                      'risk-neutral one; 0 for none'),
+        F('Sigma', 'Float', default=0.0,
+          description='The constant absolute volatility of the hazard rate')
     ]
 
     def __init__(self, factor, param, implied_factor=None):
@@ -1916,9 +1939,15 @@ class CSForwardPriceModel(StochasticProcess):
 
     factor_types = ('ForwardPrice',)
     fields = [
-        F('Alpha', 'Float', default=0.0),
-        F('Drift', 'Float', default=0.0),
-        F('Sigma', 'Float', default=0.0)
+        F('Alpha', 'Float', default=0.0,
+          description="The mean-reversion speed, per year, by which a contract's volatility decays "
+                      'with its time to settlement'),
+        F('Drift', 'Float', default=0.0,
+          description='The constant annualised real-world drift of every forward price, as a '
+                      'decimal'),
+        F('Sigma', 'Float', default=0.0,
+          description='The constant lognormal volatility of the spot end of the forward curve, '
+                      'decaying with time to settlement')
     ]
 
     def __init__(self, factor, param, implied_factor=None):
@@ -2133,17 +2162,29 @@ class PCAInterestRateModel(StochasticProcess):
 
     factor_types = ('InterestRate', 'InflationRate', 'DividendRate')
     fields = [
-        F('Reversion_Speed', 'Float', default=0.0),
-        F('Historical_Yield', 'Curve', default=None),
-        F('Yield_Volatility', 'Curve', default=None),
+        F('Reversion_Speed', 'Float', default=0.0,
+          description='The common mean-reversion speed of the principal components, per year'),
+        F('Historical_Yield', 'Curve', default=None,
+          description='The long-run zero curve the rates revert towards under `Drift_To_Blend`, '
+                      'read linearly in tenor'),
+        F('Yield_Volatility', 'Curve', default=None,
+          description="The lognormal volatility of each tenor's zero rate"),
         F('Eigenvectors', 'Curve', default='[{"label":"1", "data":[[0.0,0.0]]},'
                                            '{"label":"2", "data":[[0.0,0.0]]},'
-                                           '{"label":"3", "data":[[0.0,0.0]]}]'),
+                                           '{"label":"3", "data":[[0.0,0.0]]}]',
+          description='The principal components, each a curve of loadings by tenor with its '
+                      'eigenvalue, weighting how every tenor moves'),
         F('Rate_Drift_Model', 'Text', default='Drift_To_Forward',
-          values=['Drift_To_Forward', 'Drift_To_Blend']),
+          values=['Drift_To_Forward', 'Drift_To_Blend'],
+          description="`Drift_To_Forward` centres each rate on today's forward, `Drift_To_Blend` "
+                      "on a blend of today's rate and `Historical_Yield`"),
         F('Princ_Comp_Source', 'Text', default='Correlation',
-          values=['Correlation', 'Covariance']),
-        F('Distribution_Type', 'Text', default='Lognormal', values=['Lognormal', 'Normal'])
+          values=['Correlation', 'Covariance'],
+          description='Whether the components came from the correlation or the covariance matrix, '
+                      "kept for the calibration's record and not read"),
+        F('Distribution_Type', 'Text', default='Lognormal', values=['Lognormal', 'Normal'],
+          description="Kept for the calibration's record and not read: the model is lognormal "
+                      'whatever it says')
     ]
 
     def __init__(self, factor, param, implied_factor=None):
@@ -2411,9 +2452,13 @@ class LogOUSpotModel(StochasticProcess):
 
     factor_types = ('CommodityPrice',)
     fields = [
-        F('Kappa', 'Float', default=0.0),
-        F('Theta', 'Float', default=0.0),
-        F('Sigma', 'Float', default=0.0)
+        F('Kappa', 'Float', default=0.0,
+          description='The mean-reversion speed of the log spot, per year, above zero'),
+        F('Theta', 'Float', default=0.0,
+          description='The long-run mean of the log spot, read only where the block states '
+                      "`Anchor_Theta_At_Spot` false; otherwise the log of today's spot"),
+        F('Sigma', 'Float', default=0.0,
+          description='The volatility of the log spot, per square root of a year, zero or above')
     ]
 
     def __init__(self, factor, param, implied_factor=None):

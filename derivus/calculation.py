@@ -1082,19 +1082,33 @@ class CreditMonteCarlo(Calculation):
     ])
 
     fields = [
-        F('Base_Date', 'Date', shown=''),
-        F('Currency', 'Text'),
-        F('Time_Grid', 'Text', default='0d 2d 1w(1w) 3m(1m) 2y(3m)'),
-        F('Percentile', 'Text', default='95'),
-        F('MCMC_Simulations', 'Integer', default=2048),
-        F('Simulation_Batches', 'Integer', default=1),
-        F('Batch_Size', 'Integer', default=1024),
+        F('Base_Date', 'Date', shown='',
+          description='The day the run values the book at, every date in it measured from this '
+                      'one'),
+        F('Currency', 'Text',
+          description='The currency every value the run reports is converted into'),
+        F('Time_Grid', 'Text', default='0d 2d 1w(1w) 3m(1m) 2y(3m)',
+          description='The dates the run simulates and reports on, written as offsets from the '
+                      'base date, each bracketed step repeating until the next offset'),
+        F('Percentile', 'Text', default='95',
+          description='The percentiles of the exposure profile the potential future exposure is '
+                      'reported at, comma-separated, 95 for the 95th'),
+        F('MCMC_Simulations', 'Integer', default=2048,
+          description='The inner paths a Monte Carlo pricer spends per outer scenario row'),
+        F('Simulation_Batches', 'Integer', default=1,
+          description='The batches of `Batch_Size` scenarios the run simulates, its total paths '
+                      'being their product'),
+        F('Batch_Size', 'Integer', default=1024,
+          description='The scenarios simulated in one batch, even under `Antithetic`; smaller fits '
+                      'in memory, larger runs quicker'),
         Calculation.RANDOM_SEED,
         Calculation.QUASI_SEED,
         Calculation.DETERMINISTIC_KERNELS,
         F('Tenor_Offset', 'Float', default=0.0,
           description='Years to shift every factor tenor by before the run'),
-        F('Antithetic', 'Text', default='No', values=['Yes', 'No']),
+        F('Antithetic', 'Text', default='No', values=['Yes', 'No'],
+          description="Yes pairs each batch's draws with their negatives, half as many normals "
+                      'drawn and the number of paths unchanged'),
         F('Calc_Scenarios', 'Text', default='No', values=['At_Percentile', 'All', 'No'],
           description='Report the simulated factors on every path, or each factor and the netting '
                       "set's mtm along the path nearest each Percentile of the profile at every "
@@ -1102,7 +1116,8 @@ class CreditMonteCarlo(Calculation):
         F('Dynamic_Scenario_Dates', 'Text', default='Yes', values=['Yes', 'No'],
           description='Simulate on every reset and settlement date beside the Time_Grid; Yes under '
                       'Calc_Scenarios At_Percentile'),
-        F('Generate_Cashflows', 'Text', default='Yes', values=['Yes', 'No']),
+        F('Generate_Cashflows', 'Text', default='Yes', values=['Yes', 'No'],
+          description='Yes reports the cashflows the deals pay along the simulated paths'),
         F('Keep_Tensor', 'Text', default='No', values=['Yes', 'No'],
           description='Keep the simulated mtm tensor on the device after the run'),
         F('NoModel', 'Text', default='Constant', values=['Constant', 'RiskNeutral'],
@@ -1128,39 +1143,78 @@ class CreditMonteCarlo(Calculation):
                       'taping them'),
         F('Credit_Valuation_Adjustment', 'Container', default={},
           parts=[
-              F('Calculate', 'Text', default='No', values=['Yes', 'No']),
-              F('Counterparty', 'Text', default=''),
-              F('Bank', 'Text', default=''),
-              F('Deflate_Stochastically', 'Text', default='No', values=['Yes', 'No']),
-              F('Stochastic_Hazard_Rates', 'Text', default='No', values=['Yes', 'No']),
-              F('Gradient', 'Text', default='No', values=['Yes', 'No']),
+              F('Calculate', 'Text', default='No', values=['Yes', 'No'],
+                description='Yes computes the credit valuation adjustment'),
+              F('Counterparty', 'Text', default='',
+                description="The counterparty's survival curve, named as its price factor, whose "
+                            'default probabilities and recovery rate the adjustment reads'),
+              F('Bank', 'Text', default='',
+                description="The bank's own credit curve, which the unilateral adjustment does not "
+                            'read'),
+              F('Deflate_Stochastically', 'Text', default='No', values=['Yes', 'No'],
+                description="Yes deflates each path's exposure along its own simulated discount "
+                            "curve, which then needs a model; No deflates on today's curve"),
+              F('Stochastic_Hazard_Rates', 'Text', default='No', values=['Yes', 'No'],
+                description="Yes reads the counterparty's survival along each path's simulated "
+                            "hazard rates, which then need a model; No reads today's curve"),
+              F('Gradient', 'Text', default='No', values=['Yes', 'No'],
+                description="Yes reports the adjustment's first derivatives to every market input "
+                            'the run differentiates'),
               F('Hessian', 'Text', default='No', values=['Yes', 'No'],
                 description='Second derivatives of the CVA as well as the first, read only beside '
                             'Gradient: Yes and without Gradient_Total'),
               F('CDS_Tenors', 'Container', default=[],
                 description='Tenors in years to add to the survival curve so CDS rates can be '
-                            'interpolated off it')]),
+                            'interpolated off it')],
+          description='The unilateral credit valuation adjustment: whether it runs, the '
+                      'counterparty, how it deflates and reads default, and its sensitivities'),
         F('Funding_Valuation_Adjustment', 'Container', default={},
           parts=[
-              F('Calculate', 'Text', default='No', values=['Yes', 'No']),
-              F('Counterparty', 'Text', default=''),
-              F('Bank', 'Text', default=''),
+              F('Calculate', 'Text', default='No', values=['Yes', 'No'],
+                description='Yes computes the funding valuation adjustment, weighting each netting '
+                            "set's exposure by its own counterparty's survival"),
+              F('Counterparty', 'Text', default='',
+                description="A survival curve the block adds to the run's market; each netting "
+                            "set's own counterparty is what weights its exposure"),
+              F('Bank', 'Text', default='',
+                description="The bank's own credit curve, which the funding adjustment does not "
+                            'read'),
               F('Risk_Free_Curve', 'Text', default='',
                 description='The curve the funding cost and benefit are spreads over, blank the '
                             'base currency\'s own; it has no part in the deflation'),
-              F('Funding_Cost_Interest_Curve', 'Text', default=''),
-              F('Funding_Benefit_Interest_Curve', 'Text', default=''),
-              F('Deflate_Stochastically', 'Text', default='No', values=['Yes', 'No']),
-              F('Stochastic_Funding', 'Text', default='No', values=['Yes', 'No']),
-              F('Gradient', 'Text', default='No', values=['Yes', 'No'])]),
+              F('Funding_Cost_Interest_Curve', 'Text', default='',
+                description='The curve a positive exposure is funded at, its spread over '
+                            '`Risk_Free_Curve` the cost; blank funds at no spread'),
+              F('Funding_Benefit_Interest_Curve', 'Text', default='',
+                description='The curve a negative exposure earns at, its spread over '
+                            '`Risk_Free_Curve` the benefit; blank earns no spread'),
+              F('Deflate_Stochastically', 'Text', default='No', values=['Yes', 'No'],
+                description="Yes deflates each path's exposure along its own simulated discount "
+                            "curve, which then needs a model; No deflates on today's curve"),
+              F('Stochastic_Funding', 'Text', default='No', values=['Yes', 'No'],
+                description='Accepted and not read: the funding spreads follow '
+                            '`Deflate_Stochastically`, read along each path under Yes and off '
+                            "today's curves under No"),
+              F('Gradient', 'Text', default='No', values=['Yes', 'No'],
+                description="Yes reports the adjustment's first derivatives to every market input "
+                            'the run differentiates')],
+          description='The funding valuation adjustment: whether it runs, its cost and benefit '
+                      'curves over the risk-free curve, how it deflates, and its sensitivities'),
         F('Collateral_Valuation_Adjustment', 'Container', default={},
           parts=[
-              F('Calculate', 'Text', default='No', values=['Yes', 'No']),
-              F('Gradient', 'Text', default='No', values=['Yes', 'No'])]),
+              F('Calculate', 'Text', default='No', values=['Yes', 'No'],
+                description='Yes computes the collateral valuation adjustment, an experimental '
+                            'number'),
+              F('Gradient', 'Text', default='No', values=['Yes', 'No'],
+                description="Yes reports the adjustment's first derivatives to every market input "
+                            'the run differentiates')],
+          description='The collateral valuation adjustment, experimental and not specified: '
+                      'whether it runs, and its sensitivities'),
         F('Initial_Margin', 'Container', default={},
           description='The LCH-style initial margin add-on',
           parts=[
-              F('Calculate', 'Text', default='No', values=['Yes', 'No']),
+              F('Calculate', 'Text', default='No', values=['Yes', 'No'],
+                description='Yes computes the initial margin add-on, an experimental number'),
               F('Liquidity_Weights', 'Text', default='',
                 description='Path to the liquidity-weight csv, indexed by tenor bucket'),
               F('IRS_Weights', 'Text', default='',
@@ -2271,8 +2325,11 @@ class BaseValuation(Calculation):
     state = Base_Reval_State
 
     fields = [
-        F('Base_Date', 'Date', shown=''),
-        F('Currency', 'Text'),
+        F('Base_Date', 'Date', shown='',
+          description='The day the run values the book at, every date in it measured from this '
+                      'one'),
+        F('Currency', 'Text',
+          description='The currency every value the run reports is converted into'),
         F('MCMC_Simulations', 'Integer', default=1 << 14,
           description='Inner Monte Carlo paths a simulated pricer spends per reporting row, '
                       'mirrored (z, -z); an analytic deal never reads it'),
@@ -3006,8 +3063,11 @@ class ScenarioValuation(BaseValuation):
     state = Scenario_State
 
     fields = [
-        F('Base_Date', 'Date', shown=''),
-        F('Currency', 'Text'),
+        F('Base_Date', 'Date', shown='',
+          description='The day the run values the book at, every date in it measured from this '
+                      'one'),
+        F('Currency', 'Text',
+          description='The currency every value the run reports is converted into'),
         F('Valuation_Date', 'Date', default='',
           description='The date the deals are valued on, each scenario a market there; the base '
                       'date where blank'),
@@ -3182,35 +3242,49 @@ class HedgeMonteCarlo(CreditMonteCarlo):
     ])
 
     fields = [
-        F('Base_Date', 'Date', shown=''),
-        F('Currency', 'Text'),
-        F('Time_Grid', 'Text', default='0d 1d(1d) 4m'),
+        F('Base_Date', 'Date', shown='',
+          description='The day the run values the book at, every date in it measured from this '
+                      'one'),
+        F('Currency', 'Text',
+          description='The currency every value the run reports is converted into'),
+        F('Time_Grid', 'Text', default='0d 1d(1d) 4m',
+          description='The dates the run simulates and reports on, written as offsets from the '
+                      'base date, each bracketed step repeating until the next offset'),
         F('Calendar', 'Text', default='',
           description='Holiday calendar naming the business day the roll and every law step on'),
         F('Simulation_Batches', 'Integer', default=1,
           description='Batches of Batch_Size paths simulated: simulate_only pools them into one '
                       'bundle, solve_hedge fits on every batch but the last and holds the last '
                       'out, so it simulates at least 2, and exactly 1 under DiffV2_Load_Value_Fn'),
-        F('Batch_Size', 'Integer', default=1024),
+        F('Batch_Size', 'Integer', default=1024,
+          description='The scenarios simulated in one batch, even under `Antithetic`; smaller fits '
+                      'in memory, larger runs quicker'),
         Calculation.RANDOM_SEED,
         Calculation.QUASI_SEED,
         Calculation.DETERMINISTIC_KERNELS,
         F('Tenor_Offset', 'Float', default=0.0,
           description='Years to shift every factor tenor by before the run'),
-        F('MCMC_Simulations', 'Integer', default=2048),
+        F('MCMC_Simulations', 'Integer', default=2048,
+          description='The inner paths a Monte Carlo pricer spends per outer scenario row'),
         F('NoModel', 'Text', default='Constant', values=['Constant', 'RiskNeutral'],
           description='How a factor with no model is read: Constant holds it at its value today, '
                       'RiskNeutral reads a static curve at each row as its forward from that row; '
                       'a spot or a price index with no model is constant under either'),
-        F('Antithetic', 'Text', default='No', values=['Yes', 'No']),
+        F('Antithetic', 'Text', default='No', values=['Yes', 'No'],
+          description="Yes pairs each batch's draws with their negatives, half as many normals "
+                      'drawn and the number of paths unchanged'),
         F('Execution_Mode', 'Text', default='simulate_only',
-          values=['simulate_only', 'solve_hedge']),
+          values=['simulate_only', 'solve_hedge'],
+          description='`simulate_only` simulates the liability and its hedges into one bundle; '
+                      '`solve_hedge` also fits the hedge on every batch but the last, held out'),
         F('Inner_Sub_Batch', 'Integer', default=0,
           description='Inner draws per outer path, a fork running Batch_Size x this samples at once'),
         F('Inner_Antithetic', 'Text', default='No', values=['Yes', 'No'],
           description='Mirror the inner Sobol draws as (z, -z) pairs - needs an even '
                       'Inner_Sub_Batch'),
-        F('Inner_Draws', 'Text', default='sobol', values=['sobol', 'random']),
+        F('Inner_Draws', 'Text', default='sobol', values=['sobol', 'random'],
+          description="How a fork's inner paths are drawn: scrambled Sobol points, or "
+                      'pseudo-random normals'),
         F('Scenario_Factors', 'Container', default=[],
           description='Price factors no deal reaches but the scenario set must simulate, named '
                       'as `type.name` strings'),
@@ -4481,7 +4555,9 @@ class SIMM(NettingSetCalculation):
     FORTNIGHT, RESIDUAL, VOLATILITY_INDICES = 14.0, 'Residual', '12'
     Q99, Q995 = scipy.stats.norm.ppf([0.99, 0.995])
     fields = [
-        F('Base_Date', 'Date', shown=''),
+        F('Base_Date', 'Date', shown='',
+          description='The day the run values the book at, every date in it measured from this '
+                      'one'),
         F('Currency', 'Text',
           description='The calculation currency the CRIF amounts are in'),
         F('Mapping', 'Text',
@@ -5644,7 +5720,9 @@ class SACCR(NettingSetCalculation):
               'SupervisoryFactor', 'AdjustedNotional', 'Delta', 'MaturityFactor',
               'EffectiveNotional', 'Value')
     fields = [
-        F('Base_Date', 'Date', shown=''),
+        F('Base_Date', 'Date', shown='',
+          description='The day the run values the book at, every date in it measured from this '
+                      'one'),
         F('Currency', 'Text',
           description='The calculation currency the exposures are in'),
         F('Mapping', 'Text',

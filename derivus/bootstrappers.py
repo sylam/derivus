@@ -4501,14 +4501,37 @@ class HullWhite2FactorModelParameters(RiskNeutralInterestRateModel):
           description='Unbuilt: generate the definitions from Generation_Parameters instead'),
         F('Generation_Parameters', 'Container', default={},
           parts=[
-              F('First_Start', 'Text', default='1Y'), F('Last_Start', 'Text', default='9Y'),
-              F('First_Tenor', 'Text', default='1Y'), F('Last_Tenor', 'Text', default='9Y'),
-              F('First_Maturity', 'Text', default='10Y'),
-              F('Last_Maturity', 'Text', default='10Y'),
-              F('Fixed_Frequency', 'Text', default='6M'),
-              F('Floating_Frequency', 'Text', default='6M'),
-              F('Day_Count', 'Text', default='ACT_365', values=list(DAY_COUNTS)),
-              F('Index_Offset', 'Integer', default=0)],
+              F('First_Start', 'Text', default='1Y',
+                description='The first swaption expiry the unbuilt instrument generator would '
+                            'sweep; not read'), F('Last_Start', 'Text', default='9Y',
+                                                        description='The last swaption expiry the '
+                                                                    'unbuilt instrument generator '
+                                                                    'would sweep; not read'),
+              F('First_Tenor', 'Text', default='1Y',
+                description='The shortest underlying swap tenor the unbuilt instrument generator '
+                            'would sweep; not read'), F('Last_Tenor', 'Text', default='9Y',
+                                                        description='The longest underlying swap '
+                                                                    'tenor the unbuilt instrument '
+                                                                    'generator would sweep; not '
+                                                                    'read'),
+              F('First_Maturity', 'Text', default='10Y',
+                description='The first swap maturity the unbuilt instrument generator would sweep; '
+                            'not read'),
+              F('Last_Maturity', 'Text', default='10Y',
+                description='The last swap maturity the unbuilt instrument generator would sweep; '
+                            'not read'),
+              F('Fixed_Frequency', 'Text', default='6M',
+                description='The fixed-leg payment frequency of the swaps the unbuilt generator '
+                            'would build; not read'),
+              F('Floating_Frequency', 'Text', default='6M',
+                description='The floating-leg payment frequency of the swaps the unbuilt generator '
+                            'would build; not read'),
+              F('Day_Count', 'Text', default='ACT_365', values=list(DAY_COUNTS),
+                description='The day count of the swaps the unbuilt generator would build; not '
+                            'read'),
+              F('Index_Offset', 'Integer', default=0,
+                description='The fixing offset in business days of the swaps the unbuilt generator '
+                            'would build; not read')],
           description='Unbuilt: the grid Generate_Instruments would sweep'),
         F('Quote_Timestamp', 'Date', default='',
           description='When the ladder was seen, the terminal\'s own as-of where the block was '

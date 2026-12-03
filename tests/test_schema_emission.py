@@ -157,11 +157,13 @@ def test_every_deal_type_carries_its_own_plain_names():
     assert schema.emit_instrument(scratch)[3] == {'Parent': 'a parent', 'Child': None}
 
 
-#: The shared sections and the title each declares; every other `<Class>.Fields` is `Terms`.
+#: The shared sections and the title each declares, with the autocall swap's own autocall terms;
+#: every other `<Class>.Fields` is `Terms`.
 SHARED_TITLES = {
     'Admin': 'Admin', 'Pricing': 'Pricing', 'FXAdmin': 'FX conventions', 'FXOptionBase.Fields': 'FX option',
     'EquityOptionBase.Fields': 'Equity option', 'CashflowListDeal.Fields': 'Cashflow list',
     'QEDI_CustomAutoCallSwap.Fields': 'Autocall terms', 'QEDI_CustomSwap.Fields': 'Swap leg',
+    'QEDI_CustomAutoCallSwap_V2.Fields': 'Autocall terms',
     'FloatingIndex': 'Floating index', 'CouponSchedule': 'Coupon schedule', 'CapFloor': 'Cap/floor terms',
     'Touch': 'Touch terms', 'OptionStyle': 'Exercise and settlement'}
 
