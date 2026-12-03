@@ -791,12 +791,16 @@ class ConstructMarkdown(object):
                  '## Instruments', '',
                  '| instrument | family | also called | priced by | method | tests |',
                  '| --- | --- | --- | --- | --- | --- |']
+        # an alias documenting nothing of its own is documented as the type it names
+        declaring = schema.deal_types(instruments)
         for name in sorted(store['types'], key=lambda n: (rank.get(family.get(n), len(rank)), n)):
+            cls = getattr(instruments, name, None)
+            documented = cls if cls is None or 'documentation' in vars(cls) else declaring[name]
             calls = ', '.join(f'`{p}`' for p in pricers(name)) or (
                 'its children' if name in store['containers'] else 'its own `generate`')
             lines.append(f"| `{name}` | {family.get(name, 'Other')} | "
                          f"{store['vernacular'].get(name, '')} | {calls} | "
-                         f"{published('.instruments', getattr(instruments, name, None))} | "
+                         f"{published('.instruments', documented)} | "
                          f"{tested(name)} |")
         lines += ['', '## Models', '', '| model | simulates | method | tests |',
                   '| --- | --- | --- | --- |']
