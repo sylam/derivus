@@ -2575,8 +2575,8 @@ def test_a_moved_market_between_the_quote_and_the_acceptance_books_and_says_so(r
 
     booked = accept(quote).json()
     assert booked['written'] is True
-    assert booked['market'] == {'pinned': struck['values_hash'],
-                                'current': standing.values_hash(), 'moved': True}
+    assert booked['firmness']['market'] == {'pinned': struck['values_hash'],
+                                            'current': standing.values_hash(), 'moved': True}
     assert booked['firmness']['firm'] is True and booked['firmness']['plan']['moved'] is False
     assert len(facts(recorded, 'fill')) == 1
 

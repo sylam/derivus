@@ -205,15 +205,6 @@ export type Booking = {
     /** Why it could not, a sentence each, empty where it could */
     refusals: unknown[] | null;
   } | null;
-  /** The market values the quote was struck on against the values standing at its acceptance, as its firmness reads them */
-  market?: {
-    /** The hash the quote pinned when it was given */
-    pinned: string | null;
-    /** The hash standing when the quote was accepted */
-    current: string | null;
-    /** Whether the two differ */
-    moved: boolean | null;
-  } | null;
   /** The spot models the quote priced on, which its acceptance added to the book */
   valuation_configuration?: Record<string, unknown> | null;
   /** Where the trade sent again already stands on the record and in the book file */

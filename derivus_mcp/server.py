@@ -1459,9 +1459,9 @@ def book_quote(quote_id: str, actor: str | None = None) -> dict:
     indefinitely.
 
     WHERE THE DESK KEEPS A RECORD the answer says more. THE MARKET MOVING IS NEWS, NOT A REFUSAL:
-    `market` reports the values the quote was struck on, the ones standing now and whether they
-    moved. Inside the firm window a booking elsewhere is news too: `firmness.plan` reports the plan
-    the quote was priced on and the one it lands in. What does refuse is a board that was already
+    `firmness.market` reports the values the quote was struck on, the ones standing now and
+    whether they moved. Inside the firm window a booking elsewhere is news too: `firmness.plan`
+    reports the plan the quote was priced on and the one it lands in. What does refuse is a board that was already
     stale when the price was given, and the book having moved under the solve where the book
     declares no `Quote Policy`. And where a `tiers` policy is in force the ticket is routed:
     the answer carries `accepted` - the acceptance is filed either way - and `tier`, and under a

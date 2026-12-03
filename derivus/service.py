@@ -8833,9 +8833,6 @@ class Booking(Answer):
               F('firm', 'Bool', description='Whether the quote could be booked'),
               F('refusals', 'Table',
                 description='Why it could not, a sentence each, empty where it could')]),
-        F('market', 'Container', default=None, parts=PINNED,
-          description='The market values the quote was struck on against the values standing at '
-                      'its acceptance, as its firmness reads them'),
         F('valuation_configuration', 'Container', default=None,
           description='The spot models the quote priced on, which its acceptance added to the '
                       'book'),
@@ -9326,8 +9323,8 @@ def book_quote(request: dict):
     and written once, the file kept (structures.md's quote lifecycle). Under a spine home one act
     under the book lock files `quote_filed` under the acceptor, the tier step and one unit of the
     mirror at minus the premium the client pays, value dated on the pair's spot date, then the file
-    (spine.md's acceptance). Answers a `Booking`, carrying under a home its `firmness`, `market`,
-    `accepted`, `ticket` and `tier`. A quote already booked answers `{written: false, booked}`; one
+    (spine.md's acceptance). Answers a `Booking`, carrying under a home its `firmness`, `accepted`,
+    `ticket` and `tier`. A quote already booked answers `{written: false, booked}`; one
     the booking refuses answers `{written: false, refused}`, and one no tier admits the same with
     `accepted`, the client having taken the price.
 
@@ -9416,7 +9413,7 @@ def book_quote(request: dict):
                    'solved': solved_coordinates(quoted['legs']), 'edge': quoted['edge'],
                    'request': pending.get('request')})
         recorded = {'accepted': {'lsn': filled.pop('accepted')['lsn'], 'ticket': filled['ticket']},
-                    'firmness': verdict, 'market': verdict['market']}
+                    'firmness': verdict}
         if 'refused' in filled:
             pending_written(path, pending, accepted=recorded['accepted'])
             return False, dict(recorded, written=False, **filled)
