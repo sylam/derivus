@@ -229,10 +229,17 @@ and the web's type check; the rendering is **Not gated**. A writing verb holds f
 - **One atomic write.** Blocks, entries, spots, dates and the bootstrap land in one `Book.mutate`
   edit, so the file never holds quotes and factors from two states.
 - **The bootstrap judges.** `market_edit` captures the bootstrap's ERROR channel
-  (`utils.CapturedErrors`) and anything on it refuses the whole write: a book never carries a market
-  its own bootstrap complained about. **Held by**
+  (`utils.CapturedErrors`) and what it raises, and either refuses the whole write: a book never
+  carries a market its own bootstrap complained about. Every verb answers that refusal alike,
+  `{written: false, refused}` in the bootstrap's words with the file untouched and no trail filed,
+  `written` being whether the write landed (`Book._land`), and a queued job's Stats answer it in
+  the shape of a write that lands (`service.job_edit`). A request refused before the bootstrap is
+  a 422 `{detail, code}`: its seat, a key it does not state, a value, a structure or a dial the
+  verb does not take, a book whose market states no date or no bootstrapper, a curve its book
+  rolled past. **Held by**
   `test_service.py::test_a_bootstrap_that_complains_writes_nothing`,
-  `test_service.py::test_a_set_up_a_bootstrap_complains_about_writes_nothing`.
+  `::test_every_market_write_answers_a_refused_write_alike`,
+  `::test_a_set_up_a_bootstrap_complains_about_writes_nothing`.
 - **A terminal trip is an act.** The tick, a verification and a set-up are queued jobs whose id
   hashes the submission clock, so two asks are two trips.
 - **A write-back is what moved.** `market_edit` writes into the explicit block the factors the patch

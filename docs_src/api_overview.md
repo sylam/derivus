@@ -602,7 +602,8 @@ desk's spreads for a counterparty as its quotes block, `SurvivalProbPrices.<coun
 discounting on `discount_rate`, both required, at `recovery`, the family's convention where unstated.
 The engine solves `SurvivalProb.<counterparty>` from it in the same write, the family's
 `Bootstrapper Configuration` entry added where the book has none, its last hazard carried past its
-last quote; a solve that fails writes nothing and is refused in the engine's words. A credit curve
+last quote; a solve that fails writes nothing and answers `{written: false, refused}` in the
+engine's words, as every write of the market answers its bootstrap's refusal. A credit curve
 is read off that block as its family reads it, and `GET /book/market` serves the reading under
 `credit` (`service.held_credit`): the recovery, the currency and discount curve, and the tenor,
 quote and type of each row the solve uses, each row completed by its declarations. One the market

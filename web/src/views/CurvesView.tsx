@@ -82,8 +82,9 @@ function CurveCard({ schema, title, block, seeded, fields, panel, declared, fact
       setEdit((standing) => ({ ...standing, posted: standing.at, saving: true }));
       try {
         const answer = await configureCurve(curveRequest(form, typeScheme));
+        const said = await written(dispatch, answer);
+        if (said) { setRefused(said.join('; ')); return; }
         setOutcome(answer);
-        await written(dispatch, answer);
         if (!block) setEdit(idle(prefill('', {}, fields)));  // the new card is a new curve again
       } catch (error) {
         setRefused(failure(error).error);

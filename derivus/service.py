@@ -728,11 +728,12 @@ class Book:
             return self._land(document, etag, *edit(document, etag))
 
     def _land(self, document, etag, write, outcome):
-        """An edit's outcome, its document written where it asked for a write - under the lock."""
+        """An edit's outcome, its document written where it asked for a write - under the lock -
+        and `written` whether it was."""
         # the verdict the edit took, where the document it validated is the one being written
         validated = outcome.pop('_validated', None)
         if not write:
-            return dict(outcome, etag=etag)
+            return dict(outcome, written=False, etag=etag)
         if spine.configured():
             trailed(MARKING.get(), self._cache[3], document)
             # the pin is a SIBLING of `Calc`: the engine reads `Calc` alone and the plan hash is
@@ -743,7 +744,7 @@ class Book:
         # no stamp: the next read takes this text's stamp off the file, and a write after it
         self._cache, self._named = (None, 0, content_hash(text), text), self.facts(document)
         self._verdict = (self._cache[2], validated) if validated is not None else (None, None)
-        return dict(outcome, etag=self._cache[2])
+        return dict(outcome, written=True, etag=self._cache[2])
 
 
 #: The live book: `DV_HOME/book.json` by default, another file where `DV_Service --book` names one,
@@ -6144,10 +6145,10 @@ def market_edit(document, quotes, patch, bootstrap=None, authored=(), reading=Co
     `bootstrap` is `'Yes'`/`'No'`, or None to run it iff quotes arrived or an entry was retired
     from a market declaring a bootstrapper. It covers what moved (`bootstrap_selection`), named
     under `bootstrapped` where narrowed, and every block of `families`, whose entries the write
-    added (`configure`); a bootstrap that reports an error writes nothing and answers its messages
-    under `refused`. The explicit block gains the factors the patch states and the bootstrap
-    changed, and no factor of the file's that stood still. `reading` makes the contexts it loads
-    on (`spine.reading`).
+    added (`configure`); a bootstrap that reports an error, or raises one, writes nothing and
+    answers its messages under `refused`. The explicit block gains the factors the patch states
+    and the bootstrap changed, and no factor of the file's that stood still. `reading` makes the
+    contexts it loads on (`spine.reading`).
     """
     market = explicit(document)
     dated = 'Base_Date' in market.get('System Parameters', {})
@@ -6181,8 +6182,7 @@ def market_edit(document, quotes, patch, bootstrap=None, authored=(), reading=Co
     if wants_bootstrap:
         bootstraps(params)
     if not (wants_bootstrap or patch):
-        return (bool(outcome['installed'] or outcome['updated'] or retire),
-                dict(outcome, written=True))
+        return bool(outcome['installed'] or outcome['updated'] or retire), outcome
 
     standing = as_json(params['Price Factors'])
     context.patch_market(patch)
@@ -6193,16 +6193,16 @@ def market_edit(document, quotes, patch, bootstrap=None, authored=(), reading=Co
         with utils.CapturedErrors() as captured:
             try:
                 context.bootstrap(only)
-            except KeyError as error:
-                return False, {'written': False, 'refused': [refusal(error)]}
+            except (KeyError, ValueError) as error:
+                return False, {'refused': [refusal(error)]}
         if captured.messages:
-            return False, {'written': False, 'refused': captured.messages}
+            return False, {'refused': captured.messages}
     written = as_json(params['Price Factors'])
     moved = set(patch).union(rewrote(standing, written))
     if moved:
         market.setdefault('Price Factors', {}).update(
             (name, block) for name, block in written.items() if name in moved)
-    return True, dict(outcome, written=True, patched=sorted(patch),
+    return True, dict(outcome, patched=sorted(patch),
                       new_factors=sorted(set(written) - set(standing)),
                       **({} if only is None else {'bootstrapped': sorted(only)}))
 
@@ -6217,21 +6217,16 @@ def book_market(request: dict):
     `patch` is the values delta `patch_market` takes, less the `Market Prices` half
     (`QUOTE_NOT_A_PATCH`), and `retire` deletes each entry the explicit block states by its path
     from the section down, so the file's stands again. The bootstrap (by default, iff quotes
-    arrived) runs in the same atomic write (`market_edit`); one that reports an error writes
-    nothing and answers its messages. `written` is the write. `actor` is the seat writing it
-    (`marking`).
+    arrived) runs in the same atomic write (`market_edit`); one that complains writes nothing and
+    answers `{written: false, refused}` in its own words. `written` is the write. `actor` is the
+    seat writing it (`marking`).
     """
     marking(request, 'market_tick')
     live = live_book()
-
-    def edit(document, etag):
-        # what was written is the write: `curve_edit` reads the edit's own `written` as unrefused
-        write, outcome = market_edit(document, request.get('quotes', {}), request.get(
-            'patch', {}), request.get('bootstrap'), retire=request.get('retire', ()))
-        return write, dict(outcome, written=write)
-
     with refusals():
-        return live.mutate(edit)
+        return live.mutate(lambda document, etag: market_edit(
+            document, request.get('quotes', {}), request.get('patch', {}),
+            request.get('bootstrap'), retire=request.get('retire', ())))
 
 
 #: Every write of the market or its set-up, by the name its denial files, and what a seat holding
@@ -6350,7 +6345,7 @@ def book_survival(request: dict):
     `SurvivalProb.<counterparty>`, the curve a netting set's CVA reads, from the block in the same
     atomic write (`market_edit`), the family's `Bootstrapper Configuration` entry added where the
     book has none (`bootstrapper_entry`); a block standing under the name is replaced whole, and a
-    solve that fails writes nothing and refuses in the engine's words.
+    solve that fails writes nothing and answers `{written: false, refused}` in the engine's words.
 
     Under a home the seat holds `mark` over the book (`marking`) and the counterparty is an entity
     the record declares. A counterparty that names nobody or no declared entity, a spread that is
@@ -6400,10 +6395,8 @@ def book_survival(request: dict):
         return market_edit(document, {name: block}, {}, 'Yes', authored=(name,), families=added)
 
     with refusals():
-        written = live.mutate(edit)
-    if not written['written']:
-        raise HTTPException(422, '; '.join(written['refused']))
-    return dict(written, block=name, factor='{}.{}'.format(SURVIVAL.__name__, counterparty))
+        return dict(live.mutate(edit), block=name,
+                    factor='{}.{}'.format(SURVIVAL.__name__, counterparty))
 
 
 def bootstrapper_entry(document, entry, fields):
@@ -6547,10 +6540,10 @@ def configure_edit(document, section, entry, fields):
     written = amend is bootstrapper_entry and key
     if written and not any(name.startswith(written + '.')
                            for name in market_of(document)['Price Factors']):
-        return False, {'written': False, 'refused': [
+        return False, {'refused': [
             'Bootstrapper {0} wrote no {1}.* price factor - check the Market Prices section'.format(
                 key, written)]}
-    return True, {'written': True, 'section': section, 'entry': key, 'dials': dials,
+    return True, {'section': section, 'entry': key, 'dials': dials,
                   'rewrote': rewrote(before, market.get('Price Factors', {}))}
 
 
@@ -6776,7 +6769,8 @@ def curve_edit(document, curves, base_date, quotes=None, patch=None, held=(), st
                           authored=reauthored, reading=reading, families=[
                               family for family in configured if family != CURVE_BOOTSTRAPPER]
                           if dated else families)[1]
-    write = outcome['written']
+    # the dates stamped above are a write of their own, whatever the market edit moved
+    write = 'refused' not in outcome
     return write, (dict(outcome, base_date=base_date.isoformat(), reauthored=reauthored,
                         rewrote=rewrote(before, market.get('Price Factors', {})), held_out=held)
                    if write else outcome)
@@ -6853,10 +6847,10 @@ def book_curve(request: dict):
 
     The block is authored, never ticked, the `InterestRate` entry added where the book configures
     none, and it and what reads it re-solved in one atomic write; a bootstrap that complains writes
-    nothing and answers 422 in its own words. Prints later than the book's day roll the book onto
-    them (the snap sets the date), and a book that rolled past them meanwhile refuses by name.
-    Answers the day authored on, the block, its knots and the factors rewritten. `actor` is the
-    seat writing it (`marking`).
+    nothing and answers `{written: false, refused}` in its own words. Prints later than the book's
+    day roll the book onto them (the snap sets the date), and a book that rolled past them
+    meanwhile refuses by name. Answers the day authored on, the block, its knots and the factors
+    rewritten. `actor` is the seat writing it (`marking`).
     """
     marking(request, 'curve')
     live = live_book()
@@ -6873,11 +6867,8 @@ def book_curve(request: dict):
                                    request['interpolation'] or '')
             return curve_edit(document, {name: block}, as_of, families=added)
 
-        written = live.mutate(edit)
-    if not written['written']:
-        raise HTTPException(422, '; '.join(written['refused']))
-    return dict(written, block=name, knots=[row['Tenor'] for row in block['instrument']['Points']
-                                            if row['Use'] == 'Yes'])
+        return dict(live.mutate(edit), block=name, knots=[
+            row['Tenor'] for row in block['instrument']['Points'] if row['Use'] == 'Yes'])
 
 
 @app.get('/book/curve', summary="The book's curves as definitions, and the ones a desk can set up")
@@ -7076,18 +7067,15 @@ def book_date(request: dict):
     both the book's dates, `System Parameters.Base_Date` and `Calculation.Base_Date`, back as
     readily as forward (`curve_edit`, `stated`). Every curve block is re-authored on the new day
     from its own rows, one it cannot read named in `held_out`, and every configured family
-    re-solved in the same atomic write; a bootstrap that complains writes nothing and answers 422
-    in its own words. `actor` is the seat writing it (`marking`).
+    re-solved in the same atomic write; a bootstrap that complains writes nothing and answers
+    `{written: false, refused}` in its own words. `actor` is the seat writing it (`marking`).
     """
     marking(request, 'base_date')
     live = live_book()
     with refusals():
         base_date = read_stamp(request['base_date'])
-        written = live.mutate(lambda document, etag: curve_edit(
+        return live.mutate(lambda document, etag: curve_edit(
             document, {}, base_date, stated=True))
-    if not written['written']:
-        raise HTTPException(422, '; '.join(written['refused']))
-    return written
 
 
 def spot_routes(mapped, base, currencies):
@@ -7148,6 +7136,16 @@ def refusal(error):
     return ('the bootstrap asked for {} and this market does not carry it'.format(
         error.factor if isinstance(error, utils.MissingFactor) else error.args[0])
             if isinstance(error, KeyError) else str(error))
+
+
+def job_edit(edit, *args, **kwargs):
+    """`edit(*args, **kwargs)`, a market edit's `(write, outcome)`, with a refusal it raises
+    answered as one it returns, `{refused}` and nothing written: a queued job's outcome is its one
+    answer, where a route refuses the request with a 422."""
+    try:
+        return edit(*args, **kwargs)
+    except (ValueError, KeyError) as error:
+        return False, {'refused': [refusal(error)]}
 
 
 #: What one trip to the terminal came back with: the quote blocks, the re-authored curve blocks,
@@ -7250,15 +7248,10 @@ class BloombergJob(Progressing):
                 return self.outcome(unrouted=snapped.unrouted, refused=snapped.late)
 
             self.note('installing and bootstrapping', len(pairs), len(pairs))
-            try:
-                written = self.book.mutate(lambda document, etag: curve_edit(
-                    document, snapped.curves, snapped.as_of, snapped.quotes, snapped.spots,
-                    snapped.held))
-            except (ValueError, KeyError) as error:
-                # what `/book/market` turns into a 422, turned into the refusal a JOB lands as -
-                # the metronome's failed-beat handling reads `refused` off these Stats, where
-                # raising would reach it as an unhandled job error
-                return self.outcome(refused=[refusal(error)])
+            # the metronome reads `refused` off these Stats, where a raise is a job error
+            written = self.book.mutate(lambda document, etag: job_edit(
+                curve_edit, document, snapped.curves, snapped.as_of, snapped.quotes, snapped.spots,
+                snapped.held))
             return self.outcome(
                 provisioned=created, unrouted=snapped.unrouted,
                 spots={name: fields['Spot'] for name, fields in snapped.spots.items()}, **written)
@@ -8103,11 +8096,7 @@ class SetupJob(Progressing):
                 set(factors) & set(market.get('Price Factors', {}))))
 
         answer = {'installed': [], 'refused': [], 'held_out': held}
-        try:
-            answer.update(self.book.mutate(edit))
-        except (ValueError, KeyError) as error:
-            # what `/book/market` turns into a 422, turned into the refusal a queued JOB lands as
-            answer.update(written=False, refused=[refusal(error)])
+        answer.update(self.book.mutate(lambda document, etag: job_edit(edit, document, etag)))
         return self.outcome(discovered=discovered, not_supplied=not_supplied,
                             check=self.check(base, seed, answer, own, repriced), **answer)
 
@@ -8222,16 +8211,10 @@ def spot_model_edit(document, pair, family):
     # the section is keyed by what a family writes, and its entry names the stem it routes on
     entry = calibrator.__name__
     borrowed = configure(document, [entry])
-    try:
-        written, outcome = market_edit(document, {name: as_json(block)}, {}, 'Yes',
-                                       authored={name}, families=borrowed)
-    except (ValueError, KeyError) as error:
-        # what `/book/market` makes a 422 of, made into the refusal a queued job lands as - a
-        # message under this run's own Stats, never an exception out of the worker
-        written, outcome = False, {'written': False, 'refused': [refusal(error)]}
-    finally:
-        if borrowed:
-            market['Bootstrapper Configuration'].pop(entry, None)
+    written, outcome = job_edit(market_edit, document, {name: as_json(block)}, {}, 'Yes',
+                                authored={name}, families=borrowed)
+    if borrowed:
+        market['Bootstrapper Configuration'].pop(entry, None)
     factor = spot_model_factor(family, name)
     # the parameters are read back off the WRITE - a refused bootstrap leaves the section as it was,
     # and reporting the standing block would report the previous fit as this one's answer

@@ -105,7 +105,8 @@ export function CreditCard({ id, title, recording }: {
     setSaving(true);
     try {
       const answer = await stateSurvival(request);
-      await written(dispatch, answer);
+      const refused = await written(dispatch, answer);
+      if (refused) { setSaid({ at: 'act', text: refused.join('; ') }); return; }
       setSaid({ at: 'done', text: `solved ${answer.factor} from its quotes` });
       if (id) return;
       setName('');

@@ -1740,11 +1740,11 @@ def test_a_bootstrap_that_complains_writes_nothing(book):
     it cannot fit, so the run says so and the whole edit is dropped.
 
     THE ORPHAN is a block no configured family READS, which never reaches a bootstrapper at all -
-    `Config.bootstrap` refuses it by name, with the families it does read, and the endpoint answers
-    422 rather than a refusal outcome.
+    `Config.bootstrap` raises its refusal by name, with the families it does read, and the write
+    answers it as it answers a complaint.
 
-    Killing mutation: a bootstrap's ERROR left uncaptured, which writes a market the bootstrap
-    complained about.
+    Killing mutations: a bootstrap's ERROR left uncaptured, which writes a market the bootstrap
+    complained about; a refusal the bootstrap raises left to the verb's catch-all, a 422.
     """
     doc = json.loads(book.read_text())
     doc['Calc']['MergeMarketData']['ExplicitMarketData'].update({
@@ -1763,10 +1763,88 @@ def test_a_bootstrap_that_complains_writes_nothing(book):
     ghost = {'GhostPrices.NOWHERE': {'instrument': {'Points': []}}}
     orphan = CLIENT.post('/book/market', content=dump({'quotes': ghost}), headers=JSON)
 
-    assert orphan.status_code == 422
-    assert 'GhostPrices' in orphan.json()['detail'], 'a refusal that does not name the block'
-    assert 'FXVolPrices' in orphan.json()['detail'], 'a refusal that does not say what is read'
+    assert orphan.status_code == 200 and orphan.json()['written'] is False
+    said = '; '.join(orphan.json()['refused'])
+    assert 'GhostPrices' in said, 'a refusal that does not name the block'
+    assert 'FXVolPrices' in said, 'a refusal that does not say what is read'
     assert book.read_bytes() == before
+
+
+def test_every_market_write_answers_a_refused_write_alike(recorded, book):
+    """A WRITE THE BOOTSTRAP REFUSES IS AN ANSWER, alike on every verb that writes the market. On a
+    book configuring a Hull-White fit beside a block it cannot fit, the market bootstrapped whole,
+    the fit's entry set, a curve set up and the date moved each re-solve that block, a block no
+    family reads is ticked and a credit curve discounts on a curve the market lacks: each answers
+    200 `{written: false, refused}` in the bootstrap's words - the error it reported, the refusal
+    it raised, the block it asked for - the book's bytes standing and no `market_written` filed. A
+    request refused before the bootstrap is a 422: a structural patch here, and a seat the record
+    does not grant at each of the five (`test_the_market_is_the_marking_seats_on_a_recorded_desk`).
+    On the book without the fit the five land, each answering `written: true` and filing its
+    trail, and a tick moving nothing answers `written: false` and files none.
+
+    Killing mutations: one verb left raising a refused write as a 422; the landing not stating
+    `written` on a write it did not make; a refusal the bootstrap raises left to the verb's
+    catch-all, a 422.
+    """
+    from derivus_spine import SpineLog
+
+    def trail():
+        log = SpineLog(recorded)
+        try:
+            return [log.open_body(frame)['act'] for frame in log.frames()
+                    if frame['event_type'] == 'market_written']
+        finally:
+            log.close()
+
+    def posted(route, body):
+        return CLIENT.post(route, content=dump(body), headers=JSON)
+
+    assert posted('/book/entities', {'entity': 'CP_A', 'name': 'CP A'}).status_code == 200
+    clean = book.read_bytes()
+    document = json.loads(clean)
+    document['Calc']['MergeMarketData']['ExplicitMarketData'].update({
+        'Bootstrapper Configuration': {'HullWhite2FactorModelParameters': {}},
+        'Market Prices': UNFITTABLE})
+    book.write_text(json.dumps(document, indent=4), newline='\n')
+    before = book.read_bytes()
+    credit = {'counterparty': 'CP_A', 'spread': 150.0, 'currency': 'USD', 'discount_rate': 'USD'}
+    curve = {'curve': 'ZAR', 'currency': 'ZAR', 'rows': CURVE_ROWS}
+    refused = [posted(route, body) for route, body in (
+        ('/book/market', {'bootstrap': 'Yes'}),
+        ('/book/configure', {'section': 'Bootstrapper Configuration',
+                             'entry': 'HullWhite2FactorModelParameters', 'fields': {}}),
+        ('/book/curve', curve), ('/book/date', {'base_date': '2024-07-01'}),
+        ('/book/market', {'quotes': {'GhostPrices.NOWHERE': {'instrument': {'Points': []}}}}),
+        ('/book/survival', dict(credit, discount_rate='NOSUCH')))]
+
+    assert [(answer.status_code, answer.json()['written']) for answer in refused] == [
+        (200, False)] * 6, [answer.text for answer in refused]
+    assert [answer.json()['refused'] for answer in refused[:4]] == [[
+        'Bootstrapper HullWhite2FactorModelParameters wrote no HullWhite2FactorModelParameters.* '
+        'price factor - check the Market Prices section']] * 4
+    assert refused[4].json()['refused'][0].startswith('Market Prices carries GhostPrices')
+    assert refused[5].json()['refused'] == [
+        'the bootstrap asked for InterestRate.NOSUCH and this market does not carry it']
+    structural = posted('/book/market', {'patch': {'FxRate.ZAR': {'Interest_Rate': 'GBP'}}})
+    assert structural.status_code == 422, structural.text
+    assert book.read_bytes() == before and trail() == []
+
+    book.write_bytes(clean)
+    landed = [posted(route, body) for route, body in (
+        ('/book/curve', curve),
+        ('/book/configure', {'section': 'Price Factor Interpolation', 'entry': 'InterestRate',
+                             'fields': {'method': 'Linear'}}),
+        ('/book/survival', credit), ('/book/date', {'base_date': '2024-07-01'}),
+        ('/book/market', {'patch': {'FxRate.ZAR': {'Spot': 19.0}}}))]
+    standing = book.read_bytes()
+    nothing = posted('/book/market', {})
+
+    assert [(answer.status_code, answer.json()['written']) for answer in landed] == [
+        (200, True)] * 5, [answer.text for answer in landed]
+    assert (nothing.status_code, nothing.json()['written']) == (200, False)
+    assert book.read_bytes() == standing
+    assert trail() == ['curve', 'market_configuration', 'survival_curve', 'base_date',
+                       'market_tick']
 
 
 def configured_book(path, entries):
@@ -2309,8 +2387,9 @@ def test_the_curve_verb_refuses_by_name_and_the_file_stands_still(book, monkeypa
 
     An unquoted row and no terminal to price it off - a workstation whose blpapi does not import,
     which the session's start says with `BloombergUnavailable`. A tenor the emitter's grammar
-    cannot read, which is the one thing a desk can spell wrong that no convention would catch. And
-    a bootstrap that complains, which refuses the WHOLE write the way a tick's does: the
+    cannot read, which is the one thing a desk can spell wrong that no convention would catch. Both
+    are the request's and refused 422. And a bootstrap that complains, which refuses the WHOLE
+    write the way a tick's does and answers it so, `{written: false, refused}`: the
     `HullWhite2FactorModelParameters` entry configured beside the curve has a block it cannot fit.
 
     Killing mutations: a bootstrap's ERROR left uncaptured, which writes a market the bootstrap
@@ -2339,7 +2418,8 @@ def test_the_curve_verb_refuses_by_name_and_the_file_stands_still(book, monkeypa
     before = book.read_bytes()
 
     complained = set_up_curve()
-    assert complained.status_code == 422 and 'wrote no' in complained.json()['detail']
+    assert complained.status_code == 200 and complained.json()['written'] is False
+    assert any('wrote no' in said for said in complained.json()['refused']), complained.json()
     assert book.read_bytes() == before, 'a bootstrap that complained still wrote the block'
 
 
@@ -3364,8 +3444,8 @@ def test_a_tick_a_bootstrapper_refuses_lands_refused_rather_than_raising(desk, m
     """A REFUSAL IS AN OUTCOME OF THE JOB, never an exception out of it.
 
     `Config.bootstrap` wraps only the CONSTRUCTION of a family, so a family that constructs, runs
-    and then refuses by name raises out of the bootstrap and out of `market_edit`. `/book/market`
-    catches that into a 422; the queued path did not.
+    and then refuses by name raises out of the bootstrap, and `market_edit` answers it as the
+    refusal it returns for a complaint, on the queued path as on every route.
 
     `Metronome.cause` reads `refused` off `stats.Bloomberg` and logs one warning; an `error` status
     is a different branch. So the SHAPE is pinned - a `done` job, `written` false, the engine's own
@@ -7807,8 +7887,8 @@ def test_a_credit_curve_is_solved_by_the_engine_from_the_quotes_the_cva_desk_sta
     failed for want of the curve prices after it to the CVA of that curve's last hazard written on
     by hand to ten years: the credit Monte Carlo defaults past the last quote. A term structure,
     stated in any order, restates the block whole. A solve that fails - a discount curve the market
-    lacks, two quotes on one day - writes nothing and refuses in the engine's words, and a seat
-    holding no `mark` over the book is refused, the denial landed.
+    lacks, two quotes on one day - writes nothing and answers `{written: false, refused}` in the
+    engine's words, and a seat holding no `mark` over the book is refused, the denial landed.
 
     Killing mutations: the block standing under a restatement left in place, which refuses the term
     structure as a moved plan; the family's entry left unwritten, which refuses the first write for
@@ -7882,7 +7962,8 @@ def test_a_credit_curve_is_solved_by_the_engine_from_the_quotes_the_cva_desk_sta
                  'identifies the knot another does. Hold all but one out with Use No',
                  {'spread': [{'tenor': '1Y', 'spread': 100.0}, {'tenor': '12M', 'spread': 120.0}]})):
             refused = survival(**body)
-            assert (refused.status_code, refused.json()['detail']) == (422, said), refused.text
+            assert (refused.status_code, refused.json()['written'], refused.json()['refused']) == (
+                200, False, [said]), refused.text
         assert book.read_bytes() == before, 'a refused curve was written'
 
         raw = canonical_document({'grants': [{'subject': seat, 'verb': verb, 'book': '*'}
@@ -7981,8 +8062,8 @@ def test_the_market_is_the_marking_seats_on_a_recorded_desk(recorded, book, tmp_
     or its set-up - every write the service names, the metronome's beat filing as the tick - and
     each refuses in the record's one sentence naming what is not written, its denial landed in
     turn, where its seat read said before (`may`) that it does not do that write and a seat
-    holding `mark` over the book does - the book and the desk's seed untouched. A
-    request naming no seat is refused at each before anything is recorded. The marking seat then
+    holding `mark` over the book does - the book, the desk's seed and the market's trail on the
+    record untouched. A request naming no seat is refused at each before anything is recorded. The marking seat then
     sets the curve up naming itself, and patches the spot to 19.25.
 
     The terminal verbs are asked of a book configuring no bootstrapper, for a vocabulary block the
@@ -8010,11 +8091,11 @@ def test_the_market_is_the_marking_seats_on_a_recorded_desk(recorded, book, tmp_
     finally:
         log.close()
 
-    def denials():
+    def filed(kind):
         log = SpineLog(recorded)
         try:
             return [(frame['lsn'], log.open_body(frame)) for frame in log.frames()
-                    if frame['event_type'] == 'capability_denied']
+                    if frame['event_type'] == kind]
         finally:
             log.close()
 
@@ -8023,7 +8104,7 @@ def test_the_market_is_the_marking_seats_on_a_recorded_desk(recorded, book, tmp_
     before = book.read_bytes()
     said = [CLIENT.post(route, content=dump(dict(body, actor=trader)), headers=JSON)
             for route, body, _ in MARKET_WRITES]
-    landed = denials()
+    landed = filed('capability_denied')
     assert [body for _, body in landed] == [
         {'subject': trader, 'verb': 'mark', 'book': 'service', 'attempted_type': attempted}
         for _, _, attempted in MARKET_WRITES]
@@ -8040,8 +8121,9 @@ def test_the_market_is_the_marking_seats_on_a_recorded_desk(recorded, book, tmp_
                 for route, body, _ in MARKET_WRITES]
     assert {(answer.status_code, answer.json()['detail']) for answer in unsigned} == {
         (422, spine.UNNAMED.format(spine.SPINE_ACTOR))}
-    assert denials() == landed, 'an unsigned call recorded a denial'
+    assert filed('capability_denied') == landed, 'an unsigned call recorded a denial'
     assert book.read_bytes() == before and not (tmp_path / 'seed.json').exists()
+    assert filed('market_written') == [], 'a refused write filed its trail'
 
     curve = CLIENT.post('/book/curve', content=dump(dict(MARKET_WRITES[2][1], actor=desk)),
                         headers=JSON)

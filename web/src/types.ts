@@ -701,13 +701,15 @@ export type CurvesAnswer = {
 };
 
 /** What a write answered: the block it installed, the knots it solved on and the price factors
- * the bootstrap rewrote. A refusal is an `ApiError`, never a shape. */
+ * the bootstrap rewrote - or, where the bootstrap refused it, `written` false and `refused` in the
+ * bootstrap's words. A request refused before the bootstrap is an `ApiError`. */
 export type CurveOutcome = {
   written: boolean;
   block?: string;
   knots?: string[];
   rewrote?: string[];
   installed?: string[];
+  refused?: string[];
 };
 
 // ---- the ticker vocabulary and its evidence: /book/securities -----------------------------------
