@@ -48,6 +48,7 @@ verbs' `except ValueError -> 422` handlers surface the library's own wording.
 import contextlib
 import contextvars
 import json
+import logging
 import numbers
 import os
 import threading
@@ -270,6 +271,10 @@ def bearer(authorization):
 #: verbs still answer: this is no failure.
 NO_RECORD = ('this desk keeps no record, so there is nothing for this to read or file on and the '
              'book file is the whole truth here; whoever runs the desk gives it a record to keep')
+#: What a desk set to keep a record is told where that record is not set up: the home's own
+#: refusal, naming the folder and the command that sets it up, is its operator's and is logged.
+UNMINTED = ('this desk is set to keep a record and that record is not set up, so nothing is read '
+            'or filed: whoever runs the desk sets it up')
 
 
 def where():
@@ -283,10 +288,15 @@ def where():
 @contextlib.contextmanager
 def translating():
     """Every `SpineRefusal` raised inside leaves as `SpineRefused` carrying the same sentence, so a
-    desk reads the library's own words rather than a paraphrase, a seat's denial named as one."""
+    desk reads the library's own words rather than a paraphrase, a seat's denial named as one. A
+    home that is not one (`HomeMissing`) is the exception: the desk reads `UNMINTED` and the
+    library's sentence, its operator's remedy, goes to the log."""
     spine = package()
     try:
         yield
+    except spine.HomeMissing as refusal:
+        logging.getLogger(__name__).error('%s', refusal)
+        raise SpineRefused(UNMINTED) from None
     except spine.SpineRefusal as refusal:
         raise SpineRefused(str(refusal), NOT_GRANTED if isinstance(
             refusal, spine.CapabilityDenied) else REFUSED) from None

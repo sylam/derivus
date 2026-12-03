@@ -68,7 +68,11 @@ not start recording. **Held by**
 `spine.writing()` holds a process lock for one act, so threads queue rather than meet `WriterBusy`.
 A `SpineRefusal` leaves as `SpineRefused`, a `ValueError`, so a 422 carries the library's sentence
 and its kind (`SpineRefused.code`): `not_granted` for a `CapabilityDenied`, `no_actor` for an act
-no seat signs, `refused` otherwise, which a refusal the service respells keeps.
+no seat signs, `refused` otherwise, which a refusal the service respells keeps. A configured home
+that is not one (`HomeMissing`) is the exception: its sentence names a folder of the service's disk
+and the command that sets the home up, which are its operator's, so the service logs it and a desk
+reads `spine.UNMINTED` on every verb, the queue's submission and a book read alike. **Held by**
+`test_spine_engine.py::test_a_configured_home_that_is_not_a_home_refuses_by_name`.
 
 ### The CLI {#the-cli}
 

@@ -437,7 +437,8 @@ SERVER_PATHS = ('dv_home', 'quote_dir', 'dirname', 'abspath')
 OPERATOR_SECOND = {
     'is not admitted to read the': 'a replica pulling the store, whose reader runs the replica',
     'the capabilities blob is not': 'met declaring a capabilities document, a command line act',
-    'a spine home is log/ and blobs/': 'the home configured is not a home, the deployment\'s',
+    'a spine home is log/ and blobs/': 'the home configured is not a home: logged, a desk reading '
+                                       '`spine.UNMINTED`',
     'will not READ': 'the capabilities document is damaged in the store: an integrity report',
     'or declare a replacement': 'a policy is damaged in the store: an integrity report'}
 

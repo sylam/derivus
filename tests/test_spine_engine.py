@@ -45,6 +45,7 @@ import asyncio
 import hashlib
 import itertools
 import json
+import logging
 import math
 import os
 import shutil
@@ -367,26 +368,32 @@ def test_with_no_spine_home_the_edge_is_the_edge_it_always_was(unrecorded, desk)
         assert str(refusal.value) == spine.NO_RECORD, verb
 
 
-def test_a_configured_home_that_is_not_a_home_refuses_by_name(tmp_path, monkeypatch, desk):
+def test_a_configured_home_that_is_not_a_home_refuses_by_name(tmp_path, monkeypatch, desk, caplog):
     """Set but not minted is a NAMED refusal and never a quiet fall-back: "configured a home that is
     not there" and "configured none" are different facts, and reading the first as the second would
     silently un-record a box somebody meant to record.
 
     The refusal is the QUEUE's since 5c, so it arrives at the submission in the same words rather
     than as the run's own error after the numbers were computed - a record nobody can open is one
-    no job on this box gets past, whatever lane it declared.
+    no job on this box gets past, whatever lane it declared. A book read meets it too. The desk
+    reads that its record is not set up, naming no command line and no folder of the service's
+    disk; the home's own sentence, which names both, is its operator's and is in the log.
 
-    Killing mutation: `configured` answering no for a home that was never minted, which
-    un-records the box in silence.
+    Killing mutations: `configured` answering no for a home that was never minted, which
+    un-records the box in silence; `spine.translating` passing `HomeMissing` on as every other
+    refusal, which tells a desk `there is no log/ under <the folder> ... run DV_Spine init`.
     """
-    monkeypatch.setenv('DV_SPINE_HOME', str(tmp_path / 'never-minted'))
+    home = str(tmp_path / 'never-minted')
+    monkeypatch.setenv('DV_SPINE_HOME', home)
     monkeypatch.setenv('DV_SPINE_ACTOR', ACTOR)
-    for lane in (spine.STANDING, spine.CURIOSITY):
-        refused = CLIENT.post('/execute', content=dump(dict(own_job('NO-HOME'), lane=lane)),
-                              headers=JSON)
-        assert refused.status_code == 422, lane
-        said = refused.json()['detail']
-        assert 'log/' in said and 'DV_Spine init' in said, lane
+    with caplog.at_level(logging.ERROR, logger='derivus.spine'):
+        refused = [CLIENT.post('/execute', content=dump(dict(own_job('NO-HOME'), lane=lane)),
+                               headers=JSON) for lane in (spine.STANDING, spine.CURIOSITY)]
+        refused.append(CLIENT.get('/book/positions'))
+    assert [(answer.status_code, answer.json()['detail']) for answer in refused] == [
+        (422, spine.UNMINTED)] * 3
+    logged = [record.getMessage() for record in caplog.records]
+    assert any('log/' in said and 'DV_Spine init' in said and home in said for said in logged)
 
 
 def test_a_configured_home_still_refuses_an_append_nobody_signed(recorded):
