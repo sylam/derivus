@@ -2906,6 +2906,7 @@ class StructuredDeal(Deal):
 
 
 class StructuredDealBreakClause(StructuredDeal):
+    vernacular = 'structure with a break clause'
     documentation = ('Container', [
         'Priced exactly as `StructuredDeal`, the sum of its children; the break itself is not',
         'modelled.'])
@@ -7331,7 +7332,7 @@ class FXOptionDeal(Deal):
 
 
 class FXEuropeanOption(FXOptionDeal):
-    exposure = FX_OPTION
+    vernacular = 'European FX option'
 
 
 class FXBinaryOption(FXOptionDeal):

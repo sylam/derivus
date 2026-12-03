@@ -1225,7 +1225,8 @@ def test_an_fx_european_option_reads_as_the_fx_option_it_is(world):
     """`FXEuropeanOption` is `FXOptionDeal` under another name: the bought euro call booked as one
     reads the row it reads booked as the other, value and all.
 
-    Killing mutation: the alias declaring no exposure - the run refused by name.
+    Killing mutation: the alias's declarations read off its own class, which declares no exposure -
+    the run refused by name.
     """
     _, output = world
     columns = ['AssetClass', 'HedgingSet', 'AdjustedNotional', 'Delta', 'MaturityFactor',

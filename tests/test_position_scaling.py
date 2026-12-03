@@ -73,6 +73,9 @@ EXTRA = [
                     Strike_Price=1.15),
         book.fx_leg('FXOptionDeal', 'COLLAR_CALL', Expiry_Date=E, Buy_Sell='Sell',
                     Strike_Price=1.35)]},
+    # the two aliases, each its parent's type under a name of its own
+    {'Object': 'StructuredDealBreakClause', 'Reference': 'BREAK', 'Currency': 'USD', 'Children': [
+        book.fx_leg('FXEuropeanOption', 'BREAK_CALL', Expiry_Date=E, Strike_Price=1.3)]},
 ]
 
 #: The declared-defaults book less what holds no position of its own - a netting set, whose CASHFLOW
@@ -92,7 +95,7 @@ FAMILIES = {'core': CORE, 'rates': trial_rates, 'fx': trial_fx, 'equity': trial_
 
 #: Containers whose legs carry the whole of their size, declaring none of their own. A netting set
 #: holds no position at all: it is the agreement positions are held under.
-HELD_BY_LEGS = {'StructuredDeal', 'MtMCrossCurrencySwapDeal'}
+HELD_BY_LEGS = {'StructuredDeal', 'StructuredDealBreakClause', 'MtMCrossCurrencySwapDeal'}
 
 
 def node_of(deal):

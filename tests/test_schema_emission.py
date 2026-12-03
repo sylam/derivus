@@ -189,7 +189,8 @@ def test_every_published_section_carries_the_title_the_desk_sees():
 #: dated by what they hold, and schedules no field of theirs declares as settling.
 UNDATED = ('CFFixedInterestListDeal', 'CFFixedListDeal', 'CFFloatingInterestListDeal',
            'CashAccountDeal', 'EquityDeal', 'EquitySwapletListDeal', 'FixedEnergyDeal',
-           'FloatingEnergyDeal', 'NettingCollateralSet', 'StructuredDeal', 'YieldInflationCashflowListDeal')
+           'FloatingEnergyDeal', 'NettingCollateralSet', 'StructuredDeal', 'StructuredDealBreakClause',
+           'YieldInflationCashflowListDeal')
 
 
 def test_every_deal_type_names_the_days_its_tenor_is_read_off():

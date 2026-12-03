@@ -29,7 +29,7 @@ import torch
 import derivus
 import test_declared_defaults as book
 import trial_rates
-from derivus import bootstrappers, utils
+from derivus import bootstrappers, schema, utils
 from derivus.config import CustomJsonEncoder
 
 BASE = pd.Timestamp('2024-06-28')
@@ -75,22 +75,27 @@ def node(deal):
     return dict(out, Children=[node(child) for child in deal['Children']]) if 'Children' in deal else out
 
 
-def world(deals, base=BASE, calc=None, factors=None, models=None):
-    """A context over one job on `deals`: a base valuation at `base`, or `calc` on a GBM spot and
-    the factor types `models` names simulated as it says, `factors` beside the world's."""
+def job(deals, base=BASE, calc=None, factors=None, models=None):
+    """The wire-form job on `deals`: a base valuation at `base`, or `calc` on a GBM spot and the
+    factor types `models` names simulated as it says, `factors` beside the world's."""
     market = {'System Parameters': {'Base_Currency': 'USD', 'Base_Date': base},
               'Valuation Configuration': {}, 'Price Factors': dict(FACTORS, **(factors or {}))}
     if calc:
         market['Price Models'] = {'GBMAssetPriceModel.EQ': {'Vol': SIGMA, 'Drift': 0.0}}
         market['Model Configuration'] = {'.ModelParams': {
             'modeldefaults': dict({'EquityPrice': 'GBMAssetPriceModel'}, **(models or {})), 'modelfilters': {}}}
-    job = {'Calc': {
+    document = {'Calc': {
         'Calculation': dict({'Object': 'BaseValuation', 'Base_Date': base, 'Currency': 'USD',
                              'MCMC_Simulations': 1}, **(calc or {})),
         'CalendDataFile': book.CALENDARS,
         'Deals': {'Reference': 'settle', 'Deals': {'Children': [node(d) for d in deals]}},
         'MergeMarketData': {'MarketDataFile': '', 'ExplicitMarketData': market}}}
-    return derivus.Context().load_json((json.dumps(job, cls=CustomJsonEncoder), 'settle'))
+    return json.loads(json.dumps(document, cls=CustomJsonEncoder))
+
+
+def world(deals, base=BASE, calc=None, factors=None, models=None):
+    """A context over the job on `deals` (`job`)."""
+    return derivus.Context().load_json((json.dumps(job(deals, base, calc, factors, models)), 'settle'))
 
 
 def run(deals, base=BASE, calc=None, factors=None, models=None):
@@ -381,6 +386,24 @@ def test_validate_names_a_blank_delivery_date_on_each_fx_option_paid_on_it(name)
     for unstated in (blank(dict(DELIVERING, **STRIPS)[name]), dict(dict(DELIVERING, **STRIPS)[name], Delivery_Date='')):
         said = world([unstated]).validate()['deals'].get(name, [])
         assert [m for m in said if 'Delivery_Date' in m] == ['Delivery_Date is required'] * (name in DELIVERING), said
+
+
+def test_an_fx_european_option_is_the_fx_option_type_to_every_reader():
+    """`FXEuropeanOption` is `FXOptionDeal` under another name, and every reader takes it as that
+    type: `/schema` publishes it with the FX option's sections, its fixings are observed as the FX
+    option's are, and its strike solves to the premium the FX option marks at another strike.
+
+    Killing mutation: the store reading the alias's own declarations again, which declare none -
+    the solve refused, `Strike_Price is not a field of FXEuropeanOption - it declares` nothing.
+    """
+    types = schema.mapping['Instrument']['types']
+    assert types['FXEuropeanOption'] == types['FXOptionDeal']
+    assert schema.OBSERVES['FXEuropeanOption'] == schema.OBSERVES['FXOptionDeal']
+    strike = FX_SPOT * 1.05
+    premium = marks([dict(FX, Strike_Price=strike)])['FXO']
+    solved, *_ = derivus.solve_deal_field(job([dict(FX, Object='FXEuropeanOption', Reference='FXE')]),
+                                          '0', 'Strike_Price', target=premium, bounds=[1.0, 1.6])
+    assert solved == pytest.approx(strike, rel=1e-9)
 
 
 def test_a_blank_delivery_date_prices_nothing_and_a_strip_never_reads_it(caplog):

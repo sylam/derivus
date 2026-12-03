@@ -601,6 +601,16 @@ def declaring(module, attribute=None):
             and (attribute is None or attribute in cls.__dict__)]
 
 
+def deal_types(module):
+    """`{name: class}` for every deal type of `module`: the class declaring its own `fields`, or for
+    an ALIAS - a class stating its own `vernacular` and no `fields`, the type it subclasses under a
+    name of its own - that type's class, whose declarations it reads."""
+    return {name: next(c for c in cls.__mro__ if isinstance(vars(c).get('fields'), list))
+            for name, cls in vars(module).items() if isinstance(cls, type)
+            and isinstance(getattr(cls, 'fields', None), list)
+            and ('fields' in vars(cls) or 'vernacular' in vars(cls))}
+
+
 def descriptors(fields):
     """`{key: descriptor}` for `fields`, the form every store publishes a list of them in."""
     return {f.name: f.descriptor() for f in fields}
@@ -613,10 +623,10 @@ def emit_instrument(module):
     reads `Deal.accepts_children`, and `vernacular` each type's own plain names, never a parent's.
     """
     types, sections, containers, vernacular, titles = {}, {}, [], {}, {}
-    for deal_type, cls in declaring(module):
+    for deal_type, cls in deal_types(module).items():
         groups = cls.__dict__['fields']
         types[deal_type] = [g.name for g in groups]
-        vernacular[deal_type] = cls.__dict__.get('vernacular')
+        vernacular[deal_type] = vars(module)[deal_type].__dict__.get('vernacular')
         if getattr(cls, 'accepts_children', False):
             containers.append(deal_type)
         for g in groups:
@@ -625,9 +635,9 @@ def emit_instrument(module):
     return types, sections, sorted(containers), vernacular, titles
 
 
-def declarations(module, attribute):
-    """`{deal type: declaration}`, off each type's OWN `attribute` - never a parent's."""
-    return {deal_type: cls.__dict__[attribute] for deal_type, cls in vars(module).items()
+def declarations(classes, attribute):
+    """`{name: declaration}`, off each of `classes`' OWN `attribute` - never a parent's."""
+    return {name: cls.__dict__[attribute] for name, cls in classes.items()
             if isinstance(cls, type) and cls.__dict__.get(attribute) is not None}
 
 
@@ -663,7 +673,7 @@ def emit_interpolation(module):
     `Price Factor Interpolation` section - no key of a block, and offered to no other type, which
     would drop it."""
     return {factor_type: list(methods)
-            for factor_type, methods in declarations(module, 'interpolation_methods').items()}
+            for factor_type, methods in declarations(vars(module), 'interpolation_methods').items()}
 
 
 def emit_calculation(module):
@@ -1164,11 +1174,12 @@ MARKET_QUOTE_CLOCKS = tuple(sorted({c.name for _, row in _quote_tables for c in 
                                     if c.name in MARKET_QUOTE_VALUES and c.type == 'Date'}))
 
 #: The registries the store and the partition read, each off its declarations - read at call time
-#: through this module, never bound by name at import, as the families import from here.
-OBSERVES = declarations(instruments, 'observes')
+#: through this module, never bound by name at import, as the families import from here. A deal
+#: type's are its declaring class's own (`deal_types`).
+OBSERVES = declarations(deal_types(instruments), 'observes')
 #: Each type's `Exposure` components, a tuple of one where it declares one.
 EXPOSURES = {kind: (terms,) if isinstance(terms, Exposure) else terms
-             for kind, terms in declarations(instruments, 'exposure').items()}
+             for kind, terms in declarations(deal_types(instruments), 'exposure').items()}
 FACTOR_FIELDS = factor_fields(riskfactors)
 _types, _sections, _containers, _vernacular, _titles = emit_instrument(instruments)
 _factor_types = emit_factor(riskfactors)
@@ -1220,14 +1231,16 @@ mapping = {
         # the create-deal menu, the one hand-kept part of the store; whether a type holds children
         # is `Deal.accepts_children`, emitted as `containers` below
         'groups': {
-            'New Structure': ['NettingCollateralSet', 'StructuredDeal', 'PriceSwapDeal'],
+            'New Structure': ['NettingCollateralSet', 'StructuredDeal', 'StructuredDealBreakClause',
+                              'PriceSwapDeal'],
             'New Interest Rate Derivative':
                 ['FixedCashflowDeal', 'CFFixedListDeal', 'CFFixedInterestListDeal',
                  'CFFloatingInterestListDeal', 'DepositDeal', 'CapDeal', 'FRADeal',
                  'FloorDeal', 'SwapInterestDeal', 'SwaptionDeal',
                  'YieldInflationCashflowListDeal', 'CashAccountDeal'],
             'New FX Derivative':
-                ['FXNonDeliverableForward', 'FXForwardDeal', 'FXOptionDeal', 'FXBinaryOption',
+                ['FXNonDeliverableForward', 'FXForwardDeal', 'FXOptionDeal', 'FXEuropeanOption',
+                 'FXBinaryOption',
                  'FXDiscreteExplicitAsianOption', 'FXOneTouchOption', 'FXNoTouchOption',
                  'FXBarrierOption', 'FXSwapDeal',
                  'MtMCrossCurrencySwapDeal', 'FXTARFOptionDeal', 'FXAccumulatorOptionDeal',
