@@ -258,7 +258,7 @@ def test_a_confirmation_filed_under_the_map_of_its_day_reads_inside_its_seat(tmp
         log.close()
     assert "holds no confirm scope over '{}'".format(BOOK) in str(refused.value), refused.value
     assert (stored['confirmed'], stored['collateral'], stored['fill'], len(stored)) == (
-        'confirm', 'collateral', 'book', 18), stored
+        'confirm', 'collateral', 'book', 19), stored
     assert oracle.report(home)['nothing_outside_its_seat']['held'] is True
 
     answers = oracle.report(planted(home, tmp_path, 'confirmed-after', 'status_transition',

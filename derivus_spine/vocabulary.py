@@ -363,11 +363,12 @@ EVENT_VERB = {
     'fixing_observed': MARK,
     'determination': MARK,              # a ruling where the contract vests the call in an agent
     'file_declared': MARK,              # a market data file or a calendar, by its content
-    # document: the paper the book trades under - its counterparties and their agreements.
+    # document: the paper the book trades under - its counterparties, their agreements and, read
+    # off a policy declaration's body (`capability.act_of`), the credit limits set on them.
     'entity_declared': DOCUMENT,
     'agreement_declared': DOCUMENT,
     # admin: governance, custody and the deployment attesting to its own position.
-    'policy_declared': ADMIN,           # every policy, capabilities included - see the strand rule
+    'policy_declared': ADMIN,           # every policy but the credit limits, `document`'s (act_of)
     'portfolio_declared': ADMIN,        # at the parent of its path - `capability.scope_of`
     'retention_declared': ADMIN,
     'rehash_declared': ADMIN,

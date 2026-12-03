@@ -131,8 +131,8 @@ DV_Spine grant --file policies/capabilities.json --actor admin
   it holds it at. A node reaches every path under it - `HARBOUR` covers `HARBOUR/FX` - and `*` is
   the firm, which reaches every node.
 - The firm's own acts are judged at the firm, so their verbs are granted over `*`: declaring
-  clients and agreements (`document`), the market, the closes, the prints and the files (`mark`),
-  and the policies and checkpoints (`admin`).
+  clients, agreements and credit limits (`document`), the market, the closes, the prints and the
+  files (`mark`), and the other policies and the checkpoints (`admin`).
 - A `read` row is exactly `{subject, class}`, and the class is `firm`, the record's one class. It
   names a seat that opens the record's sealed contents itself, on a copy of its own.
 - The document is the whole of the grants: each declaration replaces the last, so the operator's
@@ -146,11 +146,11 @@ DV_Spine grant --file policies/capabilities.json --actor admin
 | `book` | book, amend and close out trades, and accept quotes |
 | `approve` | sign or reject a ticket |
 | `mark` | declare a market or a close, write the market, run the marks, print a fixing, declare a file |
-| `document` | declare a client and an agreement |
+| `document` | declare a client, an agreement and the credit limits |
 | `settle` | file a payment, a premium or a fee as settled |
 | `confirm` | file a trade as confirmed |
 | `collateral` | file collateral or margin moved under an agreement |
-| `admin` | declare policies and nodes, sign checkpoints, enrol seats |
+| `admin` | declare every other policy and the nodes, sign checkpoints, enrol seats |
 
 `grant` answers, beside the declaration, the `read` seats it found unenrolled:
 

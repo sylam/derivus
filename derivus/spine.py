@@ -1329,8 +1329,8 @@ def declare_agreement(agreement, entity, kind, terms, actor_name=None, effective
 
 def declare_policy(name, section, stated, judge, actor_name=None, effective_time=None):
     """Declare the policy `name`, `{section: stated}`. The record checks the document's shape, then
-    `judge(stated)` refuses what a shape cannot say, before anything appends. `admin` scope, which
-    the writer enforces."""
+    `judge(stated)` refuses what a shape cannot say, before anything appends. `admin` scope, the
+    credit limits' `document` (`capability.act_of`), which the writer enforces."""
     policy = package().policy
     with translating():
         raw = policy.canonical_policy(name, {section: stated})
@@ -1355,7 +1355,8 @@ def declare_calculations(calculations, actor_name=None, effective_time=None):
 def declare_limits(limits, actor_name=None, effective_time=None):
     """Declare the `limits` policy, `{legal entity: {amount, currency}}`: the credit limit each
     entity's exposure is held against, an entity the record does not hold refused by name
-    (`declared_entities`), a limit on one being a rule nothing enforces."""
+    (`declared_entities`), a limit on one being a rule nothing enforces. Filed by a seat holding
+    `document` over the firm, the verb of the paper the limits are set on."""
     policy = package().policy
     return declare_policy(policy.LIMITS_POLICY, policy.LIMITS_SECTION, limits,
                           lambda stated: declared_entities("a limit's entity", stated),
@@ -2100,8 +2101,8 @@ def may(named, nodes, asks):
             if name in asks:
                 verb, refused, anywhere, _ = asks[name]
                 return withheld(log, verb, subject, node, refused, anywhere)
-            # a transition's narrower acts are filed as the transition
-            kind = name if name in spine.vocabulary.EVENT_VERB else capability.VERB_TYPES[0]
+            # a narrower act is filed as the type it narrows
+            kind = capability.NARROWS.get(name, name)
             scope, verb = capability.scope_of(kind, None, node), capability.demanded(name, document)
             return None if capability.evaluate(document, genesis, subject, verb, scope) \
                 else log.denied(kind, subject, verb, scope)

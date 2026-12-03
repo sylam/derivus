@@ -4292,9 +4292,10 @@ def book_limits_declared(request: dict):
     zero of the currency named. A limit on a parent is drawn on by every entity under it.
 
     The record checks the document's shape, and an entity it does not hold is refused by name, a
-    422, with nothing filed: a limit on one is a rule nothing enforces. The act is `admin`,
-    enforced by the record; the last declaration stands whole, and one naming no entity limits
-    nobody. 404 where no home is configured.
+    422, with nothing filed: a limit on one is a rule nothing enforces. The act demands
+    `document`, the seat that keeps the paper declaring a limit as it declares the entity, enforced
+    by the record; the last declaration stands whole, and one naming no entity limits nobody. 404
+    where no home is configured.
     """
     recorded()
     return policy_declared(spine.declare_limits, request, spine.package().policy.LIMITS_SECTION)
@@ -4856,8 +4857,8 @@ def book_seat(actor: str = None):
     `sees` is null where the seat is shown the whole book, a verb held at it or above
     (`spine.reaches`), else the nodes whose positions it is shown, sorted. A request naming no
     seat is refused as each of its acts would be. `firm` names the acts of the map the record judges
-    at the firm whatever node performs them, the firm's own facts (`capability.FIRM_TYPES`). 404
-    where no home is configured.
+    at the firm whatever node performs them, the firm's own facts (`capability.FIRM_TYPES`), a
+    narrower act by the type it narrows (`capability.NARROWS`). 404 where no home is configured.
     """
     recorded()
     seat = spine.actor(actor)
@@ -4877,7 +4878,8 @@ def book_seat(actor: str = None):
     return {'seat': seat, 'verbs': {verb: None if sight is None else sight[verb]
                                     for verb in spine.package().vocabulary.VERBS},
             'demands': demands,
-            'firm': sorted(set(demands).intersection(spine.package().capability.FIRM_TYPES)),
+            'firm': sorted(act for act in demands if spine.package().capability.NARROWS.get(
+                act, act) in spine.package().capability.FIRM_TYPES),
             'may': may({}, None) if BOOK is None else polled(BOOK, ('seat', seat), may),
             'sees': None if spine.reaches(sight, book_served())
             else sorted({at for nodes in sight.values() for at in nodes})}

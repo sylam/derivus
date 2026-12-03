@@ -279,11 +279,11 @@ another, each demanded by these acts under the vocabulary's map:
 | `book` | `fill`, `amendment`, `election`, `quote_filed` |
 | `approve` | `approval`, `rejection` |
 | `mark` | `market_declared`, `official_close_declared`, `fixing_observed`, `determination`, `file_declared`, `result_pinned` |
-| `document` | `entity_declared`, `agreement_declared` |
+| `document` | `entity_declared`, `agreement_declared`, `policy_declared` of the credit `limits` |
 | `settle` | `status_transition` paying: `settled` moving no money, a `payment`, a `premium` or a `fee` |
 | `confirm` | `status_transition` matching a trade: `confirmed` |
 | `collateral` | `status_transition` moving `collateral` or `margin` under an agreement |
-| `admin` | `policy_declared`, `portfolio_declared`, `retention_declared`, `rehash_declared`, `checkpoint`, `seat_enrolled`, `key_wrapped` |
+| `admin` | `policy_declared` of every other policy, `portfolio_declared`, `retention_declared`, `rehash_declared`, `checkpoint`, `seat_enrolled`, `key_wrapped` |
 
 A type missing from the map demands `admin`, so a forgotten entry costs governance, not an open
 write. A transition is one type and three acts, read off its body (`capability.act_of`): a
@@ -294,6 +294,15 @@ so for each pair - the separation of duties, which no grant implying another wou
 `confirmations` and every other status a payment or a premium moves under `transitions`, so
 neither seat's filing replaces the other's. **Held by**
 `test_spine_verbs.py::test_confirm_and_settle_states_never_overwrite_each_other`.
+
+A policy declaration is `admin`'s but one: the credit limits, read off its body as the act
+`limits` (`capability.NARROWS`), demand `document`, so the seat that keeps the paper sets the
+limits on the entities it declares and administers nothing else, every other policy, the
+capabilities document among them, staying `admin`'s. A map declared before the vocabulary
+narrowed an act out of its type does not name it and judges it as that type (`capability.demanded`),
+so a home moves the limits to `document` at its next capabilities declaration and the oracle reads
+a limit declared before that under `admin`. **Held by**
+`test_spine_engine.py::test_the_seat_keeping_the_paper_declares_the_credit_limits_and_no_other_policy`.
 
 **What the service asks where nothing is filed.** Four writes change what the book prices or
 pays and append no event, so the service asks their verb itself (`spine.entitled`): a delete
@@ -339,7 +348,8 @@ hook asks it under the document in force at the head, the oracle's seat invarian
 force at each frame, so an old frame is judged by the map of its day, and the worklist narrows
 each list by the verb its clearing act demands (`spine.demands`). `GET /book/seat` answers that
 map as `demands` beside the nodes the seat holds each verb at, and as `firm` the acts of it judged
-at the firm whatever node performs them (`capability.FIRM_TYPES`). **Held by**
+at the firm whatever node performs them (`capability.FIRM_TYPES`), a narrower act by the type it
+narrows (`capability.NARROWS`). **Held by**
 `tests/test_spine_engine.py::test_a_seat_reads_what_it_may_do_and_where`. A screen holds a control by the
 service's verdict on the act it performs (`may`, read by `heldBack` in `web/src/state.ts`) at its
 node, computing none of its own: a node the answer does not name is offered, the act judged when
@@ -356,8 +366,9 @@ the market by its name (`MARKET_WRITES`, which `marking` reads) at the node it i
 the book served (`written`), the firm keyed `*` where none is. `sees` is null where the seat is
 shown the whole book (`spine.reaches` there), else the nodes whose positions it is shown.
 **Held by** `test_spine_engine.py::test_a_seat_reads_what_it_may_do_and_where`,
+`::test_a_seat_reads_at_each_node_whether_it_may_act_in_the_records_own_words`,
 `test_service.py::test_the_market_is_the_marking_seats_on_a_recorded_desk`,
-`::test_a_seat_reads_at_each_node_whether_it_may_act_in_the_records_own_words`, `web/scripts/desk_check.mjs`,
+`web/scripts/desk_check.mjs`,
 `test_spine_verbs.py::test_the_back_office_is_three_seats_and_none_of_them_does_anothers_work`,
 `test_spine_capability.py::test_every_verb_bearing_type_refuses_an_unscoped_actor_and_records_the_refusal`,
 `::test_a_capabilities_document_that_cannot_be_evaluated_does_not_land`,
@@ -908,12 +919,13 @@ guidance on counterparty credit risk management; the Basel Committee's guideline
 credit risk management).
 
 The `limits` policy declares the limits: per legal entity an amount above zero and the currency it
-is an amount of. The record checks the shape and never whether it holds the entity
-(`policy.parse_limits`). The declaring verb judges that: `spine.declare_limits`, behind
-`POST /book/limits` and the `declare_credit_limits` tool, refuses by name a limit on an entity the
-record does not hold before anything appends, a limit on one being a rule nothing enforces
-(`spine.declared_entities`, the check an agreement's entity and a survival curve's counterparty
-meet).
+is an amount of, filed by a seat holding `document` over the firm, the credit function's verb for
+the paper, unless a map moves the act ([the map](#identity)). The record checks the shape and
+never whether it holds the entity (`policy.parse_limits`). The declaring verb judges that:
+`spine.declare_limits`, behind `POST /book/limits` and the `declare_credit_limits` tool, refuses
+by name a limit on an entity the record does not hold before anything appends, a limit on one
+being a rule nothing enforces (`spine.declared_entities`, the check an agreement's entity and a
+survival curve's counterparty meet).
 `GET /book/limits` answers the document in force with its blob and its position. The last
 declaration stands whole. A document limiting a group on its parent and one member on its own, as
 `DV_Spine declare limits` takes it and as the route takes its one section beside `actor`:
@@ -927,6 +939,7 @@ declaration stands whole. A document limiting a group on its parent and one memb
 **Held by**
 `test_spine_verbs.py::test_a_limits_policy_is_a_credit_limit_per_legal_entity_and_the_record_checks_its_shape_alone`,
 `test_spine_engine.py::test_a_limit_is_declared_on_a_legal_entity_the_record_holds_and_on_no_other`,
+`::test_the_seat_keeping_the_paper_declares_the_credit_limits_and_no_other_policy`,
 `test_mcp.py::test_the_credit_limits_reach_a_model_as_the_record_declares_them`.
 
 `service.limit_usage` is the one owner of usage. An entity's usage is the sum, over the netting

@@ -40,11 +40,11 @@ from os.path import commonprefix
 
 from .canon import canonical_bytes
 from .errors import CapabilityDenied, CollisionRefusal, MissingBlobRefusal
-from .policy import closed_at, json_object
+from .policy import LIMITS_POLICY, closed_at, json_object
 from .verbs import CONFIRMED, HELD
 from .vocabulary import (
     ADMIN, COLLATERAL, CONFIRM, EVENT_VERB, FIRM_CLASS, RECOVERY, VERBS, is_path, is_text)
-from .vocabulary import EVENT_MEANING
+from .vocabulary import DOCUMENT, EVENT_MEANING
 
 #: The policy names this fold reads. The first two are genesis's own, respelled here rather than
 #: imported: `genesis` imports the writer, and the writer imports this module.
@@ -64,8 +64,9 @@ ANY_BOOK = '*'
 PORTFOLIO_TYPES = ('fill', 'amendment', 'election', 'quote_filed', 'approval', 'rejection')
 #: The types `scope_of` opens a body for: those, and a declared node judged at its parent.
 SCOPED_TYPES = PORTFOLIO_TYPES + ('portfolio_declared',)
-#: The types `verb_for` opens a body for: a transition says which act of the back office it is.
-VERB_TYPES = ('status_transition',)
+#: The types `verb_for` opens a body for: a transition says which act of the back office it is,
+#: and a policy declaration whether it is the credit limits.
+VERB_TYPES = ('status_transition', 'policy_declared')
 #: The firm's own facts - said of every book at once, so judged at the firm whatever book an
 #: envelope names.
 FIRM_TYPES = ('policy_declared', 'market_declared', 'official_close_declared', 'fixing_observed',
@@ -81,14 +82,24 @@ DOCUMENT_SECTIONS = ('grants', 'read')
 MAP_SECTION = 'verbs'
 #: Verbs a document granted before they retired: read past in a stored document, refused in a new.
 RETIRED_VERBS = ('draft',)
-#: act -> the verb the vocabulary has it demand: a type's `EVENT_VERB`, and a transition's narrower
-#: acts, a `confirmed` status `confirm` and money held under paper, by its kind, `collateral`.
-ACT_VERB = dict(EVENT_VERB, **{CONFIRMED: CONFIRM}, **dict.fromkeys(HELD, COLLATERAL))
+#: act -> the type whose body narrows it to that act (`act_of`): a transition's back-office acts,
+#: and the credit limits, the one policy declared as a fact about the paper.
+NARROWS = dict({CONFIRMED: 'status_transition', LIMITS_POLICY: 'policy_declared'},
+               **dict.fromkeys(HELD, 'status_transition'))
+#: act -> the verb the vocabulary has it demand: a type's `EVENT_VERB`, and a narrower act's - a
+#: `confirmed` status `confirm`, money held under paper, by its kind, `collateral`, and the credit
+#: limits `document`, the paper's own verb, so a seat setting them administers nothing else.
+ACT_VERB = dict(EVENT_VERB, **{CONFIRMED: CONFIRM, LIMITS_POLICY: DOCUMENT},
+                **dict.fromkeys(HELD, COLLATERAL))
 #: act -> what a reader calls it and what it does: a type's own (`EVENT_MEANING`), and each narrower
-#: act of a transition's, the money held under paper - collateral, then margin - by its kind.
+#: act of a transition's, the money held under paper - collateral, then margin - by its kind, and
+#: the credit limits.
 ACT_MEANING = dict(EVENT_MEANING, **{
     CONFIRMED: ('match a confirmation', 'Confirms a trade, its counterparty having matched its '
-                'terms')}, **dict(zip(HELD, (
+                'terms'),
+    LIMITS_POLICY: ('set the credit limits', "Declares the credit limit each legal entity's "
+                    'exposure is held against, beside the entities and agreements it is set on')},
+    **dict(zip(HELD, (
         ('record collateral', 'Files money moved as collateral under an agreement, the balance '
          'its call reads'),
         ('record margin', 'Files money moved as margin under an agreement, a balance beside the '
@@ -118,14 +129,15 @@ UNREADABLE = _Unreadable()
 
 
 def act_of(event_type, body):
-    """The act an append of `event_type` saying `body` performs: its type, or a transition's read
-    off its body - `confirmed` where it confirms, the kind of money it holds under paper where it
-    moves some - which is what `ACT_VERB` and a document's map key."""
+    """The act an append of `event_type` saying `body` performs: its type, or the narrower act its
+    body says (`NARROWS`) - a transition's `confirmed` where it confirms, the kind of money it
+    holds under paper where it moves some, and a policy declaration of the credit limits - which
+    is what `ACT_VERB` and a document's map key."""
     if event_type in VERB_TYPES and isinstance(body, dict):
-        if body.get('status') == CONFIRMED:
-            return CONFIRMED
-        if body.get('kind') in HELD:
-            return body['kind']
+        named = body.get('policy') if event_type == 'policy_declared' else (
+            CONFIRMED if body.get('status') == CONFIRMED else body.get('kind'))
+        if isinstance(named, str) and NARROWS.get(named) == event_type:
+            return named
     return event_type
 
 
@@ -144,8 +156,11 @@ def verb_for(event_type, body, doc=None):
 
 def demanded(act, doc=None):
     """The verb `act` demands under `doc`'s map, else the vocabulary's - `admin` for an act it
-    does not know."""
+    does not know. A map declared before the vocabulary narrowed `act` out of its type names it
+    not, and judges it as that type, the act it was on its day."""
     mapped = doc.get(MAP_SECTION, {}) if isinstance(doc, dict) else {}
+    if mapped and act not in mapped and act in NARROWS:
+        return demanded(NARROWS[act], doc)
     return mapped.get(act) or ACT_VERB.get(act, ADMIN)
 
 

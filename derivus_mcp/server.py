@@ -162,9 +162,10 @@ and describe_seat says which verbs it holds and at which nodes. THE OFFICIAL CAL
 declared as well, by the admin seat: declare_official_calculation states what the desk's credit
 run runs at - its paths, its batches, its seed, the two funding curves - and
 describe_official_calculation reads what stands; a named calculation stays a seat's own. CREDIT
-LIMITS are the admin seat's too: declare_credit_limits states what each legal entity's peak
-exposure is held against and describe_credit_limits reads what stands, the usage against each
-riding on the XVA view and on a trade's credit charge; a limit blocks nothing."""
+LIMITS are the paper's, declared by the seat that declares the entities: declare_credit_limits
+states what each legal entity's peak exposure is held against and describe_credit_limits reads
+what stands, the usage against each riding on the XVA view and on a trade's credit charge; a
+limit blocks nothing."""
 
 
 def orientation(recording):
@@ -2162,9 +2163,10 @@ def describe_credit_limits() -> dict:
 
 @MCP.tool()
 def declare_credit_limits(limits: dict, actor: str | None = None) -> dict:
-    """Declare the desk's counterparty credit limits as the `admin` seat, which files a
-    `policy_declared`: `limits` is `{"<entity id>": {"amount": 5000000, "currency": "USD"}}`, an
-    amount above zero per declared legal entity (`describe_agreements` lists them), in the
+    """Declare the desk's counterparty credit limits as the seat holding `document`, which
+    declares the entities they are set on: `limits` is
+    `{"<entity id>": {"amount": 5000000, "currency": "USD"}}`, an amount above zero per declared
+    legal entity (`describe_agreements` lists them), in the
     currency the book's credit run reports in - a limit in another is never converted and reads
     not comparable. A limit on a parent entity is drawn on by every entity under it.
 

@@ -6721,8 +6721,8 @@ def test_a_limit_is_declared_on_a_legal_entity_the_record_holds_and_on_no_other(
     limit on `LEI-GHOST`, and one on `LEI-GHOST` beside one on `LEI-A`, are each a 422 naming the
     entity nobody declared and the one the record declares, and a limit of zero is one in the
     record's own words. None moves the head. The limit on `LEI-A` lands, and a restatement naming
-    nobody stands whole in its place. Under a capabilities document a seat holding no `admin` is
-    refused by the record, the denial landed.
+    nobody stands whole in its place. Under a capabilities document a seat holding no `document`
+    is refused by the record, the denial landed.
 
     Killing mutation: the entity check dropped from `spine.declare_limits`, which lands a limit on
     an entity nobody declared.
@@ -6755,9 +6755,64 @@ def test_a_limit_is_declared_on_a_legal_entity_the_record_holds_and_on_no_other(
     stranger = policy_posted('limits', {'LEI-A': limit}, actor='subject-nobody')
     assert stranger.status_code == 422 and 'subject-nobody' in stranger.json()['detail']
     assert facts(recorded, 'capability_denied')[-1][2] == {
-        'subject': 'subject-nobody', 'verb': 'admin', 'book': '*',
+        'subject': 'subject-nobody', 'verb': 'document', 'book': '*',
         'attempted_type': 'policy_declared'}
     assert CLIENT.get('/book/limits').json()['lsn'] == started + 2
+
+
+#: The seat that keeps the bank's paper: its legal entities, their agreements and their limits.
+CREDIT = 'subject-credit'
+
+
+def test_the_seat_keeping_the_paper_declares_the_credit_limits_and_no_other_policy(recorded,
+                                                                                    desk):
+    """CREDIT LIMITS ARE THE PAPER'S. Under a capabilities document stored with the map of a day
+    before the limits were an act of their own, they are a policy like any other: the credit seat,
+    holding `document` over the firm, is refused one naming `admin`, and the admin seat declares
+    it. Once the admin declares the document again, its map naming the limits `document`'s, the
+    credit seat declares a limit, which stands over the one before, while the official calculation
+    stays `admin`'s - the credit seat is refused it and the admin seat, holding no `document`, is
+    refused a limit, each a denial naming the verb. The limit declared the old way read back
+    before it was restated, and the oracle holds every frame inside the seat of its day.
+
+    Killing mutations: the limits read as any policy declaration (`act_of` not narrowing them),
+    which refuses the credit seat naming `admin` under the new map; and a map of an earlier day read
+    with today's vocabulary, which lets the credit seat in under the old one and names the admin's
+    old declaration outside its seat.
+    """
+    from derivus_spine.capability import ACT_VERB, MAPPED
+
+    entity_declared('LEI-A')
+    limit, raised = ({'amount': amount, 'currency': 'USD'} for amount in (5e6, 8e6))
+    grants = [(ACTOR, 'admin', '*'), (CREDIT, 'document', '*')]
+    log = opened(recorded)
+    try:
+        dated = log.store.put(canonical_bytes({
+            'grants': [{'subject': s, 'verb': v, 'book': b} for s, v, b in grants], 'read': [],
+            'verbs': {act: ACT_VERB[act] for act in MAPPED if act != policy.LIMITS_POLICY}}))
+        log.append('policy_declared', {'policy': CAPABILITIES_POLICY, 'blob': dated},
+                   actor=ACTOR, blob_refs=(dated,))
+    finally:
+        log.close()
+
+    def denied(answer, seat, verb):
+        assert answer.status_code == 422 and seat in answer.json()['detail'], answer.text
+        assert facts(recorded, 'capability_denied')[-1][2] == {
+            'subject': seat, 'verb': verb, 'book': '*', 'attempted_type': 'policy_declared'}
+
+    denied(policy_posted('limits', {'LEI-A': limit}, actor=CREDIT), CREDIT, 'admin')
+    assert policy_posted('limits', {'LEI-A': limit}, actor=ACTOR).status_code == 200
+    assert CLIENT.get('/book/limits').json()['limits'] == {'LEI-A': limit}
+
+    entitle(recorded, grants)
+    assert CLIENT.get('/book/limits').json()['limits'] == {'LEI-A': limit}
+    assert policy_posted('limits', {'LEI-A': raised}, actor=CREDIT).status_code == 200
+    assert CLIENT.get('/book/limits').json()['limits'] == {'LEI-A': raised}
+    denied(policy_posted('calculations', {'CreditMonteCarlo': {'Simulation_Batches': 20}},
+                         actor=CREDIT), CREDIT, 'admin')
+    denied(policy_posted('limits', {'LEI-A': limit}, actor=ACTOR), ACTOR, 'document')
+    assert CLIENT.get('/book/limits').json()['limits'] == {'LEI-A': raised}
+    assert oracle.failed(oracle.report(recorded)) == []
 
 
 @pytest.fixture
