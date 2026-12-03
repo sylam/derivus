@@ -177,9 +177,9 @@ Next, after it:
 - **`bind=` for payoff-only deal fields**: every deal field is structural today, so `/book/solve`
   recompiles on every iterate, even for a strike. Four candidates stay declined with a citation
   (reset rows and value-dependent leaf sets).
-- **The `System` store audit**: the last hand-written store, never audited declared-versus-read
-  (`Volatility_Delta`, `Master_Curves`, `Swaption_Premiums` read but undeclared; three shipped keys
-  read by nothing).
+- **The `System` store audit**: its four declarations (`schema.SYSTEM`), never audited against
+  what `Config` reads (`Volatility_Delta`, `Master_Curves`, `Swaption_Premiums` read but undeclared;
+  three shipped keys read by nothing).
 - **Quote-sensitivity non-goals** ([the page](quote_sensitivities.md#non-goals)): no report format
   for a quote delta, no second derivative in quote space, no SABR or SSVI.
 

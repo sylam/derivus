@@ -24,7 +24,7 @@ Constructors dispatch on class name through the module `globals()` — `calculat
 Extension points are data: a new type is a row or a class attribute the engine already iterates.
 
 - Factor discovery is three dicts in `config.py` ([Dependency System](dependency_system.md)); process wiring and calibration are registered in `Model Configuration` and `calibration_config.json`.
-- Every JSON schema is a per-class `fields` list, and every store but `System` is the view `schema.emit_*` builds from those declarations at import, never a second copy.
+- Every JSON schema is a per-class `fields` list, and every store is the view `schema.emit_*` builds from those declarations at import, never a second copy, `System`'s from its four (`schema.SYSTEM`).
 - Where a store's key is not the class name, **the class declares the bridge**: `factor_types` on a process, `model_type` on a calibration, `market_factor_type` on a bootstrapper (`FXVol` reads `FXVolPrices`). No rule recovers one name from another.
 - `Process_factor_map` and `Interpolation_factor_map` are the same declarations read sideways; a market-price quote references the `Instrument` declarations rather than restating them ([Market Prices](market_prices.md)).
 - A table whose rows travel as positions declares its columns in the order a row travels, so a client lays a row under the published headers and writes it back with no turn of its own: a `.CreditSupportList` row is `[rating, amount]`, and each of the netting set's five credit support tables declares the rating first. The web client and the notebook Workbench (`derivus_jupyter.py`) both pass those rows through as they are.
@@ -42,7 +42,7 @@ Developer-facing model/deal/process docs are **class attributes**, harvested at 
 - A field's `description` is its **prose**, published per field on the generated page. It is not a key: the key is the field's name, what the descriptor is FILED under and stamped as `name` when the store is loaded. Its `type` says what the value is, and the widget and the `obj` token a front end writes are derived from it (`F.descriptor`). **Held by** `tests/test_schema_emission.py::test_a_published_obj_is_the_wire_token_its_type_names`.
 - A page cites a work as [&#64;key] (several as [&#64;a; &#64;b]), the key listed once in `docs_src/references.md`. The build numbers the bibliography in file order, writes the References page and links every citation to its number (`number_references`); a key the bibliography lacks fails the build.
 
-So for a deal, a price factor, a stochastic process, a calculation, a calibration or a price family, model math and JSON field docs both live **on the class**. `schema.py` holds the vocabulary (`F`, `Row`, `Group`), the emitters and the assembly. The only hand-written store left is `System`, whose consumer is `Config` itself, plus the create-deal menu. This developer section links to the generated pages; it does not restate them. The build is `ConstructMarkdown.build` in `derivus_docs.py` at the repo root.
+So for a deal, a price factor, a stochastic process, a calculation, a calibration or a price family, model math and JSON field docs both live **on the class**. `schema.py` holds the vocabulary (`F`, `Row`, `Group`), the emitters and the assembly. The only hand-written store left is the create-deal menu. This developer section links to the generated pages; it does not restate them. The build is `ConstructMarkdown.build` in `derivus_docs.py` at the repo root.
 
 ## Comment and code style {#code-style}
 

@@ -15,8 +15,8 @@
 
 A deal's schema composes named field GROUPS rather than the class hierarchy (`FXAdmin` is shared by
 eight deals with no common base, `Admin` by all 47), so a group is a module-level constant a class
-lists. A price factor's block is one flat dict, so a factor class declares a flat list. `System` and
-the create-deal menu are the only hand-written stores.
+lists. A price factor's block is one flat dict, so a factor class declares a flat list. The
+create-deal menu is the only hand-written store.
 
 Authoring-time metadata for the UI, the docs generator and the Excel add-in - a type's entry IS its
 descriptors, keyed by the JSON key an author writes. `default=` is the exception the engine reads:
@@ -289,7 +289,7 @@ class F(object):
                 d['factors'] = {f.name: list(f.factors) for f in self.row.fields if f.factors}
         if self.sub_fields is not None:
             # a container holds its children, rather than naming entries in a store beside it
-            d['sub_fields'] = {f.key: f.descriptor() for f in self.sub_fields}
+            d['sub_fields'] = descriptors(self.sub_fields)
         return d
 
 
@@ -657,6 +657,20 @@ def stated_descriptor(field, completed=False):
     return d
 
 
+def declaring(module, attribute=None):
+    """`[(name, class)]` for every class of `module` declaring its OWN `fields` list, and its own
+    `attribute` where one is named - never a parent's, so a subclass inheriting a declaration is
+    not a second type."""
+    return [(name, cls) for name, cls in vars(module).items()
+            if isinstance(cls, type) and isinstance(cls.__dict__.get('fields'), list)
+            and (attribute is None or attribute in cls.__dict__)]
+
+
+def descriptors(fields):
+    """`{key: descriptor}` for `fields`, the form every store publishes a list of them in."""
+    return {f.key: f.descriptor() for f in fields}
+
+
 def emit_instrument(module):
     """The `types`, `sections`, `containers`, `vernacular` and `titles` of `mapping['Instrument']`,
     from the classes.
@@ -669,10 +683,8 @@ def emit_instrument(module):
     `vernacular` off each type's own plain names - never a parent's, as `observes` is read.
     """
     types, sections, containers, vernacular, titles = {}, {}, [], {}, {}
-    for deal_type, cls in vars(module).items():
-        groups = cls.__dict__.get('fields') if isinstance(cls, type) else None
-        if not isinstance(groups, list):
-            continue
+    for deal_type, cls in declaring(module):
+        groups = cls.__dict__['fields']
         types[deal_type] = [g.name for g in groups]
         vernacular[deal_type] = cls.__dict__.get('vernacular')
         if getattr(cls, 'accepts_children', False):
@@ -693,8 +705,7 @@ def factor_fields(module):
     """`{factor_type: {json_key: F}}` - each factor type's own declarations, which the partition
     and the emitted store both read, so neither can drift."""
     return {factor_type: {f.key: f for f in cls.__dict__['fields']}
-            for factor_type, cls in vars(module).items()
-            if isinstance(cls, type) and isinstance(cls.__dict__.get('fields'), list)}
+            for factor_type, cls in declaring(module)}
 
 
 def emit_factor(module):
@@ -703,7 +714,7 @@ def emit_factor(module):
     A `Price Factors` block is one flat dict, so the type IS that list's descriptors, keyed by the
     JSON key. Own-attr only, matching `emit_instrument`.
     """
-    return {factor_type: {key: f.descriptor() for key, f in fields.items()}
+    return {factor_type: descriptors(fields.values())
             for factor_type, fields in factor_fields(module).items()}
 
 
@@ -716,15 +727,12 @@ def emit_process(module, factor_types):
     `Process_factor_map` is the same declaration read the other way round. Every factor type is a
     key, including the ones no process drives, because a missing key is a KeyError not an empty menu.
     """
-    declared = [(name, cls) for name, cls in vars(module).items()
-                if isinstance(cls, type) and isinstance(cls.__dict__.get('fields'), list)
-                and 'factor_types' in cls.__dict__]
+    declared = declaring(module, 'factor_types')
     factor_map = {factor_type: [] for factor_type in factor_types}
     for name, cls in declared:
         for factor_type in cls.__dict__['factor_types']:
             factor_map[factor_type].append(name)
-    types = {name: {f.key: f.descriptor() for f in cls.__dict__['fields']} for name, cls in declared}
-    return types, factor_map
+    return {name: descriptors(cls.__dict__['fields']) for name, cls in declared}, factor_map
 
 
 def emit_interpolation(module):
@@ -736,32 +744,24 @@ def emit_interpolation(module):
     but only a routed type is given one, so publishing the rest would offer a setting the engine
     drops.
     """
-    return {factor_type: list(cls.__dict__['interpolation_methods'])
-            for factor_type, cls in vars(module).items()
-            if isinstance(cls, type) and 'interpolation_methods' in cls.__dict__}
+    return {factor_type: list(methods)
+            for factor_type, methods in declarations(module, 'interpolation_methods').items()}
 
 
 def emit_calculation(module):
     """The `types` of `mapping['Calculation']` - each calculation TYPE holding its own, keyed by
     its class name, the `Object` a job document writes, `required` on what a block completed by its
     declarations must still state."""
-    return {cls.__name__: {f.key: stated_descriptor(f, completed=True)
-                           for f in cls.__dict__['fields']}
-            for cls in vars(module).values()
-            if isinstance(cls, type) and isinstance(cls.__dict__.get('fields'), list)}
+    return {name: {f.key: stated_descriptor(f, completed=True) for f in cls.__dict__['fields']}
+            for name, cls in declaring(module)}
 
 
 def emit_market_prices(module):
-    """The `types` of `mapping['MarketPrices']` - each price FAMILY holding its own.
-
-    Keyed by the `Market Prices` type string the engine selects work by, declared as
+    """The `types` of `mapping['MarketPrices']` - each price family of `module.FAMILIES` holding its
+    own, keyed by the `Market Prices` type string the engine selects work by, declared as
     `market_factor_type`: the block carries a `Prices` suffix and the class a `Parameters` one, so
-    neither name recovers the other. Own-attr only, so a base declaring nothing is not a family.
-    """
-    return {cls.__dict__['market_factor_type']: {f.key: f.descriptor() for f in cls.__dict__['fields']}
-            for cls in vars(module).values()
-            if isinstance(cls, type) and isinstance(cls.__dict__.get('fields'), list)
-            and 'market_factor_type' in cls.__dict__}
+    neither name recovers the other."""
+    return {cls.market_factor_type: descriptors(cls.fields) for cls in module.FAMILIES}
 
 
 def emit_configuration(module, interpolation_default):
@@ -784,8 +784,7 @@ def emit_configuration(module, interpolation_default):
         dials = {PRICES_KEY: F(PRICES_KEY, 'Text', default=stem,
                                description='The Market Prices stem this entry routes on'
                                ).descriptor()}
-        dials.update({f.key: f.descriptor() for f in cls.fields
-                      if f.type not in ('Table', 'Container')})
+        dials.update(descriptors(f for f in cls.fields if f.type not in ('Table', 'Container')))
         entries[cls.__name__] = {'fields': dials}
     return {'Bootstrapper Configuration': {'types': entries},
             'Price Factor Interpolation': {'entry': 'modeldefaults', 'rules': 'modelfilters',
@@ -804,10 +803,8 @@ def emit_calibration(module):
     return {cls.__dict__['model_type']: dict(
         {'Method': F('Method', 'Text', default=name,
                      description='The calibration class to run for this model').descriptor()},
-        **{f.key: f.descriptor() for f in cls.__dict__['fields']})
-        for name, cls in vars(module).items()
-        if isinstance(cls, type) and isinstance(cls.__dict__.get('fields'), list)
-        and 'model_type' in cls.__dict__}
+        **descriptors(cls.__dict__['fields']))
+        for name, cls in declaring(module, 'model_type')}
 
 
 def emit_structures(base):
@@ -858,8 +855,7 @@ def emit_structures(base):
 def emit_answers(base):
     """The `types` of `mapping['Answer']` - each subclass of `base` holding the descriptors of the
     keys its answer carries, keyed by the class name, as a calculation type holds its own."""
-    return {cls.__name__: {f.key: f.descriptor() for f in cls.fields}
-            for cls in base.__subclasses__()}
+    return {cls.__name__: descriptors(cls.fields) for cls in base.__subclasses__()}
 
 
 def undeclared(node, path=()):
@@ -938,10 +934,7 @@ def quote_tables(module):
     ONE walk the two derivations below are read off. Tables and containers alike, since the two
     `Points` families declare the same row two ways."""
     return [(f.key, f.row.fields if f.row is not None else f.sub_fields or [])
-            for cls in vars(module).values()
-            if isinstance(cls, type) and isinstance(cls.__dict__.get('fields'), list)
-            and 'market_factor_type' in cls.__dict__
-            for f in cls.__dict__['fields']]
+            for cls in module.FAMILIES for f in cls.fields]
 
 
 def quote_containers(module):
@@ -1642,8 +1635,14 @@ default = {
     'DatePicker': ''
 }
 
-#: Every JSON store a front end renders from. Only `System` and the create-deal menu are
-#: hand-written; the rest is emitted from the declarations on the classes.
+#: The `System Parameters` a job states, which `Config` reads.
+SYSTEM = [F('Base_Currency', 'Text', default='USD'), F('Base_Date', 'Date', default=''),
+          F('Exclude_Deals_With_Missing_Market_Data', 'Text', default='Yes', values=['Yes', 'No']),
+          F('Correlations_Healing_Method', 'Text', default='Eigenvalue_Raising',
+            values=['Eigenvalue_Raising', 'Alternating_Projections'])]
+
+#: Every JSON store a front end renders from. Only the create-deal menu is hand-written; the rest
+#: is emitted from the declarations.
 mapping = {
     # keyed by the PROCESS; its `Method` names the calibration class the engine dispatches on
     'Calibration': {'types': emit_calibration(stochasticprocess)},
@@ -1662,31 +1661,12 @@ mapping = {
     # a SALES structure holds its vernacular, parameters, legs and recipe
     'Structure': {'types': emit_structures(structures.Structure)},
     # the desk's quoting mandate, a section of the job beside `Calculation`
-    structures.Structure.POLICY.name: {
-        'fields': {f.key: f.descriptor() for f in structures.Structure.POLICY.fields}},
+    structures.Structure.POLICY.name: {'fields': descriptors(structures.Structure.POLICY.fields)},
     # the UI's two menus, the same declarations read the other way round
     'Process_factor_map': _process_factor_map,
     'Interpolation_factor_map': emit_interpolation(riskfactors),
-    # hand-written: its one "type" is a UI panel, and `System Parameters` is consumed by `Config`
-    'System': {
-        'fields': {
-            'Base_Currency': {'widget': 'Text', 'description': 'Base Currency', 'value': 'USD'},
-            'Base_Date': {'widget': 'DatePicker', 'description': 'Base Date',
-                          'value': default['DatePicker']},
-            'Exclude_Deals_With_Missing_Market_Data': {
-                'widget': 'Dropdown', 'value': 'Yes', 'values': ['Yes', 'No'],
-                'description': 'Exclude Deals With Missing Market Data'},
-            'Correlations_Healing_Method': {
-                'widget': 'Dropdown', 'value': 'Eigenvalue_Raising',
-                'values': ['Eigenvalue_Raising', 'Alternating_Projections'],
-                'description': 'Correlations Healing Method'}
-        },
-        'types': {
-            'Config':
-                ['Base_Currency', 'Base_Date', 'Exclude_Deals_With_Missing_Market_Data',
-                 'Correlations_Healing_Method']
-        }
-    },
+    # its one "type" is a UI panel, and `System Parameters` is consumed by `Config`
+    'System': {'fields': descriptors(SYSTEM), 'types': {'Config': [f.key for f in SYSTEM]}},
     'Instrument': {
         # the create-deal menu, the one hand-kept part of the store; whether a type holds children
         # is `Deal.accepts_children`, emitted as `containers` below
