@@ -12,7 +12,7 @@ import { reportCurrency, lagsBook, ownDials, stampText, tableReading } from '../
 import { clockOf, marketOf, runHeld, useApp, usePolled, useRead } from '../state';
 import { formatNumber, isObject, token } from '../tokens';
 import type { JobDoc, Schema, TableShape } from '../types';
-import { Gated, OnStrip } from '../components/Desk';
+import { Gated, OnStrip, Term } from '../components/Desk';
 
 // a page of a table: its leading rows and columns, the whole of it a download away
 const PAGE = 200;
@@ -198,8 +198,8 @@ function NewCalculation({ types, taken, create }: {
   );
 }
 
-/** The Run button - what holds the seat from a run in its place, the queue admitting one as a
- * what-if - the run's own status and replay tuple, and its results, shown under the page that
+/** The Run button - held, disabled under what holds the seat from a run, the queue admitting one
+ * as a what-if - the run's own status and replay tuple, and its results, shown under the page that
  * asked, so a named run's numbers never read as the book's own. */
 function RunStrip({ origin, submit, extra }: {
   origin: string; submit: () => Promise<void>; extra?: ReactNode;
@@ -212,7 +212,7 @@ function RunStrip({ origin, submit, extra }: {
   return (
     <>
       <div className="statusrow">
-        <Gated label="run" hold={runHeld(state)}>
+        <Gated hold={runHeld(state)}>
           <button className="primary" disabled={busy} onClick={async () => {
             setRefused(null);
             try {
@@ -221,7 +221,7 @@ function RunStrip({ origin, submit, extra }: {
               setRefused(failure(error).error);
             }
           }}>
-            Run
+            <Term of={{ act: 'run' }}>Run</Term>
           </button>
         </Gated>
         {extra}

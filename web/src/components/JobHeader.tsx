@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { failure, postValidate } from '../api';
-import { useApp } from '../state';
+import { runHeld, useApp } from '../state';
+import { Gated } from './Desk';
 
 /** The one-line read on the loaded document: the book by type, both halves of the factor
  * universe, the calculation, the queue's cost class - `/describe`'s answer, which App refreshes
- * whenever the document moves. Validate on demand - a refusal said in its place - messages
- * verbatim: they are the engine's own
+ * whenever the document moves. Validate on demand - admitted as a what-if is, so held where a run
+ * is (`runHeld`), a refusal said in its place - messages verbatim: they are the engine's own
  * words and reformatting them would put a second author between the engine and the reader. A file
  * the book names that does not read on this box fails the job whole, so it is named first, with
  * the way to the card that maps it. */
@@ -51,19 +52,21 @@ export function JobHeader() {
           )}
         </>
       )}
-      <button
-        className="ghost"
-        onClick={async () => {
-          setRefused(null);
-          try {
-            dispatch({ type: 'VALIDATED', validate: await postValidate(doc) });
-          } catch (error) {
-            setRefused({ of: doc, said: failure(error).error });
-          }
-        }}
-      >
-        validate
-      </button>
+      <Gated hold={runHeld(state)}>
+        <button
+          className="ghost"
+          onClick={async () => {
+            setRefused(null);
+            try {
+              dispatch({ type: 'VALIDATED', validate: await postValidate(doc) });
+            } catch (error) {
+              setRefused({ of: doc, said: failure(error).error });
+            }
+          }}
+        >
+          validate
+        </button>
+      </Gated>
       {refused && <span className="bad">not validated: {refused}</span>}
       {validate && !refused && (
         Object.keys(validate.deals).length === 0 && validate.factors.length === 0

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { configureBook } from '../api';
 import { DataTable } from '../components/DataTable';
+import { Gated, Term } from '../components/Desk';
 import { DescriptorPanel, EditableScalar } from '../components/FieldView';
 import { Navigator, type Page } from '../components/Navigator';
 import { Whose } from '../components/Whose';
@@ -31,7 +32,7 @@ function AddEntry({ missing, configure }: { missing: string[]; configure: Config
           {missing.map((name) => <option key={name}>{name}</option>)}
         </select>
         <button className="ghost" onClick={async () => setRefused(await configure(chosen, {}))}>
-          add
+          <Term of={{ act: 'market_configuration' }}>add</Term>
         </button>
       </div>
       {refused?.map((message, i) => <div key={i} className="error-box">{message}</div>)}
@@ -68,7 +69,7 @@ function AddRule({ menu, attribute, configure }: {
       </select>
       <button className="ghost" disabled={!named.trim() || !offered.includes(method)}
               onClick={() => void configure(factor, { [attribute]: named.trim(), method })}>
-        add
+        <Term of={{ act: 'market_configuration' }}>add</Term>
       </button>
     </div>
   );
@@ -147,13 +148,16 @@ function RuleTable({ schema, name, declared, value, configure }: {
  * it is - the entry's own values where it has them and the declared default otherwise, so an empty
  * `{}` shows every dial at its default - filed under the section, plus a page adding a family it
  * does not state yet. One carrying `menu` is the rule table above, one page. Editable where the
- * document is the live book, an edit to a file's entry landing on the block. */
+ * document is the live book, an edit to a file's entry landing on the block; `hold` disables every
+ * control under the line holding the seat from setting a dial. */
 function sectionPages(schema: Schema, doc: JobDoc, name: string, declared: ConfigSection,
-                      value: unknown, configure?: Configure): Page[] {
+                      value: unknown, hold: string | null, configure?: Configure): Page[] {
   if (!declared.types) {
     return [{ id: name, label: name, content: (
-      <RuleTable schema={schema} name={name} declared={declared} value={value}
-                 configure={configure} />
+      <Gated hold={hold}>
+        <RuleTable schema={schema} name={name} declared={declared} value={value}
+                   configure={configure} />
+      </Gated>
     ) }];
   }
   const types = declared.types;
@@ -164,15 +168,17 @@ function sectionPages(schema: Schema, doc: JobDoc, name: string, declared: Confi
                               hint: blockHint(doc, [name, key]), content: (
       <>
         <div className="pager"><Whose path={[name, key]} /></div>
-        <DescriptorPanel
-          title={`${name} — ${key}`} fields={types[key]?.fields}
-          values={isObject(value) && isObject(value[key]) ? value[key] : {}}
-          onAmend={configure && ((field, wire) => configure(key, { [field]: wire }))} />
+        <Gated hold={hold}>
+          <DescriptorPanel
+            title={`${name} — ${key}`} fields={types[key]?.fields}
+            values={isObject(value) && isObject(value[key]) ? value[key] : {}}
+            onAmend={configure && ((field, wire) => configure(key, { [field]: wire }))} />
+        </Gated>
       </>
     ) })),
     ...(configure && missing.length ? [{
       id: `${name}/`, folder: name, label: 'another family', accent: true,
-      content: <AddEntry missing={missing} configure={configure} />,
+      content: <Gated hold={hold}><AddEntry missing={missing} configure={configure} /></Gated>,
     }] : []),
   ];
 }
@@ -181,7 +187,8 @@ function sectionPages(schema: Schema, doc: JobDoc, name: string, declared: Confi
  * family under the factor it writes, the interpolation the routed curve types are built with as the
  * rule table it is edited in, and the one addition a book can make - a family it does not configure
  * yet. Every save re-bootstraps the market it configures, so a bootstrap that complains writes
- * nothing and hands its messages back. A seat that may not mark reads them, told what it needs. */
+ * nothing and hands its messages back. A seat that may not mark sees every control disabled, told
+ * what it needs. */
 export function BootstrapperView() {
   const { state, dispatch } = useApp();
   const { doc, schema } = state;
@@ -190,14 +197,14 @@ export function BootstrapperView() {
 
   const hold = heldBack(state, 'market_configuration');
   const configure = (section: string): Configure | undefined =>
-    state.source?.kind === 'book' && !hold
+    state.source?.kind === 'book'
       ? async (entry, fields) => written(dispatch, await configureBook(section, entry, fields))
       : undefined;
 
   return (
-    <Navigator screen="bootstrap" keep head={hold && <div className="note">{hold}</div>}
+    <Navigator screen="bootstrap" keep
                pages={Object.entries(schema.Configuration).flatMap(
-      ([section, declared]) => sectionPages(schema, doc, section, declared, market[section],
+      ([section, declared]) => sectionPages(schema, doc, section, declared, market[section], hold,
                                             configure(section)))} />
   );
 }

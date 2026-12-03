@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { configureSecurities, failure, getSecurities, verifySecurities } from '../api';
 import { DataTable } from '../components/DataTable';
-import { Gated } from '../components/Desk';
+import { Gated, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import { EditableScalar, FieldView } from '../components/FieldView';
 import { Navigator, type Page } from '../components/Navigator';
@@ -82,7 +82,7 @@ function SeedFields({ path, entry, onEdit }: {
 }
 
 /** One vocabulary entry: the candidates a desk claims under one key of one block, edited in place
- * and merged by one button - read only where the seat may not mark. A refusal is the service's
+ * and merged by one button - disabled where the seat may not mark. A refusal is the service's
  * own sentence with the form STANDING, so the spelling it refused is still there to fix; a write
  * answers with the tickers that block now spells and the file it kept beside the one it
  * replaced. */
@@ -114,16 +114,18 @@ function SeedCard({ block, name, entry, onSaved }: {
   return (
     <section className="card">
       <h3>{block} — {name}</h3>
-      <SeedValue path={[]} value={value}
-                 onEdit={hold ? undefined : (at, next) => setEdited(setAt(value, at, next))} />
-      {!hold && <div className="pager">
-        <button className="ghost" disabled={saving || edited === null}
-                onClick={() => void save()}>save {name}</button>
+      <Gated hold={hold}>
+      <SeedValue path={[]} value={value} onEdit={(at, next) => setEdited(setAt(value, at, next))} />
+      <div className="pager">
+        <button className="ghost" disabled={saving || edited === null} onClick={() => void save()}>
+          <Term of={{ act: 'ticker_vocabulary' }}>save {name}</Term>
+        </button>
         {edited !== null && <span className="chip">edited</span>}
         {saving && <span className="chip running">writing</span>}
         {outcome && <span className="chip done">{outcome.candidates.length} tickers</span>}
         {outcome?.backup && <span className="mono">kept {outcome.backup}</span>}
-      </div>}
+      </div>
+      </Gated>
       {refused && <div className="error-box">{refused}</div>}
     </section>
   );
@@ -196,9 +198,10 @@ function useVerification(onDone: () => void): Verification {
 }
 
 /** THE EVIDENCE: what a terminal answered, filed by block - each entry under the path a drift is
- * named by, with the button that asks again where `verify` is the seat's - and the ledger of what
- * was rejected and why. */
-function evidencePages(answer: SecuritiesAnswer, verify?: Verification): Page[] {
+ * named by, with the button that asks again, disabled under `hold` - and the ledger of what was
+ * rejected and why. */
+function evidencePages(answer: SecuritiesAnswer, verify: Verification,
+                       hold: string | null): Page[] {
   const rejected = rejectedRows(answer.map.rejected);
   return [
     ...mapPages(answer.map.blocks).map(({ block, key, node }) => {
@@ -209,12 +212,12 @@ function evidencePages(answer: SecuritiesAnswer, verify?: Verification): Page[] 
         content: (
           <section className="card">
             <h3>{key === null ? block : `${block} — ${key}`} — {rows.length} verified</h3>
-            {verify && (
-              <div className="pager">
-                <button className="ghost" disabled={verify.running}
-                        onClick={() => verify.start({ block })}>verify {block}</button>
-              </div>
-            )}
+            <div className="pager"><Gated hold={hold}>
+              <button className="ghost" disabled={verify.running}
+                      onClick={() => verify.start({ block })}>
+                <Term of={{ act: 'security_map' }}>verify {block}</Term>
+              </button>
+            </Gated></div>
             <DataTable columns={['entry', 'security', 'name', 'last print', 'verified']} index={[]}
                        data={rows.map(({ path, entry }) => [
                          path, entry.security, entry.name, entry.last_update, entry.verified])} />
@@ -284,26 +287,23 @@ export function SecuritiesView() {
   }
 
   const saved = () => setReload((count) => count + 1);
-  // a seat that may not write the vocabulary or the map reads them and the evidence, told once
-  // what it needs; a verification writes the map and is a job of the queue
-  const [named, hold] = [heldBack(state, 'ticker_vocabulary'), heldBack(state, 'security_map')];
-  const queueHold = runHeld(state);
+  // a verification writes the map and is a job of the queue, held where either act is
+  const verifying = heldBack(state, 'security_map') ?? runHeld(state);
   const panes: Record<string, { pages: Page[]; empty: string; head?: ReactNode }> = {
-    vocabulary: { pages: vocabularyPages(answer.seed, saved), empty: 'the seed names nothing',
-                  head: named && <div className="note">{named}</div> },
+    vocabulary: { pages: vocabularyPages(answer.seed, saved), empty: 'the seed names nothing' },
     evidence: {
-      pages: evidencePages(answer, hold ?? queueHold ? undefined : verify),
+      pages: evidencePages(answer, verify, verifying),
       empty: answer.provisioned ? 'the map carries no entry'
         : 'this home has never been verified: the vocabulary is a claim, and nothing has '
           + 'evidenced it',
       head: (
         <>
-          {hold && <div className="note">{hold}</div>}
           <div className="statusrow">
-            {!hold && <Gated label="verify the whole map" hold={queueHold}>
-              <button className="ghost" disabled={verify.running}
-                      onClick={() => verify.start({})}>verify the whole map</button>
-            </Gated>}
+            <Gated hold={verifying}>
+              <button className="ghost" disabled={verify.running} onClick={() => verify.start({})}>
+                <Term of={{ act: 'security_map' }}>verify the whole map</Term>
+              </button>
+            </Gated>
             <span className="hint">generated <span className="mono">
               {answer.map.generated ?? 'never'}</span></span>
           </div>

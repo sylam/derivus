@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { tickBloomberg, tickMarket } from '../api';
 import { DataTable } from '../components/DataTable';
-import { Gated } from '../components/Desk';
+import { Gated, Term } from '../components/Desk';
 import { DescriptorPanel, EditableScalar } from '../components/FieldView';
 import { Navigator } from '../components/Navigator';
 import { Whose } from '../components/Whose';
@@ -76,7 +76,9 @@ function MarketPriceBlock({ schema, name, block, live }: {
   return (
     <>
       <section className="card">
-        <h3>{name} — {quotes![0]} ({rows.length})</h3>
+        <h3>{name} —{' '}
+          <Term of={{ store: 'MarketPrices', type: factorFamily(name), name: quotes![0] }} />
+          {' '}({rows.length})</h3>
         <DataTable
           columns={columns} index={[]}
           data={rows.map((row) => columns.map((column) => row[column]))}
@@ -97,7 +99,7 @@ function MarketPriceBlock({ schema, name, block, live }: {
 }
 
 /** The terminal round trip as one button: a queued job, polled the way an execute is, its outcome
- * read off the run's own stats - what holds the marking seat from the queue in the button's place.
+ * read off the run's own stats - held, disabled under what holds the seat from the queue.
  * Nothing here names a pair - the scope defaults to the desk's. */
 function BloombergTick() {
   const { state, dispatch } = useApp();
@@ -117,9 +119,9 @@ function BloombergTick() {
   return (
     <>
       <div className="statusrow">
-        <Gated label="tick from Bloomberg" hold={runHeld(state)}>
+        <Gated hold={runHeld(state)}>
           <button className="ghost" onClick={tick} disabled={!!asking.run}>
-            tick from Bloomberg
+            <Term of={{ act: 'terminal_tick' }}>tick from Bloomberg</Term>
           </button>
         </Gated>
         {status && (
@@ -141,7 +143,7 @@ function BloombergTick() {
 /** The quotes half of the market data: every `Market Prices` block of the market the book prices
  * on, filed under its family and marked whose it is, its values editable over the live book - an
  * edit to a file's block landing on the block - and one button that fetches the desk's own; where
- * the seat may not mark, what it needs in their place. */
+ * the seat may not mark, that button disabled under what it needs. */
 export function MarketPricesView() {
   const { state } = useApp();
   const { doc, schema } = state;
