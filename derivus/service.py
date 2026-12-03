@@ -5528,7 +5528,7 @@ class IncrementJob:
         if self.limits:
             column = pfe_column(peaks[0])
             mine = [(self.terms['netting_set'], column and side[column]['value'],
-                     self.terms['currency']) for side in peaks]
+                     self.terms['currency'], column, False) for side in peaks]
             answer['limits'] = [
                 dict(limit_usage(limit, others + [mine[0]]), usage_without=without['usage'],
                      breached_without=without['breached'])
@@ -5723,6 +5723,11 @@ NOT_COMPARABLE = ('this limit is stated in {} and the exposure against it is rep
                   'comparable and no usage is stated - a seat holding admin states the limit in '
                   'the currency the exposure is reported in')
 
+#: What a credit limit's entry says where the peaks drawing on it are at different percentiles.
+NOT_ALIKE = ('the peaks drawing on this limit are reported at percentiles {}: a peak at one '
+             'percentile is not added to a peak at another, so no usage is stated - the sets '
+             'drawing on it are run at one percentile for their peaks to add')
+
 
 class CreditLimit(Answer):
     """One credit limit line (`limit_usage`): the limit a legal entity is held to, against the
@@ -5748,20 +5753,24 @@ class CreditLimit(Answer):
                       'peak is counted in the usage'),
         F('unrun', 'Integer', default=REQUIRED,
           description='How many of the netting sets drawing on the limit are left out of the '
-                      'usage for want of a completed run'),
+                      'usage, having no completed run or a last peak that is not a number'),
+        F('stale', 'Integer', default=REQUIRED,
+          description='How many of the netting sets counted in the usage were last run on a book '
+                      'that has moved since, each counted at the peak of that run'),
         F('usage', 'Float', default=REQUIRED,
           description="The sum of each drawing set's peak potential future exposure at the "
                       'highest percentile its last run reports, a negative peak counting as '
                       "nought, in the limit's currency, blank where no peak is counted or the "
-                      'currencies differ'),
+                      'peaks are in other currencies or at different percentiles'),
         F('headroom', 'Float', default=REQUIRED,
           description='The limit less the usage, negative where the limit is breached, blank '
-                      'while any drawing set is unrun or the usage is not known'),
+                      'while any drawing set is unrun or stale or the usage is not known'),
         F('breached', 'Text', default=REQUIRED, values=[True, False],
           description='True where the usage exceeds the limit, blank where the usage is not known'),
         F('not_comparable', 'Text', default=REQUIRED,
           description="Why no usage is stated where a set's exposure is reported in another "
-                      "currency than the limit's, blank where the two are comparable"),
+                      "currency than the limit's or at another percentile than another set's, "
+                      'blank where they are comparable'),
         F('usage_without', 'Float', convention=True,
           description="On a credit charge, the usage without the trade asked about, in the "
                       "limit's currency, blank where it is not known"),
@@ -5804,47 +5813,54 @@ def pfe_column(columns):
 
 
 def draws_on(limit, entries):
-    """`[(reference, peak, currency)]` - what each netting set of `entries` (`xva_entries`) the
-    book carries against one of `limit`'s clients draws on it: the peak of its row's `pfe_column`
-    in the currency its run reported in, the peak None where the row states either none: a set
-    never run, a run that failed, a row filed before its currency was kept."""
+    """`[(reference, peak, currency, column, stale)]` - what each netting set of `entries`, the XVA
+    view's rows (`xva_view`), the book carries against one of `limit`'s clients draws on it: the
+    peak of its row's `pfe_column` in the currency its run reported in, the peak None where the row
+    states either none - a set never run, a run that failed, a row filed before its currency was
+    kept - and whether the book has moved since that run (`moved_since`)."""
     draws = []
     for entry in entries:
         if entry['deal_path'] is not None and entry['counterparty'] in limit['clients']:
             peaks = entry['peaks'] or {}
             column = pfe_column(peaks) if entry['currency'] else None
             draws.append((entry['reference'], None if column is None else peaks[column]['value'],
-                          entry['currency']))
+                          entry['currency'], column, entry['moved'] is not None))
     return draws
 
 
 def limit_usage(limit, draws):
     """One credit limit's entry, `{entity, name, limit, clients, usage, headroom, sets, unrun,
-    breached, not_comparable}`, over `draws`, what each netting set draws on it (`draws_on`).
+    stale, breached, not_comparable}`, over `draws`, what each netting set draws on it (`draws_on`).
 
     `clients` is the entities the usage covers, the limit's own among them (`credit_limits`).
     `usage` is the sum of the peaks, each floored at nothing: exposure nets inside a netting set
     and adds across sets, so a set that owes the desk nothing takes none of another's away. `sets`
-    counts the sets summed and `unrun` those with no peak or one that is not a number, which are
-    not guessed at: `headroom`, the limit less the usage, is stated only where there is none. Where
-    every set is unrun nothing is measured and no usage or breach is stated; an entity with no set
-    uses nothing. `breached` is usage above the limit. A peak in another currency than the limit's
-    is not converted: the entry states no usage, and `not_comparable` says so naming both."""
+    counts the sets summed, `stale` those among them the book has moved under since their run,
+    each counted at its last peak, and `unrun` those with no peak or one that is not a number,
+    which are not guessed at: `headroom`, the limit less the usage, is stated only where no set is
+    either. Where every set is unrun nothing is measured and no usage or breach is stated; an
+    entity with no set uses nothing. `breached` is usage above the limit. A peak in another
+    currency than the limit's is not converted, and peaks at different percentiles are not added:
+    the entry states no usage, and `not_comparable` says so naming both."""
     stated = limit['limit']
-    counted = [(peak, currency) for _, peak, currency in draws
-               if peak is not None and not math.isnan(peak)]
-    peaks = [max(peak, 0.0) for peak, _ in counted]
-    entry = dict(limit, sets=len(peaks), unrun=len(draws) - len(peaks), usage=None,
-                 headroom=None, breached=None, not_comparable=None)
-    other = sorted({currency for _, currency in counted} - {stated['currency']})
+    counted = [draw[1:] for draw in draws if draw[1] is not None and not math.isnan(draw[1])]
+    peaks = [max(peak, 0.0) for peak, *_ in counted]
+    entry = dict(limit, sets=len(peaks), unrun=len(draws) - len(peaks),
+                 stale=sum(stale for *_, stale in counted), usage=None, headroom=None,
+                 breached=None, not_comparable=None)
+    other = sorted({currency for _, currency, *_ in counted} - {stated['currency']})
+    columns = sorted({column for _, _, column, _ in counted})
     if other:
         return dict(entry, not_comparable=NOT_COMPARABLE.format(
             stated['currency'], ', '.join(other)))
+    if columns[1:]:
+        return dict(entry, not_comparable=NOT_ALIKE.format(
+            ', '.join(column[4:] for column in columns)))
     if draws and not peaks:
         return entry
     usage = math.fsum(peaks)
     return dict(entry, usage=usage, breached=usage > stated['amount'],
-                headroom=None if entry['unrun'] else stated['amount'] - usage)
+                headroom=None if entry['unrun'] or entry['stale'] else stated['amount'] - usage)
 
 
 class XvaRow(Answer):

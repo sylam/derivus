@@ -7283,7 +7283,7 @@ def held_to(entity, limit, **stated):
     """One entry of the view's `limits` as it reads with nothing stated: the keys it always has."""
     return dict({'entity': entity, 'name': entity + ' Ltd', 'limit': limit,
                  'clients': COVERED[entity], 'usage': None, 'headroom': None, 'sets': 0,
-                 'unrun': 0, 'breached': None, 'not_comparable': None}, **stated)
+                 'unrun': 0, 'stale': 0, 'breached': None, 'not_comparable': None}, **stated)
 
 
 def pfe(reference):
@@ -7493,6 +7493,64 @@ def test_a_set_whose_peak_is_not_a_number_is_unrun_against_the_limit_a_charge_re
     assert answer['limits'] == [dict(
         held_to('CPTY_B', child, usage=w, sets=1, unrun=1, breached=w > 40_000.0),
         usage_without=wo, breached_without=wo > 40_000.0)]
+
+
+def test_a_set_the_book_has_moved_under_counts_at_its_last_peak_and_states_no_headroom(
+        group_hub):
+    """A LIMIT IS HELD AGAINST THE ROWS AS THEY STAND, AND SAYS HOW MANY NO LONGER STAND. `CPTY_A`
+    is limited to 200,000 dollars and `CPTY_B`, under it, to 50,000; all three sets run, a charge
+    into NS_B asked at the 99th percentile adds its peak to no row's at the 95th and says why. A
+    calculation policy declared moves the book under every set: each still counts at its last
+    peak, the entry counts it `stale` and states no headroom. NS_B recalced, the child counts NS_C
+    alone stale; recalced at the 99th percentile, NS_B's peak is not added to NS_C's at the 95th
+    and the child states no usage, saying why. NS_C recalced at the 99th too, the child's usage is
+    the two peaks' sum and its headroom stands again, while the parent, NS_A still at the 95th,
+    states none.
+
+    Killing mutations: headroom stated with a set stale (`limit_usage`); `stale` left at nought
+    where the book has moved (`draws_on`); peaks at two percentiles added (`limit_usage`), where
+    the charge and the child after NS_B's recalc at the 99th state a usage.
+    """
+    for entity, parent in (('CPTY_A', None), ('CPTY_B', 'CPTY_A')):
+        entity_declared(entity, parent)
+    parent, child = usd(200_000.0), usd(50_000.0)
+    assert policy_posted('limits', {'CPTY_A': parent, 'CPTY_B': child}).status_code == 200
+    recalc()
+    a, b, c = (pfe(reference) for reference in ('NS_A', 'NS_B', 'NS_C'))
+    assert limits_view()['CPTY_B'] == held_to('CPTY_B', child, usage=b + c, sets=2,
+                                              breached=False, headroom=50_000.0 - (b + c))
+    apart = service.NOT_ALIKE.format('95, 99')
+    charge = answered(deal=SHORT_CALL, parent_reference='NS_B', calculation_overrides={
+        'Object': 'CreditMonteCarlo', 'Percentile': '99'})
+    assert charge['limits'] == [
+        dict(held_to(entity, limit, sets=sets, not_comparable=apart), usage_without=None,
+             breached_without=None) for entity, limit, sets in (('CPTY_A', parent, 3),
+                                                                ('CPTY_B', child, 2))]
+
+    batches = {'Simulation_Batches': 2}
+    assert policy_posted('calculations', {'CreditMonteCarlo': batches}).status_code == 200
+    assert {row['moved'] for row in xva_rows().values()} == {service.MOVED_SINCE}
+    assert limits_view() == {
+        'CPTY_A': held_to('CPTY_A', parent, usage=math.fsum([a, b, c]), sets=3, stale=3,
+                          breached=False),
+        'CPTY_B': held_to('CPTY_B', child, usage=b + c, sets=2, stale=2, breached=False)}
+
+    recalc(['NS_B'])
+    assert limits_view()['CPTY_B'] == held_to('CPTY_B', child, usage=pfe('NS_B') + c, sets=2,
+                                              stale=1, breached=False)
+    assert policy_posted('calculations', {'CreditMonteCarlo': dict(
+        batches, Percentile='99')}).status_code == 200
+    recalc(['NS_B'])
+    assert limits_view()['CPTY_B'] == held_to('CPTY_B', child, sets=2, stale=1,
+                                              not_comparable=apart)
+
+    recalc(['NS_C'])
+    rows = xva_rows()
+    b, c = (rows[reference]['peaks']['PFE_99']['value'] for reference in ('NS_B', 'NS_C'))
+    assert limits_view() == {
+        'CPTY_A': held_to('CPTY_A', parent, sets=3, stale=1, not_comparable=apart),
+        'CPTY_B': held_to('CPTY_B', child, usage=b + c, sets=2, breached=b + c > 50_000.0,
+                          headroom=50_000.0 - (b + c))}
 
 
 def misdeclared(home, folder):

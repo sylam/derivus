@@ -405,10 +405,10 @@ export type LimitRead = {
  * states the usage without the trade ahead of the usage with it. Usage is said only of sets that
  * have run and headroom only where every set has; the flag says a breach, of a charge whether the
  * trade makes it (`breached_without`); the notes say the entities `under` it that it covers, how
- * many sets have no run and that no headroom is stated for it, and the service's sentence where it
- * is not comparable. */
+ * many sets have no run and how many were run on a book that has moved since, each with that no
+ * headroom is stated for it, and the service's sentence where it is not comparable. */
 export function limitRead(entry: CreditLimit, under = 0): LimitRead {
-  const { limit, sets, unrun, usage, headroom, usage_without: without } = entry;
+  const { limit, sets, unrun, stale, usage, headroom, usage_without: without } = entry;
   const charge = without !== undefined;
   return {
     currency: limit.currency, limit: limit.amount, usage, headroom,
@@ -431,6 +431,9 @@ export function limitRead(entry: CreditLimit, under = 0): LimitRead {
           + 'done, so no headroom is stated.'
         : `${unrun === 1 ? 'Its set has' : `Its ${unrun} sets have`} no run that is done, so `
           + 'neither usage nor headroom is stated.']),
+      ...(!stale ? [] : [`${stale} of the ${plural(sets, 'set')} counted `
+        + `${stale === 1 ? 'was' : 'were'} run on a book that has moved since, so no headroom `
+        + 'is stated.']),
       ...(entry.not_comparable ? [entry.not_comparable] : []),
     ],
   };

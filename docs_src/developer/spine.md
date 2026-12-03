@@ -969,11 +969,15 @@ entity. The rules:
   set's exposure away.
 - A set with no run that is done, or whose run's peak is not a number, is not guessed at. `sets`
   counts the sets summed and `unrun` the
-  rest, and `headroom`, the limit less the usage, is stated only where `unrun` is nothing. Where
-  every set is unrun nothing is measured: `usage` and `breached` are null too. An entity with no
-  set at all uses 0.0.
+  rest. Where every set is unrun nothing is measured: `usage` and `breached` are null too. An
+  entity with no set at all uses 0.0.
+- A set whose row the book has moved under since its run (`service.moved_since`) still counts, at
+  its last peak, and `stale` counts it among `sets`. `headroom`, the limit less the usage, is
+  stated only where `unrun` and `stale` are both nothing.
 - A limit in another currency than the rows' is not converted, the position a tier's size check
-  takes of a notional: the entry states no usage and `not_comparable` says so naming both.
+  takes of a notional, and peaks at different percentiles are not added, a charge asked at
+  another percentile than the rows' among them: the entry states no usage and `not_comparable`
+  says so naming both.
 - `breached` is usage above the limit. Nothing is blocked and nothing runs.
 - `clients` is the entities the usage covers, the limit's own among them, so a reader never walks
   the parent chain again.
@@ -993,6 +997,7 @@ named and answered as it was. No tier reads a limit: a breach is reported and
 `::test_the_limits_are_kept_under_the_poll_s_key_and_a_restated_one_is_read_at_once`,
 `::test_a_credit_charge_holds_each_limit_its_set_draws_on_against_the_usage_with_the_trade`,
 `::test_a_set_whose_peak_is_not_a_number_is_unrun_against_the_limit_a_charge_reads`,
+`::test_a_set_the_book_has_moved_under_counts_at_its_last_peak_and_states_no_headroom`,
 `test_service.py::test_a_desk_that_keeps_no_record_declares_no_credit_limit_and_claims_none`,
 `::test_a_set_s_exposure_is_its_cva_run_s_unweighted_by_survival_and_its_fva_its_funding_run_s`.
 

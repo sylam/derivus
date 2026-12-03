@@ -158,7 +158,8 @@ export type Increment = {
 
 /** One credit limit held against the peak exposure of the netting sets drawn on it - the entity's
  * and those of every entity under it, `clients` naming them all, itself included: `sets` summed
- * into `usage` and `unrun` left out for want of a run, `headroom` stated only where none is and
+ * into `usage`, `stale` of them run on a book that has moved since, each at its last peak, and
+ * `unrun` left out for want of a run, `headroom` stated only where none is stale or unrun and
  * negative where `breached`, `usage` and `breached` null where no set has run, and all three null
  * beside the `not_comparable` sentence. On a credit
  * charge `usage`, `headroom` and `breached` are with the trade, `usage_without` is the usage
@@ -166,7 +167,7 @@ export type Increment = {
 export type CreditLimit = {
   entity: string; name: string | null; clients: string[];
   limit: { amount: number; currency: string };
-  sets: number; unrun: number; usage: number | null; headroom: number | null;
+  sets: number; unrun: number; stale: number; usage: number | null; headroom: number | null;
   breached: boolean | null; not_comparable: string | null; usage_without?: number | null;
   breached_without?: boolean | null;
 };

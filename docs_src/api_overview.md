@@ -443,13 +443,15 @@ A COUNTERPARTY CREDIT LIMIT is declared on a desk that records: `POST /book/limi
 the amount above zero, an entity the record does not hold refused by name, and `GET /book/limits`
 answers the one in force with its `blob` and `lsn`, nulls where none is declared. `GET /book/xva`
 then answers `limits` beside its rows, one entry per limited entity:
-`{entity, name, limit, clients, usage, headroom, sets, unrun, breached, not_comparable}`. `usage` is
-the sum of the peak PFE of every netting set the book carries against the entity or an entity
-under it, `clients` those entities, the limit's own among them, `sets` how many it sums and `unrun`
-how many have no finished run or a peak that is not a number, where `headroom` is null; where
-every set is unrun `usage` and
-`breached` are null too, and an entity with no set uses 0.0. A limit in another currency than the
-rows' is not converted: `usage`, `headroom` and `breached` are null and `not_comparable` says why.
+`{entity, name, limit, clients, usage, headroom, sets, unrun, stale, breached, not_comparable}`.
+`usage` is the sum of the peak PFE of every netting set the book carries against the entity or an
+entity under it, `clients` those entities, the limit's own among them, `sets` how many it sums,
+`stale` how many of those the book has moved under since their run (the row's `moved`), each at
+its last peak, and `unrun` how many have no finished run or a peak that is not a number; where any
+is stale or unrun `headroom` is null, where every set is unrun `usage` and `breached` are null too,
+and an entity with no set uses 0.0. A limit in another currency than the rows', or rows at
+different percentiles, are not added: `usage`, `headroom` and `breached` are null and
+`not_comparable` says why.
 An increment whose set draws on a limit answers the entries under `stats.Increment.limits`, each
 at the usage with the trade beside `usage_without` and `breached_without`, the usage without it
 and whether that is above the limit, null where not comparable. A breach is reported and nothing

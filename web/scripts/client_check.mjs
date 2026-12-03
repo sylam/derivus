@@ -396,24 +396,27 @@ check('the line beside an FVA says what the next run funds at: the one curve whe
 
 const limited = (entity, amount, extra) => ({
   entity, name: `${entity} Ltd`, clients: [entity], limit: { amount, currency: 'USD' }, sets: 2,
-  unrun: 0,
+  unrun: 0, stale: 0,
   usage: 30000, headroom: amount - 30000, breached: 30000 > amount, not_comparable: null,
   ...extra });
 const OTHER = 'this limit is stated in EUR and the exposure against it is reported in USD';
 const LIMITS = [
   limited('WITHIN', 50000, { clients: ['WITHIN', 'OVER'] }), limited('OVER', 25000),
   limited('UNRUN', 50000, { sets: 1, unrun: 2, headroom: null }),
+  limited('STALE', 50000, { stale: 1, headroom: null }),
   limited('NEVER', 50000, { sets: 0, unrun: 1, usage: null, headroom: null, breached: null }),
   limited('OTHER', 50000, { usage: null, headroom: null, breached: null, not_comparable: OTHER }),
   limited('GROUP', 90000, { clients: ['GROUP', 'WITHIN', 'OVER'] })];
 const lineOf = (read) => read && [read.figures.map((figure) => `${figure.label} ${figure.value}`)
   .join(', '), read.currency, read.flag, ...read.notes];
 check('a credit limit reads as the limit, the usage of the sets run and the headroom, flagged where '
-      + 'usage is over it; with a set unrun it says how many and states no headroom, and no usage '
+      + 'usage is over it; with a set unrun, or run on a book that has moved since, it says how '
+      + 'many and states no headroom, and no usage '
       + "where none has run; not comparable, it is the limit and the service's sentence; a "
       + "parent's says how many entities under it its usage covers, as the service names them; "
       + 'and an entity with no limit reads none',
       'headroom stated with a set unrun, room promised against exposure nobody has run; the '
+      + 'stale sets left unsaid, a usage off a book that has moved read as standing; the '
       + 'breach flag turned, a limit within its usage flagged and one over it not; the '
       + 'not-comparable sentence swallowed, a limit in another currency read as unused; a usage '
       + "said where the service answers none, no set having run; a parent's limit read as the "
@@ -426,6 +429,9 @@ check('a credit limit reads as the limit, the usage of the sets run and the head
        ['credit limit 25000, usage of 2 sets 30000, headroom -5000', 'USD', 'over its limit'],
        ['credit limit 50000, usage of 1 set 30000', 'USD', null,
         '2 of its 3 sets have no run that is done, so no headroom is stated.'],
+       ['credit limit 50000, usage of 2 sets 30000', 'USD', null,
+        '1 of the 2 sets counted was run on a book that has moved since, so no headroom is '
+        + 'stated.'],
        ['credit limit 50000', 'USD', null,
         'Its set has no run that is done, so neither usage nor headroom is stated.'],
        ['credit limit 50000', 'USD', null, OTHER],
