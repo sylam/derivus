@@ -1106,7 +1106,9 @@ at the same prices is one market, and the age is the oldest of those clocks. **H
 `POST /book/quote` checks, in order and before anything appends: `firm_seconds`, the desk's promise;
 the `terms`, refused where the file no longer hashes to them (an edited file, or one filed before
 the pin), whatever the book did; the plan, refused where the book moved under the solve and no
-`Quote Policy` is declared; and the pillar age past `pillar_seconds`. The market is reported as
+`Quote Policy` is declared; and the pillar age past `pillar_seconds`, the plan, the pillar and the
+market read under the book lock off the document the trade lands in (`service.check_pins`),
+since a read before the lock speaks of a book nobody booked into. The market is reported as
 `{pinned, current, moved}`, never refused, the desk's window bounding it, and inside that window so
 is a moved plan: the quote books as priced, `quote_filed` keeping the plan it was priced on and its
 ticket the one it lands in. The price of that promise grows with the book and with how fast the
@@ -1315,6 +1317,30 @@ the desk makes or gives up against it at the price (`unwindAgainst`), or why no 
 `::test_a_token_s_seat_is_shown_the_quotes_it_gave`,
 `::test_a_position_netted_to_nothing_reads_closed_where_it_sat`,
 `web/scripts/desk_check.mjs`, `web/scripts/trade_check.mjs`, `web/scripts/positions_check.mjs`.
+
+**A booking.** `POST /book/deals` lands its change on a copy of the book validated whole and
+writes it only where nothing is newly said (`service.deal_verdict`): no message against the
+changed deal, against a deal the book carried no message about, or about market data the book did
+not already lack, so a book failing elsewhere does not block a correct change; an acceptance and the
+candidate of a what-if or a solve land through the same seam (`service.deal_edit`). An amendment
+naming a field
+the type it leaves does not declare is refused by name, and a `reference` beside a `deal_path`
+names the deal the client read there, so an act on whoever now sits at the path is refused by name.
+Under a home a fill states its `quantity` and `execution_reference` and sits under a
+`NettingCollateralSet` naming a counterparty - under the set of the declared `agreement` it names,
+whose entity it takes - each refused by name where missing; a leg booked into a structure the
+record holds whole is refused, since it would move that instrument, while a leg amended restrikes
+the structure. A trade sent again that the file had lost is taken back with nothing filed. A delete
+files nothing: what ends a trade is an election, an expiry observation or a status transition.
+**Held by** `test_service.py::test_a_malformed_booking_is_refused_by_name_and_writes_nothing`,
+`::test_an_increment_of_a_held_trade_refuses_by_name`,
+`test_spine_engine.py::test_a_booking_through_the_book_verb_writes_the_event_before_the_file`,
+`::test_an_amendment_naming_a_field_its_type_does_not_declare_is_refused_and_files_nothing`,
+`::test_the_paper_is_declared_and_a_booking_names_the_agreement_it_sits_under`,
+`::test_a_structure_is_held_whole`,
+`::test_a_deal_booked_again_as_it_was_is_the_trade_the_record_holds`,
+`::test_a_delete_asks_book_at_the_node_holding_the_position`. **Not gated:** a book already failing
+elsewhere booking a correct change.
 
 **The take-on.** A deal the book file holds that nobody booked - a book written before its record,
 or landed by another system - prices as written, one unit, outside the positions, the marks and

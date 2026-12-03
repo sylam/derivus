@@ -1297,16 +1297,9 @@ def newly_said(verdict, references, baseline):
 
 def deal_verdict(document, references, deal_path, baseline):
     """The validate-before-write verdict on a document a change has already landed on:
-    `(write, outcome, context)`, written iff nothing NEWLY SAID stands against it, `context` the
-    document loaded as it was validated, whose hashes a ticket is taken over.
-
-    Newly said is one rule over the whole verdict against `baseline` - `newly_said` - plus every
-    factor the book did not already lack. So a book failing elsewhere cannot block a correct
-    change, and nothing malformed lands.
-
-    Both mutating actions of `/book/deals` and every approved quote end here, which makes a
-    refusal one wording rather than three.
-    """
+    `(write, outcome, context)`, written iff nothing is newly said against `baseline`
+    (`newly_said`) and no factor is newly lacked, `context` the document loaded as it was
+    validated, whose hashes a ticket is taken over (spine.md's booking)."""
     context = load(document)
     verdict = context.validate()
     refused = newly_said(verdict, references, baseline)
@@ -1318,15 +1311,9 @@ def deal_verdict(document, references, deal_path, baseline):
 
 
 def deal_edit(document, deal, parent_reference, baseline):
-    """One deal - or one whole structured subtree - added to a wire document, as the ONE edit
-    closure `/book/deals` books through: node spliced in, verdict read off the whole document
-    against the `baseline` its caller took before.
-
-    `splice_deal` gives a container an empty `Children` and lifts a composed deal's legs onto the
-    node, so a hand-booking fills it one deal at a time and a quoted structure lands whole - one
-    booking, one atomic write, one verdict. `/book/quote` books through this same function rather
-    than a second write path, so a structured deal is refused exactly as a hand-booked one is.
-    """
+    """One deal or one whole structured subtree spliced into a wire document (`splice_deal`), and
+    `deal_verdict` read off the whole document against `baseline`: the one edit a booking, an
+    acceptance and the candidate of a what-if or a solve land through."""
     deal_path = splice_deal(document, instrument_of(booked_node(deal)), parent_reference)
     node = deal_at(document, deal_path)
     return deal_verdict(document, deal_references(node), deal_path, baseline)
@@ -1415,29 +1402,14 @@ def declared_agreement(agreement):
 def spine_fill(document, deal_path, quantity, execution_reference, actor=None, agreement=None,
                portfolio=None, price=None, price_currency=None, plan=None, terms=None, quote=None,
                once=False, value_date=None):
-    """Append the `fill` for a booking, and answer what the record now says. `{}` with no home.
-
-    THE EVENT GOES FIRST: called after the verdict and before `Book.mutate` writes the file, so a
-    failed write leaves the record holding a trade the desk's cache does not - the correct way
-    round, the file being the interim stand-in and the log what is true.
-
-    Three things a fill carries have no default and refuse by name: the netting set and its
-    counterparty, and the execution reference, which is what makes a retry the same fact by
-    construction. A booking naming an `agreement` takes both from the agreement the record
-    declares - its id and its entity - and must sit under the file's set of that name, the set
-    being the agreement's materialisation; one naming none takes them off the set it sits inside.
-    `portfolio` is the path where the position sits (`placed`); once any node of the book's tree
-    is declared it is the book or a declared node. `price` is what it was done at, per unit, in
-    `price_currency` where one is stated - crossed at THIS booking's own board, the book's spots,
-    and filed with the currency and the rate, so nobody converts a consideration by hand - and
-    `value_date` the day that consideration settles, which the booking states or nobody does.
-
-    `plan` is the plan the book has once it lands, which the fill's ticket is taken over, and
-    `terms` what a tiers policy reads of it (`ticket_terms`): the record routes it after every
-    refusal above and its own (`spine.routed`), a ticket no tier admits answering `{written:
-    False, refused}` with nothing booked. `quote` is an acceptance's, filed in the same act, and
-    `once` answers a fill already standing under this one's key instead (`spine.book`).
-    """
+    """Append the `fill` for a booking at `deal_path`, after the verdict and before the file is
+    written, and answer what the record now says (`spine.book`); `{}` with no home. Its quantity,
+    execution reference and netting set with a counterparty - the declared `agreement`'s where it
+    names one - refuse by name where missing, as does a leg booked into a structure the record
+    holds whole (spine.md's booking). `portfolio` is where it sits (`placed`), `price` per unit in
+    `price_currency` crossed at the book's spots (`consideration`), `value_date` the day that
+    settles; `plan` and `terms` are its ticket's (`ticket_terms`), `quote` an acceptance's filed in
+    the same act, and `once` answers a fill already standing under its key."""
     if not spine.configured():
         return {}
     book = book_name(document)
@@ -1493,14 +1465,8 @@ def spine_fill(document, deal_path, quantity, execution_reference, actor=None, a
 
 
 def spine_amendment(document, deal_path, before, actor=None, plan=None, terms=None):
-    """Append the `amendment` linking the terms that were to the terms that are. `{}` with no home.
-
-    Economics are never edited, so this is a second row rather than a changed one, and both
-    instruments are registered because both are cited - the old one dedups onto the address it
-    already has. It is judged at the deepest node holding every position in the old terms, which
-    `spine.amend` reads off the positions fold under the book lock. A restrike is a trade: it is
-    ticketed over `plan`, the plan the book has once it lands, and routed on `terms` as a fill is.
-    """
+    """Append the `amendment` linking the terms `before` to those at `deal_path`, ticketed over
+    `plan` and routed on `terms` as a fill is (`spine.amend`); `{}` with no home."""
     if not spine.configured():
         return {}
     return spine.amend(before, instrument_of(deal_at(document, deal_path)), actor_name=actor,
@@ -1581,28 +1547,11 @@ def deal_size(market, base, deal):
 
 
 def ticket_terms(document, deal, values_hash, quantity=1.0, struck=None):
-    """What a tiers policy is handed about a ticket: `{notional_in, tenor_years, values_hash}`,
-    the record adding where it books (`spine.routed`).
-
-    THE NOTIONAL IS THE TRADE'S, NEVER STATED AND NEVER CROSSED BY A POLICY CHECK: `deal_size` off
-    the terms as booked, at `quantity`'s magnitude - the size the whole trade deals, its quantity in
-    it, carrying no side; a quote's acceptance is the terms as written, and a restrike one unit of
-    the terms it amends to, which `spine.amend` takes at every unit it moves. An acceptance is
-    never sized below `struck`, `{currency: amount}`, the notional its quote was struck on: a leg
-    paid in its notional, a range accrual's, carries only its payoff, while a strip's legs carry
-    theirs at every fixing, with its leverage. Each
-    amount's OWN currency needs no market data and is always there; every other currency is one
-    this book can VALUE it in, crossed at the book's own spots through the seam `margin_value`
-    converts on, the largest in each, so the ticket is a fact about the trade rather than about
-    whichever policy happens to be in force. A currency whose cross is not a finite positive number
-    - a spot block installed and not yet ticked carries its declared zero - is simply not among
-    them, nor is any where the type declares no size, which is what makes a cap in it fail its
-    tier by name rather than taking the booking down.
-
-    `tenor_years` is the years from the book's base date to the day `deal` expires or matures
-    (`deal_expiry`), counted as SA-CCR counts a trade's (`SACCR.year_fraction`), and null where it
-    names none, which fails a tier that bounds the tenor.
-    """
+    """What a tiers policy is handed about a ticket, `{notional_in, tenor_years, values_hash}`
+    (spine.md's tiers): `deal_size` at `quantity`'s magnitude, never below `struck`, the notional
+    a quote was struck on, in each amount's own currency and crossed at the book's spots into
+    every other it can value, the largest in each; and the SA-CCR years from the base date to the
+    day `deal` expires (`deal_expiry`), null where it names none."""
     market = market_of(document)
     base = pd.Timestamp(spine.base_day(document))
     scale = abs(quantity) if isinstance(quantity, (int, float)) else 0.0
@@ -1655,55 +1604,21 @@ def expected_reference(document, request):
                                  'written atomically')
 def book_deals(request: dict):
     """`{action: 'add', deal, parent_reference?}`, `{action: 'fill', deal_path}`, `{action:
-    'amend', deal_path, fields}` or `{action: 'delete', deal_path}`. An amendment MERGES `fields`
-    into the deal at `deal_path`, and one naming a field the type it leaves does not declare is
-    refused by name with nothing written or filed.
+    'amend', deal_path, fields}` or `{action: 'delete', deal_path}`, with `reference?` naming the
+    deal the client read at `deal_path`: one deal or a container with its `Children` booked, a
+    node the file holds taken on, `fields` merged into a deal, or a deal removed - validated whole
+    and written only where nothing is newly said (`deal_verdict`). A refusal answers `{written:
+    false, refused}` and touches nothing.
 
-    `deal` is a deal block, or a whole node - a container with its `Children` - which is how a
-    quoted structure books: the legs land with the container, in one write and under one verdict.
-
-    The contract is VALIDATE-BEFORE-WRITE, one spelling for both mutating actions: the change lands
-    on a copy, the whole document is validated, and the file is rewritten only if nothing is NEWLY
-    said - against the changed deal, against any deal the book was not already carrying a message
-    about, or about market data it did not already lack. A refusal is `{written: False, ...}` and
-    touches nothing.
-
-    UNDER A SPINE HOME the write is a pair and the event goes first: an `add` appends the `fill`
-    and an `amend` the `amendment` before the file is rewritten, and the outcome carries the
-    envelope under `recorded`. `quantity` - the position change in units of the instrument, 1 being
-    the deal as written - and `execution_reference` become required, and the deal must sit under a
-    `NettingCollateralSet` naming a counterparty; each of the three refuses by name. `agreement`
-    names a declared agreement the set materialises - spliced at the root from the terms legal
-    declared where the file carries no set of that name, and the parent where none is named -
-    `portfolio` the path the position sits at, its top node the book, `<book>/Rates/EM`, `price`
-    what it was done at and `value_date` the day that consideration settles, refused by name
-    without a price. EVERY BOOKING IS A TICKET - `spine.ticket` over the plan the book
-    has with it and its own fields - and A TRADE IS TAKEN ONCE: one whose fill already stands under
-    its key, the instrument and the execution reference, with the fields it states is answered
-    `{written: False, booked: {lsn, deal_path}}` and nothing is spliced or filed - the file taking
-    it back, and nothing filed, where it had lost it - while one stating other fields under that
-    reference is refused by name, a second execution wanting its own; a restrike sent again after it
-    landed is answered the same way. AN AMENDMENT IS A TICKET TOO: where a tiers policy is in force
-    each is routed on the size and the tenor its terms name (`ticket_terms`), nothing stated,
-    an automatic tier signed by the hub before the event, a four-eyes one landing it PENDING - a
-    restruck position reading the restrike's ticket - and one no tier admits writing nothing. A
-    `delete` records nothing: what ends a trade is an election, an expiry observation or a status
-    transition, filed through `POST /book/transition`. Without a home this is inert.
-
-    A `fill` books the node the file ALREADY HOLDS at `deal_path` - one nobody booked, written
-    before the record or landed by another system - as an `add` books the node it splices, taking
-    every field but `deal` and `parent_reference`: the record files the fill, the file takes only
-    its pin. A fill of one under its own reference is the node's take-on, which moves no number.
-    404 without a home.
-
-    SO UNDER A HOME THIS EDIT APPENDS BEFORE IT WRITES, and takes `Book.transact` - the whole act
-    under the book lock, one pass and no redo. A redo whose second pass refuses what the first
-    passed - a deal raced in beside this one is newly said about - would leave the record holding a
-    fill the file never took. With no home nothing appends and `mutate`'s optimistic passes stand.
-
-    A `reference` beside a `deal_path` names the deal the client read there: another host's write
-    moves every position under a path, so an amendment or a delete that would act on whoever now
-    sits at it refuses by name instead.
+    Under a spine home an `add` or a `fill` files a ticketed `fill` and an `amend` a restrike
+    before the file is written, under the book lock (`Book.transact`), the answer carrying it under
+    `recorded`, `ticket` and the `tier` it was routed to; `quantity` and `execution_reference` are
+    required, and `agreement`, `portfolio`, `price`, `price_currency` and `value_date` say where and
+    at what. A trade or a restrike sent again answers `{written: false, booked: {lsn, deal_path}}`;
+    one no tier admits writes nothing. A `fill` answers 404 without a home. Refused by name: a
+    missing quantity, execution reference or counterparty, a field the deal's type does not
+    declare, a leg booked into a structure held whole, and a `deal_path` no longer holding
+    `reference` (spine.md's booking).
     """
     action = request.get('action', 'add')
     if action not in ('add', 'fill', 'amend', 'delete'):
@@ -1831,38 +1746,18 @@ def with_overrides(document, overrides):
 @app.post('/book/price', summary='Price the book, with an optional candidate deal - writes nothing')
 def book_price(request: dict):
     """The what-if verb: `{deal?, parent_reference?, quote_id?, calculation_overrides?,
-    xva_increment?, deal_path?, reference?}` prices the book plus an optional candidate on an
-    in-memory copy - the file never moves. Overrides merge into `Calc.Calculation` against the
-    calculation's own declarations
-    - an undeclared field or a value that is not what it declares refuses 422 - so "with Greeks" or
-    "as a CMC" needs no second write surface and a misspelt dial is not silently ignored. Answers
-    `{result_id, status}` exactly like `/execute`, and the same content addressing applies: the
-    same what-if twice is one run.
+    xva_increment?, deal_path?, reference?}` prices the book plus an optional candidate on a copy
+    and answers `{result_id, status}` as `/execute` does, in the curiosity lane; the file never
+    moves. `quote_id` names a quote's pending trade as its acceptance would book it (`quote_edit`),
+    `calculation_overrides` merge into the calculation as its declarations judge them
+    (`with_overrides`), and `xva_increment` answers under `stats.Increment` what the candidate - or
+    the trade the book holds at `deal_path`, `reference` naming the deal read there - does to its
+    netting set's CVA, FVA, peaks and credit limits (`xva_pair`, `IncrementJob`, `limits_against`).
 
-    `quote_id` names the candidate as a quote's pending trade, priced as its acceptance would book
-    it (`quote_edit`); a quote already booked refuses, naming where its trade sits, since a
-    what-if of it would price a second one beside the first.
-
-    `xva_increment: true` asks what the candidate does to the CVA, FVA and peak exposure of the
-    netting set it goes into, as the difference of that set's credit runs (`xva_runs`) with the
-    candidate and with its mirror beside it (`xva_pair`, `IncrementJob`), the answer under
-    `stats.Increment`.
-    In place of a candidate it takes a trade the book already holds, `{deal_path, reference?}`:
-    the run with the trade is then the set as it prices and nothing is spliced, `reference` naming
-    the deal the client read at the path as an amendment's does (`expected_reference`). A
-    `deal_path` beside a candidate, or without `xva_increment`, refuses 422. Where the set's
-    counterparty or an entity above it has a credit limit, the answer's `limits` holds each
-    against the usage with the trade and without it (`limits_against`), and the result's own
-    `limits` names what stood, so the same question over other rows or another limit runs again.
-
-    THE CANDIDATE IS VALIDATED BEFORE IT QUEUES, through the seam a booking is refused at: a
-    candidate naming market data the book does not carry would load, be DROPPED by discovery and
-    fail the run after the queue (`utils.run_whole`). It refuses 422 in the booking's own words.
-    The book's own deals are not re-validated - only what the candidate adds.
-
-    THE LANE IS CURIOSITY AND NOT A PARAMETER: nothing here will ever be cited by a fact, so it
-    mints nothing whether or not a spine home is configured. A candidate that becomes a trade is
-    quoted through `/book/structure` and booked through `/book/quote`."""
+    Refused 422: an override its calculation does not declare, a quote already booked, a candidate
+    the booking would refuse in the booking's own words, and a `deal_path` beside a candidate or
+    without `xva_increment`.
+    """
     live = live_book()
     document, etag = live.read()
     pending = book_quote_pending(request['quote_id']) if request.get('quote_id') else None
@@ -2532,13 +2427,10 @@ def amended_head(moved, instrument):
 
 
 def reconciled(document):
-    """Where the book file and the record disagree, the record read AT ITS HEAD - never at the pin,
-    past which a lost file write lives - and the two met where the book prices them
-    (`spine.compiled_job`): `in_record_not_in_file`, a position no node carries, and
-    `in_file_not_in_record`, a node no position carries, each naming its `netting_set`, the trade's
-    `reference` - off the record's own copy of the terms where the file lost it - and the
-    `client`'s name, the file's row its `deal_path`; and `terms_mismatch`, paper that is not its
-    declared terms (`terms_moved`)."""
+    """Where the book file and the record at its head disagree, met where the book prices them
+    (spine.md's reconcile): `in_record_not_in_file`, a position no node carries, and
+    `in_file_not_in_record`, a node no position carries, each by its `netting_set`, `reference`
+    and `client`, a file's row by its `deal_path`; and `terms_mismatch` (`terms_moved`)."""
     record = record_positions(book_name(document))
     held = held_at(document, {address for address, _ in record})
     lost = [row for key, row in sorted(record.items()) if row['quantity'] and key not in held]
@@ -2633,14 +2525,9 @@ def restrike(was, became):
 
 
 def behind(document):
-    """`{lsn, events_behind, positions_behind}`: the LSN the book file was hydrated at and how far
-    the record has moved since - every event, and the FILLS AND AMENDMENTS of its book among them,
-    which are the only ones its positions can be made of - each null where nothing pinned it.
-
-    Two numbers because one will not do: a policy, a fixing, an attestation or another book's trade
-    moves `events_behind` and changes no position of this one, so it is not a signal that the file
-    has drifted.
-    """
+    """`{lsn, events_behind, positions_behind}`: the LSN the book file was hydrated at, every event
+    the record took since, and this book's fills and amendments among them, the only events its
+    positions are made of; each null where nothing pinned it."""
     pinned = pin_of(document)
     if pinned is None:
         return dict.fromkeys(('lsn', 'events_behind', 'positions_behind'))
@@ -2926,15 +2813,11 @@ def refusal_answered(request, refusal):
 
 @app.get('/book/reconcile', summary='Where the book file and the record disagree')
 def book_reconcile(actor: str = None):
-    """The record's positions AT ITS HEAD against the deals the book file holds (`reconciled`) - a
-    reading and never a refusal, so a hand edit or a booking whose file write failed after its
-    event landed is named rather than silent - beside where the file stands against the record
-    (`behind`): its `lsn`, every event since and the book's fills and amendments among them, the
-    only ones that can move a row here. `actor` is the seat reading, which sees the rows of the
-    instruments held at the nodes it acts at (`sighted`). A file nothing has pinned - written
-    before its record, or landed by another system - answers its three counts null and its lists
-    all the same, a deal nobody booked being what a take-on fills (`POST /book/deals`). 404 where
-    no home is configured."""
+    """Where the book file and the record disagree (`reconciled`), beside where the file stands
+    against the record (`behind`) - a reading, never a refusal. `actor` is the seat reading, shown
+    the rows of the instruments held at the nodes it acts at (`sighted`). A file nothing has
+    pinned answers its three counts null and its lists all the same. 404 where no home is
+    configured."""
     document, _ = recording().read()
     see = sighted(document, spine.sight(actor))
     return dict({name: [row for row in rows if see(row.get('instrument'))]
@@ -8504,12 +8387,10 @@ class Metronome:
 
 
 class SolveJob:
-    """A solve as ONE unit of queued work: the loop runs on the worker like any pricing, so it
-    cannot interleave with other jobs, and its answer files under a result_id like any run. The
-    loop itself is `derivus.solve_deal_field`, each iterate taking the calendar off one load of the
-    book (`Context.reading`) - this only packages what came back, with the solved coordinates and
-    the `deal` asked, the field set and its margin recorded (`structures.margined`), riding the
-    run's own Stats."""
+    """A solve as one unit of queued work: `derivus.solve_deal_field` on the worker, each iterate
+    taking the calendar off one load of the book (`Context.reading`), its answer under the run's
+    `Stats['Solved']` with the `deal` asked, the field set and its margin
+    (`structures.margined`)."""
 
     def __init__(self, document, deal_path, solve, deal, margin=None):
         self.document, self.deal_path, self.solve = document, deal_path, solve
@@ -8530,30 +8411,17 @@ class SolveJob:
 
 @app.post('/book/solve', summary='Solve one field of a candidate deal to a target value')
 def book_solve(request: dict):
-    """The structuring verb: `{deal, field, target?, bounds?, tolerance?,
-    calculation_overrides?}` finds the value of `deal[field]` at which the deal's own base
-    valuation marks at `target` (default 0 - par), against the book's market data, on an
-    in-memory copy - the file never moves. `field` is one the deal's type DECLARES and
-    `bounds` a pair of numbers, both refused by name before anything prices.
+    """The structuring verb: `{deal, field, target?, bounds?, tolerance?, calculation_overrides?}`
+    finds the value of `deal[field]` at which the deal, priced alone by base valuation on the
+    book's market, marks at `target` - 0 by default, or a margin as money,
+    `{'amount': 50000.0, 'currency': 'ZAR'}`, crossed at the book's spots, the deal the desk books
+    marking at plus it - brentq inside `bounds`, else a secant; the file never moves. Answers
+    `{result_id, status}`, the solved value, pricing count, residual and margin under
+    `stats.Solved` and the tables at the solved value.
 
-    `target` is a number in the run's own reporting currency, or the money form
-    `{'amount': 50000.0, 'currency': 'ZAR'}` - a sales margin as it was agreed - which crosses to
-    that currency at the book's own spots and refuses 422 on a currency it carries no rate for.
-    The deal here is the one the desk will BOOK, so a margin target marks it at PLUS the margin;
-    the answer's `stats.Solved.margin` carries the amount as declared beside the number solved
-    against.
-
-    Not a calculation type: a root find over ordinary base valuations (brentq inside declared
-    bounds, else a secant - exact in two pricings for a field the value is affine in). The
-    candidate prices ALONE on the book's market data, since a deal's own base-valuation row does
-    not depend on its siblings and a lone deal compiles faster per iterate. Answers
-    `{result_id, status}`; the solved value, pricing count and residual arrive under the
-    result's `stats.Solved`, and the result's tables are the run AT the solved value.
-
-    THE CANDIDATE IS VALIDATED BEFORE IT QUEUES, through the seam a booking is refused at: one
-    naming market data the book does not carry would load and be dropped by discovery on every
-    iterate, and the loop would die reading a row the marks frame does not carry. It refuses 422
-    in the booking's own words instead.
+    Refused 422 before it queues: a field the deal's type does not declare, bounds that are not a
+    pair of numbers, a margin in a currency the book carries no rate for, and a deal the booking
+    would refuse, in the booking's own words.
     """
     if 'deal' not in request:
         raise HTTPException(422, 'a solve names the deal it solves')
@@ -8924,17 +8792,10 @@ def quoted_terms(deal, netting_set, models):
 
 
 def check_pins(pending, document, quote_id, held):
-    """What the RECORD asks before a quote is booked: the verdict, or None where there is nothing
-    to ask.
-
-    Two answers refuse and one reports. The PLAN is an equality - the marginal charge was solved
-    against a portfolio that has since moved, so the residual this trade would leave is not the one
-    that was priced - unless the desk `held` the quote inside its `Quote Policy.firm_seconds`, where
-    a moved book is read as a moved market. The PILLAR is a window the desk declared, read against
-    the age of the board the quote was STRUCK on. The MARKET is a reading: the board moves between a
-    quote and the client's word, and what the booking owes a reader is which market it was struck
-    on and which one it lands in - never a refusal, the firm window bounding it.
-    """
+    """The record's firmness verdict on a quote before it books, `document` read before the trade
+    lands: its pinned plan, the age of the board it was struck on and its market against the
+    book's (`spine.check_firmness`, spine.md's acceptance), `held` where the desk's firm window
+    holds it; None with no home or nothing pinned."""
     pinned = pending.get('pinned')
     if not spine.configured() or not pinned:
         return None
@@ -9063,35 +8924,13 @@ def patch_live_spot(document, params):
 
 
 class StructureJob(Progressing):
-    """A structured quote as ONE unit of queued work: the recipe's solves run on the worker like
-    any pricing, and the pending trade is filed before the answer is published.
-
-    `derivus.structures` is imported INSIDE `run_job`, the way `BloombergJob` reaches its own
-    package. The sheet writer is reached the same way and is genuinely optional - `xlsxwriter` is
-    the `quote` extra, and a desk without it gets the quote with `files['sheet_note']` saying what
-    it lacks rather than a refusal. The outcome rides the run's Stats under `Quote`.
-
-    THE DOCUMENT TRAVELS WHOLE, which is what lets the quote read its own mandate: the book's
-    `Quote Policy` block rides the copy the legs price against, so the risk-impact half is a
-    property of the BOOK rather than of the service.
-
-    THE SPOT IS LIVE. `patch_live_spot` puts this workstation's terminal spot onto THIS job's copy
-    before the recipe runs; the surface and curves stay the book's, the cadence owning those. The
-    book file is untouched either way and the outcome's `spot` block says which market was used.
-
-    THE QUOTE IS FOR SOMEONE. `netting_set` names the client's `NettingCollateralSet` and travels
-    into `structures.quote`, which checks it before pricing anything; the pending file carries it
-    and `/book/quote` books the mirror under that node. `quoted_at` is written beside the outcome,
-    the writer being the only thing that knows the clock the acceptance's window is measured against.
-
-    A QUOTE RECORDS NOTHING. A desk quotes fifteen times a day and cares about the one that comes
-    back, so this lane is CURIOSITY and the record does not move: the fourteen others die in
-    `DV_HOME/tmp` and the one the client accepts is filed by `/book/quote`, from this file. Under a
-    home the pending file therefore carries everything that acceptance will file - the book's two
-    hashes and the values vector behind them, how old the board was, the `portfolio` it books into
-    and what the client asked. On every desk it says who quoted it, `quoted_by`, and pins the
-    `terms` the acceptance books (`quoted_terms`).
-    """
+    """A structured quote as one unit of queued work (structures.md's quote lifecycle): the book's
+    pins taken, the terminal's live spot put on this job's copy (`patch_live_spot`), the recipe
+    run on the book as it prices (`structures.quote`), and the pending trade filed - with its
+    sheet where `xlsxwriter` is installed - before the outcome rides the run's `Stats['Quote']`.
+    The pending file carries the quote, its deal, `quoted_at`, `quoted_by` and the `terms` it
+    books (`quoted_terms`), and under a home the pins, the client's `request` and the `portfolio`
+    the acceptance files (spine.md's acceptance)."""
 
     def __init__(self, document, structure, params, netting_set=None, request=None, margin=None,
                  actor=None, portfolio=None):
@@ -9100,13 +8939,9 @@ class StructureJob(Progressing):
         self.actor, self.portfolio = actor, portfolio
 
     def pinned(self, quoted_at, context):
-        """What the acceptance will file, or None with no home: the book's two hashes, the values
-        vector behind them and the board's age.
-
-        Read off `context`, the book loaded at the TOP of the run, because `patch_live_spot` is
-        about to move this copy's spot: pinning after it would pin a market that exists only inside
-        this quote, and what a booking asks is whether the BOOK's market and plan have moved.
-        """
+        """What the acceptance will file, or None with no home: the two hashes of `context`, the
+        book loaded before the live spot moves this copy's, the values vector behind them and the
+        board's age at `quoted_at`."""
         if not spine.configured():
             return None
         return {'plan_hash': context.plan_hash(), 'values_hash': context.values_hash(),
@@ -9168,40 +9003,18 @@ class StructureJob(Progressing):
 
 @app.post('/book/structure', summary='Quote a named structure against the book')
 def book_structure(request: dict):
-    """`{structure: name, params: {...}, netting_set?, margin?, portfolio?}` - the sales verb: a
-    structure named the way a desk names it, its parameters in MARKET terms, and back comes the
-    whole quote with every leg priced and the solved ones solved.
+    """`{structure: name, params: {...}, netting_set?, margin?, portfolio?, request?, actor?}` -
+    the sales verb: a structure named as a desk names it, its parameters in market terms, quoted
+    for the client whose `NettingCollateralSet` `netting_set` names at the `margin` the desk charges
+    (structures.md's sales margin), on a copy of the book at this workstation's live spot where the
+    terminal answers (`StructureJob`); the record does not move. `portfolio` is where the trade
+    books once accepted, the book by default. Answers `{result_id, status}`, the id naming the act,
+    so two identical asks are two quotes; the outcome arrives under `stats.Quote` and the pending
+    trade under `DV_HOME/tmp/<quote_id>.json`.
 
-    `margin` is what the desk charges - `{'amount': 50000.0, 'currency': 'ZAR'}`, money in whatever
-    currency it was agreed in. It converts to the book's pricing currency at the book's own spots
-    and is charged by moving the coordinate the recipe solves, so the quote comes back netting
-    MINUS the margin on the client's paper and the booked mirror marks the bank at plus it. A
-    currency the book carries no rate for refuses 422 HERE, naming it, with the client still on the
-    phone. Left out, the quote is the zero-cost one it always was.
-
-    The recipe runs against the book's market data on an in-memory copy - the book file never
-    moves, a quote not being a trade. The SPOT on that copy is this workstation's live one when the
-    terminal is up and the book's last ticked one with a named reason when it is not; the surface
-    and curves are always the book's, and the outcome's `spot` block says which. What it DOES write
-    is the pending trade: `DV_HOME/tmp/<quote_id>.json` carries the quote, the composed deal,
-    `quoted_at` and `quoted_by`, the `actor` named, with a `.xlsx` sheet beside it when the `quote`
-    extra is installed.
-
-    `netting_set` is WHO the quote is for: the Reference of a `NettingCollateralSet` already in the
-    book. Checked HERE against the book as it stands, and an unknown one refuses 422 naming the
-    sets the book holds, so a salesperson finds out with the client still on the phone. Omitting it
-    books the approval at the root. `portfolio` is where the trade books once accepted - a path
-    under the book, the book itself by default - stated HERE, with the price.
-
-    Answers `{result_id, status}` like `/execute`; the outcome arrives under `stats.Quote`. The id
-    names the ACT rather than the numbers, so two identical asks are two quotes.
-
-    THE LANE IS CURIOSITY AND THE RECORD DOES NOT MOVE. A desk quotes fifteen times a day and cares
-    about the one that comes back, so nothing is filed here: the quote is recorded when the client
-    ACCEPTS it, by `/book/quote`, out of this pending file, and the ones nobody accepts die in
-    `DV_HOME/tmp`. Under a home the file therefore carries what that acceptance will file - the
-    book's two hashes and the values vector behind them, how old the board was when the price was
-    given and the relayed client `request`.
+    Refused 422 before it queues: no structure named, a netting set the book does not hold (naming
+    those it does), a margin in a currency the book carries no rate for, and a portfolio that is
+    no path under the book.
     """
     document, etag = live_book().read()
     structure = request.get('structure')
@@ -9253,76 +9066,22 @@ def booked_already(pending, quote_id):
 
 @app.post('/book/quote', summary='Accept a quote already given - the booking half of a structure')
 def book_quote(request: dict):
-    """`{quote_id, actor?}` - THE ACCEPTANCE: the client took the price, so the quote is recorded
-    and the trade is booked, where the quote said - a `portfolio` posted here is refused by name.
-    The pending trade is read back from `DV_HOME/tmp/<quote_id>.json` and its deal goes through
-    `deal_edit`, the same validate-before-write seam `/book/deals` books through: one atomic write,
-    and a refusal that writes nothing and reads `{written: False, refused: [...]}` in the identical
-    wording.
+    """`{quote_id, actor?}` - the acceptance: the mirror of the pending trade in
+    `DV_HOME/tmp/<quote_id>.json` booked under the quote's netting set, the root where it named
+    none, with the spot model it pinned (`quote_edit`), validated against the book as it now stands
+    and written once, the file kept (structures.md's quote lifecycle). Under a spine home one act
+    under the book lock files `quote_filed` under the acceptor, the tier step and one unit of the
+    mirror at minus the premium the client pays, value dated on the pair's spot date, then the file
+    (spine.md's acceptance); the answer carries `firmness`, `market {pinned, current, moved}`,
+    `accepted {lsn, ticket}`, `ticket` and `tier`. A quote already booked answers `{written: false,
+    booked}`; one the booking refuses answers `{written: false, refused}`, and one no tier admits
+    the same with `accepted`, the client having taken the price.
 
-    The validation is against the book as it is NOW: a booking is refused on what it would land in.
-    The file is not deleted - what was quoted, at what market, is why the book carries what it
-    carries.
-
-    What books is the MIRROR of the pending deal, `structures.mirror` being the verb the
-    risk-impact step also prices through, so the risk measured and the trade booked cannot disagree
-    by a sign. The file keeps the client frame it was quoted in.
-
-    WHERE it books is the quote's own `netting_set`, through `deal_edit`'s `parent_reference`, so a
-    client's trade lands inside the subtree its CVA is projected over. A quote that named no set
-    books at the root; a set that has been closed refuses in `splice_deal`'s own wording.
-
-    THE MODEL BOOKS WITH THE TRADE. A quote may have priced its legs under a spot model the book's
-    `Valuation Configuration` does not name, and that copy is thrown away when the quote is
-    answered - so the pending file records the pin and it is merged HERE, inside the same edit
-    closure the deal is spliced by. The quote's `terms` pin carries it with the deal, and a pin
-    whose parameters the book no longer carries REFUSES 422 in `pin_models`' own words
-    before anything appends, rather than booking a switch that would skip the deal at the next
-    valuation.
-
-    A QUOTE IS FIRM FOR A WINDOW. Where the BOOK declares a `Quote Policy`, `firm_seconds` is how
-    long an acceptance may stand on the price given, and an older quote is refused 422 naming its
-    age, the window and the remedy. No policy holds every quote bookable for ever. A pending file
-    carrying no `quoted_at` is treated as AGED: an unknown age is not an age inside the window.
-
-    A QUOTE BOOKS ONCE, ON EITHER DESK. The acceptance writes `booked {lsn, deal_path}` onto the
-    pending file in the same act as `accepted`, `lsn` null where nothing is recorded, and reads it
-    again under the book lock, so a second acceptance - sent after or racing this one - answers
-    `{written: false, booked}` naming where the trade landed rather than booking it again.
-
-    A QUOTE BOOKS ITS OWN TERMS. The pending file pins `terms` (`quoted_terms`): the mirror, the
-    netting set and the model pin it books. They are compared before anything books, on every desk
-    and whatever the book did since, and an edited file refuses 422 - as does a file filed before
-    the pin, which cannot show it says what was quoted, and one struck before a quote stated the
-    `premium` the client pays: re-quote.
-
-    UNDER A SPINE HOME, TWO MORE CHECKS AND ONE READING, in order and all of them before anything
-    appends: the PLAN the charge was solved against, refused where the book has moved under it and
-    the book declares no firm window; the PILLAR age of the board the quote was struck on, refused
-    where a declared `pillar_seconds` says it was already too old; and the MARKET, which is
-    REPORTED as `{pinned, current, moved}` and never refused - the board moves between a quote and
-    the client's word, and the desk's own window is the promise that bounds it. A BOOK MOVE IS A
-    MARKET MOVE inside that window: the quote books as priced and `firmness.plan` says the plan it
-    was priced on and the one it lands in, as `quote_filed`'s `plan_hash` and ticket do. The price
-    of this promise grows with the book and with how fast the market moves, and the firm window is
-    where the desk bounds it. ALL THREE ARE READ INSIDE THE EDIT CLOSURE, against the document the
-    trade lands in: the closure reads under the book lock and the read above it does not, so a
-    check taken up there would be a statement about a book nobody booked into.
-
-    Then ONE ACT of the writer (`spine.routed`): `quote_filed` under the ACCEPTOR's seat and the
-    fill's own ticket, the tier step where a `tiers` policy is in force, the `fill` under the quote
-    id as its execution reference at the `portfolio` the quote stated, its premium settling on the
-    pair's spot date (`spot_day`), and last the book file. The
-    acceptance is a FACT whatever the tier then says, so a ticket no tier admits still answers
-    `accepted` and leaves the file untouched, and a four-eyes tier books the trade PENDING. THE
-    WHOLE ACT RUNS UNDER THE BOOK LOCK (`Book.transact`), because an edit that appends before it
-    writes may not be re-run: a redo caused by another host's booking would meet the plan check the
-    first pass passed and leave the record holding a trade the file never took. Another write
-    waits out the acceptance instead.
-
-    A TIER REFUSAL WEARS THE VALIDATION REFUSAL'S SHAPE - `{written: false, refused: [...]}` - and
-    the two are told apart by `accepted`: a validation refusal touched nothing, while a ticket no
-    tier admits is a price the client took that the desk's own policy will not book.
+    Refused 422 before anything appends: a `portfolio` posted here, a quote older than the book's
+    `firm_seconds` or, under one, of no known age, a file no longer hashing to the `terms` it
+    pinned or struck before quotes stated a `premium`, a model pin whose parameters the book no
+    longer carries, and under a home a plan the book moved under with no firm window and a board
+    past `pillar_seconds`.
     """
     live = live_book()
     quote_id = request.get('quote_id')
