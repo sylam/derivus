@@ -269,9 +269,6 @@ SHAPELESS = {
     ('HedgeMonteCarlo', 'Hedging_Problem.Solver.Active_Hedge_Indices'),
     ('HedgeMonteCarlo', 'Scenario_Factors'),
     ('ScenarioValuation', 'Scenarios'),
-    ('InterestRatePrices', 'Points.Deal'),
-    ('InflationRatePrices', 'Points.Deal'),
-    ('SurvivalProbPrices', 'Points.Deal'),
 }
 
 
