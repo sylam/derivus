@@ -2363,7 +2363,7 @@ def test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement(r
     reads nothing due at once,
     margin beside it moving no call and the consolidated risk's cache left where it was; the rand
     client's, settled value-dated the next day, reads due on the day it was called and held from
-    the next, while the worklist, counting every movement filed, drops it the moment it lands; and
+    the next, and the worklist names that same call until then; and
     the next closes post what the rand's fall made excess. Gold held under the dollar agreement,
     which the book carries no spot for, is a market the book lacks: the read names it under
     `unknown` with no call, the worklist carries that row, and every run that values the book
@@ -2378,7 +2378,8 @@ def test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement(r
     Killing mutations: the day's payment never added back, or added back under
     `Exclude_Paid_Today` too; a position closed on its last day rather than held through it; margin
     summed into collateral; the balance read by every movement filed rather than as of the day; the
-    worklist's calls read as of the day; the calls read off every agreement, a CSA or none; the
+    worklist's calls counting every movement filed, which drops the rand's call the moment its
+    settlement for the next day lands; the calls read off every agreement, a CSA or none; the
     balance written into a base valuation; an uncrossable asset let through a run that values the
     book; a call nobody can work out dropped from the worklist; the narrowing dropped, or a seat
     acting everywhere narrowed like a node seat; the worklist's calls not narrowed to `collateral`;
@@ -2437,7 +2438,8 @@ def test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement(r
         {'USD': a['call']}, {'USD': 2_000_000.0})
     assert settled['CSA-B']['held'] == {} and settled['CSA-B']['call'] == b['call'], \
         'held before its value date'
-    assert worklist()['calls'] == [], 'a call settled for tomorrow still waits on the settle seat'
+    assert [(row['key'], row['amount']) for row in worklist()['calls']] == [
+        ('CSA-B', settled['CSA-B']['call'])], 'the worklist names another call than the day'
 
     rolled(desk, END, 18.0)
     for paying in ('CFL', 'CF-G'):

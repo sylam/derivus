@@ -1430,8 +1430,9 @@ positions - a pending one among them, and one held through its last day - with t
 added back where the set holds it, its own `Exclude_Paid_Today`
 off (`Collateral.paid_today`); an unknown mark makes the call null, never zero. The balance is held
 as of the call's day - the movements the record holds at its head value dated on or before it - so
-a read replays, while the worklist's call counts every movement filed (`service.collateral_calls`,
-`filed`). A call is a payment instruction: the record states the engine's transfer struck in the
+a read replays, and the worklist's call is that same call of the book's day
+(`service.collateral_calls`), so a settlement filed for a later day leaves it waiting until then.
+A call is a payment instruction: the record states the engine's transfer struck in the
 minor units of the agreement's currency (`Collateral.calls`, `verbs.struck`), one striking to
 nothing moving nothing on either side, so a seat recording exactly what it was asked leaves
 nothing to call that day. The engine's own call and its simulated recursion strike nothing.

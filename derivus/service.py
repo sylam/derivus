@@ -4117,14 +4117,13 @@ def book_collateral(date: str = None, actor: str = None):
     return collateral_calls(document, marks, day, closes, spine.sight(actor))
 
 
-def collateral_calls(document, marks, day, closes, sight, verb=None, positions=None,
-                     filed=False):
+def collateral_calls(document, marks, day, closes, sight, verb=None, positions=None):
     """`{date, marks, lsn, calls}` - the calls on the marks of `day`, `marks` every one the book of
     `document` has on `closes`, of the agreements a seat whose `sight` this is reads where it holds
     `verb` (`Collateral.seen` over `positions`, the ones standing where None): the exposure the P&L
     over that close alone, every position held through it (`valued_between`), the paper and the
-    `cash` fold the record's at its head, a balance held as of the day - or every movement filed,
-    whatever its value date, where `filed`. No P&L is read where the seat sees no call."""
+    `cash` fold the record's at its head, a balance held as of the day. No P&L is read where the
+    seat sees no call."""
     head, movements = spine.cash_standing(folds=folds())
     agreements = Collateral.seen(Collateral.collateralised(spine.agreements(head)),
                                  spine.standing(folds=folds()) if positions is None else positions,
@@ -4136,8 +4135,7 @@ def collateral_calls(document, marks, day, closes, sight, verb=None, positions=N
         valued, _ = valued_between(close, close, document, marks, closes, {
             'portfolio': book_name(document), 'agreement': None, 'clients': None, 'sight': None},
             through=True, close_mkt=mkt)
-        calls = Collateral.calls(close, valued, agreements, movements, None if filed else day,
-                                 market=mkt)
+        calls = Collateral.calls(close, valued, agreements, movements, day, market=mkt)
     return {'date': day, 'marks': marks[day]['lsn'], 'lsn': head, 'calls': calls}
 
 
@@ -4680,8 +4678,8 @@ class WorkRow(Answer):
           description="The currency of the row's price or amount"),
         F('amount', 'Float', convention=True,
           description='On a payment what is still owed of it, positive where the bank receives it; '
-                      'on a call the call against every movement filed, positive where the bank '
-                      'calls; blank where it is not known'),
+                      "on a call what the close of the book's day calls, the collateral held as "
+                      'of that day, positive where the bank calls; blank where it is not known'),
         F('age', 'Integer', convention=True,
           description="On a payment, how many days past its due date it is on the book's day"),
         F('held', 'Container', convention=True, sub_fields=spine.Hold.fields,
@@ -4757,8 +4755,8 @@ def book_worklist(actor: str = None):
     `unconfirmed` the clips no `confirmed`
     status filed since their own ticket stands against, keyed as they were filled
     (`spine.fill_key`) - so a restrike makes a re-confirmation due - for `confirm`; `calls` the
-    collateral the marks of the book's day call for or post, keyed by agreement, every movement
-    filed counted whatever its value date, one nobody can work out listed with its `unknown`
+    collateral the marks of the book's day call for or post, keyed by agreement, the call the
+    collateral read answers for that day, one nobody can work out listed with its `unknown`
     (`collateral_calls`), for `collateral`; `unmarked`
     the closes on the market designated for `pnl` on a DAY after the last one marked, and that
     day's standing close where it is not the one its marks were taken on - marks run forward, so no
@@ -4847,8 +4845,8 @@ def book_worklist(actor: str = None):
 
     # a seat that posts collateral nowhere pays nothing for calls it cannot see
     due = [] if day not in marks or sight is not None and sight[demands['collateral']] == [] else (
-        collateral_calls(document, marks, day, closes, sight, demands['collateral'], rows,
-                         filed=True)['calls'])
+        collateral_calls(document, marks, day, closes, sight, demands['collateral'], rows)[
+            'calls'])
 
     def called(call):
         # a call nobody can work out is listed with what is not known, never dropped
