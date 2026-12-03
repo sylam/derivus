@@ -9,7 +9,7 @@ import { LIMIT_USAGE, type LimitRead } from '../client';
 import { marketSource, stampText, valuationDay } from '../desk';
 import { byPath } from '../positions';
 import { verdictOf } from '../quote';
-import { heldBack, marketOf, spineOf, useApp, written } from '../state';
+import { grantsRead, heldBack, marketOf, spineOf, useApp, written, type Act } from '../state';
 import { declared, type TermOf } from '../state';
 import { formatNumber, type Kind } from '../tokens';
 import { tradeAt } from '../trade';
@@ -144,14 +144,21 @@ export function Amount({ value, currency, absent, title, kind = 'whole' }: {
   );
 }
 
-/** A control in its place: where the seat is held from it (`hold`), its `label` and the line holding
- * it in its button's place, or with no label the line in a note in place of a whole form; else the
- * control, where one is given. */
+/** A control in its place: where the seat is held from it (`hold`), the control still there and
+ * disabled, the record's own sentence on it and beside it, after its `label` where one is given;
+ * else the control. The one way a control is held back from what `may` answers. */
 export function Gated({ label, hold, children }: {
   label?: string; hold: string | null; children?: ReactNode;
 }) {
-  return !hold ? <>{children}</> : label === undefined ? <div className="note">{hold}</div>
-    : <><span className="hint">{label}</span><span>{hold}</span></>;
+  if (!hold) return <>{children}</>;
+  // held, a control stays where it is, disabled, with the record's own sentence on it and beside it
+  return (
+    <fieldset className="gated" disabled title={hold}>
+      {label !== undefined && <span className="hint">{label}</span>}
+      {children}
+      <span className="held">{hold}</span>
+    </fieldset>
+  );
 }
 
 /** A queued job's wait, and what ended it where that was a refusal (`useQueued`). */
@@ -259,3 +266,23 @@ export function Term({ of, children }: { of: TermOf; children?: ReactNode }) {
   );
 }
 
+/** What the open tab does, for the seat on screen at this book: each act it files and run it
+ * asks, as allowed or held - the act's declared meaning on its name, and where held the record's
+ * own sentence (`heldBack`). Nothing off a desk that records, or until the grants are read. */
+export function MayHere({ acts }: { acts: Act[] }) {
+  const { state } = useApp();
+  if (!spineOf(state) || !grantsRead(state) || !acts.length) return null;
+  return (
+    <div className="mayhere">
+      <span className="hint">{grantsRead(state)?.read?.seat} here:</span>
+      {acts.map((act) => {
+        const hold = heldBack(state, act);
+        return (
+          <span key={act} className={hold ? 'chip held' : 'chip done'} title={hold ?? undefined}>
+            <Term of={{ act }} /> {hold ? 'held' : 'may'}
+          </span>
+        );
+      })}
+    </div>
+  );
+}

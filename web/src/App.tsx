@@ -4,6 +4,7 @@ import {
   getBookPortfolios, getBookPositions, getBookRisk, getBookStatus, getBookXva, getPaths, getSchema,
   getSeat, postDescribe,
 } from './api';
+import { MayHere } from './components/Desk';
 import { DocumentLoader } from './components/DocumentLoader';
 import { EmptyState } from './components/EmptyState';
 import { JobHeader } from './components/JobHeader';
@@ -235,7 +236,8 @@ export function App() {
     return () => removeEventListener('hashchange', onHash);
   }, []);
 
-  const Active = WORKSPACES.find((w) => w.id === state.tab)?.view ?? WORKSPACES[0].view;
+  const open = WORKSPACES.find((w) => w.id === state.tab) ?? WORKSPACES[0];
+  const Active = open.view;
   // a file a desk that records shows as a copy: a state of the desk, said in the service's words
   const copy = state.source?.kind === 'local' && state.source.note;
 
@@ -269,6 +271,7 @@ export function App() {
         {state.docError && <div className="error-box">{state.docError}</div>}
         {copy && <div className="note">{copy}</div>}
         {state.market.error && <div className="error-box">{state.market.error}</div>}
+        {state.doc && <MayHere acts={open.acts} />}
         {!state.doc ? (
           <EmptyState title="No document loaded." hint={OPEN_FILE} />
         ) : (

@@ -466,7 +466,10 @@ export type Act = 'fill' | 'amendment' | 'quote_filed' | 'approval' | 'entity_de
   | 'agreement_declared' | 'official_close_declared' | 'status_transition' | 'confirmed'
   | 'collateral' | 'run' | 'pnl_to_now' | 'pnl_explain' | 'market_tick' | 'terminal_tick'
   | 'market_configuration' | 'curve' | 'survival_curve' | 'ticker_vocabulary' | 'security_map'
-  | 'paths';
+  | 'paths' | 'rejection' | 'standing' | 'election' | 'portfolio_declared' | 'policy_declared'
+  | 'margin' | 'base_date' | 'market_setup' | 'spot_model' | 'file_declared'
+  | 'market_declared' | 'fixing_observed';
+
 /** What a term names: a key of an answer the service gives (`answer`, and `name` the key, dotted
  * through the objects and rows it holds), an act, or a field of a declared type (`store`, `type`
  * and `name`). */
