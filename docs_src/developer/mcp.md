@@ -231,7 +231,8 @@ first is loaded over the market the first read (`service.beside`); a set reads i
 row and the increment alike, off a run with the FVA alone on, at both periods 0 where it has a
 margin period of risk, and every other number off a run with the CVA alone on
 (`service.xva_runs`), a calculation stating no funding curve running the second not at all and
-reading the FVA as 0.0. Asked
+reading the FVA as 0.0. A set's stored result keeps the credit run's tables and the funding run's
+`fva` alone (`service.xva_results`), so a gradient asked of the FVA is not kept. Asked
 of a trade the book holds, by its `deal_path`, the run with the trade is the set as it prices and
 nothing is spliced, so the answer is the one the trade gave as a candidate. What a credit run of
 the book runs at is the book's calculation under, on a recording desk, the `calculation` policy
