@@ -7271,8 +7271,9 @@ class Progressing:
 
     def submit(self, lane, act, actor, book):
         """This job queued in `lane` under the seat `actor` over `book`, filed under the hash of
-        `act` and the submission clock - an ACT against the terminal rather than a function of the
-        files, so two asks are two trips and never one coalesced result (`queued`)."""
+        `act` and the submission clock - an ACT, a trip to the terminal or a quote given, rather
+        than a function of the files, so two asks are two acts and never one coalesced result
+        (`queued`)."""
         self.result_id = content_hash(dict(act, at=time.perf_counter()))
         return queued(Job(self.result_id, self, {}, lane, actor=actor, book=book))
 
@@ -9019,7 +9020,7 @@ def patch_live_spot(document, params):
     return {'source': 'terminal', 'note': None}
 
 
-class StructureJob:
+class StructureJob(Progressing):
     """A structured quote as ONE unit of queued work: the recipe's solves run on the worker like
     any pricing, and the pending trade is filed before the answer is published.
 
@@ -9175,16 +9176,14 @@ def book_structure(request: dict):
         structures.check_netting_set(document, netting_set)
         structures.margin_value(document, margin)
         portfolio = placed(request.get('portfolio'), book_name(document))
-    # a quote is an ACT, not a function of the book: asking twice is two quotes, both filed
-    result_id = content_hash({'book': etag, 'structure': structure, 'params': params,
-                              'netting_set': netting_set, 'margin': margin,
-                              'at': time.perf_counter()})
     # the seat is resolved HERE, where a request's token is: the worker thread carries none
     seat = spine.actor(request.get('actor')) if spine.configured() else request.get('actor')
     # base valuations under the hood, so a salesperson's ask jumps every XVA set still waiting
-    return queued(Job(result_id, StructureJob(document, structure, params, netting_set,
-                                              request.get('request'), margin, seat, portfolio), {},
-                      spine.CURIOSITY, actor=seat, book=book_name(document)))
+    return StructureJob(document, structure, params, netting_set, request.get('request'), margin,
+                        seat, portfolio).submit(spine.CURIOSITY, {
+                            'book': etag, 'structure': structure, 'params': params,
+                            'netting_set': netting_set, 'margin': margin}, seat,
+                        book_name(document))
 
 
 def pending_written(path, pending, **facts):
