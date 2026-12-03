@@ -6824,7 +6824,8 @@ def test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_eith
     `market_written` at the book under the seat that wrote it: its act, what it moved by name -
     the rand's rate; the date, which the system and the calculation both carry, once - never a
     value, and the market's stamp before and after, the second write starting where the first
-    left off. A patch to the value standing moves nothing and files nothing, a seat the record
+    left off, and the date's carrying to the day before its new one, nothing being unpaid. A patch
+    to the value standing moves nothing and files nothing, a seat the record
     refuses files its denial and no trail, the strip tells each write by what it did and what it
     moved, and the oracle holds every trail inside its seat.
 
@@ -6849,7 +6850,8 @@ def test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_eith
 
     assert [body for _, _, body in facts(recorded, 'market_written')] == [
         {'act': 'market_tick', 'touched': ['FxRate.ZAR'], 'before': stamps[0], 'after': stamps[1]},
-        {'act': 'base_date', 'touched': ['Base_Date'], 'before': stamps[1], 'after': stamps[2]}]
+        {'act': 'base_date', 'touched': ['Base_Date'], 'before': stamps[1], 'after': stamps[2],
+         'date': '2024-06-30'}]
     log = opened(recorded)
     try:
         assert [(frame['actor'], frame['book']) for frame in log.frames()

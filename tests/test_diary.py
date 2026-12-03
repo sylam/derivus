@@ -821,6 +821,62 @@ def test_a_live_deal_s_unpaid_payment_stays_on_the_diary_after_its_day_until_it_
     assert coupon() == [], 'the next close carried a settled row'
 
 
+@pytest.mark.parametrize('closes', ['never', 'the day before', 'on business days'])
+def test_a_roll_of_the_book_s_day_carries_what_it_leaves_unpaid(closes, recorded, tmp_path):
+    """MONEY DUE NEVER LEAVES FOR WANT OF A CLOSE. A fixed leg's first coupon falls due and nobody
+    pays it; the book's day rolls past it - on a desk that never closes, on one that closed the day
+    before, and on one closing every business day whose roll passes over the coupon's day and the
+    next, no close on either. The roll carries what the old day's diary left unpaid, as a close
+    does, so the coupon stays on the diary under its own key, on the worklist and in the day's
+    settlement file; a close on the new day carries it on, announced once; and settled, it reads
+    settled on the diary and leaves the worklist and the file.
+
+    Killing mutations: the roll filing no carry, under which the coupon is gone the day after; the
+    roll's carry left unread, the latest close's alone read.
+    """
+    serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
+    struck(recorded)
+    booked = CLIENT.post('/book/deals', content=dump(
+        {'action': 'add', 'deal': fixed_leg(), 'parent_reference': CLIENT_SET, 'quantity': 1.0,
+         'execution_reference': 'EXEC-ROLLED'}), headers=JSON).json()
+    assert booked['written'] is True, booked
+    day = COUPONS[0] + LAG
+    due = str(day.date())
+
+    def on(offset):
+        return str((day + pd.DateOffset(days=offset)).date())
+
+    def dated(to):
+        moved = CLIENT.post('/book/date', content=dump({'base_date': to}), headers=JSON)
+        assert moved.status_code == 200, moved.text
+
+    def closed(to):
+        assert CLIENT.post('/book/close', json={'date': to}).status_code == 200
+
+    def coupon():
+        return [row for row in payments(diary_rows()['rows']) if row['due_date'] == due]
+
+    if closes != 'never':
+        dated(on(-1))
+        closed(on(-1))
+    if closes != 'on business days':
+        dated(due)
+    (row,) = coupon()
+    rolled_to = on(2) if closes == 'on business days' else on(1)
+    dated(rolled_to)
+    for _ in range(2):
+        assert coupon() == [row], 'the unpaid coupon left the diary'
+        assert [entry['key'] for entry in CLIENT.get('/book/worklist').json()['payments']] == [
+            row['key']]
+        assert instructed(rolled_to) == ([(row['key'], row['amount'])], {'ZAR': row['amount']})
+        closed(rolled_to)
+
+    settle(recorded, row['key'])
+    assert [found['state'] for found in coupon()] == [spine.SETTLED]
+    assert CLIENT.get('/book/worklist').json()['payments'] == []
+    assert instructed(rolled_to) == ([], {})
+
+
 def test_a_hold_keeps_the_bank_s_payments_under_an_agreement_out_of_the_file_until_released(
         recorded, tmp_path):
     """A HOLD IS A FACT SOMEBODY FILES. Under the client's declared agreement the bank owes a

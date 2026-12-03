@@ -334,24 +334,31 @@ class Blotter(Projector):
 
 class Markets(Projector):
     """The market names, the official close standing per market with the close of its day it
-    restated, and the snapshots.
+    restated, the latest write of each book's market that moved its day, and the snapshots.
 
     A close is FOR a day - its `date`, else the day it is true on - and a market stands on its
     LATEST close by day, ties by LSN, so a past day restated after a later day's close supersedes
     the declaration of its own day and never the later one. A close is superseded by a NEW close
-    rather than corrected in place, so the row names the LSN of its day's close it stands over.
+    rather than corrected in place, so the row names the LSN of its day's close it stands over. A
+    write moving a book's day carries to its `date` as a close does, the latest by day standing.
     """
 
     name = 'markets'
-    version = 2
-    reads = ('market_declared', 'official_close_declared', 'snapshot_registered')
+    version = 3
+    reads = ('market_declared', 'official_close_declared', 'snapshot_registered',
+             'market_written')
 
     def initial(self):
-        return {'names': {}, 'closes': {}, 'days': {}, 'snapshots': []}
+        return {'names': {}, 'closes': {}, 'days': {}, 'snapshots': [], 'carries': {}}
 
     def apply(self, state, frame, log):
         body = log.open_body(frame)
-        if frame['event_type'] == 'snapshot_registered':
+        if frame['event_type'] == 'market_written':
+            standing = state['carries'].get(frame['book'])
+            if 'date' in body and (standing is None or (body['date'], frame['lsn']) > (
+                    standing['date'], standing['lsn'])):
+                state['carries'][frame['book']] = {'date': body['date'], 'lsn': frame['lsn']}
+        elif frame['event_type'] == 'snapshot_registered':
             state['snapshots'].append(
                 {'blob': body['blob'], 'lsn': frame['lsn'], 'book': frame['book']})
         elif frame['event_type'] == 'market_declared':

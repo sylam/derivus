@@ -2714,15 +2714,15 @@ def answered(rows, lsn=None):
 
 def announced(document, rows=None):
     """The book's own diary `rows` - the hub's (`hub_diary`) where none are handed in - with the
-    premiums its fills move (`spine.premiums`) and the rows the standing official close carried
-    that neither announces (`spine.carried`), in the diary's order and each as the record answers
+    premiums its fills move (`spine.premiums`) and the rows the latest carry left unpaid that
+    neither announces (`spine.carried`), in the diary's order and each as the record answers
     it (`answered`); neither of the two where no home is configured."""
     rows = hub_diary(document)['rows'] if rows is None else rows
     if not spine.configured():
         return answered(rows)
     own = rows + spine.premiums(book_name(document), folds())
     read = {row['key'] for row in own}
-    carried = spine.carried(official_market(), folds())
+    carried = spine.carried(official_market(), book_name(document), folds())
     return answered(spine.ordered(own + [row for row in carried if row['key'] not in read]))
 
 
@@ -2752,12 +2752,13 @@ def diary_etag(compiled):
     return stamp(compiled, 'Deals', 'Calculation', 'CalendDataFile')
 
 
-def diary_of(document, actor, wait=True):
+def diary_of(document, actor, wait=True, here=False):
     """The book's diary (`DiaryView`): compiled at the record's nets and prints on the request
     thread, its schedules read on the queue (`DiaryJob`) under the seat `actor`, asked before the
     cache is read, and kept under the compile's `diary_etag`, its result id's too, so two asks over
     an unmoved book and record are one job. With `wait` false a miss answers None until that job
-    has landed, and a book whose diary will not compile None; waiting, a 422."""
+    has landed, and a book whose diary will not compile None; waiting, a 422. `here` reads a miss
+    on this thread, the queue not asked: a write that may itself run on the one worker so reads."""
     spine.admit(spine.TELEMETRY, actor, book_name(document))
     try:
         # a READ never refuses: the book is compiled as written plus whatever the declared source
@@ -2772,9 +2773,16 @@ def diary_of(document, actor, wait=True):
         kept = live_book().diaries.get(etag)
         if kept is not None:
             return kept
-        queued(Job(result_id, DiaryJob(document, compiled), {}, spine.TELEMETRY, actor=actor,
-                   book=book_name(document)))
-        stored = waited(result_id) if wait else EXECUTOR.result(result_id) or {}
+        job = DiaryJob(document, compiled)
+        if here:
+            try:
+                stored = {'status': 'done', 'stats': as_json(job.run_job()[1]['Stats'])}
+            except Exception as error:  # what the worker would have filed of it
+                stored = {'error': str(error)}
+        else:
+            queued(Job(result_id, job, {}, spine.TELEMETRY, actor=actor,
+                       book=book_name(document)))
+            stored = waited(result_id) if wait else EXECUTOR.result(result_id) or {}
         if stored.get('status') == 'done':
             return live_book().diaries.put(etag, dict(stored['stats']['Diary'], etag=etag,
                                                       result_id=result_id))
@@ -2787,12 +2795,12 @@ def diary_of(document, actor, wait=True):
     raise HTTPException(422, 'the book will not compile a diary: {}'.format(stored.get('error')))
 
 
-def hub_diary(document, wait=True):
+def hub_diary(document, wait=True, here=False):
     """The diary a READ answers from: the hub's own cache, compiled under `DV_SPINE_ACTOR` with the
     request's seat set aside (`spine.deployed`) - a read runs under no requester, whose seat only
-    narrows what it is answered. `wait` is `diary_of`'s."""
+    narrows what it is answered. `wait` and `here` are `diary_of`'s."""
     with spine.deployed() as seat:
-        return diary_of(document, seat, wait)
+        return diary_of(document, seat, wait, here)
 
 
 def waited(result_id):
@@ -5005,6 +5013,14 @@ def close_verdict(rows, day):
             'unsettled': unsettled}
 
 
+def carrying(unsettled):
+    """What a carry files of the rows a verdict names `unsettled` (`close_verdict`), the close's
+    and a move of the book's day alike (`spine.carried`): each as the diary announced it, due, the
+    record's answers left to be answered again (`ANSWERED`)."""
+    return [dict({field: value for field, value in row.items() if field not in ANSWERED},
+                 state=Diary.DUE) for row in unsettled if row['key']]
+
+
 #: The act that files the fact each kind of outstanding row waits on (`close_verdict`), whose verb
 #: a seat holds to clear it; a deal nobody can read is amended into one somebody can.
 CLEARED_BY = {Diary.FIXING: 'fixing_observed', Diary.EXPIRY: 'election',
@@ -5085,10 +5101,8 @@ def book_close(request: dict):
                                      if len(outstanding) > 8 else ''), ' or '.join(sorted({
                                          demands[CLEARED_BY[row['kind']]]
                                          for row in outstanding}))))
-    declared = load(document).declare_close(
-        market, actor=request.get('actor'), date=day, unsettled=[
-            dict({field: value for field, value in row.items() if field not in ANSWERED},
-                 state=Diary.DUE) for row in verdict['unsettled'] if row['key']])
+    declared = load(document).declare_close(market, actor=request.get('actor'), date=day,
+                                            unsettled=carrying(verdict['unsettled']))
     return recorded_at(declared, market=market, date=day, values_hash=declared['values_hash'],
                        supersedes_lsn=max((row['lsn'] for row in spine.closes(market)
                                            if row['date'] == day and row['lsn'] < declared['lsn']),
@@ -6383,8 +6397,9 @@ def market_entries(document):
 def trailed(marked, text, document):
     """File the trail of the market write `marked`, `(seat, act)`, that moved the market of the
     book from the file's `text` to `document`: what it moved by name, never a value, and the
-    market's stamp either side (`market_stamp`). Nothing where no market write was admitted or it
-    moved nothing."""
+    market's stamp either side (`market_stamp`); where it moved the book's day, the carry to the
+    day before the new one of what the old day's diary leaves unpaid (`carrying`), that diary read
+    on this thread. Nothing where no market write was admitted or it moved nothing."""
     if marked is None:
         return
     # both sides as the file holds them, so a value is compared in the one spelling JSON has
@@ -6394,8 +6409,15 @@ def trailed(marked, text, document):
         return
     old, new = market_entries(before), market_entries(after)
     moved = {key[1] for key in set(old) | set(new) if old.get(key) != new.get(key)}
+    carry = {}
+    if spine.base_day(before) != spine.base_day(after):
+        # the new day's compile reads nothing due before it, so what the old day's diary says
+        # is unpaid by then rides on this write, as a close's does
+        day = (pd.Timestamp(spine.base_day(after)) - pd.Timedelta(days=1)).strftime('%Y-%m-%d')
+        carry = {'date': day, 'unsettled': carrying(close_verdict(announced(
+            before, hub_diary(before, here=True)['rows']), day)['unsettled'])}
     spine.market_written(marked[1], sorted(moved), was, now, actor_name=marked[0],
-                         book_name=book_name(after))
+                         book_name=book_name(after), **carry)
 
 
 #: The family a credit curve is solved by, and the quotes block it is solved from.

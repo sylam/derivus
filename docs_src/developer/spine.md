@@ -666,14 +666,21 @@ paid at what is outstanding - totalled by currency, each row naming the `kind` i
 filed under; a premium due on no day is never instructed.
 
 Nothing unpaid drops off when the day rolls. The compile reads a live deal's schedule from the
-book's day on, so the close carries what it leaves unsettled: `POST /book/close` files the rows
-`unsettled` names, as the diary announced them, in a blob its declaration cites (`unsettled`,
-`verbs.declare_close`), and the diary announces every row of the close standing on the desk's
-official market (`service.official_market`) that neither the compile nor the premiums announce
-(`spine.carried`, `service.announced`) - under its own key and due date, aged by the day asked,
-instructed for what is outstanding, settled by a filing against its key, and in the XVA view's
-`overdue` - until a close finds it settled and carries it no further.
-**Held by** `test_diary.py::test_the_close_check_is_the_catch_up_rule`,
+book's day on, so whatever closes the day or moves it carries what it leaves unpaid
+(`service.carrying`): `POST /book/close` files the rows `unsettled` names, as the diary announced
+them, in a blob its declaration cites (`unsettled`, `verbs.declare_close`), and a write moving the
+book's day files on its trail (`market_written`, `service.trailed`) the rows the old day's diary
+leaves unpaid before the new day, carried to the day before it - that diary read on the writing
+thread, the write itself perhaps running on the one worker. The diary announces every row of the
+latest carry - the close standing on the desk's official market (`service.official_market`) or the
+book's last write moving its day, whichever carries to the later day, the later filed on a tie -
+that neither the compile nor the premiums announce (`spine.carried`, `service.announced`), under
+its own key and due date, aged by the day asked, instructed for what is outstanding, settled by a
+filing against its key, and in the XVA view's `overdue`, until a carry finds it settled and carries
+it no further. An edit of the book file's day outside the service files nothing, so what fell due
+between the two days and no carry covers leaves every list.
+**Held by** `test_diary.py::test_a_roll_of_the_book_s_day_carries_what_it_leaves_unpaid`,
+`::test_the_close_check_is_the_catch_up_rule`,
 `::test_a_live_deal_s_unpaid_payment_stays_on_the_diary_after_its_day_until_it_is_settled`,
 `::test_an_unpaid_premium_holds_no_close_and_is_carried_aged_and_shown_to_credit`,
 `::test_a_barrier_its_prints_knocked_out_owes_its_rebate_and_nothing_after`,
@@ -1145,7 +1152,8 @@ that write lands (`Book._land`, every write of the book file) and the market mov
 of the explicit market's sections, the file the merge names, each field of the calculation
 (`service.market_entries`) - never a value, and the market's stamp before and after it
 (`service.market_stamp`, the hash of the `Calc` less its deals, a file it names standing for its
-content), so who moved a spot before any declaration is on the record. A write moving nothing
+content), so who moved a spot before any declaration is on the record; one moving the book's day
+carries what it leaves unpaid ([the diary](#the-diary)). A write moving nothing
 files nothing, and with no home nothing is filed. The path remap, the security map and the ticker
 vocabulary are desk files no write of the book passes, and leave none. **Held by**
 `test_spine_engine.py::test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_either_side`,

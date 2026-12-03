@@ -1746,13 +1746,21 @@ def declare_market(name, values, actor_name=None, effective_time=None):
                                     effective_time=effective_time)
 
 
-def market_written(act, touched, before, after, actor_name=None, book_name=None):
+def market_written(act, touched, before, after, actor_name=None, book_name=None, date=None,
+                   unsettled=()):
     """File the trail of a write of `book_name`'s market under `act`: the names it `touched`, never
-    a value, and the market's stamp `before` and `after` it. `mark` at the book, which the writer
-    enforces."""
-    body = {'act': act, 'touched': touched, 'before': before, 'after': after}
+    a value, and the market's stamp `before` and `after` it; one moving the book's day carries, to
+    `date`, the diary rows `unsettled` it leaves unpaid (`carried`), as a close does. `mark` at the
+    book, which the writer enforces."""
+    body, cited = {'act': act, 'touched': touched, 'before': before, 'after': after}, ()
     with writing() as log:
-        return log.append('market_written', body, actor(actor_name, log), book=book_name)
+        if date is not None:
+            body['date'] = date
+            if unsettled:
+                body['unsettled'] = log.store.put(package().canonical_bytes(list(unsettled)))
+                cited = (body['unsettled'],)
+        return log.append('market_written', body, actor(actor_name, log), book=book_name,
+                          blob_refs=cited)
 
 
 def declare_close(market, values, actor_name=None, effective_time=None, date=None,
@@ -1768,17 +1776,17 @@ def declare_close(market, values, actor_name=None, effective_time=None, date=Non
             unsettled=spine.canonical_bytes(list(unsettled)) if unsettled else None)
 
 
-def carried(market, folds=None):
-    """The diary rows the close standing on `market` left unsettled (`declare_close`), as that
-    close filed them - none where no close stands or it left none - so a row the book's diary no
-    longer reads once its day has passed is still announced."""
-    standing = next((row for row in _rows('markets', folds=folds)['closes']
-                     if row['market'] == market), None)
-    if standing is None:
-        return []
-
+def carried(market, book, folds=None):
+    """The diary rows the latest carry on the record left unpaid, as it filed them: the close
+    standing on `market` (`declare_close`) or the last write of `book`'s market that moved its day
+    (`market_written`), whichever carries to the later day, ties to the later filed - none where
+    neither stands or it left none - so a row the book's diary no longer reads once its day has
+    passed is still announced."""
     def read(log):
-        cited = log.open_body(log.frame_at(standing['lsn'])).get('unsettled')
+        state = _state(log, package().projections.PROJECTORS['markets'], folds=folds)
+        latest = max(filter(None, (state['closes'].get(market), state['carries'].get(book))),
+                     key=lambda row: (row['date'], row['lsn']), default=None)
+        cited = latest and log.open_body(log.frame_at(latest['lsn'])).get('unsettled')
         return stored(cited, log) if cited else []
 
     return folded(read)

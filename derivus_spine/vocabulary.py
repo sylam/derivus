@@ -216,9 +216,11 @@ FACT_TYPES = {
         optional=(('amount', NUMBER), ('asset', TEXT), ('kind', TEXT), ('reference', TEXT),
                   ('agreement', TEXT), ('reason', TEXT), SUPERSEDES)),
     # A write of the book's market: the act that wrote it, what it moved by name and never a value,
-    # and the market's stamp before and after, so a value moved before any declaration has a trail.
+    # and the market's stamp before and after, so a value moved before any declaration has a trail;
+    # one moving the book's day carries the rows it leaves unpaid as a close does, to `date`.
     'market_written': _validator('market_written', (
-        ('act', TEXT), ('touched', TEXTS), ('before', HASH), ('after', HASH))),
+        ('act', TEXT), ('touched', TEXTS), ('before', HASH), ('after', HASH)),
+        optional=(('date', TEXT), ('unsettled', HASH))),
     # A market is a name resolved by a fold over these; officialness is a property of the name.
     'market_declared': _validator('market_declared', (
         ('name', TEXT), ('values_hash', HASH)), optional=(SUPERSEDES,)),
