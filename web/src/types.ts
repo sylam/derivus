@@ -432,7 +432,14 @@ export type XvaSet = {
    * collateral it holds, nought where the client is owed, in the run's `currency` - null where it
    * never ran and on a row filed before rows kept it. */
   after_collateral: number | null;
+  /** What the set's client owes the bank past its due date on the book's day, by currency, and
+   * the oldest in days - `amounts` empty where nothing is - shown beside the exposure and added to
+   * nothing; null until the book's diary has compiled. */
+  overdue: Overdue | null;
 };
+
+/** Money a client owes the bank past its due date: the amounts by currency, the oldest in days. */
+export type Overdue = { amounts: Record<string, number>; days: number | null };
 
 /** The two curves a credit run asked now funds its FVA at, null for one its calculation does not
  * state; `refused` the record's sentence, beside two nulls, where that calculation cannot be read. */
@@ -561,12 +568,12 @@ export type Reconcile = {
 };
 
 /** One row of `GET /book/worklist`: what waits, and `key` the fact that clears it is filed
- * against - a ticket, a diary key, a fill's own key, an agreement, a day; a payment carries its
- * amount, currency and the agreement it is due under where it is one, a call the amount and
- * currency it calls and the kinds of money it settles as, and a call nobody can work out what is
- * not known. A ticket's row names its trade, and a pending one its tier, what it fell past first
- * as its ticket reads it, what it was booked at, why it waits and `may`: null where the seat may
- * sign it, else the record's sentence why not. */
+ * against - a ticket, a diary key, a fill's own key, an agreement, a day; a payment carries the
+ * amount it still owes, its currency, its age and the agreement it is due under where it is one,
+ * a call the amount and currency it calls and the kinds of money it settles as, and a call nobody
+ * can work out what is not known. A ticket's row names its trade, and a pending one its tier,
+ * what it fell past first as its ticket reads it, what it was booked at, why it waits and `may`:
+ * null where the seat may sign it, else the record's sentence why not. */
 export type WorkRow = {
   kind: string; what: string; key: string; lsn: number | null; since: string | null;
   amount?: number | null; currency?: string | null; agreement?: string | null;
@@ -574,6 +581,9 @@ export type WorkRow = {
   reference?: string | null; deal_path?: string | null; client?: string | null;
   booker?: string; tier?: string | null; fell_past?: string[] | null; price?: number | null;
   waits_on?: string | null; may?: string | null;
+  /** A payment's days past its due date on the book's day, and the hold standing over one the
+   * bank pays, its reason and since when. */
+  age?: number; held?: { reason: string; since: string };
 };
 
 /** What an agreement's terms never state, `GET /book/agreements` names: the netting set's `fields`

@@ -3,7 +3,7 @@ import { getBookCollateral, getXvaProfile } from '../api';
 import { EXPORTS, rowsByPath, saveCsv, toRows } from '../blotter';
 import {
   LIMIT_USAGE, RUNS, WRONG, actionFirst, actsOf, actsText, agreementsOf, bookedText, closeRead,
-  creditExport, creditLines, fundedAt, limitOf, openClient, paperText, runSum,
+  creditExport, creditLines, fundedAt, limitOf, openClient, overdueText, paperText, runSum,
   summed, unmarked, wrongWith, type CreditLine, type LimitRead, type Wrong,
 } from '../client';
 import { EmptyState } from '../components/EmptyState';
@@ -283,6 +283,17 @@ function ClientRows({ client, reads, opened, onOpen }: {
       {client.limit && (
         <tr className="limit"><td colSpan={13}><LimitLine read={client.limit} /></td></tr>
       )}
+      {lines.map((line) => {
+        const owed = line.run && overdueText(line.run.overdue);
+        return owed && (
+          <tr key={`overdue ${line.reference}`} className="limit">
+            <td colSpan={13} className={line.run?.overdue ? '' : 'hint'}>
+              {line.run?.overdue && <span className="chip error">overdue</span>}{' '}
+              {lines.length > 1 ? `${line.reference}: ` : ''}{owed}
+            </td>
+          </tr>
+        );
+      })}
       {!one && lines.map((line) => (
         <tr key={line.reference} className={`node pick${line.run?.note ? ' muted' : ''}`}
             onClick={() => onOpen(line.reference)}>

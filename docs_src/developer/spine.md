@@ -767,8 +767,12 @@ no node (every `may` of its act refused) says so in plain words with the verb a 
 holds (`clearsNone`), quoting no denial, since nothing was asked, and so do the close card and
 the Paper workspace's entity and agreement forms, a seat that may not declare them told which verb
 does over the scope the service says the act is judged at, the firm for these (`firm`); the
-record's sentence stands where any other control would file one. **Held by**
-`web/scripts/desk_check.mjs`. The Paper workspace
+record's sentence stands where any other control would file one. Each payment row says what the
+worklist states of it - what it still owes and how long past due, and the hold over one the bank
+pays, its reason and since when (`paymentNotes` in `web/src/desk.ts`) - and the XVA table says
+beside each set what its client owes the bank overdue as its row states it, added into nothing
+(`overdueText` in `web/src/client.ts`). **Held by**
+`web/scripts/desk_check.mjs`, `web/scripts/client_check.mjs`. The Paper workspace
 (`web/src/views/PaperView.tsx`) lists the entities and the agreements with their terms and
 declares both, an agreement's terms the netting set rendered off the `NettingCollateralSet`
 declaration `/schema` publishes, and opens on what a row of the strip names. What a set's terms

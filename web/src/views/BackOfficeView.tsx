@@ -5,7 +5,7 @@ import {
 import { baseDateOf, rowsByPath, toRows, type BlotterRow } from '../blotter';
 import { paperLine } from '../client';
 import { EmptyState } from '../components/EmptyState';
-import { stampText } from '../desk';
+import { paymentNotes, stampText } from '../desk';
 import { NO_PAPER } from '../positions';
 import { clientText, quoteAt, spreadText } from '../quote';
 import { noWork } from '../spine';
@@ -299,7 +299,8 @@ function Clearing({ list, row, day }: { list: List; row: WorkRow; day: string })
   return (
     <tr>
       <td>
-        {row.what}
+        {row.held && <span className="chip error">held</span>} {row.what}
+        {paymentNotes(row).map((note) => <div key={note} className="hint">{note}</div>)}
         {row.unknown?.map((named) => <div key={named.what} className="hint">{named.what}</div>)}
       </td>
       <td className="mono" title={row.key}>{row.key.slice(0, 12)}</td>

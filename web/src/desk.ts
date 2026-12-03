@@ -15,7 +15,7 @@ import {
 } from './tokens';
 import type {
   BookRisk, BookXva, DealMark, Descriptor, GreekRow, HeldSpreads, JobDoc, Market, RefusalCode,
-  Schema, XvaSet,
+  Schema, WorkRow, XvaSet,
 } from './types';
 import { axisNames } from './vols';
 
@@ -74,6 +74,19 @@ export function stampText(stamp: string | null | undefined): string {
 
 export function plural(count: number, unit: string): string {
   return `${count} ${unit}${count === 1 ? '' : 's'}`;
+}
+
+/** What the worklist states of a payment beside its sentence: what it still owes and how long
+ * past due on the book's day, and the hold standing over one the bank pays - its reason and
+ * since when. */
+export function paymentNotes(row: WorkRow): string[] {
+  const notes = [];
+  if (row.age !== undefined && row.amount !== null && row.amount !== undefined) {
+    notes.push(`${formatNumber(row.amount, 'money')} ${row.currency ?? ''} outstanding, ${
+      row.age ? `${plural(row.age, 'day')} past due` : 'due today'}`);
+  }
+  if (row.held) notes.push(`held since ${row.held.since}: ${row.held.reason}`);
+  return notes;
 }
 
 /** A duration as an age, coarsening as it grows: nobody reads a CVA to the minute once it is a

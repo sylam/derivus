@@ -589,4 +589,16 @@ check("the paper says its agreement and kind, and collateral as the service read
        'ISDA-SAYS-CSA (ISDA 2002 with CSA), uncollateralised', 'CSA-USD (CSA), collateralised in USD',
        'ISDA-X, which the record declares no agreement for']);
 
+check("a set's overdue money is said as its row states it: each amount in its currency, the "
+        + 'oldest age, shown beside the exposure and the limit and added to neither; nothing '
+        + 'where nothing is overdue, and the sentence saying when it is read where it is not yet',
+      "the oldest age left off, which reads an amount overdue for a day as one overdue for a "
+        + 'year; the currencies run together into one sum, which the web may not work out; or a '
+        + 'row nothing is overdue on given a line',
+      [client.overdueText({ amounts: { ZAR: 100000, USD: 2500.5 }, days: 2 }),
+       client.overdueText({ amounts: {}, days: null }), client.overdueText(null)],
+      ['owes the bank 2,500.50 USD, 100,000 ZAR overdue, the oldest 2 days past due - shown '
+         + 'beside the exposure and the limit, added to neither', null,
+       "what the client owes the bank overdue is read once the book's diary has compiled"]);
+
 done();

@@ -4696,6 +4696,8 @@ class WorkRow(Answer):
           description='On a payment what is still owed of it, positive where the bank receives it; '
                       'on a call the call against every movement filed, positive where the bank '
                       'calls; null where it is not known'),
+        F('age', 'Integer', convention=True,
+          description="On a payment, how many days past its due date it is on the book's day"),
         F('held', 'Container', convention=True, sub_fields=spine.Hold.fields,
           description='On a payment the bank pays under an agreement a hold stands on, the hold, '
                       'which keeps it out of the settlement file'),
@@ -4749,8 +4751,9 @@ def book_worklist(actor: str = None):
     """`{date, counts, pending, payments, unconfirmed, calls, unmarked, rejected, elsewhere, seat}`
     - six lists of what waits on THIS seat and the tickets it is shown waiting on another, each row
     `{kind, what, key, lsn, since}` with `key` what the fact that
-    clears it is filed against - a payment's also its `amount` still owed (`spine.owed`),
-    `currency` and the `agreement` it is due under where it is one (`answered`), a call's its
+    clears it is filed against - a payment's also its `amount` still owed (`spine.owed`), its
+    `age` in days past due, `currency` and the `agreement` it is due under where it is one
+    (`answered`), a call's its
     `amount`, `currency` and the kinds of
     money held under an agreement it is settled as (`settles_as`) - `counts`
     how many each list holds and each list the newest `WORKLIST_ROWS` of them. Nothing here is
@@ -4876,7 +4879,7 @@ def book_worklist(actor: str = None):
     lists = {
         'pending': [found for found in shown if found['may'] is None],
         'payments': [dict(row(entry['kind'], waiting_on(entry), entry['key'], None,
-                              entry['due_date']), amount=entry['outstanding'],
+                              entry['due_date']), amount=entry['outstanding'], age=entry['age'],
                          currency=entry['currency'], agreement=entry['agreement'],
                          **({'held': entry['held']} if entry.get('held') else {}))
             for entry in close_verdict(announced(document), day)['unsettled']

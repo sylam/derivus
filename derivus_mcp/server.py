@@ -2024,10 +2024,10 @@ def worklist(actor: str | None = None) -> dict:
     row `{kind, what, key, lsn, since}` with `key` what the clearing fact is filed against:
     `pending` tickets this seat may sign (`approve_ticket`) - never its own under four eyes, which
     with every ticket it is shown and may not sign are `elsewhere`, each with `may` saying why;
-    `payments` due by the book's day not settled, each with the `amount` it still owes, `currency`
-    and the `agreement` it is due under where it is one - and `held`, the hold's reason and since
-    when, on a payment of the bank's a hold stands over - which a settle seat clears with
-    `file_status` `settled`, kind `payment`;
+    `payments` due by the book's day not settled, each with the `amount` it still owes, its `age`
+    in days past due, `currency` and the `agreement` it is due under where it is one - and
+    `held`, the hold's reason and since when, on a payment of the bank's a hold stands over -
+    which a settle seat clears with `file_status` `settled`, kind `payment`;
     `unconfirmed` fills, which a confirm seat clears with `file_status` `confirmed` against the
     key; the collateral `calls` the day's marks make, keyed by agreement with the `amount` and
     `currency` called, which a collateral seat clears with `file_status` `settled`, kind
