@@ -375,9 +375,12 @@ longer reprices its quotes. **Held by** `test_interest_rate_prices.py::test_a_he
 **Interpolation** comes from `Price Factor Interpolation`, the rule naming this curve's `id` else the
 `InterestRate` method ([Conventions](conventions.md#registries-not-functions)), except
 `Near_Interpolation` up to `Near_Tenor`, which the block owns for a near end quoted in another
-instrument; the solve reads both segments. **Held by**
+instrument; the solve reads both segments. A method a segment's knots cannot carry refuses in a
+sentence wherever the curve is built (`Factor1D.check_interpolation`): a Hermite slope takes three
+knots, and an RT method's rate times tenor is nothing at a knot at tenor zero. **Held by**
 `test_interest_rate_prices.py::test_the_near_split_is_written_through_and_every_quote_still_reprices`,
-`test_interest_rate_prices.py::test_a_curves_own_rule_builds_it_and_leaves_its_neighbour_on_the_default`.
+`test_interest_rate_prices.py::test_a_curves_own_rule_builds_it_and_leaves_its_neighbour_on_the_default`,
+`test_service.py::test_a_curve_its_interpolation_cannot_read_or_a_solve_that_does_not_converge_refuses`.
 
 **The solve** is a damped Newton in float64 on the host [@dennis1996], from the par rates, the
 curve written on its knots returned where it is the root ([warm starts](#warm-starts)), its
@@ -425,9 +428,11 @@ curve. **Held by** `test_credit_prices.py::test_a_quote_maturing_at_the_base_dat
 host under the same `N_Iter`, `Tol` and `Damping_Halvings` declarations, seeded at each row's
 running spread as a flat hazard, the written curve tested first as the curve family tests its own
 ([warm starts](#warm-starts)). The family `reads` `InterestRate`, so `bootstrap_order` solves the
-curves it discounts on first. **Held by**
+curves it discounts on first. A solve that does not converge says so in a sentence, which a write
+answers as its refusal. **Held by**
 `test_credit_prices.py::test_the_solver_knobs_are_read_off_the_block_and_its_entry`,
-`test_credit_prices.py::test_a_block_discounting_on_a_curve_another_family_solves_is_solved_after_it`.
+`test_credit_prices.py::test_a_block_discounting_on_a_curve_another_family_solves_is_solved_after_it`,
+`test_service.py::test_a_curve_its_interpolation_cannot_read_or_a_solve_that_does_not_converge_refuses`.
 
 **The contract is the engine's, not the standard model's.** The default swap prices protection in
 the midpoint form, counts the maturity day in its last accrual and accrues its first coupon from the

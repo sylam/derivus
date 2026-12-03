@@ -5839,11 +5839,13 @@ def damped_newton(residual, theta, n_iter, tol, halvings, standing=None):
                 break
             damping *= 0.5
         else:
-            raise Exception('Curve bootstrap: no damped Newton step reduces the residual '
-                            '(iteration {}, residual {:.6g})'.format(iteration, float(norm)))
+            raise ValueError('Curve bootstrap: no damped Newton step reduces the residual '
+                             '(iteration {}, residual {:.6g}): state quotes a curve can hold, or '
+                             'more Damping_Halvings'.format(iteration, float(norm)))
         x = trial
 
-    raise Exception('Curve bootstrap: {} Newton iterations without converging'.format(n_iter))
+    raise ValueError('Curve bootstrap: {} Newton iterations without converging: state quotes a '
+                     'curve can hold, or more N_Iter'.format(n_iter))
 
 
 def split_theta(benchmarks, theta):

@@ -8049,6 +8049,45 @@ def test_a_refused_survival_curve_names_the_field_it_is_about(recorded, book, mo
     assert book.read_bytes() == before, 'a refused curve was written'
 
 
+def test_a_curve_its_interpolation_cannot_read_or_a_solve_that_does_not_converge_refuses(desk):
+    """A credit curve discounting on the dollar curve, two knots from tenor zero, is refused in a
+    sentence with nothing written where that curve is routed Hermite, whose slope takes a third
+    knot, or LinearRT, whose rate times tenor is nothing at tenor zero; a rate curve solved from
+    two rows routed Hermite is refused in the same sentence; and a credit curve restated under one
+    Newton iteration, which a seed off its new spread cannot reach, says it did not converge.
+
+    Killing mutations: the three-knot check dropped, a 500 out of the Hermite slope's third knot;
+    the tenor-zero check dropped, the solve's not-a-number residual answered in its place; the
+    solve's statement raised as a bare exception again, a 500.
+    """
+    credit = {'counterparty': 'CP_X', 'spread': 150.0, 'currency': 'USD', 'discount_rate': 'USD'}
+    hermite = ('Hermite interpolation takes a slope through three knots, and a curve routed to it '
+               'holds 2: route that curve Linear, or give it a third knot')
+
+    def refused(verb, body, said):
+        before = desk.read_bytes()
+        answer = CLIENT.post(verb, content=dump(body), headers=JSON)
+        assert (answer.status_code, answer.json()['written'], answer.json()['refused']) == (
+            200, False, [said]), answer.text
+        assert desk.read_bytes() == before, 'a refused curve was written'
+
+    assert configure('Price Factor Interpolation', 'InterestRate', method='Hermite')['written']
+    refused('/book/survival', credit, hermite)
+    refused('/book/curve', {'curve': 'ZAR', 'currency': 'ZAR', 'rows': CURVE_ROWS[2:4]}, hermite)
+    assert configure('Price Factor Interpolation', 'InterestRate', method='LinearRT')['written']
+    refused('/book/survival', credit, (
+        'LinearRT interpolation reads a rate times its tenor, which is nothing at a knot at tenor '
+        'zero whatever its rate, so a curve routed to it with a knot there reads no rate there: '
+        'route that curve Linear or Hermite, or start it after tenor zero'))
+
+    assert configure('Price Factor Interpolation', 'InterestRate', method='Linear')['written']
+    assert CLIENT.post('/book/survival', content=dump(credit), headers=JSON).json()['written']
+    assert configure('Bootstrapper Configuration', 'SurvivalProb', N_Iter=1)['written']
+    refused('/book/survival', dict(credit, spread=200.0), (
+        'Curve bootstrap: 1 Newton iterations without converging: state quotes a curve can hold, '
+        'or more N_Iter'))
+
+
 #: Every verb that writes market data or its set-up, a body it would act on, and the act its denial
 #: names. The terminal verbs' bodies refuse on their own past the seat, so none can ever queue.
 MARKET_WRITES = (

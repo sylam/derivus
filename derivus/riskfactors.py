@@ -164,6 +164,20 @@ class Factor1D(object):
         return utils.DayCount.accrual(ref_date, time_in_days, self.get_day_count())
 
     def check_interpolation(self, interpolation, tenors, rates):
+        """The scheme `interpolation` reads `rates` at `tenors` under, refused in a sentence where
+        it cannot read them: a Hermite slope takes three knots, and a rate times tenor is nothing at
+        a knot at tenor zero whatever its rate."""
+        if interpolation in ('Hermite', 'HermiteRT') and tenors.size < 3:
+            raise ValueError(
+                '{} interpolation takes a slope through three knots, and a curve routed to it holds '
+                '{}: route that curve Linear, or give it a third knot'.format(
+                    interpolation, tenors.size))
+        if interpolation in ('LinearRT', 'HermiteRT') and tenors[0] <= 0.0:
+            raise ValueError(
+                '{} interpolation reads a rate times its tenor, which is nothing at a knot at tenor '
+                'zero whatever its rate, so a curve routed to it with a knot there reads no rate '
+                'there: route that curve Linear or Hermite, or start it after tenor zero'.format(
+                    interpolation))
         if interpolation == 'HermiteRT':
             g, c = utils.hermite_interpolation(tenors, rates * tenors)
             return 'HermiteRT', g, c
