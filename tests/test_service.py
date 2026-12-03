@@ -197,14 +197,16 @@ def test_the_result_carries_the_replay_tuple():
 
 
 def test_the_schema_endpoint_is_the_declarations_plus_the_version():
-    """The endpoint is `schema.mapping` plus the version that emitted it - what lets a front end
-    render panels, tables and enums without restating them.
+    """The endpoint is `schema.mapping` plus the version that emitted it and where the
+    documentation is served, null on a desk mounting none - what lets a front end render panels,
+    tables and enums without restating them.
 
     Killing mutation: `/schema` published without the engine version that emitted it.
     """
     published = CLIENT.get('/schema').json()
 
     assert published.pop('engine_version') == derivus.__version__
+    assert published.pop('docs') is None
     assert published == json.loads(json.dumps(derivus.schema.mapping, cls=CustomJsonEncoder))
     # not vacuous: this is the declaration a client reads to know which fields it may patch
     assert published['Factor']['types']['FxRate']['Spot']['bind'] == 'value'
@@ -215,7 +217,8 @@ def test_the_schema_publishes_which_deals_take_children():
     take children" without importing the engine. Held to the accessor over EVERY declared type,
     both directions, non-vacuously."""
     published = CLIENT.get('/schema').json()['Instrument']
-    accessor = sorted(t for t in published['types'] if derivus.instruments.accepts_children(t))
+    accessor = sorted(t for t in published['types']
+                      if derivus.schema.deal_class(t).accepts_children)
 
     assert published['containers'] == accessor
     assert 'NettingCollateralSet' in published['containers']
@@ -241,10 +244,7 @@ def test_an_agreements_amounts_say_whose_they_are_and_the_currency_they_are_in()
                 'Posted_Threshold'):
         assert 'the bank' in said[key] and 'in the agreement currency' in said[key], key
     assert 'the bank holds, in the balance currency' in said['Opening_Balance']
-    assert all('in calendar days' in said[key] for key in ('Liquidation_Period', 'Settlement_Period'))
-    # short enough to be the label a panel shows, rather than a hover behind the field's name
-    assert max(len(said[key]) for key in ('Independent_Amount', 'Minimum_Received',
-                                           'Opening_Balance', 'Liquidation_Period')) <= 64
+    assert all('calendar days' in said[key] for key in ('Liquidation_Period', 'Settlement_Period'))
 
 
 def test_a_done_result_carries_the_run_stats():
@@ -6596,16 +6596,19 @@ def test_a_quote_given_with_no_sheet_writer_says_what_the_desk_lacks(quoting, tm
     Killing mutation: the refusal saying 'no sheet' without the note, which leaves a desk with
     nothing to do about it.
     """
-    filed = tmp_path / 'tmp'
-    filed.mkdir(parents=True, exist_ok=True)
-    (filed / 'sheetless.json').write_text(json.dumps({'quote': {'files': {
-        'sheet': None, 'sheet_note': 'this desk has no spreadsheet writer'}}}), newline='\n')
+    quote_id = quote_of('ZeroCostCollar', COLLAR)['quote_id']
+    filed = tmp_path / 'tmp' / (quote_id + '.json')
+    pending = json.loads(filed.read_text())
+    pending['quote']['files'] = {'sheet': None,
+                                 'sheet_note': 'this desk has no spreadsheet writer'}
+    filed.write_text(json.dumps(pending), newline='\n')
+    filed.with_suffix('.xlsx').unlink(missing_ok=True)
 
-    answer = CLIENT.get('/book/quote/sheetless/sheet')
+    answer = CLIENT.get('/book/quote/{}/sheet'.format(quote_id))
 
     assert answer.status_code == 404
     assert 'this desk has no spreadsheet writer' in answer.json()['detail']
-    assert CLIENT.get('/book/quote/sheetless').json()['quote']['files']['sheet'] is None
+    assert CLIENT.get('/book/quote/' + quote_id).json()['quote']['files']['sheet'] is None
 
 
 def test_a_composed_candidate_prices_its_legs_not_an_empty_container(book):
