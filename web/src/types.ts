@@ -145,16 +145,15 @@ export type PendingQuote = QuoteRead & Standing & {
 export type Stepped<T> = { with: T; without: T; increment: number };
 
 /** `stats.Increment` of a what-if asked for its XVA increment: what the candidate does to the
- * netting set it goes into, in the run's `currency` - its CVA and FVA, and under each exposure
- * column (`EE`, every `PFE_<percentile>`) a `Stepped` peak, its `value` and `day` as an XVA
- * row's (`XvaSet.peaks`) - on the `paths` both
- * runs drew. */
+ * netting set it goes into, in the run's `currency` - its CVA and FVA, and under `peaks` each
+ * exposure column (`EE`, every `PFE_<percentile>`) a `Stepped` peak, its `value` and `day` as an
+ * XVA row's (`XvaSet.peaks`) - on the `paths` both runs drew. */
 export type Increment = {
   netting_set: string; counterparty: string | null; currency: string | null;
   paths: { count: number }; cva: Stepped<number>; fva: Stepped<number>;
+  peaks: Record<string, Stepped<{ value: number; day: string }>>;
   /** Each credit limit the set draws on, held against the usage with the trade; absent for none. */
   limits?: CreditLimit[];
-  [column: string]: unknown;
 };
 
 /** One credit limit held against the peak exposure of the netting sets drawn on it - the entity's

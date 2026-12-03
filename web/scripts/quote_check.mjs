@@ -393,16 +393,17 @@ const INCREMENT = {
   paths: { seed: 5120, dates: 24, factors: ['FxRate.ZAR', 'FxRate.GBP'], count: 1024 },
   cva: { with: 1163.61, without: 1060.61, increment: 103 },
   fva: { with: 141.77, without: 150.07, increment: -8.3 },
-  EE: { with: peak(172251.57, '2027-02-15'), without: peak(194513.87, '2027-02-16'),
-        increment: -22262.3 },
-  'PFE_97.5': { with: peak(731445.76, '2027-05-14'), without: peak(731445.76, '2027-02-16'),
-                increment: 0 },
+  peaks: {
+    EE: { with: peak(172251.57, '2027-02-15'), without: peak(194513.87, '2027-02-16'),
+          increment: -22262.3 },
+    'PFE_97.5': { with: peak(731445.76, '2027-05-14'), without: peak(731445.76, '2027-02-16'),
+                  increment: 0 } },
 };
 check('a credit charge reads its CVA and FVA, then each exposure column\'s peak with the day it '
         + 'falls on in either run, and what the trade does to each as a word and a size',
       'the sign read the other way, which tells a salesperson a trade adding to the client\'s CVA '
-        + 'takes it off; a signed size kept under the word, which reads "takes off -8.30"; the '
-        + 'paths or the run\'s terms read as an exposure column; one run\'s day printed under both '
+        + 'takes it off; a signed size kept under the word, which reads "takes off -8.30"; one '
+        + 'run\'s day printed under both '
         + 'peaks; a peak\'s number read off another field than its `value`, as an XVA row\'s; a '
         + 'PFE read without its percentile; or what a plus is said another way than the credit '
         + 'tables say it under their CVA and FVA heads',

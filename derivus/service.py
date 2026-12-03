@@ -5518,10 +5518,10 @@ class IncrementJob:
     two runs of each pair are compared on what they compiled to and a pair that differs fails
     naming both.
 
-    THE ANSWER IS WITH LESS WITHOUT, in the run's report currency, under `stats.Increment`: CVA,
-    FVA and the peak of the expected exposure and of each PFE column, `{value, day}`, beside
-    the paths the first pair drew, each side read off its runs as a set's row is (`xva_results`)
-    and kept under `with` and `without`.
+    THE ANSWER IS WITH LESS WITHOUT, in the run's report currency, under `stats.Increment`
+    (`Increment`): CVA, FVA and, under `peaks`, the peak of the expected exposure and of each PFE
+    column, `{value, day}`, beside the paths the first pair drew, each side read off its runs as a
+    set's row is (`xva_results`) and kept under `with` and `without`.
 
     AND WHAT IT DOES TO A CREDIT LIMIT, where the set draws on one (`limits_against`): `limits`
     carries each limit's entry (`limit_usage`) with the set's peak the run's own in place of its
@@ -5556,13 +5556,13 @@ class IncrementJob:
         for name in ('cva', 'fva'):
             answer[name] = {'with': numbers[0][name], 'without': numbers[1][name],
                             'increment': numbers[0][name] - numbers[1][name]}
-        for column, peak in peaks[0].items():
-            answer[column] = {'with': peak, 'without': peaks[1][column],
-                              'increment': peak['value'] - peaks[1][column]['value']}
+        answer['peaks'] = {column: {'with': peak, 'without': peaks[1][column],
+                                    'increment': peak['value'] - peaks[1][column]['value']}
+                           for column, peak in peaks[0].items()}
         if self.limits:
             column = pfe_column(peaks[0])
-            mine = [(self.terms['netting_set'], column and answer[column][run]['value'],
-                     self.terms['currency']) for run in ('with', 'without')]
+            mine = [(self.terms['netting_set'], column and side[column]['value'],
+                     self.terms['currency']) for side in peaks]
             answer['limits'] = [
                 dict(limit_usage(limit, others + [mine[0]]), usage_without=without['usage'],
                      breached_without=without['breached'])
@@ -6086,17 +6086,6 @@ STEPPED = [
       description='The number with the trade less the number without it, positive where the '
                   'trade adds to it')]
 
-#: One run's exposure peak: its value and the day it first falls on.
-PEAK = [F('value', 'Float', default=REQUIRED,
-          description="The peak exposure, in the charge's currency"),
-        F('day', 'Date', default=REQUIRED, description='The first day the peak falls on')]
-
-#: An exposure peak of a credit charge, with and without the trade.
-STEPPED_PEAK = [
-    F('with', 'Container', sub_fields=PEAK, description='The peak with the trade'),
-    F('without', 'Container', sub_fields=PEAK, description='The peak without the trade'),
-    STEPPED[2]]
-
 
 class Increment(Answer):
     """A credit charge, `stats.Increment` of a what-if asked for its XVA increment
@@ -6124,13 +6113,11 @@ class Increment(Answer):
         F('fva', 'Container', sub_fields=STEPPED,
           description="The set's funding valuation adjustment, a positive net cost to the bank, "
                       'with the trade, without it and the increment'),
-        F('EE', 'Container', sub_fields=STEPPED_PEAK,
-          description="The set's largest expected positive exposure over the run's dates, with "
-                      'the trade, without it and the increment between the two peaks'),
-        F('PFE_95', 'Container', sub_fields=STEPPED_PEAK,
-          description="The set's largest 95th percentile potential future exposure over the "
-                      "run's dates, with the trade, without it and the increment between the two "
-                      'peaks, with one such figure for each other percentile a calculation states'),
+        F('peaks', 'Container', default=REQUIRED,
+          description="The set's largest expected positive exposure (EE) and largest potential "
+                      'future exposure at each percentile the runs report (PFE 95 at the 95th) '
+                      "over their dates, each the peak's value and the day it first falls on with "
+                      'the trade and without it, beside the increment between the two values'),
         F('limits', 'Table', sub_fields=CreditLimit.fields,
           description='Each credit limit the set draws on, its usage read with the trade, absent '
                       'where no limit covers the counterparty')]

@@ -7436,7 +7436,8 @@ def test_a_credit_charge_holds_each_limit_its_set_draws_on_against_the_usage_wit
 
     def charged(reference='NS_B'):
         answer = answered(deal=SHORT_CALL, parent_reference=reference)
-        return answer, answer['PFE_95']['with']['value'], answer['PFE_95']['without']['value']
+        peak = answer['peaks']['PFE_95']
+        return answer, peak['with']['value'], peak['without']['value']
 
     first, w, wo = charged()
     assert wo < 40_000.0 < w, (wo, w)
@@ -7487,7 +7488,7 @@ def test_a_set_whose_peak_is_not_a_number_is_unrun_against_the_limit_a_charge_re
         'status': 'done', 'currency': 'USD',
         'peaks': {'PFE_95': {'value': float('nan'), 'day': '2024-12-27'}}}}}))
     answer = answered(deal=SHORT_CALL, parent_reference='NS_B')
-    w, wo = answer['PFE_95']['with']['value'], answer['PFE_95']['without']['value']
+    w, wo = (answer['peaks']['PFE_95'][side]['value'] for side in ('with', 'without'))
 
     assert answer['limits'] == [dict(
         held_to('CPTY_B', child, usage=w, sets=1, unrun=1, breached=w > 40_000.0),
@@ -7636,12 +7637,13 @@ def test_every_xva_answer_carries_what_its_declaration_names(recorded, tmp_path)
     collateralised set run last. The view is read after the runs, after the desk's vocabulary
     names the missing curve, while that last recalc waits on the worker, after the failed set has
     left the book and the market has moved, and under a calculation policy the engine refuses; a
-    set's profile, the declared limits and a credit charge into the parent's set. Every answer
-    carries no key its declaration does not name and every key it declares always, and every key
-    declared is carried by one of them.
+    set's profile, the declared limits and a credit charge into the parent's set, at the 95th
+    percentile and at the 99th. Every answer carries no key its declaration does not name and
+    every key it declares always, and every key declared is carried by one of them.
 
     Killing mutations: an undeclared key added to an XVA row (`projection_entry`); a declared key
-    the rows never carry (`XvaRow`).
+    the rows never carry (`XvaRow`); a charge's peaks spread at the top of its answer
+    (`IncrementJob`), which carries a `PFE_99` its declaration does not name.
     """
     from test_service import GATE_CURVE
 
@@ -7667,7 +7669,8 @@ def test_every_xva_answer_carries_what_its_declaration_names(recorded, tmp_path)
         views.append(CLIENT.get('/book/xva').json())
         barrier.released.set()
         service.EXECUTOR.queue.join()
-        charge = answered(deal=SHORT_CALL, parent_reference='NS_A')
+        charges = [answered(deal=SHORT_CALL, parent_reference='NS_A', calculation_overrides={
+            'Object': 'CreditMonteCarlo', 'Percentile': percentile}) for percentile in ('95', '99')]
         profile = CLIENT.get('/book/xva/NS_A/profile').json()
         declared = CLIENT.get('/book/limits').json()
 
@@ -7684,7 +7687,7 @@ def test_every_xva_answer_carries_what_its_declaration_names(recorded, tmp_path)
     finally:
         service.BOOK = None
 
-    produced = {'XvaView': views, 'XvaProfile': [profile], 'Increment': [charge],
+    produced = {'XvaView': views, 'XvaProfile': [profile], 'Increment': charges,
                 'DeclaredLimits': [declared]}
     assert sorted(produced) == sorted(ANSWERED[
         'test_every_xva_answer_carries_what_its_declaration_names'])

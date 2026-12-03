@@ -8192,7 +8192,7 @@ def test_a_desk_that_keeps_no_record_declares_no_credit_limit_and_claims_none(de
     _, result = increment(deal=SHORT_CALL, parent_reference='NS_A')
     assert result['status'] == 'done', result.get('error')
     assert 'limits' not in result and 'limits' not in result['stats']['Increment']
-    assert set(result) >= {'with', 'without'} and result['stats']['Increment']['PFE_95']
+    assert set(result) >= {'with', 'without'} and result['stats']['Increment']['peaks']['PFE_95']
 
 
 def test_an_xva_row_keeps_its_peaks_and_one_set_s_profile_is_read_by_itself(desk_xva, tmp_path):
@@ -8298,8 +8298,7 @@ def test_a_set_s_exposure_is_its_cva_run_s_unweighted_by_survival_and_its_fva_it
                    for column, peak in row['peaks'].items()), (reference, both['peaks'])
         assert row['cva'] == float(ran['both']['cva']) == float(ran['credit']['cva']) > 0.0
         assert row['fva'] == float(ran['funding']['fva']) == float(ran['both']['fva']) > 0.0
-    assert {column: held[column]['with'] for column in rows['NS_A']['peaks']} == rows['NS_A'][
-        'peaks']
+    assert {column: peak['with'] for column, peak in held['peaks'].items()} == rows['NS_A']['peaks']
 
 
 def test_a_book_filing_its_curves_under_other_names_lands_both_columns(tmp_path, monkeypatch):
@@ -8511,15 +8510,16 @@ def test_a_trade_beside_its_mirror_is_worth_nothing_on_every_path(tmp_path, monk
         service.BOOK = None
     assert result['status'] == 'done', result.get('error')
     answer, cube = result['stats']['Increment'], fetch(result_id, 'without/mtm')
+    stepped = dict(answer['peaks'], cva=answer['cva'], fva=answer['fva'])
     assert {cell for row in cube['data'] for cell in row} == {0.0}
     for name in ('cva', 'fva', 'EE', 'PFE_95'):
         with_, without = (row['value'] if isinstance(row, dict) else row
-                          for row in (answer[name]['with'], answer[name]['without']))
-        assert without == 0.0 and answer[name]['increment'] == with_ > 0.0, name
+                          for row in (stepped[name]['with'], stepped[name]['without']))
+        assert without == 0.0 and stepped[name]['increment'] == with_ > 0.0, name
 
     charged = [label['.Timestamp'] for label in fetch(
         result_id, 'without/exposure_profile')['index']]
-    assert len(charged) > 1 and {answer[name]['without']['day'] for name in ('EE', 'PFE_95')} == {
+    assert len(charged) > 1 and {stepped[name]['without']['day'] for name in ('EE', 'PFE_95')} == {
         charged[0]}
     assert len(days) > 1 and (flat['status'], flat['peaks']) == ('done', dict.fromkeys(
         ('EE', 'PFE_95'), {'value': 0.0, 'day': days[0]}))
@@ -8651,10 +8651,10 @@ def test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0
         assert answer['fva'][side] == float(funded['fva']) < 0.1 * float(closeout['fva']), side
         assert answer['cva'][side] == float(ran['cva']), side
         peaks = exposure_of(ran)['peaks']
-        assert {column: answer[column][side] for column in peaks} == peaks, side
+        assert {column: answer['peaks'][column][side] for column in peaks} == peaks, side
     assert (row['cva'], row['fva'], row['peaks']) == (
         answer['cva']['with'], answer['fva']['with'],
-        {column: answer[column]['with'] for column in row['peaks']}), row
+        {column: answer['peaks'][column]['with'] for column in row['peaks']}), row
 
 
 @pytest.fixture
@@ -8853,10 +8853,11 @@ def test_each_type_a_desk_quotes_is_its_mirrors_exact_opposite_on_every_path(cre
         assert result['status'] == 'done', (name, result.get('error'))
         answer, cube = result['stats']['Increment'], fetch(result_id, 'without/mtm')['data']
         assert {cell for row in cube for cell in row} == {0.0}, name
+        stepped = dict(answer['peaks'], cva=answer['cva'], fva=answer['fva'])
         for number in ('cva', 'fva', 'EE', 'PFE_95'):
             with_, without = (row['value'] if isinstance(row, dict) else row
-                              for row in (answer[number]['with'], answer[number]['without']))
-            assert without == 0.0 and answer[number]['increment'] == with_, (name, number)
+                              for row in (stepped[number]['with'], stepped[number]['without']))
+            assert without == 0.0 and stepped[number]['increment'] == with_, (name, number)
             assert np.isfinite(with_), (name, number)
 
 
