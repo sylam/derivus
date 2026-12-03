@@ -2686,7 +2686,7 @@ class Diary(BaseValuation):
         (`Deal.settles_children`): then it is read too, and `until`, its last day, rides beneath it."""
         for position, node in enumerate(children):
             deal, at = node.get('Instrument'), path + (position,)
-            if node.get('Ignore') == 'True' or not isinstance(deal, Deal):
+            if schema.ignored(node) or not isinstance(deal, Deal):
                 continue
             if not node.get('Children') or deal.settles_children:
                 yield '/'.join(map(str, at)), netting_set, deal, until

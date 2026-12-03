@@ -920,13 +920,13 @@ def _hold(document, nets):
     def walk(children, agreement):
         for position, node in enumerate(children):
             deal = node['Instrument']['.Deal']
-            if node.get('Ignore') == 'True':
+            if schema.ignored(node):
                 continue
             key = (instrument_address(node), agreement)
             if key not in nets:
                 if deal.get('Object') in containers:
-                    walk(node.get('Children', []), deal.get('Reference') if deal.get('Object')
-                         == 'NettingCollateralSet' else agreement)
+                    walk(node.get('Children', []),
+                         deal.get('Reference') if schema.is_set(node) else agreement)
                 continue
             inside.update(((instrument_address(leg), agreement), (leg, deal))
                           for _, leg in schema.walk(node.get('Children', ())))

@@ -906,7 +906,7 @@ class Config(object):
         `walk_groups` semantics: an `Ignore` node is skipped whole, and recursion is on `Children`
         being PRESENT, never on the type."""
         def live(node):
-            return node.get('Ignore') != 'True'
+            return not schema.ignored(node)
 
         return (node['Instrument'] for _, node in schema.walk(self.deals['Deals']['Children'], live)
                 if live(node) and (node.get('Children') or not holding))
@@ -1218,7 +1218,7 @@ class Config(object):
                 # an Object naming no class loaded as the bare name it was authored with
                 # (construct_instrument logs and returns it), and a node that never became a Deal
                 # has no factors to contribute
-                if node.get('Ignore') == 'True' or not isinstance(instrument, Deal) or (
+                if schema.ignored(node) or not isinstance(instrument, Deal) or (
                         readable and schema.unreadable(instrument)):
                     continue
 
