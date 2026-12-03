@@ -2577,14 +2577,20 @@ def restrike(was, became):
     return changed, ': ' + ', '.join(map(said, changed))
 
 
-def behind(pinned, book):
-    """How far the record has moved since the file was written: every event, and the FILLS AND
-    AMENDMENTS of `book` among them, which are the only ones its positions can be made of.
+def behind(document):
+    """`{lsn, events_behind, positions_behind}`: the LSN the book file was hydrated at and how far
+    the record has moved since - every event, and the FILLS AND AMENDMENTS of its book among them,
+    which are the only ones its positions can be made of - each null where nothing pinned it.
 
     Two numbers because one will not do: a policy, a fixing, an attestation or another book's trade
     moves `events_behind` and changes no position of this one, so it is not a signal that the file
     has drifted.
     """
+    pinned = pin_of(document)
+    if pinned is None:
+        return dict.fromkeys(('lsn', 'events_behind', 'positions_behind'))
+    book = book_name(document)
+
     def counted(log):
         head = log.head()[0]
         return {'events_behind': head - pinned['lsn'],
@@ -2592,7 +2598,7 @@ def behind(pinned, book):
                                         if frame['event_type'] in POSITION_EVENTS
                                         and frame['book'] == book)}
 
-    return spine.folded(counted)
+    return dict(lsn=pinned['lsn'], **spine.folded(counted))
 
 
 def pin_of(document):
@@ -2618,11 +2624,10 @@ def spine_block(document):
     if not spine.configured():
         return None
     pinned, (market, closes, marks) = pin_of(document), pnl_marks(document, designated=False)
-    block = {'lsn': None, 'head': None, 'head_lsn': spine.pin()['lsn'], 'events_behind': None,
-             'positions_behind': None, 'paper': spine.papered(), 'close': {
-                 'market': market['name'], 'stands': bool(closes),
-                 'marked': spine.base_day(document) in marks}}
-    return block if pinned is None else dict(block, **pinned, **behind(pinned, book_name(document)))
+    return dict({'lsn': None, 'head': pinned and pinned['head'], 'head_lsn': spine.pin()['lsn'],
+                 'events_behind': None, 'positions_behind': None, 'paper': spine.papered(),
+                 'close': {'market': market['name'], 'stands': bool(closes),
+                           'marked': spine.base_day(document) in marks}}, **behind(document))
 
 
 def answered(rows, lsn=None):
@@ -2898,12 +2903,9 @@ def book_reconcile(actor: str = None):
     fills (`POST /book/deals`).
     """
     document, _ = recording().read()
-    pinned = pin_of(document)
     see = sighted(document, spine.sight(actor))
     return dict({name: [row for row in rows if see(row.get('instrument'))]
-                 for name, rows in reconciled(document).items()},
-                **(dict(lsn=pinned['lsn'], **behind(pinned, book_name(document))) if pinned
-                   else dict.fromkeys(('lsn', 'events_behind', 'positions_behind'))))
+                 for name, rows in reconciled(document).items()}, **behind(document))
 
 
 def sighted(document, sight, verb=None, rows=None):
@@ -3236,8 +3238,11 @@ def told(rows):
     try:
         return telling(rows)
     except spine.SpineRefused:
-        return [dict(row, by=row['actor'], deal_path=None, agreement=None, entity=None,
-                     changed=None) for row in rows]
+        return [dict(row, by=row['actor'], **UNTOLD) for row in rows]
+
+
+#: What a strip row is told it opens where it names nothing: no trade, paper, client or restrike.
+UNTOLD = dict.fromkeys(('deal_path', 'agreement', 'entity', 'changed'))
 
 
 def telling(rows):
@@ -3259,7 +3264,7 @@ def telling(rows):
     kinds, verdicts = {row['lsn']: row['event_type'] for row in rows}, ('approval', 'rejection')
     # a verdict's trade is the event its ticket was booked by: in the page, else where it stands
     trades = {body['ticket']: lsn for lsn, body in bodies.items()
-              if kinds[lsn] in ('fill', 'amendment') and body.get('ticket')}
+              if kinds[lsn] in POSITION_EVENTS and body.get('ticket')}
     signed = spine.bodies(sorted({booked[body['plan_hash']] for lsn, body in bodies.items()
                                   if kinds[lsn] in verdicts and body['plan_hash'] not in trades
                                   and body['plan_hash'] in booked}))
@@ -3270,7 +3275,7 @@ def telling(rows):
         # the instrument an event booked, restruck, signed or settled, and the act it names
         if kind in verdicts:
             body = bodies.get(trades.get(body['plan_hash']))
-        if body is not None and kind in verdicts + ('fill', 'amendment'):
+        if body is not None and kind in verdicts + POSITION_EVENTS:
             return body.get('amended_to') or body['instrument'], body
         if kind == 'status_transition' and body['subject'] in fills:
             return fills[body['subject']]
@@ -3293,8 +3298,7 @@ def telling(rows):
     def said(row):
         kind, body, actor = row['event_type'], bodies.get(row['lsn']), row['actor']
         instrument, act = held.get(row['lsn'], (None, None))
-        answer = {'by': actor, 'deal_path': None, 'agreement': None, 'entity': None,
-                  'changed': None}
+        answer = dict(by=actor, **UNTOLD)
         if body is None:
             return answer
         if instrument is not None:
