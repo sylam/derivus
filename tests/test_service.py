@@ -376,8 +376,10 @@ def test_the_ui_is_mounted_only_when_it_is_built(tmp_path):
 def test_the_documentation_is_served_under_docs_beside_the_routes_own_page(tmp_path):
     """A built documentation site mounts under `/docs/` as the UI mounts under `/ui/`, so a screen
     links a key to its own section - `/docs/answers/#XvaRow.cva` - with no internet; `/docs` with
-    no slash stays the page describing the routes. Killing mutation: the site mounted at `/ui`
-    whatever it is asked to mount at (`mount_ui` dropping `at`), where `/docs/answers/` is 404."""
+    no slash stays the page describing the routes, and `/schema`'s `docs` says where each
+    declaration's section is, null where nothing is served. Killing mutations: the site mounted at
+    `/ui` whatever it is asked to mount at (`mount_ui` dropping `at`), where `/docs/answers/` is
+    404; `docs` answered whether or not a site is mounted (`documented`)."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient as Client
 
@@ -390,6 +392,12 @@ def test_the_documentation_is_served_under_docs_beside_the_routes_own_page(tmp_p
     assert 'ANSWER-MARKER' in site.get('/docs/answers/').text
     assert 'HOME-MARKER' in site.get('/docs/').text
     assert 'swagger' in site.get('/docs').text.lower()
+    # where a screen links each declaration, said by the service and null where nothing is served
+    linked = service.documented(mounted)
+    assert (linked['answers'], linked['acts'], linked['types']['Instrument']) == (
+        '/docs/answers/', '/docs/acts/', '/docs/json/trade_data/')
+    assert service.documented(FastAPI()) is None
+    assert CLIENT.get('/schema').json()['docs'] is None
 
 
 #: One client call in `web/src/api.ts` - the method, and the path up to its query string, with the

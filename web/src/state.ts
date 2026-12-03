@@ -15,7 +15,8 @@ import { pinnedAt, readRecord, reconciledRecord, type RecordHeld } from './spine
 import { isObject } from './tokens';
 import { readOn, recordKey, tradeAt, type RecordRows } from './trade';
 import type {
-  ActivityPage, BookMarket, BookResponse, BookRisk, BookXva, DescribeResult, HeldSpreads, JobDoc,
+  ActivityPage, BookMarket, BookResponse, BookRisk, BookXva, Descriptor, DescribeResult,
+  HeldSpreads, JobDoc,
   Market, PathsAnswer, QuoteGiven, Reconcile, RefusalCode, ResultSummary, Schema, SeatGrants,
   SpineBlock, Standing, TablePage, ValidateResult, Worklist,
 } from './types';
@@ -466,6 +467,40 @@ export type Act = 'fill' | 'amendment' | 'quote_filed' | 'approval' | 'entity_de
   | 'collateral' | 'run' | 'pnl_to_now' | 'pnl_explain' | 'market_tick' | 'terminal_tick'
   | 'market_configuration' | 'curve' | 'survival_curve' | 'ticker_vocabulary' | 'security_map'
   | 'paths';
+/** What a term names: a key of an answer the service gives (`answer`, and `name` the key, dotted
+ * through the objects and rows it holds), an act, or a field of a declared type (`store`, `type`
+ * and `name`). */
+export type TermOf = { answer: string; name: string } | { act: string }
+  | { store: string; type: string; name: string };
+
+/** The sentence `GET /schema` declares for what `of` names, and its section of the documentation
+ * where the service serves it (`docs`): null where nothing declares it, and no link where nothing
+ * is served. A pure read of the declarations: the client states no meaning of its own. */
+export function declared(schema: Schema | null, of: TermOf): { says: string | null;
+                                                              href: string | null } {
+  const docs = schema?.docs ?? null;
+  if ('act' in of) {
+    return { says: schema?.Act?.[of.act]?.description ?? null,
+             href: docs && `${docs.acts}#${of.act}` };
+  }
+  if ('answer' in of) {
+    const [first, ...rest] = of.name.split('.');
+    let found = schema?.Answer?.types[of.answer]?.[first];
+    for (const part of rest) found = found?.sub_fields?.[part];
+    return { says: found?.description ?? null,
+             href: found ? docs && `${docs.answers}#${of.answer}.${of.name}` : null };
+  }
+  const store = schema?.[of.store as keyof Schema] as
+    { types?: Record<string, unknown>; sections?: Record<string, Record<string, Descriptor>> }
+    | undefined;
+  const sections = of.store === 'Instrument'
+    ? ((store?.types?.[of.type] as string[] | undefined) ?? []).map((name) => store?.sections?.[name])
+    : [store?.types?.[of.type] as Record<string, Descriptor> | undefined];
+  const found = sections.map((section) => section?.[of.name]).find(Boolean);
+  const page = docs?.types[of.store];
+  return { says: found?.description ?? null,
+           href: found && page ? `${page}${of.type.toLowerCase()}/#${of.name.toLowerCase()}` : null };
+}
 
 /** What `GET /book/seat` answered for the seat on screen, null until it is read for that seat. */
 export const grantsRead = (state: AppState) => (state.grants?.asked === state.seat ? state.grants : null);

@@ -65,6 +65,12 @@ export type Schema = {
   /** What a sales desk quotes, and the mandate a book may declare beside its `Calculation`. */
   Structure?: { types: Record<string, StructureType> };
   'Quote Policy'?: { fields: Section };
+  /** Each answer the service gives, keyed by its name, each key's descriptor its declaration. */
+  Answer: { types: Record<string, Section> };
+  /** On a desk keeping a record, what each act a seat's `may` names does. */
+  Act?: Record<string, { description: string }>;
+  /** Where the served documentation explains each declaration, null where none is served. */
+  docs: { answers: string; acts: string; types: Record<string, string> } | null;
   engine_version: string;
 };
 

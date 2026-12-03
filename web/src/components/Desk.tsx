@@ -1,6 +1,6 @@
 // Shared desk primitives: back navigation, side/value/money cells, valuation strip, deal editor.
 
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { amendDeal } from '../api';
 import {
   cellText, describe, quoted, toRows, type Picked, type Quoted, type Size,
@@ -10,6 +10,7 @@ import { marketSource, stampText, valuationDay } from '../desk';
 import { byPath } from '../positions';
 import { verdictOf } from '../quote';
 import { heldBack, marketOf, spineOf, useApp, written } from '../state';
+import { declared, type TermOf } from '../state';
 import { formatNumber, type Kind } from '../tokens';
 import { tradeAt } from '../trade';
 import type { DealNode, JobDoc, Schema } from '../types';
@@ -116,7 +117,7 @@ const signed = (kind: string, value: number | null) =>
  * colour (`signed`), its exact figure on the hover unless `title` says otherwise; null shows a
  * dash. */
 export function Stat({ label, value, currency, title, kind = 'money' }: {
-  label: string; value: number | null; currency?: string | null; title?: string; kind?: Kind;
+  label: ReactNode; value: number | null; currency?: string | null; title?: string; kind?: Kind;
 }) {
   return (
     <div className="stat" title={title ?? (value === null ? undefined : String(value))}>
@@ -237,3 +238,24 @@ export function DealEditor({ path, node }: { path: string; node: DealNode }) {
     </>
   );
 }
+
+/** A label, a column's header, a status word or an act's name as the service declares it: the
+ * declared sentence on hover and on keyboard focus, and a link to its own section of the served
+ * documentation, the words shown staying the way to read the value. Plain where nothing declares
+ * it. */
+export function Term({ of, children }: { of: TermOf; children?: ReactNode }) {
+  const { state } = useApp();
+  const id = useId();
+  const { says, href } = declared(state.schema, of);
+  const shown = children ?? ('act' in of ? of.act : of.name.split('.').pop());
+  if (!says) return <>{shown}</>;
+  return (
+    <span className="term" tabIndex={0} aria-describedby={id}>
+      {shown}
+      <span className="term-says" role="tooltip" id={id}>
+        {says}{href && <> <a href={href} target="_blank" rel="noreferrer">more</a></>}
+      </span>
+    </span>
+  );
+}
+

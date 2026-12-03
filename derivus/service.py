@@ -841,10 +841,29 @@ def schema():
     What makes a front end thin: panels, tables and enums are rendered from the declarations rather
     than restated, so a new field or deal type reaches the UI by being declared on the class. An
     answer's keys are read under `Answer` as a field's are; on a desk keeping a record, whose seats
-    are what acts, `Act` says what each act a seat's `may` names does (`acts`).
+    are what acts, `Act` says what each act a seat's `may` names does (`acts`). `docs` is where
+    the served documentation explains each of them, null where none is served (`documented`).
     """
-    return dict(as_json(mapping), engine_version=__version__,
+    return dict(as_json(mapping), engine_version=__version__, docs=documented(),
                 **({'Act': acts()} if spine.configured() else {}))
+
+
+def documented(application=app):
+    """`{answers, acts, types}` - where the documentation `application` serves under `/docs/`
+    (`--docs`) puts the section of each key of an answer (`answers` and `#<answer>.<key>`), each
+    act (`acts` and `#<act>`) and each field of a declared type (`types` by store, then the
+    type's page in lower case and `#<field>` in lower case); None where none is served."""
+    mounted = next((route.path for route in application.routes
+                    if getattr(route, 'name', None) == 'docs'), None)
+    if mounted is None:
+        return None
+    from derivus_docs import ConstructMarkdown
+
+    root = mounted + '/'
+    return {'answers': root + 'answers/', 'acts': root + 'acts/',
+            'types': {path[-1] if path[0] == 'Configuration' else path[0]:
+                      '{}json/{}/'.format(root, folder)
+                      for path, folder, _ in ConstructMarkdown.JSON_STORES.values()}}
 
 
 @app.get('/schema/job', summary='The job envelope, as a skeleton that loads')
