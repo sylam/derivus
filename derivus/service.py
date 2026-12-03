@@ -6218,8 +6218,11 @@ def market_edit(document, quotes, patch, bootstrap=None, authored=(), reading=Co
         if not write:
             return write, outcome
     standing = market_of(document, reading())['Market Prices'] if quotes else {}
-    for name in sorted(quotes):
-        if name in standing and name not in authored:
+    # a block authored here is dropped and installed anew, ahead of the blocks a tick moves
+    for name in sorted(quotes, key=lambda name: (name not in authored, name)):
+        if name in authored:
+            market.get('Market Prices', {}).pop(name, None)
+        elif name in standing:
             # the market's own block is what a tick moves the values of, the tick replacing it
             market.setdefault('Market Prices', {}).setdefault(name, standing[name])
         outcome[update_market_quote(document, name, quotes[name])].append(name)
@@ -6410,7 +6413,6 @@ def book_survival(request: dict):
 
     def edit(document, etag):
         added = configure(document, [SURVIVAL.__name__])
-        explicit(document).get('Market Prices', {}).pop(name, None)
         return market_edit(document, {name: block}, {}, 'Yes', authored=(name,), families=added)
 
     with refusals():
@@ -6773,8 +6775,6 @@ def curve_edit(document, curves, base_date, quotes={}, patch={}, held=(), stated
     and only a `stated` date goes anywhere. `reading` makes the contexts it loads on
     (`spine.reading`).
     """
-    from derivus_bloomberg.ir_curve import reauthor
-
     if not stated:
         standing = book_base_date(document)
         if base_date < standing:
@@ -6788,18 +6788,16 @@ def curve_edit(document, curves, base_date, quotes={}, patch={}, held=(), stated
     curves, held = dict(rolled, **curves), list(dict.fromkeys([*held, *rolled_held]))
     stamp_base_date(document, base_date)
     market, loaded = explicit(document), market_of(document, reading())
-    prices = market.setdefault('Market Prices', {})
+    market.setdefault('Market Prices', {})  # stated, a block in it or none
     reauthored = [name for name in sorted(curves) if name in loaded['Market Prices']
                   and partition_market_price(loaded['Market Prices'][name])[0]['instrument']
                   != partition_market_price(curves[name])[0]['instrument']]
-    for name in reauthored:
-        reauthor(prices, name, curves[name])
     before = dict(market.get('Price Factors', {}))
     # a credit or an inflation solve, or an option fit, reads the date, which no family declares;
     # the curves are re-authored here, a block that cannot be left standing as it is
     configured = loaded['Bootstrapper Configuration']
     outcome = market_edit(document, dict(quotes, **curves), patch, 'Yes' if configured else 'No',
-                          reading=reading, families=[
+                          authored=reauthored, reading=reading, families=[
                               family for family in configured if family != CURVE_BOOTSTRAPPER]
                           if dated else families)[1]
     write = outcome['written']
@@ -8364,7 +8362,6 @@ def spot_model_edit(document, pair, family):
     calibrator, name, block = spot_model_block(document, pair, family)
     # the section is keyed by what a family writes, and its entry names the stem it routes on
     entry = calibrator.__name__
-    market.get('Market Prices', {}).pop(name, None)
     borrowed = configure(document, [entry])
     try:
         written, outcome = market_edit(document, {name: as_json(block)}, {}, 'Yes',

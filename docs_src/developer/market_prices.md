@@ -242,7 +242,11 @@ and the web's type check; the rendering is **Not gated**. A writing verb holds f
   `test_service.py::test_a_spot_patched_on_a_book_naming_a_file_writes_back_what_moved`,
   `::test_an_entry_configured_on_a_book_naming_a_file_is_merged_over_the_files`. A tick's
   `written` is the write, so one moving nothing answers it false with the file untouched (**Held
-  by** `::test_a_tick_says_written_where_it_writes_and_only_there`). A retire takes an
+  by** `::test_a_tick_says_written_where_it_writes_and_only_there`). A block a verb authors again
+  in place of the one standing - a curve whose plan moved, a credit curve, a spot model's ladder -
+  is named `authored` to `market_edit`, which drops it and installs it, answered under `installed`
+  (**Held by** `::test_a_block_authored_again_is_installed_as_every_market_verb_installs_one`).
+  A retire takes an
   entry back off the block: it deletes each path it names from the section down, the section with
   its last entry, so the file's stands again, and re-solves the whole market where the market
   declares a bootstrapper, a retire the bootstrap cannot stand on writing nothing. The block's

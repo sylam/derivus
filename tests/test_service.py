@@ -2013,6 +2013,27 @@ def test_a_curve_set_up_from_its_rows_solves_at_par(book):
     assert abs(par_residuals(book)).max() < 1e-6, 'a benchmark the solved curve does not reprice'
 
 
+def test_a_block_authored_again_is_installed_as_every_market_verb_installs_one(book):
+    """A block a verb authors again in place of the one standing is installed, whichever verb
+    authors it: the curve set up again with a benchmark held out re-authors its block and lists it
+    `installed`, as a credit curve written again does, and nothing lists either `updated`.
+
+    Killing mutation: the curve edit installing its re-authored block ahead of the market edit
+    rather than naming it `authored` to it, which then reads it standing and lists it `updated`.
+    """
+    assert set_up_curve().json()['installed'] == [CURVE_BLOCK]
+    again = set_up_curve(rows=[dict(row, use='No') if row['tenor'] == '5Y' else row
+                               for row in CURVE_ROWS]).json()
+    credit = [CLIENT.post('/book/survival', json={'counterparty': 'CPTY_A', 'spread': spread,
+                                                  'currency': 'USD', 'discount_rate': 'USD'}).json()
+              for spread in (150.0, 120.0)]
+
+    assert (again['reauthored'], again['installed'], again['updated']) == (
+        [CURVE_BLOCK], [CURVE_BLOCK], [])
+    assert [(answer['installed'], answer['updated']) for answer in credit] == [
+        (['SurvivalProbPrices.CPTY_A'], [])] * 2
+
+
 def test_a_curve_states_its_own_interpolation_and_the_read_verb_resolves_it(book):
     """A CURVE'S SCHEME IS A RULE IN `Price Factor Interpolation`, not a field of its block. The
     verb writes the rule in the same atomic write as the block and BEFORE the bootstrap, so the
@@ -9494,7 +9515,7 @@ def test_a_book_naming_a_market_data_file_is_read_off_the_file(file_book):
     assert named == explicit
     survival, rolled = named
     assert survival['written'] is True and rolled['written'] is True
-    assert (rolled['updated'], rolled['reauthored'], rolled['rewrote']) == (
+    assert (rolled['installed'], rolled['reauthored'], rolled['rewrote']) == (
         ['InterestRatePrices.ZAR'], ['InterestRatePrices.ZAR'],
         ['InterestRate.ZAR', 'SurvivalProb.CPTY_A'])
     assert rolled['held_out'] == ["InterestRatePrices.ZAR-FX left as it stands - 'Spot_Days'"]
