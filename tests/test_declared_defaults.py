@@ -1124,6 +1124,21 @@ def test_a_deal_stating_a_convention_blank_prices_as_one_omitting_it_to_the_bit(
                                        if lean_marks[key] != blank_marks[key]]
 
 
+def test_a_read_with_a_fallback_takes_a_stated_zero_and_passes_over_a_blank():
+    """`DealFields.read` answers what a deal states, else the convention its type declares, else the
+    reader's fallback, judging both by `schema.stated` as a read by name does: a zero and a false
+    are stated, a null and a blank fall through.
+
+    Killing mutation: `read` falling through on truthiness, which reads an autocall stating its
+    quanto rate 0.0 as the convention 1.0 and a stated false as the fallback."""
+    autocall = instruments.QEDI_CustomAutoCallSwap
+    assert schema.DealFields({'FixFXRate': 0.0}, autocall).read('FixFXRate') == 0.0
+    assert [schema.DealFields(block, autocall).read('FixFXRate')
+            for block in ({}, {'FixFXRate': None}, {'FixFXRate': ''})] == [1.0] * 3
+    assert schema.DealFields({'Flag': False}, autocall).read('Flag', True) is False
+    assert schema.DealFields({'Flag': ''}, autocall).read('Flag', True) is True
+
+
 #: Every term an author states that a blank once read off another field
 STATED = ('Discount_Rate', 'Pay_Discount_Rate', 'Receive_Discount_Rate', 'Forecast_Rate', 'Interest_Rate',
           'Pay_Interest_Rate', 'Receive_Interest_Rate', 'Reset_Date')

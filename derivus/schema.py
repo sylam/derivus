@@ -536,8 +536,9 @@ class DealFields(dict):
 
     def read(self, key, otherwise=None):
         """What `key` states, else the convention its type declares, else `otherwise`: an omitted
-        key and a blank alike, on a type declaring the key or none."""
-        return self.get(key) or self.declared.get(key) or otherwise
+        key and one not `stated` alike, on a type declaring the key or none."""
+        return next((value for value in (self.get(key), self.declared.get(key)) if stated(value)),
+                    otherwise)
 
 
 def value_message(field, value):
