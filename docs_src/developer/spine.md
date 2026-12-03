@@ -1095,20 +1095,20 @@ A quote records nothing; the record cares about the price a client takes. Under 
 file ([Structures](structures.md#the-quote-lifecycle)) adds `pinned`: the book's two hashes, taken
 before the live spot lands, and the board's age at `quoted_at`. The values vector behind
 `values_hash` is kept once per market under that hash beside the pending files, and read through
-`service.pinned_values`, which also reads a pending file filed with its vector on it. On every
+`service.pinned_values`. On every
 desk it pins `terms` (`service.quoted_terms`): the mirror, the netting set and the model pin the acceptance
 books. `values_hash` drops every clock (`schema.without_clocks`), so a board re-read
 at the same prices is one market, and the age is the oldest of those clocks. **Held by**
 `test_spine_engine.py::test_a_quote_records_nothing_and_files_what_the_acceptance_will`,
 `::test_a_quote_pins_the_book_before_the_live_spot_lands_on_its_copy`,
-`::test_a_pending_quote_keeps_its_vector_apart_and_one_filed_with_it_still_books`.
+`::test_a_pending_quote_keeps_its_vector_apart_and_one_filed_with_it_is_refused`.
 
 `POST /book/quote` checks, in order and before anything appends: `firm_seconds`, the desk's promise;
-the `terms`, refused where the file no longer hashes to them (an edited file, or one filed before
-the pin), whatever the book did; the plan, refused where the book moved under the solve and no
-`Quote Policy` is declared; and the pillar age past `pillar_seconds`, the plan, the pillar and the
-market read under the book lock off the document the trade lands in (`service.check_pins`),
-since a read before the lock speaks of a book nobody booked into. The market is reported as
+the `terms`, refused where an edited file no longer hashes to them, whatever the book did; the
+plan, refused where the book moved under the solve and no `Quote Policy` is declared; and the
+pillar age past `pillar_seconds`, the plan, the pillar and the market read under the book lock off
+the document the trade lands in (`service.check_pins`), since a read before the lock speaks of a
+book nobody booked into. The market is reported as
 `{pinned, current, moved}`, never refused, the desk's window bounding it, and inside that window so
 is a moved plan: the quote books as priced, `quote_filed` keeping the plan it was priced on and its
 ticket the one it lands in. The price of that promise grows with the book and with how fast the
@@ -1119,8 +1119,10 @@ reading the quote's `premium`, [Structures](structures.md#two-sided)) - the prem
 states where its recipe solved a parameter to it, nothing on a zero-cost structure, the `net`
 where nothing was solved - value dated on the pair's spot date for the trade day
 (`service.spot_day`, the spot rule `structures.tenor_dates` dates the legs with), the file. A
-quote filed before a tier refuses stands; the client took the price. A quote filed before quotes
-stated the `premium` is refused by name with nothing written: re-quote. **Held by**
+quote filed before a tier refuses stands; the client took the price. A pending file lacking what
+the runner files on every quote - its stamp, its terms pin, its premium, its values kept apart - is
+refused by name wherever it is read, the acceptance among them, with nothing written: quote again
+(`service.book_quote_pending`). **Held by**
 `test_spine_engine.py::test_a_booking_between_the_quote_and_the_acceptance_refuses_with_nothing_appended`,
 `::test_a_moved_market_between_the_quote_and_the_acceptance_books_and_says_so`,
 `::test_a_booking_elsewhere_inside_the_firm_window_is_read_as_a_market_move`,

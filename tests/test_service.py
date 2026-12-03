@@ -2278,6 +2278,12 @@ def poll_kept(read, key):
     return answer if held == key else None
 
 
+def done_row(**columns):
+    """A done XVA row carrying every column a run files, `columns` stated and the rest null."""
+    return dict(dict.fromkeys(service.XVA_COLUMNS + ('profile', 'missing')), status='done',
+                **columns)
+
+
 def test_a_status_poll_with_nothing_moved_is_a_lookup_and_all_it_reads_is_in_its_key(file_book):
     """`GET /book/status` is kept on the book under `poll_key`, worked by hand: the text's hash,
     the book it names, the XVA file with its stamp - none yet - no record on a desk keeping none,
@@ -2323,7 +2329,7 @@ def test_a_status_poll_with_nothing_moved_is_a_lookup_and_all_it_reads_is_in_its
     book.write_text(json.dumps(document, indent=2), newline='\n')
     assert status()['base_date'] == '2024-06-29'
 
-    service.write_row('GONE', {'status': 'done', 'cva': 1.5})
+    service.write_row('GONE', done_row(cva=1.5))
     rested(xva)
     assert [(row['reference'], row['cva']) for row in status()['xva']] == [('GONE', 1.5)]
     assert service.poll_key(service.BOOK, xva)[2] == ((xva, (
@@ -2363,7 +2369,7 @@ def test_an_xva_poll_with_nothing_moved_is_a_lookup_and_a_row_landing_is_read_at
     def kept():
         return poll_kept('xva', service.poll_key(service.BOOK, xva, *service.vocabulary_files()))
 
-    service.write_row('GONE', {'status': 'done', 'cva': 1.5})
+    service.write_row('GONE', done_row(cva=1.5))
     stamp = rested()
     assert kept() is None and cva()['GONE'] == 1.5
     view = kept()
@@ -2376,7 +2382,7 @@ def test_an_xva_poll_with_nothing_moved_is_a_lookup_and_a_row_landing_is_read_at
     os.utime(xva, ns=(stamp, stamp))
     assert cva()['GONE'] == 1.5, 'a poll with nothing moved parsed the XVA file'
 
-    service.write_row('MORE', {'status': 'done', 'cva': 0.5})
+    service.write_row('MORE', done_row(cva=0.5))
     rested()
     assert kept() is None and {name: cva()[name] for name in ('GONE', 'MORE')} == {
         'GONE': 2.5, 'MORE': 0.5}
@@ -7408,11 +7414,11 @@ def test_a_book_leaving_a_required_field_unstated_is_refused_by_name_by_each_of_
 def test_an_xva_row_says_the_currency_its_own_run_reported_in(desk_xva, tmp_path):
     """A row states the currency ITS OWN run reported in. NS_A run on the USD book reads USD and
     NS_B, never run, none. The book opened again in ZAR and NS_B run there reads ZAR beside NS_A's
-    USD - a row is never relabelled by the book that is open - and a row filed before the field was
-    kept reads no currency.
+    USD - a row is never relabelled by the book that is open - and a row stating none is not read,
+    standing failed and saying so.
 
     Killing mutations: the currency read off the open book rather than the row, which labels NS_A's
-    USD number ZAR; a row with none read as the open book's.
+    USD number ZAR; a row lacking a column read for the rest, its numbers beside no currency.
     """
     recalc(['NS_A'])
     rows = xva_rows()
@@ -7432,7 +7438,8 @@ def test_an_xva_row_says_the_currency_its_own_run_reported_in(desk_xva, tmp_path
     projection = json.loads((tmp_path / 'xva.json').read_text())
     del projection['sets']['NS_A']['currency']
     (tmp_path / 'xva.json').write_text(json.dumps(projection, indent=2), newline='\n')
-    assert xva_rows()['NS_A']['currency'] is None
+    assert {key: xva_rows()['NS_A'][key] for key in ('status', 'error', 'cva', 'currency')} == {
+        'status': 'failed', 'error': service.FOREIGN_ROW, 'cva': None, 'currency': None}
 
 
 def test_a_set_s_xva_job_shares_the_book_s_market_and_writes_none_of_the_book(desk_xva):
@@ -8297,13 +8304,13 @@ def test_an_xva_row_keeps_its_peaks_and_one_set_s_profile_is_read_by_itself(desk
     projection's file, and its `peaks`: the largest `EE` and `PFE_95` with the first day each falls
     on, read here off the run's own table cell for cell. The list answers each row's peaks and no
     profile; the profile read answers one set's table under the run it came from. A set never run,
-    and a row filed before rows kept their exposure, read null peaks on the list and 404 on the
-    profile read.
+    and a row lacking a column every run files, read null peaks on the list - the second standing
+    failed and saying so - and 404 on the profile read.
 
     Killing mutations: the exposure left off a fresh run's row, which loses the peaks with the
     service's memory; the list carrying each row's profile, which every screen's poll pays for; and
-    the profile read asking only whether the set has a row, which fails a row filed before rows
-    kept one with a 500 rather than saying so.
+    the profile read asking only whether the set has a row, which fails a row without a profile
+    with a 500 rather than saying so.
     """
     def held(result_id):
         page = fetch(result_id, 'exposure_profile')
@@ -8317,8 +8324,7 @@ def test_an_xva_row_keeps_its_peaks_and_one_set_s_profile_is_read_by_itself(desk
     def profile_of(reference):
         return CLIENT.get('/book/xva/{}/profile'.format(reference))
 
-    unrun = ("no exposure profile is filed for {!r}: it has no run that completed, or its row was "
-             "filed before rows kept one - recalc the set")
+    unrun = 'no exposure profile is filed for {!r}: it has no run that completed - recalc the set'
     (first,) = recalc(['NS_A'])['queued']
     assert xva_rows()['NS_B']['peaks'] is None
     assert (profile_of('NS_B').status_code, profile_of('NS_B').json()['detail']) == (
@@ -8337,12 +8343,13 @@ def test_an_xva_row_keeps_its_peaks_and_one_set_s_profile_is_read_by_itself(desk
             'reference': reference, 'result_id': entry['result_id'],
             'as_of': rows[reference]['as_of'], 'profile': profile}
 
-    # a row filed before rows kept their exposure, for a set the book no longer holds
+    # a row lacking the exposure every run files, for a set the book no longer holds
     projection = json.loads((tmp_path / 'xva.json').read_text())
     projection['sets']['NS_OLD'] = {'status': 'done', 'cva': 1.0, 'result_id': 'f' * 64,
                                     'as_of': '2026-11-01T18:00:00.000+02:00'}
     (tmp_path / 'xva.json').write_text(json.dumps(projection), newline='\n')
-    assert xva_rows()['NS_OLD']['peaks'] is None
+    assert {key: xva_rows()['NS_OLD'][key] for key in ('status', 'error', 'cva', 'peaks')} == {
+        'status': 'failed', 'error': service.FOREIGN_ROW, 'cva': None, 'peaks': None}
     assert (profile_of('NS_OLD').status_code, profile_of('NS_OLD').json()['detail']) == (
         404, unrun.format('NS_OLD'))
 
@@ -8496,17 +8503,15 @@ def test_a_book_filing_its_curves_under_other_names_lands_both_columns(tmp_path,
         service.BOOK = None
 
 
-def test_a_row_filed_before_the_fva_column_existed_still_reads(desk_xva, tmp_path):
-    """STALENESS IS DATA IN TIME AS WELL AS ACROSS SETS. A row written when CVA was the only
-    adjustment has no `fva` key, and the view reads it as what it is - a done run with a real
-    credit number and no funding number - rather than refusing the file or calling the row stale.
+def test_a_row_lacking_a_column_every_run_files_is_not_read_until_its_set_is_recalced(desk_xva,
+                                                                                      tmp_path):
+    """A ROW THIS VERSION DID NOT FILE IS NOT READ. Each set's row stripped of its `fva` - authored
+    here, as no verb files one - reads `failed` in one sentence naming the remedy, none of its
+    numbers read. Recalculating one set files its row again, every column read, and leaves the
+    other set's row refused until it is recalculated too.
 
-    The old row is AUTHORED here because there is no other way to reach one on a build that writes
-    the column. It carries a `plan_hash` and `result_id` from a plan with no funding block, which
-    is what makes the recalc rewrite it rather than recognise it as already filed.
-
-    The remedy is the one an old `as_of` takes: recalculate that set. The column fills in, and the
-    OTHER set's old-shape row is untouched.
+    Killing mutation: a row lacking a column read for the rest (`projection_entry`), which reads a
+    credit number beside a funding number nothing ran.
     """
     recalc()
     projection = json.loads((tmp_path / 'xva.json').read_text())
@@ -8518,16 +8523,16 @@ def test_a_row_filed_before_the_fva_column_existed_still_reads(desk_xva, tmp_pat
 
     old = xva_rows()
     for reference, row in old.items():
-        assert row['status'] == 'done', 'an old-shape row was read as a failure'
-        assert row['cva'] == pytest.approx(standing[reference]['cva'], rel=1e-12)
-        assert row['fva'] is None, 'a column that was never run reported a number'
+        assert {key: row[key] for key in ('status', 'error', 'cva', 'fva', 'peaks')} == {
+            'status': 'failed', 'error': service.FOREIGN_ROW, 'cva': None, 'fva': None,
+            'peaks': None}, reference
 
     fresh = recalc(['NS_A'])['queued']
     rows = xva_rows()
     assert rows['NS_A']['result_id'] == fresh[0]['result_id'], 'the old row was left standing'
     assert rows['NS_A']['fva'] == pytest.approx(standing['NS_A']['fva'], rel=1e-12)
     assert rows['NS_A']['cva'] == pytest.approx(standing['NS_A']['cva'], rel=1e-12)
-    assert rows['NS_B'] == old['NS_B'], 'a partial recalc upgraded a row it was not asked for'
+    assert rows['NS_B'] == old['NS_B'], 'a partial recalc read a row it was not asked for'
 
 
 #: Seven months out: NS_A's year-long call never settles there, so a candidate dated on it adds a
@@ -10557,9 +10562,8 @@ def test_a_quote_is_firm_only_for_the_window_the_book_declares(quoting, tmp_path
     422 naming the age, the window and the remedy, writing NOTHING. With the block taken off, THE
     SAME pending quote books - absence of the policy is the off switch.
 
-    The third mandate is the compatibility case: a pending file with no `quoted_at` cannot be shown
-    to be inside any window, and an unknown age is not an age inside it. So a real window treats it
-    as AGED and says which case it is, rather than booking a quote of unknown vintage.
+    A pending file lacking what the runner files on every quote - here its `quoted_at`, so no age
+    can be shown inside any window - is refused by name whatever the window, read or accepted.
 
     Killing mutation: the desk's firm window unread, which books a quote past the window it was firm
     for.
@@ -10568,7 +10572,7 @@ def test_a_quote_is_firm_only_for_the_window_the_book_declares(quoting, tmp_path
     pending = tmp_path / 'tmp' / (quote['quote_id'] + '.json')
     assert json.loads(pending.read_text())['quoted_at'], 'the quote was filed unstamped'
 
-    # authored here because there is no other way to reach a pending file with no `quoted_at`
+    # authored here because no verb files a pending trade with no `quoted_at`
     stale = dict(json.loads(pending.read_text()))
     stale.pop('quoted_at')
     stale['quote'] = dict(stale['quote'], quote_id='unstamped')
@@ -10585,12 +10589,11 @@ def test_a_quote_is_firm_only_for_the_window_the_book_declares(quoting, tmp_path
     assert quoting.read_bytes() == before, 'a refused approval wrote to the book'
     assert pending.is_file(), 'a refused approval consumed the pending trade'
 
-    # a real window, and a quote whose age cannot be established: aged, and the message says why
+    # a real window, and a file no runner of this version filed: refused by name, read or accepted
     declare_policy(quoting, firm_seconds=600)
-    unstamped = CLIENT.post('/book/quote', json={'quote_id': 'unstamped'})
-    assert unstamped.status_code == 422
-    assert 'quoted_at' in unstamped.json()['detail'], unstamped.json()['detail']
-    assert 'firm for 600s' in unstamped.json()['detail']
+    assert {(answer.status_code, answer.json()['detail']) for answer in (
+        CLIENT.post('/book/quote', json={'quote_id': 'unstamped'}),
+        CLIENT.get('/book/quote/unstamped'))} == {(422, service.FOREIGN_QUOTE.format('unstamped'))}
 
     # the same quote, the same book, no mandate: it books
     declare_policy(quoting)
@@ -10628,12 +10631,11 @@ def test_the_quotes_list_says_what_each_client_pays_and_what_carries_the_charge(
 def test_a_quote_read_says_where_each_quote_stands_by_the_window_the_acceptance_refuses_by(
         quoting, tmp_path):
     """Both quote reads answer where each quote stands at the read, measured to the read's own
-    `as_of` by the helper the acceptance refuses by. One quote given now, a copy given 700s before
-    it and one stating no time: under a 600s window the first is firm until its stamp plus 600s,
-    the copy lapsed 100s before the first was given - and its acceptance refused as the read said -
-    and the unstamped lapsed with no time to close at. A window that will not read answers the
-    acceptance's own refusal on every read and every open quote stands `refused`; no window, every
-    quote `quoted` with nothing to close.
+    `as_of` by the helper the acceptance refuses by. One quote given now and a copy given 700s
+    before it: under a 600s window the first is firm until its stamp plus 600s, the copy lapsed 100s
+    before the first was given - and its acceptance refused as the read said. A window that will
+    not read answers the acceptance's own refusal on every read and every open quote stands
+    `refused`; no window, every quote `quoted` with nothing to close.
 
     Killing mutations: the window's close measured from the read's stamp rather than the quote's,
     which moves every `firm_until`; and the policy's refusal left out of where a quote stands,
@@ -10645,9 +10647,8 @@ def test_a_quote_read_says_where_each_quote_stands_by_the_window_the_acceptance_
     stamp = lambda seconds: (at + datetime.timedelta(seconds=seconds)).isoformat(  # noqa: E731
         timespec='milliseconds')
     # authored here: no verb gives a quote at an instant of the caller's choosing
-    for name, quoted_at in (('aged', stamp(-700)), ('unstamped', None)):
-        (tmp_path / 'tmp' / (name + '.json')).write_text(
-            json.dumps(dict(filed, quoted_at=quoted_at)), newline='\n')
+    (tmp_path / 'tmp' / 'aged.json').write_text(json.dumps(dict(filed, quoted_at=stamp(-700))),
+                                                newline='\n')
 
     def stands():
         read = CLIENT.get('/book/quotes').json()
@@ -10658,7 +10659,7 @@ def test_a_quote_read_says_where_each_quote_stands_by_the_window_the_acceptance_
 
     declare_policy(quoting, firm_seconds=600)
     assert stands() == (None, {given['quote_id']: ('firm', stamp(600)),
-                               'aged': ('lapsed', stamp(-100)), 'unstamped': ('lapsed', None)})
+                               'aged': ('lapsed', stamp(-100))})
     one = CLIENT.get('/book/quote/aged').json()
     assert (one['stands'], one['firm_until'], one['firm_seconds']) == ('lapsed', stamp(-100), 600)
     refused = CLIENT.post('/book/quote', json={'quote_id': 'aged'})
@@ -10666,12 +10667,10 @@ def test_a_quote_read_says_where_each_quote_stands_by_the_window_the_acceptance_
 
     declare_policy(quoting, firm_seconds='ten minutes')
     said = CLIENT.post('/book/quote', json={'quote_id': given['quote_id']}).json()['detail']
-    assert stands() == (said, dict.fromkeys((given['quote_id'], 'aged', 'unstamped'),
-                                            ('refused', None)))
+    assert stands() == (said, dict.fromkeys((given['quote_id'], 'aged'), ('refused', None)))
 
     declare_policy(quoting)
-    assert stands() == (None, dict.fromkeys((given['quote_id'], 'aged', 'unstamped'),
-                                            ('quoted', None)))
+    assert stands() == (None, dict.fromkeys((given['quote_id'], 'aged'), ('quoted', None)))
 
 
 def test_a_curve_authored_before_it_carried_its_definition_reads_back_with_a_note(tmp_path):

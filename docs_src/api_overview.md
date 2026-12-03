@@ -398,8 +398,11 @@ the base date, the profile's first row, where the set's value is net of the coll
 row `missing`, the price factor its run wanted with what supplies it, as `/book/dependencies`
 answers one. A run that reports an exposure, a CVA or an FVA that is not a number is a failed run,
 as one that skipped a deal is: its row lands `failed` naming what it reported as no number, a
-credit charge fails saying the same, and the view answers. **Held by**
+credit charge fails saying the same, and the view answers. A row lacking a column every run files
+is no row this version filed: it reads `failed`, saying so and to recalc the set, and none of its
+numbers is read (`service.projection_entry`). **Held by**
 `tests/test_service.py::test_a_run_that_reports_no_number_lands_failed_saying_which_and_the_view_answers`,
+`::test_a_row_lacking_a_column_every_run_files_is_not_read_until_its_set_is_recalced`,
 `::test_a_set_holds_what_its_terms_state_as_they_state_it`,
 `::test_a_set_s_exposure_after_collateral_is_its_run_s_expected_exposure_on_its_first_day`,
 `::test_a_set_s_exposure_is_its_cva_run_s_unweighted_by_survival_and_its_fva_its_funding_run_s`,

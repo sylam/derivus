@@ -5096,6 +5096,10 @@ XVA_COLUMNS = ('cva', 'fva', 'peaks', 'after_collateral', 'currency', 'as_of', '
 NOT_A_NUMBER = ("the run reported its {} as no number, so it is a failed run and files none: a "
                 "value the set's trades or the market they read state is not a number")
 
+#: What a row says where it lacks a column every run files (`XvaJob.row`), its numbers unread.
+FOREIGN_ROW = ('this row is not one this version of the service filed, so its numbers are not '
+               'read: recalc the set')
+
 
 def xva_path():
     return os.path.join(dv_home(), XVA_FILE)
@@ -5262,19 +5266,14 @@ class XvaJob:
         return self.row(status='failed', error=error, missing=factor)
 
     @staticmethod
-    def adjustments(results, stored=False):
-        """The columns one run's results carry - `{'cva': ..., 'fva': ...}`.
-
-        Takes the run's `Results` or a stored result's `tables`, the same mapping either side of
-        the JSON. `stored` is where the leniency belongs: a result filed before this column existed
-        carries no `fva` and is written UP rather than re-run, so a missing number there reads None.
-
-        A FRESH run is strict. Its funding run was asked for the FVA, so a missing `fva`
-        table is a defect of this run rather than age, and filing a null a desk would read as 'no
-        funding cost' must not happen quietly - it raises, and `run_job` files the row as failed.
-        So does an adjustment that is not a number (`NOT_A_NUMBER`).
+    def adjustments(results):
+        """The columns one run's results carry - `{'cva': ..., 'fva': ...}` - off the run's
+        `Results` or a stored result's `tables`, the same mapping either side of the JSON. A missing
+        `fva` is a defect of the run, never a null a desk would read as no funding cost: it raises,
+        as does an adjustment that is not a number (`NOT_A_NUMBER`), and `run_job` files the row as
+        failed.
         """
-        fva = results.get('fva') if stored else results['fva']
+        fva = results['fva']
         numbers = {'cva': float(results['cva']), 'fva': None if fva is None else float(fva)}
         unread = [name.upper() for name, number in numbers.items()
                   if number is not None and not math.isfinite(number)]
@@ -5287,7 +5286,7 @@ class XvaJob:
         written up from them rather than run again."""
         if result['status'] != 'done':
             return self.failed(result.get('error'), result.get('missing'))
-        return self.row(status='done', **self.adjustments(result['tables'], stored=True),
+        return self.row(status='done', **self.adjustments(result['tables']),
                         **exposure(result['tables']['exposure_profile']))
 
     def run_job(self):
@@ -5474,9 +5473,11 @@ class IncrementJob:
 def projection_entry(row, **book):
     """One row of the XVA view: what the BOOK says the set is now, over what the last RUN said about
     it, every key present on every row - a never-run set reads `status: 'never run'` with nulls
-    beside it - so a blotter renders one table. A row filed before a column existed reads that
-    column null, and the remedy is the recalc an old `as_of` takes."""
+    beside it - so a blotter renders one table. A row lacking a column every run files stands
+    failed, its numbers unread (`FOREIGN_ROW`)."""
     row = row or {}
+    if row and not set(XVA_COLUMNS + ('profile', 'missing')) <= set(row):
+        row = {'status': 'failed', 'error': FOREIGN_ROW}
     entry = dict({'reference': None, 'deal_path': None, 'counterparty': row.get('counterparty'),
                   'collateralized': row.get('collateralized'), 'note': None, 'held': None,
                   'lacks': None}, **book)
@@ -5749,13 +5750,13 @@ def draws_on(limit, entries):
     """`[(reference, peak, currency, column, stale)]` - what each netting set of `entries`, the XVA
     view's rows (`xva_view`), the book carries against one of `limit`'s clients draws on it: the
     peak of its row's `pfe_column` in the currency its run reported in, the peak None where the row
-    states either none - a set never run, a run that failed, a row filed before its currency was
-    kept - and whether the book has moved since that run (`moved_since`)."""
+    states none - a set never run, a run that failed - and whether the book has moved since that
+    run (`moved_since`)."""
     draws = []
     for entry in entries:
         if entry['deal_path'] is not None and entry['counterparty'] in limit['clients']:
             peaks = entry['peaks'] or {}
-            column = pfe_column(peaks) if entry['currency'] else None
+            column = pfe_column(peaks)
             draws.append((entry['reference'], None if column is None else peaks[column]['value'],
                           entry['currency'], column, entry['moved'] is not None))
     return draws
@@ -6079,12 +6080,11 @@ class XvaProfile(Answer):
 def book_xva_profile(reference: str):
     """`{reference, result_id, as_of, profile}` - the exposure profile the netting set's last run
     filed on its row, `{columns, index, data}`, every day `YYYY-MM-DD`, under the run it came from.
-    404 where the set has no run that completed, or its row was filed before rows kept a profile."""
-    row = read_projection()['sets'].get(reference) or {}
-    if not row.get('profile'):
+    404 where the XVA view reads no completed run of the set (`projection_entry`)."""
+    row = read_projection()['sets'].get(reference)
+    if projection_entry(row)['status'] != 'done':
         raise HTTPException(404, 'no exposure profile is filed for {!r}: it has no run that '
-                                 'completed, or its row was filed before rows kept one - recalc '
-                                 'the set'.format(reference))
+                                 'completed - recalc the set'.format(reference))
     return {'reference': reference, 'result_id': row['result_id'], 'as_of': row['as_of'],
             'profile': row['profile']}
 
@@ -8456,15 +8456,17 @@ def quote_dir():
 #: What a values vector's file is called under `quote_dir`, after the `values_hash` it is kept by.
 VALUES_SUFFIX = '.values'
 
+#: What a pending file lacking what the runner files on every quote is refused with: its stamp,
+#: its terms pin and premium, and its values vector kept apart (`StructureJob.run_job`).
+FOREIGN_QUOTE = ('quote {} is not a quote this version of the service filed, so it can be neither '
+                 'shown nor accepted: quote again')
+
 
 def pinned_values(pending):
     """The values vector a pending quote pinned, as the canonical bytes its `values_hash` names:
-    the file kept under that hash beside the pending files, or the vector on the pending file
-    itself, where one was filed before vectors were kept apart."""
-    pinned = pending['pinned']
-    if 'values' in pinned:
-        return spine.canonical(pinned['values'])
-    with open(os.path.join(quote_dir(), pinned['values_hash'] + VALUES_SUFFIX), 'rb') as handle:
+    the file kept under that hash beside the pending files."""
+    with open(os.path.join(quote_dir(), pending['pinned']['values_hash'] + VALUES_SUFFIX),
+              'rb') as handle:
         return handle.read()
 
 
@@ -8496,14 +8498,20 @@ def unknown_quote(quote_id):
 def book_quote_pending(quote_id):
     """The pending trade exactly as the runner filed it (`PendingQuote` less where it stands), a
     quote given and a quote booked alike, the values vector its pins name kept apart under its hash
-    (`pinned_values`). A file that will not read is refused by name."""
+    (`pinned_values`). A file that will not read is refused by name, and so is one lacking what
+    the runner files on every quote (`FOREIGN_QUOTE`)."""
     with open(pending_quote(quote_id), encoding='utf-8') as handle:
         try:
-            return json.load(handle)
+            pending = json.load(handle)
         except ValueError as error:
             raise HTTPException(422, 'quote {} cannot be read - the file it was filed in is not '
                                      'whole ({}) - so it can be neither shown nor accepted: '
                                      'quote again'.format(quote_id, error))
+    quoted, pinned = pending.get('quote') or {}, pending.get('pinned') or {}
+    if not (pending.get('quoted_at') and 'terms' in pending and 'premium' in quoted) \
+            or 'values' in pinned:
+        raise HTTPException(422, FOREIGN_QUOTE.format(quote_id))
+    return pending
 
 
 def quotes_shown(actor):
@@ -8669,7 +8677,7 @@ def book_quotes(actor: str = None):
     live.quotes = {path: quote_row(path, live.quotes.get(path)) for path in paths}
     rows = [row if 'unreadable' in row else dict(row, **quote_stands(row, read))
             for _, row in live.quotes.values() if shown(row)]
-    # newest first by the instant given, an unstamped one last: a stamp carries its own offset
+    # newest first by the instant given, a file not read last: a stamp carries its own offset
     aged = [(quote_age(row.get('quoted_at'), read['as_of']), row) for row in rows]
     return dict(read, quotes=[row for _, row in sorted(aged, key=lambda pair: (pair[0] is None,
                                                                                pair[0] or 0.0))])
@@ -8715,7 +8723,7 @@ def book_quote_sheet(quote_id: str, actor: str = None):
 
 def quote_age(stamp, until):
     """How many seconds passed between `stamp` and `until`, or None where there is nothing readable
-    to measure: a pending file from before quotes were stamped, or a stamp that will not parse.
+    to measure: a quote row with no stamp, its file not read, or a stamp that will not parse.
     None is not zero: an age nobody can establish is not an age inside a window. A stamp carrying
     no zone reads as UTC."""
     if not stamp:

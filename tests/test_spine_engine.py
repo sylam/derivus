@@ -2204,16 +2204,17 @@ def typed(home, *event_types):
             if event_type in event_types]
 
 
-def test_a_pending_quote_keeps_its_vector_apart_and_one_filed_with_it_still_books(
+def test_a_pending_quote_keeps_its_vector_apart_and_one_filed_with_it_is_refused(
         recorded, quoting):
     """A pending quote's file holds the two hashes it pinned and not the values vector, which is
     kept once under its hash beside the pending files, so two quotes struck on one market share one
     vector file and the list of quotes reads no vector. A pending file written with the vector on
-    it - the first quote restated that way, its vector file gone with the second's - is accepted
-    all the same, and the record files that vector under the hash the quote pinned.
+    it - the first quote restated that way, its vector file gone with the second's - is no file
+    the runner writes, and its acceptance is refused by name with nothing filed or written.
 
     Killing mutations: the vector written on the pending file again, where the file carries
-    `values`; a pending file's own vector never read, where the acceptance finds no vector file.
+    `values`; a pending file carrying its vector read for the rest, where the acceptance finds no
+    vector file and fails with no sentence.
     """
     quotes = [quote_of('ZeroCostCollar', dict(COLLAR, notional=AMOUNT * size),
                        netting_set=CLIENT_SET) for size in (1, 2)]
@@ -2228,11 +2229,11 @@ def test_a_pending_quote_keeps_its_vector_apart_and_one_filed_with_it_still_book
     first['pinned']['values'] = json.loads(vector)
     (quoting.parent / 'tmp' / (quotes[0]['quote_id'] + '.json')).write_text(json.dumps(first))
     kept.unlink()
-    booked = accept(quotes[0]).json()
-    assert booked['written'] is True, booked
-    _, _, body = facts(recorded, 'quote_filed')[0]
-    assert body['values_hash'] == first['pinned']['values_hash']
-    assert blob(recorded, body['values_hash']) == vector
+    before, at = quoting.read_bytes(), head(recorded)
+    refused = accept(quotes[0])
+    assert (refused.status_code, refused.json()['detail']) == (
+        422, service.FOREIGN_QUOTE.format(quotes[0]['quote_id'])), refused.text
+    assert (quoting.read_bytes(), head(recorded)) == (before, at), 'a refused quote wrote'
 
 
 def test_the_acceptance_files_the_quote_then_the_fill_and_a_retry_coalesces(recorded, quoting):
@@ -3420,8 +3421,8 @@ def test_an_accepted_quote_books_what_the_client_pays_whatever_it_solved(recorde
     20,000 rand - the premium's own currency, crossed at the book's 18.5 - and the diary announces
     20,000 rand received, due on the day a strangle accepted beside it settles its premium. The
     strangle, solving nothing, is filled at minus its `net` in dollars and announces that `net`,
-    each to the bit; a zero-cost collar is filled at 0.0 and announces nothing. A quote filed
-    before quotes stated what the client pays is refused by name, nothing written.
+    each to the bit; a zero-cost collar is filled at 0.0 and announces nothing. A pending file
+    stating no premium, which no runner of this version files, is refused by name, nothing written.
 
     Killing mutations: the price read off `charged_on` again, which fills the range accrual at
     nothing and announces no premium; the premium's currency left off the fill, which books
@@ -3434,8 +3435,8 @@ def test_an_accepted_quote_books_what_the_client_pays_whatever_it_solved(recorde
     path.write_text(json.dumps(filed))
     before, at = quoting.read_bytes(), head(recorded)
     refused = accept(old)
-    assert refused.status_code == 422 and 'struck before a quote stated what the client pays' in \
-        refused.json()['detail'], refused.text
+    assert (refused.status_code, refused.json()['detail']) == (
+        422, service.FOREIGN_QUOTE.format(old['quote_id'])), refused.text
     assert (quoting.read_bytes(), head(recorded)) == (before, at), 'a refused quote wrote'
 
     def accepted(structure, params):
@@ -7588,9 +7589,9 @@ def test_a_set_whose_peak_is_not_a_number_is_unrun_against_the_limit_a_charge_re
     entity_declared('CPTY_B')
     child = usd(40_000.0)
     assert policy_posted('limits', {'CPTY_B': child}).status_code == 200
-    (tmp_path / service.XVA_FILE).write_text(json.dumps({'sets': {'NS_C': {
-        'status': 'done', 'currency': 'USD',
-        'peaks': {'PFE_95': {'value': float('nan'), 'day': '2024-12-27'}}}}}))
+    (tmp_path / service.XVA_FILE).write_text(json.dumps({'sets': {'NS_C': dict(
+        dict.fromkeys(service.XVA_COLUMNS + ('profile', 'missing')), status='done',
+        currency='USD', peaks={'PFE_95': {'value': float('nan'), 'day': '2024-12-27'}})}}))
     answer = answered(deal=SHORT_CALL, parent_reference='NS_B')
     w, wo = (answer['peaks']['PFE_95'][side]['value'] for side in ('with', 'without'))
 

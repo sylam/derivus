@@ -1615,7 +1615,8 @@ def xva_view(reference: str | None = None) -> dict:
     null where the row's run priced the book as it stands, and otherwise the sentence saying the
     day it ran on beside the book's or that the book has moved since: read it out with the
     numbers, which are then not the book's as it stands. `currency`
-    is the one the row's run reported in, null on a row filed before it was kept. `peaks` are the
+    is the one the row's run reported in; a row lacking a column every run files reads `failed`,
+    saying to recalc the set, none of its numbers read. `peaks` are the
     run's largest `EE` and `PFE_<percentile>`, each `{value, day}`; a set's whole exposure profile
     is not in this list. Name one set as `reference` and the answer is that set's row alone with
     its `profile`, `{columns, index, data}` by day, a set whose last run filed none refusing by
