@@ -191,19 +191,26 @@ def stamp(document, *sections):
 
 
 def market_stamp(document):
-    """The `stamp` of what the market `document` prices on is read from: its `Calc` less its
-    deals."""
+    """The `stamp` of `document`'s `Calc` less its deals: its market and the calculation reading
+    it."""
     return stamp(document, *(key for key in document['Calc'] if key != 'Deals'))
+
+
+def market_key(document):
+    """The `stamp` of what the market `document` prices on is read from: its merged market data,
+    the file it names and the block over it, and nothing of the calculation, which a load reads
+    beside the market (`Context.load_json`)."""
+    return stamp(document, 'MergeMarketData')
 
 
 def market_of(document, context=None, stamp=None):
     """`structures.market_of` the document, each file it names taken from the live book's parses
     where a book is served, loaded on `context` where one is handed (`spine.reading`). Cached
-    pickled on `Book.markets` under `stamp` (or `market_stamp(document)` when no custom `context`
+    pickled on `Book.markets` under `stamp` (or `market_key(document)` when no custom `context`
     is handed) and unpickled into a copy of the reader's own."""
     if BOOK is None or (context is not None and stamp is None):
         return structures.market_of(document, BOOK and BOOK.parses, context)
-    stamp = stamp or market_stamp(document)
+    stamp = stamp or market_key(document)
     kept = BOOK.markets.get(stamp)
     if kept is None:
         kept = BOOK.markets.put(stamp, pickle.dumps(
@@ -613,9 +620,9 @@ class Book:
         # each file the book names parsed once per content, for every context a request builds
         # over it (`load`): the newest of the market data and the calendar and the ones before
         self.parses = utils.LRUCache(4)
-        # the market a document prices on by its `market_stamp`, pickled as the parses are, what
-        # netting sets' terms read in it (`terms_read`) by the same stamp and the terms, and who
-        # supplies the factors failed runs wanted (`suppliers`) by the stamp and the vocabulary's
+        # the market a document prices on by `market_key`, pickled as the parses are, what netting
+        # sets' terms read in it (`terms_read`) by its `market_stamp` and the terms, and who
+        # supplies the factors failed runs wanted (`suppliers`) by that stamp and the vocabulary's
         self.markets, self.sets, self.supplies = (utils.LRUCache(4) for _ in range(3))
         # what each read was last answered, `{read: (poll_key, answer)}`
         self.polls = {}
@@ -7052,11 +7059,11 @@ def book_market_view(stamp: str = None):
     it names with its explicit block merged over them (`market_of`), `Correlations` aside - what
     every reader here answers a market question off, where `GET /book` serves the document - and
     under `credit` each credit curve as its quotes block states it (`held_credit`). `stamp` is the
-    `market_stamp` of what it is read from; a client naming the current one is answered no market
-    and no credit, and none is built."""
+    document's `market_stamp`; a client naming the current one is answered no market and no
+    credit, and none is built."""
     document, etag = live_book().read()
     current = market_stamp(document)
-    market = None if stamp == current else market_of(document, stamp=current)
+    market = None if stamp == current else market_of(document)
     return JSONResponse({'etag': etag, 'stamp': current, 'market': market,
                          'credit': None if market is None else held_credit(market)})
 

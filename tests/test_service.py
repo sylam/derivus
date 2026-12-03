@@ -10303,16 +10303,18 @@ def test_a_desk_that_records_refuses_to_open_a_document(recorded, book, tmp_path
 
 
 def test_the_market_read_is_kept_by_what_it_is_read_from(file_book):
-    """The market a book prices on is built once per what it is read from - the document's `Calc`
-    less its deals, which names the file it reads, and the day - and kept on the book: three rounds
+    """The market a book prices on is built once per what it is read from - the market data the
+    document merges, the file it names and the block over it - and kept on the book: three rounds
     of the status and the market leave ONE market in `Book.markets`, and a client naming the stamp
-    it holds is answered no market under the same stamp and etag. A deal amended moves the book's
-    etag and not the stamp; the spot patched to 19.0 in the book's block moves it and the market
-    reads 19.0.
+    it holds is answered no market under the same stamp and etag. The book's calculation restated
+    as a credit run in rand on another day reads that market off the same entry, a client's stamp
+    moving with the calculation it covers. A deal amended moves the book's etag and not the stamp;
+    the spot patched to 19.0 in the book's block moves it and the market reads 19.0.
 
     KILLING MUTATIONS: the market built on every read, which keeps none in `Book.markets`; `stamp`
-    not read, which answers the market whole; the stamp over the deals too, which the amendment
-    moves; the stamp without the block, which answers the market before the patch.
+    not read, which answers the market whole; the market kept by the calculation too, which keeps
+    the credit run's read of it beside the valuation's; the stamp over the deals too, which the
+    amendment moves; the stamp without the block, which answers the market before the patch.
     """
     for _ in range(3):
         assert CLIENT.get('/book/status').status_code == 200
@@ -10321,6 +10323,19 @@ def test_the_market_read_is_kept_by_what_it_is_read_from(file_book):
     stamp = answer['stamp']
     held = CLIENT.get('/book/market', params={'stamp': stamp}).json()
     assert held == {'etag': answer['etag'], 'stamp': stamp, 'market': None, 'credit': None}
+
+    book = file_book[0]
+    restated = json.loads(book.read_text())
+    calculation = restated['Calc']['Calculation']
+    restated['Calc']['Calculation'] = dict(calculation, Object='CreditMonteCarlo', Currency='ZAR',
+                                           Base_Date={'.Timestamp': '2024-07-01'})
+    book.write_text(json.dumps(restated, indent=2), newline='\n')
+    credit = CLIENT.get('/book/market').json()
+    assert credit['stamp'] != stamp and credit['market'] == answer['market']
+    assert len(service.BOOK.markets.entries) == 1, 'a credit run read the market anew'
+    restated['Calc']['Calculation'] = calculation
+    book.write_text(json.dumps(restated, indent=2), newline='\n')
+    assert CLIENT.get('/book/market', params={'stamp': stamp}).json()['market'] is None
 
     amended = CLIENT.post('/book/deals', json={'action': 'amend', 'deal_path': '0',
                                                'fields': {'Amount': 2e6}}).json()
