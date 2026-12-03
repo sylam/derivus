@@ -1297,7 +1297,8 @@ def newly_said(verdict, references, baseline):
 
 def deal_verdict(document, references, deal_path, baseline):
     """The validate-before-write verdict on a document a change has already landed on:
-    `(write, outcome)` for `Book.mutate`, written iff nothing NEWLY SAID stands against it.
+    `(write, outcome, context)`, written iff nothing NEWLY SAID stands against it, `context` the
+    document loaded as it was validated, whose hashes a ticket is taken over.
 
     Newly said is one rule over the whole verdict against `baseline` - `newly_said` - plus every
     factor the book did not already lack. So a book failing elsewhere cannot block a correct
@@ -1306,13 +1307,14 @@ def deal_verdict(document, references, deal_path, baseline):
     Both mutating actions of `/book/deals` and every approved quote end here, which makes a
     refusal one wording rather than three.
     """
-    verdict = load(document).validate()
+    context = load(document)
+    verdict = context.validate()
     refused = newly_said(verdict, references, baseline)
     refused += ['no market data for {}'.format(name)
                 for name in sorted(set(verdict['factors']) - set(baseline['factors']))]
     if refused:
-        return False, {'written': False, 'refused': refused, 'validate': verdict}
-    return True, {'written': True, 'deal_path': deal_path, 'validate': verdict}
+        return False, {'written': False, 'refused': refused, 'validate': verdict}, context
+    return True, {'written': True, 'deal_path': deal_path, 'validate': verdict}, context
 
 
 def deal_edit(document, deal, parent_reference, baseline):
@@ -1332,15 +1334,16 @@ def deal_edit(document, deal, parent_reference, baseline):
 
 def quote_edit(document, pending, baseline):
     """`deal_edit` for a quote's trade as its acceptance books it: the mirror of the pending deal
-    under the quote's netting set, the spot model it pinned merged in the same write."""
+    under the quote's netting set, the spot model it pinned merged in the same write and the
+    document loaded again with it."""
     quoted = pending['quote']
-    written, outcome = deal_edit(document, structures.mirror(pending['deal']),
-                                 quoted.get('netting_set'), baseline)
+    written, outcome, context = deal_edit(document, structures.mirror(pending['deal']),
+                                          quoted.get('netting_set'), baseline)
     models = quoted.get('valuation_configuration')
     if written and models:
         structures.pin_models(document, pending['deal'], models)
-        outcome = dict(outcome, valuation_configuration=models)
-    return written, outcome
+        outcome, context = dict(outcome, valuation_configuration=models), load(document)
+    return written, outcome, context
 
 
 # ------------------------------------------------------------------------------------------------
@@ -1740,13 +1743,12 @@ def book_deals(request: dict):
                     or request['deal_path'])
             before = deepcopy(instrument_of(deal_at(document, held)))
             node['Instrument']['.Deal'].update(request['fields'])
-            written, outcome = deal_verdict(
+            written, outcome, context = deal_verdict(
                 document, [node['Instrument']['.Deal'].get('Reference')], request['deal_path'],
                 baseline)
             if not written or not spine.configured():
                 return written, dict(outcome, _validated=outcome['validate'])
             # a restrike is a trade: ticketed over the plan the book has WITH it, and routed
-            context = load(document)
             terms = ticket_terms(document, instrument_of(deal_at(document, held)),
                                  context.values_hash())
             restruck = spine_amendment(document, held, before, request.get('actor'),
@@ -1761,21 +1763,20 @@ def book_deals(request: dict):
             return True, dict(outcome, _validated=outcome['validate'], **restruck)
         if action == 'fill':
             expected_reference(document, request)
-            outcome = {'written': True, 'deal_path': request['deal_path']}
+            outcome, context = {'written': True, 'deal_path': request['deal_path']}, load(document)
         else:
             # taken before the agreement's set is spliced, so what the set wants is newly said
             baseline = live_book().baseline(document, etag)
             parent, agreement = request.get('parent_reference'), request.get('agreement')
             if agreement is not None and materialised(document, agreement):
                 parent = parent or agreement
-            written, outcome = deal_edit(document, request['deal'], parent, baseline)
+            written, outcome, context = deal_edit(document, request['deal'], parent, baseline)
             if not written:
                 return False, outcome
             outcome = dict(outcome, _validated=outcome['validate'])
             if not spine.configured():
                 return True, outcome
         # the ticket is over the plan the book has WITH this booking
-        context = load(document)
         filled = spine_fill(
             document, outcome['deal_path'], request.get('quantity'),
             request.get('execution_reference'), request.get('actor'), request.get('agreement'),
@@ -1886,7 +1887,7 @@ def book_price(request: dict):
             expected_reference(document, request)
         if candidate:
             materialised(document, parent)
-            written, outcome = quote_edit(document, pending, baseline) if pending else deal_edit(
+            written, outcome, _ = quote_edit(document, pending, baseline) if pending else deal_edit(
                 document, request['deal'], parent, baseline)
             if not written:
                 raise HTTPException(422, '; '.join(outcome['refused']))
@@ -8560,7 +8561,7 @@ def book_solve(request: dict):
     with refusals():
         baseline = live_book().baseline(document, etag)
         job_children(document)[:] = []
-        written, outcome = deal_edit(document, request['deal'], None, baseline)
+        written, outcome, _ = deal_edit(document, request['deal'], None, baseline)
     if not written:
         raise HTTPException(422, '; '.join(outcome['refused']))
     deal_path = outcome['deal_path']
@@ -9381,7 +9382,7 @@ def book_quote(request: dict):
         # a declared window not refused above holds the quote firm
         verdict = check_pins(pending, book, quote_id, firm is not None)
         # no _validated: the model pin edits the book after the verdict, so the verdict is not its
-        written, outcome = quote_edit(book, pending, baseline)
+        written, outcome, context = quote_edit(book, pending, baseline)
         if not written:
             return False, outcome
         price, currency = mirror_price(pending['quote'])
@@ -9391,7 +9392,6 @@ def book_quote(request: dict):
             pending_written(path, pending, booked={'lsn': (filled.get('recorded') or {}).get(
                 'lsn'), 'deal_path': outcome['deal_path']})
             return True, dict(outcome, **filled)
-        context = load(book)
         plan = context.plan_hash()
         # ONE ACT: the acceptance is a fact whatever the tier then says, so the quote is filed
         # first and stands where the fill does not follow
