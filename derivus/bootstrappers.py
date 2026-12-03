@@ -36,11 +36,19 @@ import scipy.stats
 
 
 #: The columns every option quote carries, whatever the family.
-OPTION_QUOTE = [F('Expiry_Date', 'Date'), F('Strike', 'Float', description='0 reads the forward'),
-                F('Option_Type', 'Text', values=['Call', 'Put']), F('Units', 'Float'),
-                F('Weight', 'Float', description='Relative weight in the objective'),
-                F('Quoted_Market_Value', 'Float',
-                  description='The quote, read per Quote_Type; 0 reads the vol surface')]
+OPTION_QUOTE = [
+    F('Expiry_Date', 'Date',
+      description='The day the option expires, its time to expiry the year fraction to it from the '
+                  "base date in the `Discount_Rate` curve's day count"),
+    F('Strike', 'Float', description='0 reads the forward'),
+    F('Option_Type', 'Text', values=['Call', 'Put'],
+      description='Whether the option is a Call or a Put, the side its premium is priced on'),
+    F('Units', 'Float',
+      description='The units the option is on, its premium the per-unit price times this, so a row '
+                  'with more units weighs more in the fit'),
+    F('Weight', 'Float', description='Relative weight in the objective'),
+    F('Quoted_Market_Value', 'Float',
+      description='The quote, read per Quote_Type; 0 reads the vol surface')]
 
 #: The EVIDENCE beside a mid: the two-way the print was dealt on and its clock. A row carrying these
 #: declares all four `schema.MARKET_QUOTE_VALUES`, which is what puts that table on the value plane
@@ -4439,17 +4447,32 @@ class HullWhite2FactorModelParameters(RiskNeutralInterestRateModel):
         F('Instrument_Definitions', 'Table', default='null', parts=[
             F('Start', 'Period', description='Forward start, from the base date'),
             F('Tenor', 'Period', description='Swap tenor, from the start'),
-            F('Floating_Frequency', 'Period'), F('Fixed_Frequency', 'Period'),
+            F('Floating_Frequency', 'Period',
+              description="How often the benchmark swap's floating leg resets and pays, its dates "
+                          "counted back from the swap's end to its start"),
+            F('Fixed_Frequency', 'Period',
+              description="How often the benchmark swap's fixed leg pays, each date one the "
+                          'floating leg pays on; where it equals `Floating_Frequency` the fixed '
+                          "leg takes the floating leg's dates and accruals"),
             F('Floating_Day_Count', 'Text',
-              values=['ACT_365', 'ACT_360', 'ACT_365_ISDA', '_30_360', '_30E_360', 'ACT_ACT_ICMA']),
+              values=['ACT_365', 'ACT_360', 'ACT_365_ISDA', '_30_360', '_30E_360', 'ACT_ACT_ICMA'],
+              description="The day count the benchmark swap's floating leg accrues in, which sets "
+                          'its par strike, and the annuity too where both legs pay at the same '
+                          'frequency'),
             F('Fixed_Day_Count', 'Text',
-              values=['ACT_365', 'ACT_360', 'ACT_365_ISDA', '_30_360', '_30E_360', 'ACT_ACT_ICMA']),
+              values=['ACT_365', 'ACT_360', 'ACT_365_ISDA', '_30_360', '_30E_360', 'ACT_ACT_ICMA'],
+              description="The day count the benchmark swap's fixed leg accrues in, setting its "
+                          'annuity and par strike, read only where `Fixed_Frequency` differs from '
+                          '`Floating_Frequency`'),
             F('Market_Volatility', 'Percent',
               description='The quoted ATM vol, in the convention the surface declares: a lognormal '
                           'Black vol, or an absolute normal one where Distribution_Type is Normal'),
             F('Weight', 'Float', description='Relative weight in the objective')],
           description='The forward starting swaps the swaptions are struck on'),
-        F('Sigma_Knots', 'Table', default='null', parts=[F('Tenor', 'Period')],
+        F('Sigma_Knots', 'Table', default='null', parts=[
+            F('Tenor', 'Period',
+              description='A knot of both sigma term structures, whole months from the base date, '
+                          'each sigma linear between knots and flat outside them')],
           description='The knots of both sigma term structures, as periods from the base date; absent, '
                       'the ten at 0, 1M, 3M, 6M, 1Y, 2Y, 4Y, 6Y, 8Y and 10Y'),
         F('Objective', 'Text', default='Analytic', values=['Monte_Carlo', 'Analytic'],

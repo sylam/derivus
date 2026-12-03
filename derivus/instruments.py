@@ -80,7 +80,14 @@ EQUITY_OPTION = Exposure('Units', underlying='Equity', long=('Buy_Sell', 'Buy'),
 #: The print an option's expiry fixed at, `[[Expiry_Date, print]]` - stated where the expiry is
 #: behind the base date, since a payoff settling after it is on that print and not on today's spot.
 EXPIRY_PRINT = F('Price_Fixing', 'DateValueList', default='null',
-                 parts=[F('Date', 'Date'), F('Value', 'Float')],
+                 parts=[
+                     F('Date', 'Date',
+                       description='The expiry day the print was taken on; only the row dated on '
+                                   '`Expiry_Date` is read'),
+                     F('Value', 'Float',
+                       description="The underlying's print that day on the strike's scale: a share "
+                                   'or commodity reference price, or an FX rate in `Currency` per '
+                                   'unit of `Underlying_Currency`')],
                  description='The level the underlying fixed at on the expiry, one row of expiry '
                              'date and print, required once the expiry is behind the base date')
 
@@ -169,7 +176,10 @@ EQUITY_TOUCH = own('EquityOneTouchOption', [
       description='Standard pays `Cash_Payoff` in the payoff currency with no adjustment; Quanto '
                   'adds the quanto drift to the touch odds; Compo watches the share times the '
                   'exchange rate'),
-    F('Barrier_Dates', 'Table', default='null', parts=[F('Date', 'Date')],
+    F('Barrier_Dates', 'Table', default='null', parts=[
+        F('Date', 'Date',
+          description="A day in the set whose mean gap sizes the barrier's discrete-monitoring "
+                      'shift; the barrier itself is watched continuously, not on these days')],
       description='Dates whose mean gap sizes the discrete-monitoring correction to the barrier; '
                   'the barrier itself is watched continuously, not on these dates'),
     F('Barrier_Price', 'Float', shown=0.0,
@@ -189,7 +199,10 @@ COMMODITY_TOUCH = own('CommodityOneTouchOption', [
     F('Payoff_Type', 'Text', default='Standard', values=['Standard', 'Quanto', 'Compo'],
       description='Standard, the default, pays in `Currency` at one with no adjustment; Quanto '
                   'adds the quanto drift; Compo prices the reference times the exchange rate'),
-    F('Barrier_Dates', 'Table', default='null', parts=[F('Date', 'Date')],
+    F('Barrier_Dates', 'Table', default='null', parts=[
+        F('Date', 'Date',
+          description="A day in the set whose mean gap sizes the barrier's discrete-monitoring "
+                      'shift; the barrier itself is watched continuously, not on these days')],
       description='Dates whose mean gap sizes the discrete-monitoring correction to the barrier; '
                   'the barrier itself is watched continuously, not on these dates'),
     F('Barrier_Price', 'Float', shown=0.0,
@@ -224,7 +237,13 @@ FX_TOUCH = own('FXOneTouchOption', [
 ])
 
 QEDI_CUSTOMAUTOCALLSWAP = Group('QEDI_CustomAutoCallSwap.Fields', 'Autocall terms', [
-    F('Price_Fixing', 'DateValueList', shown='null', parts=[F('Date', 'Date'), F('Value', 'Float')],
+    F('Price_Fixing', 'DateValueList', shown='null', parts=[
+        F('Date', 'Date',
+          description="A day the share's close is observed, counted in the window of the first "
+                      'coupon on or after it unless `Coupon_Observations` pairs them'),
+        F('Value', 'Float',
+          description="The share's close that day on `Strike_Price`'s scale, read only once the "
+                      'day is before the base date')],
       description="The share's fixing dates the coupons and the put observe, each with the close "
                   'it printed, blank until it is known'),
     F('Barrier', 'Float', default=0.0,
@@ -237,19 +256,39 @@ QEDI_CUSTOMAUTOCALLSWAP = Group('QEDI_CustomAutoCallSwap.Fields', 'Autocall term
     F('Units', 'Float', shown=0.0, sized=True,
       description="The notional the coupons and put are paid on, in the share's currency, paid at "
                   '`FixFXRate` under a Quanto; `Buy_Sell` sets its sign'),
-    F('Barrier_Dates', 'Table', default='null', parts=[F('Date', 'Date')],
+    F('Barrier_Dates', 'Table', default='null', parts=[
+        F('Date', 'Date',
+          description='A day the put barrier is observed: a coupon date, or a `Price_Fixing` date '
+                      'standing for the coupon whose window holds it')],
       description="The put barrier's observation dates, each a coupon date or a price fixing in a "
                   "coupon's window, the put paying on that coupon's date"),
     F('Autocall_Coupons', 'DateValueList', shown='null', parts=[
-        F('Date', 'Date', settles=Cash('Payoff_Currency')), F('Value', 'Float')],
+        F('Date', 'Date', settles=Cash('Payoff_Currency'),
+          description="The day this coupon's call is decided, closing its window of fixings, and "
+                      'the coupon paid in `Payoff_Currency` where the call is met'),
+        F('Value', 'Float',
+          description="The coupon as a fraction of `Units`, paid where its window's average "
+                      'reaches the threshold; a row of zero or less still to come is refused')],
       description='Each coupon date and the coupon paid then as a fraction of `Units`, paid and '
                   "ending the deal where its window's average reaches the threshold"),
     F('Coupon_Observations', 'Table', default='null',
-      parts=[F('Coupon', 'Date'), F('Observation', 'Date')],
+      parts=[
+          F('Coupon', 'Date',
+            description="A coupon's date from `Autocall_Coupons`, each coupon needing a row once "
+                        'the table is stated'),
+          F('Observation', 'Date',
+            description='The `Price_Fixing` day this coupon is decided on alone, on or before the '
+                        'coupon and after the coupon before it')],
       description='Which price fixing each coupon is observed on, one row per coupon; absent, a '
                   'coupon observes every fixing after its predecessor up to and including its own '
                   'date'),
-    F('Autocall_Thresholds', 'DateValueList', shown='null', parts=[F('Date', 'Date'), F('Value', 'Float')],
+    F('Autocall_Thresholds', 'DateValueList', shown='null', parts=[
+        F('Date', 'Date',
+          description='The observation or coupon day the row is dated on, not read: the threshold '
+                      'pairs with the coupon in its own row position'),
+        F('Value', 'Float',
+          description='The call level as a fraction of `Strike_Price`: the coupon pays and the '
+                      "deal ends where the window's average is at or above it, 0 read as 1")],
       description='The call level of each coupon as a fraction of `Strike_Price`, paired with the '
                   'coupon in the same row position whatever date it carries'),
     F('Payoff_Type', 'Text', default='Standard', values=['Standard', 'Quanto', 'Compo'],
@@ -270,7 +309,7 @@ QEDI_CUSTOMAUTOCALLSWAP_V2 = Group('QEDI_CustomAutoCallSwap_V2.Fields', 'Autocal
       description="The put's barrier as a share price, 0 for no put") if f.name == 'Barrier' else f
     for f in QEDI_CUSTOMAUTOCALLSWAP.fields])
 
-QEDI_CUSTOMSWAP =Group('QEDI_CustomSwap.Fields', 'Swap leg', [
+QEDI_CUSTOMSWAP = Group('QEDI_CustomSwap.Fields', 'Swap leg', [
     F('Forecast_Rate', 'Text', factors=['InterestRate'],
       description='The interest-rate curve the floating index is forecast on'),
     F('Floating_Margin', 'Basis', default=0.0,
@@ -279,7 +318,13 @@ QEDI_CUSTOMSWAP =Group('QEDI_CustomSwap.Fields', 'Swap leg', [
       description='The length of the first floating period, which starts this long before the '
                   'first `Autocall_Floating` date'),
     F('Autocall_Floating', 'DateValueList', default='null',
-      parts=[F('Date', 'Date'), F('Value', 'Float')],
+      parts=[
+          F('Date', 'Date',
+            description='A payment day of the floating leg, ending the period from the row before '
+                        'it, the first period opening `Reset_Frequency` earlier'),
+          F('Value', 'Float',
+            description="The period's amount per unit of `Units`, rate plus margin times its year "
+                        'fraction, read only where the period started before the base date')],
       description="The swap leg's payment dates, a period's amount read only once it has started - "
                   'a later period is forecast off Forecast_Rate plus Floating_Margin')
 ])
@@ -367,7 +412,13 @@ COUPON_SCHEDULE = Group('CouponSchedule', 'Coupon schedule', [
                   'blank, any short period falls first, or last where a first coupon date is '
                   'stated'),
     F('Amortisation', 'DateList', default='null',
-      parts=[F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')],
+      parts=[
+          F('Date', 'Date',
+            description='The day a step down in the principal takes effect, from the first period '
+                        'starting on or after it'),
+          F('Amount', 'Float', sized='magnitude',
+            description="The amount the principal's magnitude falls by, in `Currency`, whatever "
+                        "the principal's sign")],
       description='Dates and amounts the principal falls by, each from the first period starting '
                   "on or after its date, whatever the principal's sign")
 ])
@@ -380,7 +431,13 @@ CAP_FLOOR = Group('CapFloor', 'Cap/floor terms', [
     F('Forecast_Rate', 'Text', factors=['InterestRate'],
       description='The interest-rate curve the floating index is forecast on'),
     F('Known_Rates', 'DateList', default='null',
-      parts=[F('Date', 'Date'), F('Amount', 'Float')],
+      parts=[
+          F('Date', 'Date',
+            description='The day an index reset fixed, each reset on or before the base date '
+                        'reading the row nearest its fixing day'),
+          F('Amount', 'Float',
+            description='The rate the index fixed at, in percent, which the caplet or floorlet '
+                        'sets against its strike')],
       description='Rates already fixed, each a fixing date and the rate in percent, read for '
                   'resets on or before the base date'),
     F('Maturity_Date', 'Date', shown='',
@@ -1556,24 +1613,80 @@ class NettingCollateralSet(Deal):
                 description='Cash the collateral is held in, one row per currency with its weight, '
                             'its haircuts and the curves it earns and is funded at'),
               F('Bond_Collateral', 'Table', shown='null', parts=[
-                  *HAIRCUTS, F('Liquidation_Period', 'Integer'),
-                  F('Issuer', 'Text'), F('Currency', 'Text', factors=['FxRate']),
-                  F('Discount_Rate', 'Text', factors=['InterestRate']), F('Maturity', 'Period'),
-                  F('Principal', 'Float'), F('Coupon_Rate', 'Percent'), F('Coupon_Interval', 'Period'),
-                  F('Collateral_Rate', 'Text'), F('Funding_Rate', 'Text')],
+                  *HAIRCUTS,
+                  F('Liquidation_Period', 'Integer',
+                    description="Declared and not read, the set's own `Liquidation_Period` being "
+                                'the one a closeout reads'),
+                  F('Issuer', 'Text',
+                    description="The bond's issuer, accepted and not read: the bond is valued on "
+                                'its `Discount_Rate` curve alone, with no credit risk of its own'),
+                  F('Currency', 'Text', factors=['FxRate'],
+                    description='The currency the bond pays in, its value counting in the '
+                                "collateral at this currency's exchange rate"),
+                  F('Discount_Rate', 'Text', factors=['InterestRate'],
+                    description="The interest rate curve the bond's coupons and principal are "
+                                "discounted on, valuing it on each of the set's dates to its "
+                                'maturity'),
+                  F('Maturity', 'Period',
+                    description='How long after the base date the bond matures and repays its '
+                                '`Principal`, its coupon dates counted back from then'),
+                  F('Principal', 'Float',
+                    description="The bond's face amount in its `Currency`, repaid at maturity and "
+                                'the base its coupons accrue on, its value weighing the bond among '
+                                "the collateral's assets; positive"),
+                  F('Coupon_Rate', 'Percent',
+                    description="The bond's fixed coupon, a percentage a year of `Principal` "
+                                'accrued actual/365, its first period running from the base date'),
+                  F('Coupon_Interval', 'Period',
+                    description="The time between the bond's coupon dates, counted back from "
+                                'maturity to the base date; a zero period accrues one coupon from '
+                                'the base date to maturity'),
+                  F('Collateral_Rate', 'Text',
+                    description="Declared and not read: only a cash row's `Collateral_Rate` enters "
+                                'the collateral valuation adjustment'),
+                  F('Funding_Rate', 'Text',
+                    description="Declared and not read: only a cash row's `Funding_Rate` enters "
+                                'the collateral valuation adjustment')],
                 description='Fixed-coupon bonds the collateral is held in, each by currency, '
                             'principal, coupon rate and interval, maturity from the base date and '
                             'haircuts'),
               F('Equity_Collateral', 'Table', shown='null', parts=[
-                  F('Equity', 'Text', factors=['EquityPrice', 'DividendRate']), F('Units', 'Float'),
-                  *HAIRCUTS, F('Collateral_Rate', 'Text'),
-                  F('Funding_Rate', 'Text'), F('Liquidation_Period', 'Integer')],
+                  F('Equity', 'Text', factors=['EquityPrice', 'DividendRate'],
+                    description='The share held as collateral, each unit valued at its price, '
+                                'crossed at the exchange rate of the currency the share is priced '
+                                'in'),
+                  F('Units', 'Float',
+                    description='The number of shares of `Equity` the collateral holds beside its '
+                                'other assets, read as its weight among them since the balance '
+                                'sets the size; positive'),
+                  *HAIRCUTS,
+                  F('Collateral_Rate', 'Text',
+                    description="Declared and not read: only a cash row's `Collateral_Rate` enters "
+                                'the collateral valuation adjustment'),
+                  F('Funding_Rate', 'Text',
+                    description="Declared and not read: only a cash row's `Funding_Rate` enters "
+                                'the collateral valuation adjustment'),
+                  F('Liquidation_Period', 'Integer',
+                    description="Declared and not read, the set's own `Liquidation_Period` being "
+                                'the one a closeout reads')],
                 description='Shares the collateral is held in, each a share, the units of it in '
                             'the collateral, and its haircuts'),
               F('Commodity_Collateral', 'Table', shown='null', parts=[
-                  F('Commodity', 'Text'), F('Units', 'Float'), *HAIRCUTS,
-                  F('Collateral_Rate', 'Text'), F('Funding_Rate', 'Text'),
-                  F('Liquidation_Period', 'Integer')],
+                  F('Commodity', 'Text',
+                    description='The commodity the row would hold as collateral, which no '
+                                'calculation reads, commodity collateral not being built'),
+                  F('Units', 'Float',
+                    description='The units of `Commodity` the row would hold, which no calculation '
+                                'reads, commodity collateral not being built'),
+                  *HAIRCUTS,
+                  F('Collateral_Rate', 'Text',
+                    description='Declared and not read, commodity collateral not being built'),
+                  F('Funding_Rate', 'Text',
+                    description='Declared and not read, commodity collateral not being built'),
+                  F('Liquidation_Period', 'Integer',
+                    description='Declared and not read, commodity collateral not being built and '
+                                "the set's own `Liquidation_Period` being the one a closeout "
+                                'reads')],
                 description='Commodities the collateral would be held in; accepted and not built, '
                             'so no calculation reads these rows')],
           description='The assets collateral is held in, cash, bonds and shares, the balance being '
@@ -1594,27 +1707,52 @@ class NettingCollateralSet(Deal):
                 description='The counterparty the agreement is with, whose survival curve an FVA '
                             "run weights the set's value by"),
               F('Independent_Amount', 'CreditSupportList', default=ZERO_SUPPORT,
-                parts=[CREDIT_RATING, F('Independent Amount', 'Float')],
+                parts=[
+                    CREDIT_RATING,
+                    F('Independent Amount', 'Float',
+                      description="The independent amount the bank receives at this row's rating, "
+                                  'in `Agreement_Currency`, negative where the bank posts it; a '
+                                  'calculation reads the first row alone')],
                 description='Independent amount the bank receives, in the agreement currency'),
               F('Received_Threshold', 'CreditSupportList', default=ZERO_SUPPORT,
-                parts=[CREDIT_RATING, F('Threshold Amount', 'Float')],
+                parts=[
+                    CREDIT_RATING,
+                    F('Threshold Amount', 'Float',
+                      description="The level of the set's value above which the bank receives "
+                                  "collateral at this row's rating, in `Agreement_Currency`, zero "
+                                  'or positive; a calculation reads the first row alone')],
                 description="The level of the set's value to the bank above which the bank "
                             'receives collateral, the excess over it, in the agreement currency, '
                             'zero or positive - a level no value reaches, such as ten trillion, '
                             'writing an annex under which the bank never receives'),
               F('Posted_Threshold', 'CreditSupportList', default=ZERO_SUPPORT,
-                parts=[CREDIT_RATING, F('Threshold Amount', 'Float')],
+                parts=[
+                    CREDIT_RATING,
+                    F('Threshold Amount', 'Float',
+                      description="The level of the set's value below which the bank posts "
+                                  "collateral at this row's rating, in `Agreement_Currency`, zero "
+                                  'or negative; a calculation reads the first row alone')],
                 description="The level of the set's value to the bank below which the bank posts "
                             'collateral, the shortfall under it, in the agreement currency, zero '
                             'or negative - a level no value reaches, such as minus ten trillion, '
                             'writing a one-way annex under which the bank never posts'),
               F('Minimum_Received', 'CreditSupportList', default=ZERO_SUPPORT,
-                parts=[CREDIT_RATING, F('Minimum Amount', 'Float')],
+                parts=[
+                    CREDIT_RATING,
+                    F('Minimum Amount', 'Float',
+                      description='The smallest transfer the bank calls when it is owed collateral '
+                                  "at this row's rating, zero or positive, in "
+                                  '`Agreement_Currency`; a calculation reads the first row alone')],
                 description='The smallest transfer the bank calls when it is owed collateral, a '
                             'positive amount in the agreement currency, a smaller call moving '
                             'nothing'),
               F('Minimum_Posted', 'CreditSupportList', default=ZERO_SUPPORT,
-                parts=[CREDIT_RATING, F('Minimum Posted', 'Float')],
+                parts=[
+                    CREDIT_RATING,
+                    F('Minimum Posted', 'Float',
+                      description='The smallest transfer the bank posts when it owes collateral at '
+                                  "this row's rating, zero or positive, in `Agreement_Currency`; a "
+                                  'calculation reads the first row alone')],
                 description='The smallest transfer the bank posts when it owes collateral, a '
                             'positive amount in the agreement currency, a smaller call moving '
                             'nothing')],
@@ -3289,7 +3427,13 @@ class DepositDeal(Deal):
           description='Accepted for a deposit in another currency and not read; a deposit is '
                       'priced in its own currency'),
         F('Known_FX_Rates', 'DateList', default='null',
-          parts=[F('Date', 'Date'), F('Amount', 'Float')],
+          parts=[
+              F('Date', 'Date',
+                description='A day an FX reset fixed, accepted and not read: a deposit is priced '
+                            'in its own currency'),
+              F('Amount', 'Float',
+                description='The FX rate fixed that day, accepted and not read: a deposit is '
+                            'priced in its own currency')],
           description='Accepted for a deposit in another currency and not read; a deposit is '
                       'priced in its own currency'),
         F('Amount', 'Float', shown=0.0, sized=True,
@@ -3299,7 +3443,14 @@ class DepositDeal(Deal):
           description="The curve each period's rate is forecast on where `Interest_Rate_Schedule` "
                       'does not pin every period'),
         F('Interest_Rate_Schedule', 'DateList', default='null',
-          parts=[F('Date', 'Date'), F('Amount', 'Float')],
+          parts=[
+              F('Date', 'Date',
+                description='The unadjusted start of the period the rate is pinned for; a schedule '
+                            'missing a start fixes only periods begun by the base date, each off '
+                            'its nearest row'),
+              F('Amount', 'Float',
+                description="The period's rate in percent, accrued over its `Accrual_Day_Count` "
+                            'year fraction')],
           description="Rates in percent pinned on each period's unadjusted start; covering every "
                       'period, it prices the deposit fixed and reads no forecast curve')
     ])]
@@ -3415,7 +3566,13 @@ class SwapInterestDeal(Deal):
           description='A multiplier on the floating index, accepted and not read: the floating leg '
                       'pays the index plus `Floating_Margin`'),
         F('Known_Rates', 'DateList', default='null',
-          parts=[F('Date', 'Date'), F('Amount', 'Float')],
+          parts=[
+              F('Date', 'Date',
+                description='The day an index reset fixed, each reset on or before the base date '
+                            'reading the row nearest its fixing day'),
+              F('Amount', 'Float',
+                description='The rate the index fixed at, in percent, `Floating_Margin` added on '
+                            'top')],
           description='Rates already fixed, each a fixing date and the rate in percent, read for '
                       'resets on or before the base date'),
         F('Maturity_Date', 'Date', shown='',
@@ -3442,7 +3599,13 @@ class SwapInterestDeal(Deal):
                       'adds periods, `OIS` compounds resets and adds periods, the others compound '
                       'both'),
         F('Amortisation', 'DateList', default='null',
-          parts=[F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')],
+          parts=[
+              F('Date', 'Date',
+                description="The day a step down in both legs' principal takes effect, from each "
+                            "leg's first period starting on or after it"),
+              F('Amount', 'Float', sized='magnitude',
+                description="The amount both legs' principal falls by in magnitude, in `Currency`, "
+                            "whatever the principal's sign")],
           description='Dates and amounts the principal falls by, each from the first period '
                       "starting on or after its date, whatever the principal's sign"),
         F('Discount_Rate_Volatility', 'Text', default='', factors=['InterestRateVol'],
@@ -3604,11 +3767,42 @@ class CFFixedInterestListDeal(Deal):
                 description='Yes compounds the coupons of rows sharing one payment date, No adds '
                             'them'),
               F('Items', 'Table', shown='null', parts=[
-                  F('Payment_Date', 'Date'), F('Notional', 'Float', sized=True), F('Rate', 'Percent'),
-                  F('Accrual_Start_Date', 'Date'), F('Accrual_End_Date', 'Date'),
-                  F('Accrual_Day_Count', 'Text', values=DAY_COUNTS), F('Accrual_Year_Fraction', 'Float'),
-                  F('Fixed_Amount', 'Float', sized=True), F('Discounted', 'Text', values=['Yes', 'No']),
-                  F('FX_Reset_Date', 'Date'), F('Known_FX_Rate', 'Float')],
+                  F('Payment_Date', 'Date',
+                    description='The day this coupon is paid, rows sharing it added or compounded '
+                                "by `Compounding`; one paid before the base date or a forward's "
+                                '`Settlement_Date` is dropped'),
+                  F('Notional', 'Float', sized=True,
+                    description='The principal the coupon accrues on at `Rate` over '
+                                '`Accrual_Year_Fraction`, in `Currency`, a Buy receiving the '
+                                'coupon where it is positive'),
+                  F('Rate', 'Percent',
+                    description='The coupon rate in percent a year, paid on `Notional` over '
+                                '`Accrual_Year_Fraction`'),
+                  F('Accrual_Start_Date', 'Date',
+                    description="The first day of the coupon's accrual period, the payment date "
+                                'where blank, ordering rows paid on one day; the coupon reads '
+                                '`Accrual_Year_Fraction`'),
+                  F('Accrual_End_Date', 'Date',
+                    description="The last day of the coupon's accrual period, the payment date "
+                                'where blank; the coupon reads `Accrual_Year_Fraction`, not this '
+                                'date'),
+                  F('Accrual_Day_Count', 'Text', values=DAY_COUNTS,
+                    description='The day count the accrual is measured in, accepted and not read: '
+                                '`Accrual_Year_Fraction` states the fraction'),
+                  F('Accrual_Year_Fraction', 'Float',
+                    description="The coupon's accrual period in years, over which `Rate` is paid "
+                                'on `Notional`'),
+                  F('Fixed_Amount', 'Float', sized=True,
+                    description='An amount paid on `Payment_Date` beside the coupon, in '
+                                '`Currency`, received by a Buy where positive'),
+                  F('Discounted', 'Text', values=['Yes', 'No'],
+                    description='Whether the coupon is paid discounted, accepted and not read'),
+                  F('FX_Reset_Date', 'Date',
+                    description='A day the notional would reset on an exchange rate, accepted and '
+                                'not read by a fixed list'),
+                  F('Known_FX_Rate', 'Float',
+                    description='An exchange rate the notional reset at, accepted and not read by '
+                                'a fixed list')],
                 description='One row per coupon: payment date, notional, rate in percent, accrual '
                             'dates and year fraction, and any fixed amount; its day count and '
                             'discounted columns are not read')],
@@ -3699,7 +3893,13 @@ class CFFixedListDeal(Deal):
         F('Cashflows', 'Container', shown={},
           parts=[
               F('Items', 'Table', shown='null',
-                parts=[F('Payment_Date', 'Date'), F('Fixed_Amount', 'Float', sized=True)],
+                parts=[
+                    F('Payment_Date', 'Date',
+                      description='The day this amount is paid, amounts sharing it added; one '
+                                  'before the base date is dropped'),
+                    F('Fixed_Amount', 'Float', sized=True,
+                      description='The amount paid on `Payment_Date`, in `Currency`, received by a '
+                                  'Buy where positive')],
                 description='One row per payment, its date and its fixed amount in `Currency`, '
                             'payments sharing a date added together')],
           description="The list's payments, each a date and a fixed amount in `Currency`")
@@ -3821,8 +4021,23 @@ class CFFloatingInterestListDeal(Deal):
         F('Cashflows', 'Container', shown={},
           parts=[
               F('Properties', 'Table', shown='null', parts=[
-                  F('Digital_Payoff_Rate', 'Percent'), F('Cap_Multiplier', 'Float'), F('Cap_Strike', 'Percent'),
-                  F('Floor_Multiplier', 'Float'), F('Floor_Strike', 'Percent')],
+                  F('Digital_Payoff_Rate', 'Percent',
+                    description='The rate in percent a year each caplet or floorlet pays as a '
+                                'digital once its strike is crossed; read off the first row alone, '
+                                'where a multiplier is non-zero'),
+                  F('Cap_Multiplier', 'Float',
+                    description='Non-zero prices every cashflow as a caplet at `Cap_Strike`; read '
+                                'off the first row alone, its value not scaling the payoff'),
+                  F('Cap_Strike', 'Percent',
+                    description='The rate, in percent, every caplet is struck at; read off the '
+                                'first row alone where `Cap_Multiplier` is non-zero'),
+                  F('Floor_Multiplier', 'Float',
+                    description='Non-zero, where `Cap_Multiplier` is zero, prices every cashflow '
+                                'as a floorlet at `Floor_Strike`; read off the first row alone, '
+                                'its value not scaling the payoff'),
+                  F('Floor_Strike', 'Percent',
+                    description='The rate, in percent, every floorlet is struck at; read off the '
+                                'first row alone where `Floor_Multiplier` alone is non-zero')],
                 description='Cap, floor or digital terms, read off the first row alone: a non-zero '
                             "multiplier prices the list as caplets or floorlets at that row's "
                             'strike'),
@@ -3837,10 +4052,45 @@ class CFFloatingInterestListDeal(Deal):
                             "reset, `Post_Aggregation` the period's average, the other two one "
                             'option on the aggregated rate'),
               F('Items', 'Table', shown='null', parts=[
-                  F('Payment_Date', 'Date'), F('Notional', 'Float', sized=True), F('Accrual_Start_Date', 'Date'),
-                  F('Accrual_End_Date', 'Date'), F('Accrual_Day_Count', 'Text', values=DAY_COUNTS),
-                  F('Accrual_Year_Fraction', 'Float'), F('Resets', 'Table'), F('Margin', 'Basis'),
-                  F('Fixed_Amount', 'Float', sized=True), F('FX_Reset_Date', 'Date'), F('Known_FX_Rate', 'Float')],
+                  F('Payment_Date', 'Date',
+                    description='The day this cashflow is paid, rows sharing it combined by '
+                                '`Compounding_Method`; one paid before the base date is dropped'),
+                  F('Notional', 'Float', sized=True,
+                    description="The principal the cashflow's interest accrues on, in `Currency`, "
+                                'a Buy receiving the interest where it is positive'),
+                  F('Accrual_Start_Date', 'Date',
+                    description="The first day of the cashflow's accrual period, where an option's "
+                                'averaging starts under `Post_Aggregation`; the interest reads '
+                                '`Accrual_Year_Fraction`'),
+                  F('Accrual_End_Date', 'Date',
+                    description="The last day of the cashflow's accrual period, ordering rows paid "
+                                "on one day, and an option's expiry under `Post_Aggregation`"),
+                  F('Accrual_Day_Count', 'Text', values=DAY_COUNTS,
+                    description='The day count the accrual is measured in, accepted and not read: '
+                                '`Accrual_Year_Fraction` states the fraction'),
+                  F('Accrual_Year_Fraction', 'Float',
+                    description="The cashflow's accrual period in years, over which the rate plus "
+                                "`Margin`, or a caplet's or floorlet's payoff, is paid on "
+                                '`Notional`'),
+                  F('Resets', 'Table',
+                    description="The cashflow's rate fixings, each its fixing day, rate start and "
+                                'end days, year fraction, whether a base-date fixing is known, and '
+                                'its rate in percent'),
+                  F('Margin', 'Basis',
+                    description='The spread over the floating rate in basis points, paid on '
+                                '`Notional` over `Accrual_Year_Fraction`; a list priced as caplets '
+                                'or floorlets pays none'),
+                  F('Fixed_Amount', 'Float', sized=True,
+                    description='An amount paid on `Payment_Date` beside the interest, in '
+                                '`Currency`, received by a Buy where positive'),
+                  F('FX_Reset_Date', 'Date',
+                    description="The day the cashflow's notional resets at the exchange rate, read "
+                                'only where the list is the resetting leg of a mark-to-market '
+                                'cross-currency swap'),
+                  F('Known_FX_Rate', 'Float',
+                    description='The exchange rate the notional reset at on a past '
+                                '`FX_Reset_Date`, read only where the list is the resetting leg of '
+                                'a mark-to-market cross-currency swap')],
                 description='One row per cashflow: payment date, notional, accrual dates and year '
                             'fraction, its resets, margin in basis points and any fixed amount')],
           description="The list's floating cashflows, any cap, floor or digital terms on them, and "
@@ -4001,12 +4251,52 @@ class YieldInflationCashflowListDeal(Deal):
         F('Cashflows', 'Container', shown={},
           parts=[
               F('Items', 'Table', shown='null', parts=[
-                  F('Payment_Date', 'Date'), F('Notional', 'Float', sized=True), F('Base_Reference_Date', 'Date'),
-                  F('Base_Reference_Value', 'Float'), F('Final_Reference_Date', 'Date'),
-                  F('Final_Reference_Value', 'Float'), F('Accrual_Start_Date', 'Date'), F('Accrual_End_Date', 'Date'),
-                  F('Accrual_Day_Count', 'Text', values=DAY_COUNTS), F('Accrual_Year_Fraction', 'Float'),
-                  F('Yield', 'Percent'), F('Margin', 'Basis'), F('Rate_Multiplier', 'Float'),
-                  F('Is_Coupon', 'Text', values=['Yes', 'No'])],
+                  F('Payment_Date', 'Date',
+                    description='The day this cashflow is paid, rows sharing it added; one paid '
+                                "before the base date or a forward's `Settlement_Date` is dropped"),
+                  F('Notional', 'Float', sized=True,
+                    description='The principal the indexed coupon is paid on, in `Currency`, a Buy '
+                                'receiving the coupon where it is positive'),
+                  F('Base_Reference_Date', 'Date',
+                    description='The day the base index level is read for, lagged and interpolated '
+                                'as `Index_Reference` says, where `Base_Reference_Value` states '
+                                'none'),
+                  F('Base_Reference_Value', 'Float',
+                    description="The index level the cashflow's growth is measured from; stated "
+                                'non-zero, it is read in place of the level at '
+                                '`Base_Reference_Date`'),
+                  F('Final_Reference_Date', 'Date',
+                    description='The day the final index level is read for, lagged and '
+                                'interpolated as `Index_Reference` says, where '
+                                '`Final_Reference_Value` states none'),
+                  F('Final_Reference_Value', 'Float',
+                    description="The index level the cashflow's growth is measured to; stated "
+                                'non-zero, it is read in place of the level at '
+                                '`Final_Reference_Date`'),
+                  F('Accrual_Start_Date', 'Date',
+                    description="The first day of the cashflow's accrual period, the payment date "
+                                'where blank, on which the rows are ordered; the coupon reads '
+                                '`Accrual_Year_Fraction`'),
+                  F('Accrual_End_Date', 'Date',
+                    description="The last day of the cashflow's accrual period, the payment date "
+                                'where blank; the coupon reads `Accrual_Year_Fraction`, not this '
+                                'date'),
+                  F('Accrual_Day_Count', 'Text', values=DAY_COUNTS,
+                    description='The day count the accrual is measured in, accepted and not read: '
+                                '`Accrual_Year_Fraction` states the fraction'),
+                  F('Accrual_Year_Fraction', 'Float',
+                    description="The cashflow's accrual period in years, over which `Yield` is "
+                                'paid on the indexed `Notional`'),
+                  F('Yield', 'Percent',
+                    description='The fixed coupon rate in percent a year, paid on `Notional` grown '
+                                'by the index over `Accrual_Year_Fraction`'),
+                  F('Margin', 'Basis',
+                    description='A spread in basis points, accepted and not read'),
+                  F('Rate_Multiplier', 'Float',
+                    description='The multiple of the index growth, final level over base, that '
+                                "scales the cashflow's coupon"),
+                  F('Is_Coupon', 'Text', values=['Yes', 'No'],
+                    description='Whether the cashflow is a coupon, accepted and not read')],
                 description='One row per cashflow: payment date, notional, base and final '
                             'reference dates or values, accrual, yield and rate multiplier; margin '
                             'and coupon flag are not read')],
@@ -4233,7 +4523,13 @@ class SwaptionDeal(Deal):
           description="The spread over the index the underlying swap's floating leg pays, in basis "
                       'points'),
         F('Rate_Schedule', 'DateList', default='null',
-          parts=[F('Date', 'Date'), F('Amount', 'Float')],
+          parts=[
+              F('Date', 'Date',
+                description='The day a scheduled fixed rate is dated, accepted and not read: the '
+                            'fixed leg pays `Swap_Rate` throughout'),
+              F('Amount', 'Float',
+                description='A scheduled fixed rate, accepted and not read: the fixed leg pays '
+                            '`Swap_Rate` throughout')],
           description="A schedule of fixed rates, accepted and not read: the underlying swap's "
                       'fixed leg pays `Swap_Rate` throughout'),
         F('Settlement_Style', 'Text', default='Physical', values=['Physical', 'Cash'],
@@ -4258,7 +4554,13 @@ class SwaptionDeal(Deal):
           description='The day a cash-settled option pays its expiry value, the expiry where '
                       'blank'),
         F('Margin_Schedule', 'DateList', default='null',
-          parts=[F('Date', 'Date'), F('Amount', 'Float')],
+          parts=[
+              F('Date', 'Date',
+                description='The day a scheduled floating margin is dated, accepted and not read: '
+                            'the floating leg pays `Floating_Margin` throughout'),
+              F('Amount', 'Float',
+                description='A scheduled floating margin, accepted and not read: the floating leg '
+                            'pays `Floating_Margin` throughout')],
           description='A schedule of floating margins, accepted and not read: the floating leg '
                       'pays `Floating_Margin` throughout'),
         F('Principal', 'Float', shown=0.0, sized=True,
@@ -4276,7 +4578,13 @@ class SwaptionDeal(Deal):
                       'the right to receive it')
     ]), own('SwaptionDeal', [
         F('Pay_Amortisation', 'DateList', default='null',
-          parts=[F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')],
+          parts=[
+              F('Date', 'Date',
+                description="The day a step down in the pay leg's principal takes effect, from the "
+                            'first pay-leg period starting on or after it'),
+              F('Amount', 'Float', sized='magnitude',
+                description="The amount the pay leg's principal falls by in magnitude, in "
+                            '`Currency`, whether that leg is fixed or floating')],
           description="Dates and amounts the pay leg's principal falls by, each from the first "
                       'period starting on or after its date'),
         F('Pay_First_Coupon_Date', 'Date', default='',
@@ -4312,7 +4620,13 @@ class SwaptionDeal(Deal):
           description="The receive leg's first regular coupon date, the period before it a front "
                       'stub; blank, dates roll back from maturity, any short period first'),
         F('Receive_Amortisation', 'DateList', default='null',
-          parts=[F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')],
+          parts=[
+              F('Date', 'Date',
+                description="The day a step down in the receive leg's principal takes effect, from "
+                            'the first receive-leg period starting on or after it'),
+              F('Amount', 'Float', sized='magnitude',
+                description="The amount the receive leg's principal falls by in magnitude, in "
+                            '`Currency`, whether that leg is fixed or floating')],
           description="Dates and amounts the receive leg's principal falls by, each from the first "
                       'period starting on or after its date'),
         F('Receive_Payment_Calendars', 'Text', default='',
@@ -4825,7 +5139,17 @@ class FXDiscreteExplicitAsianOption(Deal):
         F('Sampling_Data', 'Table', shown='null',
           description='The samples the average is taken over: each date, the rate it fixed at once '
                       'known, and its weight, the weights normalised to one',
-          parts=[F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')])
+          parts=[
+              F('Date', 'Date',
+                description='A day the exchange rate is sampled into the average the option pays '
+                            'on'),
+              F('Price', 'Float',
+                description='The rate fixed that day in `Currency` per unit of '
+                            '`Underlying_Currency`, read only once the day is before the base '
+                            'date'),
+              F('Weight', 'Float',
+                description="The sample's weight, divided by the sum of the table's weights to "
+                            'give its share of the average')])
     ])]
 
     documentation = ('Fx And Equity', [
@@ -4898,14 +5222,33 @@ class FXDiscreteExplicitDoubleAsianOption(FXDiscreteExplicitAsianOption):
         F('Sampling_Data_1', 'Table', shown='null',
           description='The samples of the first average: each date, the rate it fixed at once '
                       'known, and its weight, the weights normalised to one',
-          parts=[F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')]),
+          parts=[
+              F('Date', 'Date',
+                description='A day the exchange rate is sampled into the first average'),
+              F('Price', 'Float',
+                description='The rate fixed that day in `Currency` per unit of '
+                            '`Underlying_Currency`, read only once the day is before the base '
+                            'date'),
+              F('Weight', 'Float',
+                description="The sample's weight, divided by the sum of this table's weights to "
+                            'give its share of the first average')]),
         F('Sampling_Multiplier_1', 'Float', default=1.0,
           description="The multiple of the first average, `Sampling_Data_1`'s, in the spread the "
                       'option pays on'),
         F('Sampling_Data_2', 'Table', shown='null',
           description='The samples of the second average, the one subtracted: each date, the rate '
                       'it fixed at once known, and its weight, normalised to one',
-          parts=[F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')]),
+          parts=[
+              F('Date', 'Date',
+                description='A day the exchange rate is sampled into the second average, the one '
+                            'subtracted'),
+              F('Price', 'Float',
+                description='The rate fixed that day in `Currency` per unit of '
+                            '`Underlying_Currency`, read only once the day is before the base '
+                            'date'),
+              F('Weight', 'Float',
+                description="The sample's weight, divided by the sum of this table's weights to "
+                            'give its share of the second average')]),
         F('Sampling_Multiplier_2', 'Float', default=1.0,
           description="The multiple of the second average, `Sampling_Data_2`'s, subtracted in the "
                       'spread the option pays on')
@@ -4946,7 +5289,16 @@ class EquityDiscreteExplicitAsianOption(Deal):
         F('Sampling_Data', 'Table', shown='null',
           description='The samples the average is taken over: each date, the share price it fixed '
                       'at once known, and its weight, the weights normalised to one',
-          parts=[F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')]),
+          parts=[
+              F('Date', 'Date',
+                description='A day the share is sampled into the average the option pays on'),
+              F('Price', 'Float',
+                description="The share's price fixed that day on `Strike_Price`'s scale, the share "
+                            'times the exchange rate under Compo, read only once the day is before '
+                            'the base date'),
+              F('Weight', 'Float',
+                description="The sample's weight, divided by the sum of the table's weights to "
+                            'give its share of the average')]),
         F('Payoff_Type', 'Text', default='Standard', values=['Standard', 'Quanto', 'Compo'],
           description='Standard, the default, pays the share-currency value one-for-one in the '
                       'payoff currency, unconverted; Quanto adds the quanto drift; Compo prices '
@@ -5034,7 +5386,14 @@ class EquityBarrierBinaryOption(Deal):
     exposure = EQUITY_OPTION._replace(amount='Cash_Payoff', digital=True)
     fields = [ADMIN, PRICING, EQUITYOPTIONBASE, own('EquityBarrierBinaryOption', [
         F('Barrier_Dates', 'Table', default='null',
-          parts=[F('Date', 'Date'), F('Observed', 'Float')],
+          parts=[
+              F('Date', 'Date',
+                description='A day the barrier is observed, the barrier watched on these days '
+                            'alone'),
+              F('Observed', 'Float',
+                description="The close that day on `Barrier_Price`'s scale, required for a day on "
+                            'or before the base date; one at or past the barrier settles the '
+                            'knock')],
           description='The dates the barrier is observed on, each with the close it fixed once '
                       'known; a past date with no close is refused'),
         F('Cash_Payoff', 'Float', sized=True,
@@ -5914,7 +6273,14 @@ class EquityBarrierOption(BarrierLifecycle, Deal):
           description='The number of shares the deal is on, a magnitude whose sign `Buy_Sell` '
                       'sets'),
         F('Barrier_Dates', 'Table', default='null',
-          parts=[F('Date', 'Date'), F('Observed', 'Float')],
+          parts=[
+              F('Date', 'Date',
+                description='A day the barrier is observed, the barrier watched on these days '
+                            'alone; with no rows it is watched continuously'),
+              F('Observed', 'Float',
+                description="The close that day on `Barrier_Price`'s scale, required for a day on "
+                            'or before the base date; one at or past the barrier settles the '
+                            'knock')],
           description='The dates the barrier is observed on, each with the close it fixed once '
                       'known; blank, the barrier is watched continuously'),
         BARRIER_MONITORING,
@@ -6661,7 +7027,16 @@ class CommodityAveragePriceSwapDeal(Deal):
         F('Sampling_Data', 'Table',
           description='The samples the average is taken over: each date, the price it fixed at '
                       'once known, and its weight, the weights normalised to one',
-          parts=[F('Date', 'Date'), F('Price', 'Float'), F('Weight', 'Float')])
+          parts=[
+              F('Date', 'Date',
+                description='A day the commodity is sampled into the average, none after '
+                            '`Settlement_Date`'),
+              F('Price', 'Float',
+                description="The commodity's price fixed that day per unit, in `Currency` as "
+                            '`Fixed_Price` is, read only once the day is before the base date'),
+              F('Weight', 'Float',
+                description="The sample's weight, divided by the sum of the table's weights to "
+                            'give its share of the average')])
     ])]
 
     documentation = ('Energy', [
@@ -7042,11 +7417,49 @@ class EquitySwapletListDeal(Deal):
         F('Cashflows', 'Container', shown={},
           parts=[
               F('Items', 'Table', shown='null', parts=[
-                  F('Start_Date', 'Date'), F('End_Date', 'Date'), F('Payment_Date', 'Date'),
-                  F('Amount', 'Float', sized=True), F('Start_Multiplier', 'Float'), F('End_Multiplier', 'Float'),
-                  F('Dividend_Multiplier', 'Float'), F('Known_Start_Price', 'Float'), F('Known_End_Price', 'Float'),
-                  F('Known_Start_FX_Rate', 'Float'), F('Known_End_FX_Rate', 'Float'), F('Quanto_FX_Rate', 'Float'),
-                  F('Known_Dividend_Sum', 'Float')],
+                  F('Start_Date', 'Date',
+                    description="The day the swaplet's start price fixes, from which its dividends "
+                                'count'),
+                  F('End_Date', 'Date',
+                    description="The day the swaplet's end price fixes, to which its dividends "
+                                'count'),
+                  F('Payment_Date', 'Date',
+                    description="The day the swaplet's return is paid; one paid before the base "
+                                'date is dropped'),
+                  F('Amount', 'Float', sized=True,
+                    description="The swaplet's notional in `Currency` under `Amount_Type` "
+                                'Principal, or its number of shares under Shares, a Buy receiving '
+                                'the return where positive'),
+                  F('Start_Multiplier', 'Float',
+                    description="The multiple of the start price the swaplet's return subtracts, 1 "
+                                'where omitted'),
+                  F('End_Multiplier', 'Float',
+                    description="The multiple of the end price the swaplet's return adds, 1 where "
+                                'omitted'),
+                  F('Dividend_Multiplier', 'Float',
+                    description="The share of the period's dividends the swaplet pays, 1 where "
+                                'omitted; a Quanto or Compo payoff refuses any but 0'),
+                  F('Known_Start_Price', 'Float',
+                    description="The share price the swaplet's start fixed at, read where "
+                                '`Start_Date` is on or before the base date; where none is stated '
+                                'the spot is read'),
+                  F('Known_End_Price', 'Float',
+                    description="The share price the swaplet's end fixed at, read where `End_Date` "
+                                'is on or before the base date; where none is stated the spot is '
+                                'read'),
+                  F('Known_Start_FX_Rate', 'Float',
+                    description='The exchange rate beside `Known_Start_Price`, read only under a '
+                                'Compo payoff, which refuses a known price stated without it'),
+                  F('Known_End_FX_Rate', 'Float',
+                    description='The exchange rate beside `Known_End_Price`, read only under a '
+                                'Compo payoff, which refuses a known price stated without it'),
+                  F('Quanto_FX_Rate', 'Float',
+                    description='A fixed quanto exchange rate, accepted and not read: a Quanto '
+                                'payoff pays at one'),
+                  F('Known_Dividend_Sum', 'Float',
+                    description='Dividends per share already paid between `Start_Date` and the '
+                                "base date, added to those the swaplet's `Dividend_Multiplier` "
+                                'pays')],
                 description='One row per swaplet: start, end and payment dates, amount, start, end '
                             'and dividend multipliers, and any prices, exchange rates and '
                             'dividends already fixed')], description='The swaplets the swap pays'),
@@ -7109,7 +7522,17 @@ class EquitySwapLeg(Deal):
           description='The equity volatility surface, read only under a Quanto or Compo payoff for '
                       "its at-the-money vol and the pair's correlation"),
         F('Equity_Known_Prices', 'DateEqualList', default='null',
-          parts=[F('Date', 'Date'), F('Asset Price', 'Float'), F('FX Rate', 'Float')],
+          parts=[
+              F('Date', 'Date',
+                description="The day the price fixed; a fixing reads its own day's row, or, before "
+                            'the base date, the latest row before it'),
+              F('Asset Price', 'Float',
+                description="The share's price that day in the share's currency, standing in for a "
+                            "period's start or end fixing on or before the base date"),
+              F('FX Rate', 'Float',
+                description='The exchange rate that day in `Payoff_Currency` per unit of '
+                            '`Currency`, read under a Compo payoff alone, which needs one beside '
+                            'every known price')],
           description='The share price and exchange rate each past fixing fixed at, by date; a '
                       "fixing reads its own day's row, else the latest before it"),
         F('Effective_Date', 'Date', shown='', description="The start of the leg's first period"),
@@ -7117,7 +7540,13 @@ class EquitySwapLeg(Deal):
           description='The first regular coupon date, the period before it a front stub; blank, a '
                       'short period falls at the end the dates roll towards'),
         F('Known_Dividends', 'DateEqualList', default='null',
-          parts=[F('Date', 'Date'), F('Value', 'Float')],
+          parts=[
+              F('Date', 'Date',
+                description='The day the dividend was paid; a period carries it where the day '
+                            'falls after its start fixing and before the base date'),
+              F('Value', 'Float',
+                description="The dividend per share in the share's currency, added to the carrying "
+                            "period's return where `Include_Dividends` is Yes")],
           description='Dividends per share already paid, by date, carried by the period they fall '
                       'in'),
         F('Maturity_Date', 'Date', shown='', description="The end of the leg's last period"),
@@ -7521,7 +7950,16 @@ class FXTARFOptionDeal(Deal):
         # iterating rows. Tagged `DateEqualList`, the decoder hands over a `utils.DateEqualList`,
         # which is not iterable.
         F('TARF_ExpiryDates', 'Table', shown='null', parts=[
-            F('Fixing Date', 'Date'), F('Settlement Date', 'Date', settles=Cash('Currency')), F('Value', 'Float')],
+            F('Fixing Date', 'Date',
+              description="The day this row's rate fixes and its accrual is measured, strictly "
+                          'after the fixing before it among rows not yet settled'),
+            F('Settlement Date', 'Date', settles=Cash('Currency'),
+              description="The day this fixing's payment settles in `Currency`, on or after its "
+                          'fixing; a row settled before the base date has paid, its accrual '
+                          'counted toward the target'),
+            F('Value', 'Float',
+              description='The rate fixed that day in `Currency` per unit of '
+                          '`Underlying_Currency`, required once the fixing date has passed')],
           description='One row per fixing: its date, the day it settles, and the rate it fixed at, '
                       'required once the fixing has passed'),
         F('Barrier', 'Float', shown=0.0,
@@ -7686,7 +8124,17 @@ class FXAccumulatorOptionDeal(Deal):
         # NO `tag`: a tag names the utils container the wire form uses, and a tagged table
         # arrives as that object. This schedule is read by iterating rows.
         F('Accumulator_ExpiryDates', 'Table', shown='null', parts=[
-            F('Fixing Date', 'Date'), F('Settlement Date', 'Date', settles=Cash('Currency')), F('Value', 'Float')],
+            F('Fixing Date', 'Date',
+              description="The day this row's rate fixes and the barrier is observed, strictly "
+                          'after the fixing before it among rows not yet settled'),
+            F('Settlement Date', 'Date', settles=Cash('Currency'),
+              description="The day this fixing's gain or shortfall settles in `Currency`, on or "
+                          'after its fixing; a row settled before the base date is read only for a '
+                          'breach'),
+            F('Value', 'Float',
+              description='The rate fixed that day in `Currency` per unit of '
+                          '`Underlying_Currency`; a settled row at or past `Barrier_Price` has '
+                          'knocked the deal out')],
           description='One row per fixing: its date, the day it settles, and the rate it fixed at, '
                       'blank until known')
     ])]
@@ -7843,8 +8291,19 @@ class FXExtendableForwardDeal(Deal):
         # `Extended` is a lifecycle fact (Yes/No once the exerciser has decided, blank otherwise),
         # never a model output.
         F('Extendable_ExpiryDates', 'Table', shown='null', parts=[
-            F('Fixing Date', 'Date'), F('Settlement Date', 'Date', settles=Cash('Currency')), F('Value', 'Float'),
-            F('Extended', 'Text')],
+            F('Fixing Date', 'Date',
+              description="The day this row's rate fixes, strictly after the one before, "
+                          '`Extension_Date` being one of these days'),
+            F('Settlement Date', 'Date', settles=Cash('Currency'),
+              description='The day this fixing settles in `Currency`, on or after its fixing and '
+                          "never before an earlier row's settlement"),
+            F('Value', 'Float',
+              description='The rate fixed that day in `Currency` per unit of '
+                          '`Underlying_Currency`, read once the date has passed'),
+            F('Extended', 'Text',
+              description='Yes or No once the extension decision on this fixing is taken, required '
+                          'on a passed decision fixing and refused on a future one or one deciding '
+                          'nothing')],
           description='One row per fixing: its date, settlement date, the rate it fixed at and the '
                       'extension decision taken, each blank until known')
     ])]
@@ -8174,7 +8633,14 @@ class FXRangeAccrualDeal(Deal):
         F('Settlement_Date', 'Date', shown='', settles=Cash('Currency'),
           description='The one day every amount the observations earned is paid'),
         F('Observation_Dates', 'Table', shown='null',
-          parts=[F('Date', 'Date'), F('Value', 'Float')],
+          parts=[
+              F('Date', 'Date',
+                description='A day the rate is observed against the range, earning `Payoff` where '
+                            'it fixes within the bounds'),
+              F('Value', 'Float',
+                description='The rate fixed that day in `Currency` per unit of '
+                            '`Underlying_Currency`, required for a day before the base date; one '
+                            'on the base date reads the spot')],
           description='One row per observation: its date and, once known, the fixing')
     ])]
 
@@ -8258,7 +8724,10 @@ class FXRangeAccrualDeal(Deal):
 class CreditNthToDefault(Deal):
     vernacular = 'nth-to-default, first-to-default, basket default swap'
     fields = [ADMIN, PRICING, own('CreditNthToDefault', [
-        F('Names', 'Table', shown='null', parts=[F('Name', 'Text')], factors=['SurvivalProb'],
+        F('Names', 'Table', shown='null', parts=[
+            F('Name', 'Text',
+              description='A reference entity in the basket, named as its survival curve, its '
+                          'hazard scaled by `CDS_Index`')], factors=['SurvivalProb'],
           description='The reference names in the basket, each named as its survival curve'),
         F('Effective_Date', 'Date', shown='', description='The start of the first premium period'),
         F('Maturity_Date', 'Date', shown='',
@@ -8291,7 +8760,13 @@ class CreditNthToDefault(Deal):
           values=['ACT_365', 'ACT_360', 'ACT_365_ISDA', 'ACT_ACT_ICMA'],
           description='Accrual day count, ACT family only'),
         F('Amortisation', 'DateList', default='null',
-          parts=[F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')],
+          parts=[
+              F('Date', 'Date',
+                description="The day a step down in the premium's notional takes effect, from the "
+                            'first period starting on or after it'),
+              F('Amount', 'Float', sized='magnitude',
+                description="The amount the premium's notional falls by, in `Currency`, whatever "
+                            "the principal's sign")],
           description='Dates and amounts the principal falls by, each from the first period '
                       "starting on or after its date, whatever the principal's sign"),
         F('CDS_Index', 'Text', shown='', factors=['SurvivalProb'],
@@ -8413,7 +8888,13 @@ class DealDefaultSwap(Deal):
           description='Buy is the protection buyer, paying the premium and receiving the loss on '
                       'default; Sell the protection seller'),
         F('Amortisation', 'DateList', default='null',
-          parts=[F('Date', 'Date'), F('Amount', 'Float', sized='magnitude')],
+          parts=[
+              F('Date', 'Date',
+                description='The day a step down in the protected notional takes effect, from the '
+                            'first premium period starting on or after it'),
+              F('Amount', 'Float', sized='magnitude',
+                description='The amount the protected and premium notional falls by, in '
+                            "`Currency`, whatever the principal's sign")],
           description='Dates and amounts the principal falls by, each from the first period '
                       "starting on or after its date, whatever the principal's sign"),
         F('Calendars', 'Text', default='',
@@ -8673,10 +9154,38 @@ class FloatingEnergyDeal(Deal):
         F('Payments', 'Container', shown={},
           parts=[
               F('Items', 'Table', shown='null', parts=[
-                  F('Payment_Date', 'Date'), F('Period_Start', 'Date'), F('Period_End', 'Date'),
-                  F('Volume', 'Float', sized=True), F('Fixed_Basis', 'Float'), F('Price_Multiplier', 'Float'),
-                  F('Realized_Average_Date', 'Date'), F('Realized_Average', 'Float'), F('FX_Period_Start', 'Date'),
-                  F('FX_Period_End', 'Date'), F('FX_Realized_Average', 'Float')],
+                  F('Payment_Date', 'Date',
+                    description='The day this payment is made, rows sharing it added; one before '
+                                'the base date is dropped'),
+                  F('Period_Start', 'Date',
+                    description='The first day of the period the reference price is averaged over, '
+                                'sampled on the business days `Sampling_Type` names'),
+                  F('Period_End', 'Date',
+                    description='The last day of the averaging period, a bullet convention '
+                                'sampling only its last business day'),
+                  F('Volume', 'Float', sized=True,
+                    description='The quantity of the reference the payment is for, paid by a Payer '
+                                'and received by a Receiver where positive'),
+                  F('Fixed_Basis', 'Float',
+                    description='A price per unit added to the multiplied average before the '
+                                'payment is scaled by `Volume`, 0 where omitted'),
+                  F('Price_Multiplier', 'Float',
+                    description='The multiple of the averaged reference price paid per unit of '
+                                '`Volume`, 1 where omitted'),
+                  F('Realized_Average_Date', 'Date',
+                    description='A date for the realised average, accepted and not read'),
+                  F('Realized_Average', 'Float',
+                    description='The average of the samples already fixed in the period, which '
+                                'every sample behind the base date reads'),
+                  F('FX_Period_Start', 'Date',
+                    description='The first day of an exchange-rate averaging period, accepted and '
+                                'not read'),
+                  F('FX_Period_End', 'Date',
+                    description='The last day of an exchange-rate averaging period, accepted and '
+                                'not read'),
+                  F('FX_Realized_Average', 'Float',
+                    description='An average exchange rate already realised over the period, '
+                                'accepted and not read: the realised average is taken as stated')],
                 description='One row per payment: its date, the sampling period, volume, price '
                             'multiplier, fixed basis added, and the average already realised')],
           description='The floating energy payments the leg makes'),
@@ -8787,7 +9296,16 @@ class FixedEnergyDeal(Deal):
         F('Payments', 'Container', shown={},
           parts=[
               F('Items', 'Table', shown='null',
-                parts=[F('Payment_Date', 'Date'), F('Volume', 'Float', sized=True), F('Fixed_Price', 'Float')],
+                parts=[
+                    F('Payment_Date', 'Date',
+                      description='The day this payment is made; one before the base date is '
+                                  'dropped'),
+                    F('Volume', 'Float', sized=True,
+                      description='The quantity the payment is for, the payment being it times '
+                                  '`Fixed_Price`, paid by a Payer where positive'),
+                    F('Fixed_Price', 'Float',
+                      description='The price per unit of `Volume` the payment pays, in '
+                                  '`Payoff_Currency`')],
                 description='One row per payment: its date, the volume and the fixed price per '
                             'unit, the payment being their product in `Payoff_Currency`')],
           description='The fixed energy payments the leg makes')

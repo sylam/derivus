@@ -3422,9 +3422,18 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                                   'the argmax must beat HOLDING the book before it trades; 0 = '
                                   'trade on any improvement'),
                     F('Total_Position_Schedule', 'Table', default=None,
-                      parts=[F('Step', 'Integer', default=0),
-                               F('Min_Total', 'Float', default=0.0),
-                               F('Max_Total', 'Float', default=0.0)],
+                      parts=[
+                          F('Step', 'Integer', default=0,
+                            description="The simulation row this knot's corridor holds from, until "
+                                        "the next knot's; rows before the first knot take the "
+                                        'first'),
+                          F('Min_Total', 'Float', default=0.0,
+                            description="The lowest the signed total of the hedge legs' positions "
+                                        'may stand from `Step`, in contracts, at most `Max_Total`'),
+                          F('Max_Total', 'Float', default=0.0,
+                            description="The highest the signed total of the hedge legs' positions "
+                                        'may stand from `Step`, in contracts, at least '
+                                        '`Min_Total`')],
                       description='Piecewise-constant corridor on the signed book total, each knot '
                                   'in force from its Step, a simulation row'),
                     F('Allocation_Mode', 'Text', default='Cartesian',
@@ -3434,9 +3443,18 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                                   'Allocation_Weights, Carry_Variance that ladder split by weights '
                                   'the solver derives from the warmup sims'),
                     F('Allocation_Weights', 'Table', default=None,
-                      parts=[F('Step', 'Integer', default=0),
-                               F('Instrument', 'Text', default=''),
-                               F('Weight', 'Float', default=0.0)],
+                      parts=[
+                          F('Step', 'Integer', default=0,
+                            description="The simulation row this row's split holds from, until the "
+                                        'next Step, the rows sharing a Step forming one split; '
+                                        'rows before the first take the first'),
+                          F('Instrument', 'Text', default='',
+                            description='The hedge leg this row weighs, named once per Step; a leg '
+                                        'no row names at a Step takes none of the cover there'),
+                          F('Weight', 'Float', default=0.0,
+                            description='The share of the net cover `Instrument` takes from '
+                                        "`Step`, zero or more, one Step's shares summing to one "
+                                        'and spread again over the legs live and active then')],
                       description='Piecewise-constant split of the net cover across the hedge '
                                   'legs, each knot in force from its Step, a simulation row, read '
                                   'under Allocation_Mode Exposure alone, which splits it evenly '
