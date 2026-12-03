@@ -3254,7 +3254,8 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                                   'History_Lookback_Business_Days of 0; none when omitted'),
                 ]),
               F('Objective', 'Container', shown={},
-                description='The utility SHAPE and its parameters, dispatched on Object',
+                description='The utility SHAPE and its parameters, dispatched on Object, which a '
+                            'hedging problem may omit where it runs no solve',
                 parts=[
                     F('Object', 'Text',
                       values=['AsymmetricUtility_Symlog', 'AsymmetricUtility_Huber',
@@ -3318,8 +3319,8 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                     F('Bid_Offer_Spread_Per_Instrument', 'Container', default={},
                       description='A leg\'s own full quoted spread in bps, by hedge leg; none when omitted'),
                     F('Bid_Offer_Spread_Vol_Scale', 'Container', shown={},
-                      description='Scales every spread by (vol / Ref_Vol) ** Beta at the step\'s vol; '
-                                  'vol-independent when omitted',
+                      description='Scales every spread by (vol / Ref_Vol) ** Beta at the step\'s vol, '
+                                  'which a hedging problem may omit for spreads the vol leaves alone',
                       parts=[F('Ref_Vol', 'Float',
                                     description='The annualized vol a quoted spread holds at'),
                                   F('Beta', 'Float', default=0.0,
@@ -3367,7 +3368,8 @@ class HedgeMonteCarlo(CreditMonteCarlo):
                                   'under Allocation_Mode Exposure alone, which splits it evenly '
                                   'over the live active legs when omitted')]),
               F('Solver', 'Container', shown={},
-                description='The value-function solver and its schedule, dispatched on Object',
+                description='The value-function solver and its schedule, dispatched on Object, '
+                            'which a hedging problem may omit where it runs no solve',
                 parts=[
                     F('Object', 'Text',
                       values=['DiffSolver', 'DiffSolverV2'],
