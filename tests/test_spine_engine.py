@@ -607,7 +607,7 @@ def test_an_attestation_the_record_refuses_fails_the_run_it_was_for(recorded, de
         result = drained(submitted)
     finally:
         (recorded / 'blobs-away').rename(blobs)
-    assert result['status'] == 'error' and 'there is no blobs/' in result['error'], result
+    assert result['status'] == 'error' and result['error'] == spine.UNMINTED, result
     assert head(recorded) == standing, 'the record kept an attestation it could not hold'
 
     entitle(recorded, [(ACTOR, verb, '*') for verb in ('admin', 'validate')]
