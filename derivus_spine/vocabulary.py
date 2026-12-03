@@ -378,6 +378,46 @@ EVENT_VERB = {
     'snapshot_registered': WRITER,      # and the snapshots it took
 }
 
+#: type -> what an append of it does, in one sentence a reader of the record needs no code for.
+EVENT_MEANING = {
+    'fill': 'Books a change of a position: a signed quantity of a trade\'s terms, under an '
+            'agreement and in a portfolio, at the price it was done at',
+    'amendment': "Restrikes a trade's terms, the position moving onto the new terms as a trade of "
+                 'its own',
+    'election': 'Files the choice a holder makes where an expiry vests one, such as delivery',
+    'quote_filed': 'Files a quote the client accepted, with the market values and the book plan '
+                   'it was struck on',
+    'status_transition': 'Moves the state a party put a subject in: a payment settled, a trade '
+                         'confirmed, money moved under an agreement',
+    'approval': "Signs a trade's ticket, the second pair of eyes on it",
+    'rejection': "Refuses a trade's ticket with the reason why, the trade still standing",
+    'result_pinned': "Gives a run's numbers standing once the record has run them again and they "
+                     'reproduced within the tolerance policy',
+    'market_declared': 'Points a market name at a set of market values',
+    'official_close_declared': "Declares a market's official close for a day on the values it "
+                               'stands on',
+    'fixing_observed': "Files an index's print for a day, as a source published it",
+    'determination': 'Files a ruling where the contract vests the call in an agent',
+    'file_declared': 'Declares a market data file or a calendar a job names, by its content',
+    'entity_declared': 'Declares a legal entity the book trades with, and the entity it is '
+                       'grouped under',
+    'agreement_declared': 'Declares an agreement with a legal entity, its terms a netting set\'s',
+    'policy_declared': 'Declares a policy of the desk - who may do what, the approval tiers, the '
+                       'fixings sources, the credit limits, the official calculation',
+    'portfolio_declared': "Declares a node of the book's tree, where a position may sit",
+    'retention_declared': 'Declares how long a class of stored content is kept',
+    'rehash_declared': 'Declares the hash algorithm the record moves to',
+    'checkpoint': "Files a signed attestation of the record's head",
+    'seat_enrolled': 'Enrols a seat by publishing its public key',
+    'key_wrapped': 'Wraps the key of a class of content to a seat, so that it can read it',
+    'break_glass_used': 'Acts through the break-glass path, outside any capabilities document, '
+                        'as the seat the record was founded under',
+    'capability_denied': 'Files, in the record\'s own voice, the refusal of an act a seat holds no '
+                         'grant for',
+    'run_completed': 'Attests a standing run the desk executed, with what makes it replayable',
+    'snapshot_registered': 'Registers a snapshot the desk took of the record',
+}
+
 #: Everything the writer's own voice says: the types only it files, and an automatic tier's
 #: approval - which the workflow an admin declared decides, rather than a seat.
 WRITER_VOICE = tuple(sorted(name for name, verb in EVENT_VERB.items() if verb == WRITER)) + (

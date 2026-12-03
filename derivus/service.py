@@ -834,9 +834,12 @@ def schema():
     """Every declaration in the engine, and the version that emitted them.
 
     What makes a front end thin: panels, tables and enums are rendered from the declarations rather
-    than restated, so a new field or deal type reaches the UI by being declared on the class.
+    than restated, so a new field or deal type reaches the UI by being declared on the class. An
+    answer's keys are read under `Answer` as a field's are; on a desk keeping a record, whose seats
+    are what acts, `Act` says what each act a seat's `may` names does (`acts`).
     """
-    return dict(as_json(mapping), engine_version=__version__)
+    return dict(as_json(mapping), engine_version=__version__,
+                **({'Act': acts()} if spine.configured() else {}))
 
 
 @app.get('/schema/job', summary='The job envelope, as a skeleton that loads')
@@ -4836,6 +4839,25 @@ def book_worklist(actor: str = None):
 #: and each P&L read that is a run (`PNL_RUNS`).
 RUNS = dict({'run': spine.CURIOSITY, 'standing': spine.STANDING},
             **dict.fromkeys(PNL_RUNS, spine.CURIOSITY))
+#: What each run of `RUNS` does, in one sentence.
+RUN_MEANING = {
+    'run': 'Puts a what-if on the queue - a price, a calculation, a quote or a credit charge over '
+           'the book - which files nothing',
+    'standing': 'Runs a calculation whose numbers the record attests, such as the marks of a close',
+    'pnl_to_now': 'Reads the P&L from the last marks to the book as it stands, valuing the book '
+                  'now',
+    'pnl_explain': 'Reads why the positions a window started with made what they made, valuing the '
+                   'book again on both of its closes'}
+
+
+def acts():
+    """`{act: {description}}` - every act a seat's `may` is keyed by, the record's own beside the
+    runs and the market's writes, each in its one sentence: the `Act` section `/schema` serves on
+    a desk keeping a record."""
+    return {act: {'description': said} for act, said in dict(
+        spine.package().capability.ACT_MEANING, **RUN_MEANING, **MARKET_MEANING).items()}
+
+
 class SeatView(Answer):
     """`GET /book/seat`: what the seat asking may do, and at which nodes."""
     fields = [
@@ -6271,6 +6293,22 @@ def book_market(request: dict):
 MARKET_WRITES = {name: 'no {} is written'.format(name.replace('_', ' ')) for name in (
     'base_date', 'curve', 'market_configuration', 'market_setup', 'market_tick', 'paths',
     'security_map', 'spot_model', 'survival_curve', 'terminal_tick', 'ticker_vocabulary')}
+#: What each write of `MARKET_WRITES` does to the market, in one sentence.
+MARKET_MEANING = {
+    'base_date': "Moves the book's calculation date, its curves rolled and solved again",
+    'curve': 'Sets a curve up from its benchmark rows, solved and written to the book',
+    'market_configuration': "Sets one bootstrapping dial of the book's market, which is then "
+                            'bootstrapped again',
+    'market_setup': 'Builds the market a trade needs, its price factors found, installed and '
+                    'solved',
+    'market_tick': "Ticks the book's market: quotes in, values patched and bootstrapped",
+    'paths': 'Replaces where this workstation reads the files a job names',
+    'security_map': 'Rewrites the security map, each ticker verified against the terminal',
+    'spot_model': "Calibrates a currency pair's spot model off its built surface",
+    'survival_curve': "Writes a counterparty's credit curve, solved from its spreads",
+    'terminal_tick': "Fetches the desk's surfaces and curve rows from the terminal and ticks the "
+                     'book with them',
+    'ticker_vocabulary': "Sets one entry of the desk's ticker vocabulary"}
 
 
 def book_served():

@@ -44,6 +44,7 @@ from .policy import closed_at, json_object
 from .verbs import CONFIRMED, HELD
 from .vocabulary import (
     ADMIN, COLLATERAL, CONFIRM, EVENT_VERB, FIRM_CLASS, RECOVERY, VERBS, is_path, is_text)
+from .vocabulary import EVENT_MEANING
 
 #: The policy names this fold reads. The first two are genesis's own, respelled here rather than
 #: imported: `genesis` imports the writer, and the writer imports this module.
@@ -83,6 +84,13 @@ RETIRED_VERBS = ('draft',)
 #: act -> the verb the vocabulary has it demand: a type's `EVENT_VERB`, and a transition's narrower
 #: acts, a `confirmed` status `confirm` and money held under paper, by its kind, `collateral`.
 ACT_VERB = dict(EVENT_VERB, **{CONFIRMED: CONFIRM}, **dict.fromkeys(HELD, COLLATERAL))
+#: act -> what it does: a type's own (`EVENT_MEANING`), and each narrower act of a transition's,
+#: the money held under paper - collateral, then margin - by its kind.
+ACT_MEANING = dict(EVENT_MEANING, **{
+    CONFIRMED: 'Confirms a trade, its counterparty having matched its terms'}, **dict(zip(HELD, (
+        'Files money moved as collateral under an agreement, the balance its call reads',
+        'Files money moved as margin under an agreement, a balance beside the collateral that '
+        'no call reads'))))
 #: The acts a document's map moves: each demanding a seat's verb, governance aside, so no map
 #: moves the act that declares the next one.
 MAPPED = tuple(sorted(act for act, verb in ACT_VERB.items() if verb in VERBS and verb != ADMIN))
