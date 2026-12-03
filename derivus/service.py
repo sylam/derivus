@@ -5168,6 +5168,10 @@ XVA_FVA_BLOCK = {'Calculate': 'Yes', 'Counterparty': '', 'Bank': '',
 XVA_COLUMNS = ('cva', 'fva', 'peaks', 'after_collateral', 'currency', 'as_of', 'result_id',
                'plan_hash', 'values_hash', 'seed', 'quasi_seed')
 
+#: What a set's row and a credit charge say where a run reported a number that is not one.
+NOT_A_NUMBER = ("the run reported its {} as no number, so it is a failed run and files none: a "
+                "value the set's trades or the market they read state is not a number")
+
 
 def xva_path():
     return os.path.join(dv_home(), XVA_FILE)
@@ -5284,12 +5288,17 @@ def exposure(profile):
     largest number of `EE` and of each `PFE_` column, `{value, day}` with the day it first falls
     on; the `EE` of its first row, the base date's, where a set's value is net of the collateral
     it holds, nought where the client is owed; and the table itself as `{columns, index, data}`,
-    every day `YYYY-MM-DD`."""
+    every day `YYYY-MM-DD`. A cell that is not a number fails the run (`NOT_A_NUMBER`)."""
     frame, peaks, after = profile['.DataFrame'], {}, None
     days = [plain(label) for label in frame['index']]
     for at, column in enumerate(frame['columns']):
+        values = [row[at] for row in frame['data']]
+        for day, value in zip(days, values):
+            # a cell the run computed as NaN travels as a null
+            if value is None or not math.isfinite(value):
+                raise ValueError(NOT_A_NUMBER.format('{} exposure on {}'.format(
+                    column.replace('_', ' '), day)))
         if column == 'EE' or column.startswith('PFE_'):
-            values = [row[at] for row in frame['data']]
             peak = max(values)
             peaks[column] = {'value': peak, 'day': days[values.index(peak)]}
             after = values[0] if column == 'EE' else after
@@ -5360,12 +5369,18 @@ class XvaJob:
         the JSON. `stored` is where the leniency belongs: a result filed before this column existed
         carries no `fva` and is written UP rather than re-run, so a missing number there reads None.
 
-        A FRESH run is strict. Both adjustments were asked for in the same job, so a missing `fva`
+        A FRESH run is strict. Its funding run was asked for the FVA, so a missing `fva`
         table is a defect of this run rather than age, and filing a null a desk would read as 'no
         funding cost' must not happen quietly - it raises, and `run_job` files the row as failed.
+        So does an adjustment that is not a number (`NOT_A_NUMBER`).
         """
         fva = results.get('fva') if stored else results['fva']
-        return {'cva': float(results['cva']), 'fva': None if fva is None else float(fva)}
+        numbers = {'cva': float(results['cva']), 'fva': None if fva is None else float(fva)}
+        unread = [name.upper() for name, number in numbers.items()
+                  if number is not None and not math.isfinite(number)]
+        if unread:
+            raise ValueError(NOT_A_NUMBER.format(' and '.join(unread)))
+        return numbers
 
     def landed(self, result):
         """The row a run the store ALREADY holds lands as.
@@ -5386,8 +5401,8 @@ class XvaJob:
             outs = [utils.run_whole(lambda: load(document, session).run_job())[1]
                     for document in self.documents]
             out = dict(outs[0], Results=xva_results([answer['Results'] for answer in outs]))
-            landed = dict(self.adjustments(out['Results']),
-                          **exposure(as_json(out['Results']['exposure_profile'])))
+            landed = dict(exposure(as_json(out['Results']['exposure_profile'])),
+                          **self.adjustments(out['Results']))
         except Exception as error:
             write_row(self.reference, self.failed(str(error), missing_factor(error)))
             raise
@@ -5532,15 +5547,15 @@ class IncrementJob:
                     'trade'.format(len(mirrored[0]), len(mirrored[1]), mirrored[2], len(held[0]),
                                    len(held[1]), held[2]))
         results = [xva_results([out['Results'] for _, out in runs[side::2]]) for side in (0, 1)]
+        peaks = [exposure(as_json(result['exposure_profile']))['peaks'] for result in results]
+        numbers = [XvaJob.adjustments(result) for result in results]
         stats = runs[0][1]['Stats']
         answer = dict(self.terms, paths={
             'seed': stats['Random_Seed'], 'dates': len(drawn[0][0]), 'factors': drawn[0][2],
             'count': stats['Batch_Size'] * stats['Simulation_Batches']})
         for name in ('cva', 'fva'):
-            numbers = [float(result[name]) for result in results]
-            answer[name] = {'with': numbers[0], 'without': numbers[1],
-                            'increment': numbers[0] - numbers[1]}
-        peaks = [exposure(as_json(result['exposure_profile']))['peaks'] for result in results]
+            answer[name] = {'with': numbers[0][name], 'without': numbers[1][name],
+                            'increment': numbers[0][name] - numbers[1][name]}
         for column, peak in peaks[0].items():
             answer[column] = {'with': peak, 'without': peaks[1][column],
                               'increment': peak['value'] - peaks[1][column]['value']}

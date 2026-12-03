@@ -394,8 +394,11 @@ null where they do not collateralise it; `after_collateral`, its last run's expe
 the base date, the profile's first row, where the set's value is net of the collateral it holds
 (a received haircut taken off), in the run's `currency` and null where it never ran; and a failed
 row `missing`, the price factor its run wanted with what supplies it, as `/book/dependencies`
-answers one. **Held by**
-`tests/test_service.py::test_a_set_holds_what_its_terms_state_as_they_state_it`,
+answers one. A run that reports an exposure, a CVA or an FVA that is not a number is a failed run,
+as one that skipped a deal is: its row lands `failed` naming what it reported as no number, a
+credit charge fails saying the same, and the view answers. **Held by**
+`tests/test_service.py::test_a_run_that_reports_no_number_lands_failed_saying_which_and_the_view_answers`,
+`::test_a_set_holds_what_its_terms_state_as_they_state_it`,
 `::test_a_set_s_exposure_after_collateral_is_its_run_s_expected_exposure_on_its_first_day`,
 `::test_a_set_s_exposure_is_its_cva_run_s_unweighted_by_survival_and_its_fva_its_funding_run_s`,
 `::test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0`,

@@ -7561,6 +7561,50 @@ def test_a_deal_its_compile_skips_names_itself_and_the_factor_it_wanted_in_its_s
         ('failed', 'EquityPriceVol.NOVOL')] * 2 + [('failed', 'InterestRate.GATE')]
 
 
+def test_a_run_that_reports_no_number_lands_failed_saying_which_and_the_view_answers(
+        tmp_path, monkeypatch):
+    """A RUN THAT PRODUCED NO NUMBER IS A FAILED RUN, as one that skipped a deal is. NS_N holds a
+    call at so many units that its value overflows the run's single precision, so its expected
+    exposure is infinite from some day on and its PFE no number; NS_R's counterparty states its
+    recovery as no number, so its CVA is none over an exposure that is a number. Each row lands
+    failed, naming what its run reported as no number and filing none, beside NS_A's done row,
+    and the XVA view answers all three; a credit charge into NS_R fails saying the same, and one
+    into NS_N fails, the engine refusing its run without the trade, whose mirror's overflow nets
+    to no number at all.
+
+    Killing mutations: the exposure read as it stands (`exposure`), which fails NS_N on a
+    comparison of a null rather than by name; the adjustments read as they stand
+    (`XvaJob.adjustments`), which files NS_R done on a CVA that is no number and takes the view
+    down with a 500.
+    """
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
+    path = xva_book(tmp_path, [
+        netting_set('NS_A', 'CPTY_A', [dict(VANILLA, Reference='OPT_A')]),
+        netting_set('NS_N', 'CPTY_A', [dict(VANILLA, Reference='OPT_N', Units=1e37)]),
+        netting_set('NS_R', 'CPTY_B', [dict(VANILLA, Reference='OPT_R')])])
+    document = json.loads(path.read_text())
+    document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
+        'SurvivalProb.CPTY_B']['Recovery_Rate'] = float('nan')
+    path.write_text(json.dumps(document, indent=2), newline='\n')
+    try:
+        recalc()
+        view = CLIENT.get('/book/xva')
+        charged = [increment(deal=SHORT_CALL, parent_reference=reference)[1]
+                   for reference in ('NS_N', 'NS_R')]
+    finally:
+        service.BOOK = None
+    assert view.status_code == 200, view.text
+    rows = {row['reference']: row for row in view.json()['sets']}
+    head, tail = service.NOT_A_NUMBER.split('{}')
+    assert rows['NS_A']['status'] == 'done', rows['NS_A']['error']
+    assert re.fullmatch(re.escape(head + 'EE exposure on ') + r'\d{4}-\d\d-\d\d' + re.escape(
+        tail), rows['NS_N']['error']), rows['NS_N']['error']
+    assert [(rows[reference]['status'], rows[reference]['peaks'], rows[reference]['cva'])
+            for reference in ('NS_N', 'NS_R')] == [('failed', None, None)] * 2
+    assert rows['NS_R']['error'] == charged[1]['error'] == service.NOT_A_NUMBER.format('CVA')
+    assert [charge['status'] for charge in charged] == ['error'] * 2
+
+
 def test_a_set_holds_what_its_terms_state_as_they_state_it(tmp_path, monkeypatch):
     """WHAT A SET'S TERMS SAY IT HOLDS, read on every XVA row with nothing run: where they
     collateralise it, its `Opening_Balance`, nought by convention where unstated, in its
