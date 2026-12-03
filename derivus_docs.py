@@ -95,6 +95,8 @@ class ConstructMarkdown(object):
                  ('Founding a Bank', 'founding_a_bank.md'),
                  ('Jupyter Workbench', 'running_calcs.md'), ('Understanding Output', 'output.md'),
                  ('API Overview', 'api_overview.md'), ('HTTP API', 'http_api.md'),
+                 ('What each screen and answer shows', 'answers.md'),
+                 ('What a seat may do', 'acts.md'),
                  ('Validating Derivus', 'validating.md'), ('Model Inventory', 'model_inventory.md'),
                  ('Model Limitations', 'limitations.md'))
 
@@ -667,6 +669,73 @@ class ConstructMarkdown(object):
         (self.doc_build_dir / 'http_api.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
         logging.info(f"  Generated: http_api.md ({len(routes)} routes)")
 
+    #: What an answer's key holds, by its declared type, in a reader's words.
+    ANSWER_TYPES = {'Text': 'text', 'Float': 'a number', 'Integer': 'a whole number',
+                    'Date': 'a day', 'Table': 'a list', 'Container': 'an object'}
+
+    def _answer_lines(self, fields, path, owners, indent=''):
+        """One bullet per key `fields` declare, each under the anchor `path.key`: its sentence,
+        whether every answer carries it, and the rows or object it holds - another answer's by a
+        link to it, an object of its own by its keys nested under it."""
+        lines = []
+        for f in fields:
+            anchor = '{}.{}'.format(path, f.key)
+            carried = ('always carried' if f.default is schema.REQUIRED
+                       else 'carried where it applies')
+            held = owners.get(id(f.sub_fields))
+            shape = ', each as [`{0}`](#{0}) declares it'.format(held) if held else ''
+            kind = 'true or false' if f.values == [True, False] else self.ANSWER_TYPES[f.type]
+            lines.append(f'{indent}- <a id="{anchor}"></a>**`{f.key}`** - '
+                         f'{f.description.rstrip(".")}. *{kind}, {carried}{shape}.*')
+            if f.sub_fields and not held:
+                lines.extend(self._answer_lines(f.sub_fields, anchor, owners, indent + '    '))
+        return lines
+
+    def generate_answers(self):
+        """`answers.md` and `acts.md`: every answer the service declares, key by key, and every
+        act a seat's `may` names, each under an anchor a screen links to - `answers/#<answer>.<key>`
+        and `acts/#<act>` - read off the declarations. The service is the `service` extra; without
+        it neither page is written."""
+        try:
+            from derivus import service, spine
+            from derivus_spine import capability
+        except ImportError as error:
+            logging.warning(f"  No answer or act pages, the service does not import: {error}")
+            return
+        answers = {cls.__name__: cls for cls in schema.Answer.__subclasses__()}
+        owners = {id(cls.fields): name for name, cls in answers.items()}
+        lines = ['# What each screen and answer shows', '',
+                 'Every answer the service gives a screen or a model - a table, a row of it, a '
+                 'verdict - and each key it carries, in the words of the person reading it. A key '
+                 'always carried may still be null where the sentence says so; one carried where '
+                 'it applies is absent elsewhere. The same declarations are served by `GET '
+                 '/schema` under `Answer`, and each key is linked as '
+                 '`answers/#<answer>.<key>`.', '']
+        for name in sorted(answers):
+            said = re.sub(r'\s*\(`[^)]*`\)', '', ' '.join(
+                (inspect.getdoc(answers[name]) or '').split('\n\n')[0].split()))
+            lines += ['', f'## `{name}` {{#{name}}}', '', said, '']
+            lines += self._answer_lines(answers[name].fields, name, owners)
+        (self.doc_build_dir / 'answers.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+        lines = ['# What a seat may do', '',
+                 "Every act `GET /book/seat` answers for, under the seat's `may` - whether it may "
+                 'perform the act at each node of the book and, where not, the sentence the record '
+                 "would refuse it with - and under `demands`, the grant the act asks of a seat. A "
+                 'capabilities document may map an act to another grant; the grant given here is '
+                 "the record's own. Each act is linked as `acts/#<act>`.", '']
+        runs = {name: spine.admission(lane)[0] for name, lane in service.RUNS.items()}
+        for title, said, demanded in (
+                ("The record's acts", capability.ACT_MEANING, capability.ACT_VERB),
+                ('Runs put on the queue', service.RUN_MEANING, runs),
+                ("Writes of the book's market", service.MARKET_MEANING,
+                 dict.fromkeys(service.MARKET_MEANING, spine.MARK))):
+            lines += ['', f'## {title}', '']
+            lines += [f'- <a id="{act}"></a>**`{act}`** - {said[act]}. *Asks `{demanded[act]}`.*'
+                      for act in sorted(said)]
+        (self.doc_build_dir / 'acts.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+        logging.info(f"  Generated: answers.md ({len(answers)} answers), acts.md")
+
     def generate_inventory(self):
         """`model_inventory.md`: every instrument type, stochastic process, calibration and
         calculation the code declares, beside what prices or fits it, where its method is published
@@ -812,6 +881,7 @@ class ConstructMarkdown(object):
 
         # --- The two top-level pages read off the code: the HTTP verbs and the model inventory ---
         self.generate_http_api()
+        self.generate_answers()
         self.generate_inventory()
 
         # --- Number the citations on every page written above, and write the References page ---

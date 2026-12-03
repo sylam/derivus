@@ -44,9 +44,15 @@ service describes every route at `/docs` and `/openapi.json`.
 | `-p`, `--port` | 8000 | the port |
 | `-o`, `--origin` | any origin | a browser origin to allow; repeat for several |
 | `-u`, `--ui` | the build the wheel ships | a directory holding a built web UI; refused at start if it holds no `index.html` |
+| `-d`, `--docs` | none | a directory holding this documentation built (`DV_Docs`, then `mkdocs build`), served under `/docs/`; refused at start if it holds no `index.html` |
 | `-k`, `--book` | `book.json` in `DV_HOME` | the job file served as the live book; a missing file starts as a blank book |
 | `--no-book` | off | serve the verbs with no book: a verb reading or writing the book file answers 404, while under a spine home the record's own reads and declarations still answer |
 | `-t`, `--tick [SECONDS]` | off; 30 when given no value | re-mark the book off this machine's Bloomberg session every interval |
+
+`--docs` serves the documentation from the service itself, so a bank with no internet reads it
+beside the desk, and a screen links a key of an answer to its own section of [What each screen and
+answer shows](answers.md), as `/docs/answers/#XvaRow.cva`, and an act to [What a seat may
+do](acts.md), as `/docs/acts/#fill`. `/docs` with no slash stays the page describing the routes.
 
 `--tick` refuses to start without `blpapi` or beside `--no-book`. A tick runs the job
 `POST /book/bloomberg` runs, so it queues behind pricings and writes atomically; it never

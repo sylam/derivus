@@ -9584,8 +9584,9 @@ def open_book(path):
     return Book(path)
 
 
-def mount_ui(application, directory):
-    """Serve a built web UI at `/ui`, and say whether there was one to serve.
+def mount_ui(application, directory, at='/ui'):
+    """Serve a built web UI at `/ui` - or a built site at `at`, the documentation at `/docs` - and
+    say whether there was one to serve.
 
     The UI is a CLIENT of this service and its source lives outside the package, so the mount is a
     flag rather than an import-time assumption. A release wheel carries the built UI as package
@@ -9598,7 +9599,7 @@ def mount_ui(application, directory):
 
     if not os.path.isfile(os.path.join(directory, 'index.html')):
         return False
-    application.mount('/ui', StaticFiles(directory=directory, html=True), name='ui')
+    application.mount(at, StaticFiles(directory=directory, html=True), name=at.strip('/'))
     return True
 
 
@@ -9621,6 +9622,10 @@ def main():
     parser.add_argument('-u', '--ui', type=str, default=None,
                         help='directory holding a built web UI to serve at /ui; defaults to the '
                              'build the wheel shipped, when there is one')
+    parser.add_argument('-d', '--docs', type=str, default=None,
+                        help='directory holding the built documentation (mkdocs build) to serve '
+                             'under /docs/, where a screen links a key to its own section, as '
+                             '/docs/answers/#XvaRow.cva; /docs itself stays the routes\' own page')
     parser.add_argument('-k', '--book', type=str, default=None,
                         help='job JSON file to serve live at /book - created blank if missing; '
                              'the file is the book of record. Defaults to book.json in DV_HOME '
@@ -9650,6 +9655,9 @@ def main():
     else:
         # a wheel ships the built UI as package data; a source tree without a build serves none
         mount_ui(app, os.path.join(os.path.dirname(os.path.abspath(__file__)), '_ui'))
+    if args.docs and not mount_ui(app, args.docs, '/docs'):
+        parser.error('--docs {} holds no index.html - build the documentation first'.format(
+            args.docs))
     if not args.no_book:
         # the user-data home names where a desk's own files live; a missing book starts blank
         path = args.book if args.book else os.path.join(dv_home(), 'book.json')

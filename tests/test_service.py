@@ -373,6 +373,25 @@ def test_the_ui_is_mounted_only_when_it_is_built(tmp_path):
     assert ui.get('/ui/portfolio').status_code == 404
 
 
+def test_the_documentation_is_served_under_docs_beside_the_routes_own_page(tmp_path):
+    """A built documentation site mounts under `/docs/` as the UI mounts under `/ui/`, so a screen
+    links a key to its own section - `/docs/answers/#XvaRow.cva` - with no internet; `/docs` with
+    no slash stays the page describing the routes. Killing mutation: the site mounted at `/ui`
+    whatever it is asked to mount at (`mount_ui` dropping `at`), where `/docs/answers/` is 404."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient as Client
+
+    (tmp_path / 'answers').mkdir()
+    (tmp_path / 'index.html').write_text('<!doctype html><title>derivus</title>HOME-MARKER')
+    (tmp_path / 'answers' / 'index.html').write_text('<a id="XvaRow.cva"></a>ANSWER-MARKER')
+    mounted = FastAPI()
+    assert service.mount_ui(mounted, str(tmp_path), '/docs') is True
+    site = Client(mounted)
+    assert 'ANSWER-MARKER' in site.get('/docs/answers/').text
+    assert 'HOME-MARKER' in site.get('/docs/').text
+    assert 'swagger' in site.get('/docs').text.lower()
+
+
 #: One client call in `web/src/api.ts` - the method, and the path up to its query string, with the
 #: template holes left in. `call<T>` itself is not a call site, so the lookbehind drops it.
 API_CALL = re.compile(r"(?<!function )call<[^(]*\(\s*'(GET|POST|PUT|DELETE)',\s*['`]([^'`?]*)")
