@@ -680,8 +680,8 @@ class ConstructMarkdown(object):
         lines = []
         for f in fields:
             anchor = '{}.{}'.format(path, f.key)
-            carried = ('always carried' if f.default is schema.REQUIRED
-                       else 'carried where it applies')
+            carried = ('always shown' if f.default is schema.REQUIRED
+                       else 'shown only where it applies')
             held = owners.get(id(f.sub_fields))
             shape = ', each as [`{0}`](#{0}) declares it'.format(held) if held else ''
             kind = 'true or false' if f.values == [True, False] else self.ANSWER_TYPES[f.type]
@@ -707,8 +707,8 @@ class ConstructMarkdown(object):
         lines = ['# What each screen and answer shows', '',
                  'Every answer the service gives a screen or a model - a table, a row of it, a '
                  'verdict - and each key it carries, in the words of the person reading it. A key '
-                 'always carried may still be null where the sentence says so; one carried where '
-                 'it applies is absent elsewhere. The same declarations are served by `GET '
+                 'always shown may still be blank where its sentence says so; one shown only where '
+                 'it applies is left out elsewhere. The same declarations are served by `GET '
                  '/schema` under `Answer`, and each key is linked as '
                  '`answers/#<answer>.<key>`.', '']
         for name in sorted(answers):

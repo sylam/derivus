@@ -2029,30 +2029,30 @@ class QuotedLeg(Answer):
         F('buy_sell', 'Text', default=REQUIRED, values=['Buy', 'Sell'],
           description="The client's side of the leg, the bank holding the other"),
         F('strike_market', 'Float', default=REQUIRED,
-          description='The strike in market terms, the pair as it is quoted, null where the leg '
+          description='The strike in market terms, the pair as it is quoted, blank where the leg '
                       'has none'),
         F('barrier_market', 'Float', default=REQUIRED,
-          description='The barrier in market terms, the pair as it is quoted, null where the leg '
+          description='The barrier in market terms, the pair as it is quoted, blank where the leg '
                       'has none'),
         F('premium', 'Float', default=REQUIRED,
           description="The leg's value at mid in the quote's currency, positive where the client "
                       'pays for it and negative where the client is paid'),
         F('solved', 'Container', default=REQUIRED,
-          description="Each field of the leg the recipe solved, keyed by the field, on the "
-                      "engine's axis - a strike on a quote-currency notional being its inverse - "
-                      'null where none was'),
+          description='Each field of the leg the recipe solved and its value as the engine states '
+                      'it - a strike on a quote-currency notional being its inverse - blank where '
+                      'none was'),
         F('note', 'Text', default=REQUIRED,
-          description='What the runner decided about the leg, or why no spread reached it, null '
+          description='What the quoting decided about the leg, or why no spread reached it, blank '
                       'where nothing'),
         F('spread_charge', 'Float', default=REQUIRED,
-          description="The two-way spread charged on the leg in the quote's currency, null where "
+          description="The two-way spread charged on the leg in the quote's currency, blank where "
                       'no vega could be read'),
         F('spread_source', 'Text', default=REQUIRED,
           values=['surface', 'lognormal reading'],
-          description='Where the vega the charge is read off came from, null where none was read'),
+          description='Where the vega the charge is read off came from, blank where none was read'),
         F('spread', 'Table', default=REQUIRED,
           description="Per volatility pillar, the client paper's vega, the market's half spread "
-                      "and the charge it makes in the quote's currency, null where none was read")]
+                      "and the charge it makes in the quote's currency, blank where none was read")]
 
 
 class Quote(Answer):
@@ -2067,12 +2067,12 @@ class Quote(Answer):
                       'ticket parameter written in while a solved strike or barrier stays on its '
                       'leg'),
         F('variation', 'Text', default=REQUIRED,
-          description='Which way the structure is dealt, null where it is dealt one way'),
+          description='Which way the structure is dealt, blank where it is dealt one way'),
         F('client', 'Container', default=REQUIRED,
-          description='The currencies the client buys and sells, null where the structure is '
+          description='The currencies the client buys and sells, blank where the structure is '
                       'dealt one way'),
         F('netting_set', 'Text', default=REQUIRED,
-          description="The client's netting set the trade books into, null where it books at the "
+          description="The client's netting set the trade books into, blank where it books at the "
                       "book's root"),
         F('legs', 'Table', sub_fields=QuotedLeg.fields, description='One entry per leg'),
         F('net_mid', 'Float', default=REQUIRED,
@@ -2108,27 +2108,27 @@ class Quote(Answer):
         F('currency', 'Text', default=REQUIRED,
           description="The book's reporting currency, which every money of the quote is in"),
         F('spread_note', 'Text', default=REQUIRED,
-          description='Why there is no two-way to charge and the quote is at mid, null where '
+          description='Why there is no two-way to charge and the quote is at mid, blank where '
                       'there is one'),
         F('notes', 'Table', default=REQUIRED,
-          description='What the runner did that the book did not say, null where nothing'),
+          description='What the quoting did that the book did not say, blank where nothing'),
         F('risk', 'Container', default=REQUIRED,
-          description="What the trade does to the book's quote-space risk per pillar and the "
+          description="What the trade does to the book's risk to each quoted pillar and the "
                       'charge the desk policy scales from it'),
         F('valuation_configuration', 'Container', default=REQUIRED,
           description='The spot models the quote priced on that an acceptance adds to the book, '
-                      'null where none'),
+                      'blank where none'),
         F('deal', 'Container', convention=True,
-          description="The structure as the client's paper, on the run's answer alone"),
+          description="The structure as the client's paper, on the quote as first given alone"),
         F('margin', 'Container', convention=True,
           description='The sales margin as agreed, its currency and its value in the quote\'s '
                       'currency, where one was posted'),
         F('files', 'Container', convention=True,
-          description="Where the service filed the quote and its sheet on its own disk, on the "
-                      "run's answer"),
+          description='Where the service filed the quote and its sheet on its own disk, on the '
+                      'quote as first given'),
         F('pinned', 'Container', convention=True,
           description='The book plan and market values the quote was struck on and the age of its '
-                      "oldest board row, on a desk keeping a record, on the run's answer")]
+                      'oldest board row, on a desk keeping a record, on the quote as first given')]
 
 
 def quote(document, structure_name, params, spot_source=None, netting_set=None, margin=None,

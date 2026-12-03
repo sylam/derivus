@@ -391,9 +391,9 @@ EVENT_MEANING = {
                  'such as delivery'),
     'quote_filed': ('accept a quote', 'Files a quote the client accepted, with the market values '
                     'and the book plan it was struck on'),
-    'status_transition': ('record a settlement', 'Moves the state a party put a subject in: a '
-                          "payment settled, a trade confirmed, money moved under an agreement, "
-                          "the bank's payments under an agreement held or released"),
+    'status_transition': ('record a settlement', 'Moves where a payment, a trade or an agreement '
+                          'stands: a payment settled, a trade confirmed, money moved under an '
+                          "agreement, the bank's payments under an agreement held or released"),
     'approval': ('sign a ticket', "Signs a trade's ticket, the second pair of eyes on it"),
     'rejection': ('refuse a ticket', "Refuses a trade's ticket with the reason why, the trade "
                   'still standing'),
@@ -421,10 +421,11 @@ EVENT_MEANING = {
                            'content is kept'),
     'rehash_declared': ('change the hash algorithm', 'Declares the hash algorithm the record '
                         'moves to'),
-    'checkpoint': ('sign a checkpoint', "Files a signed attestation of the record's head"),
-    'seat_enrolled': ('enrol a seat', 'Enrols a seat by publishing its public key'),
-    'key_wrapped': ('let a seat read content', 'Wraps the key of a class of content to a seat, so '
-                    'that it can read it'),
+    'checkpoint': ('sign a checkpoint', 'Files a signed attestation of the record up to its '
+                   'latest fact'),
+    'seat_enrolled': ('enrol a seat', 'Enrols a seat by publishing what checks its signature'),
+    'key_wrapped': ('let a seat read content', 'Lets a seat read a class of encrypted content, '
+                    'sealing what unlocks it to that seat'),
     'break_glass_used': ('break the glass', 'Acts through the break-glass path, outside any '
                          'capabilities document, as the seat the record was founded under'),
     'capability_denied': ('record a refusal', "Files, in the record's own voice, the refusal of "

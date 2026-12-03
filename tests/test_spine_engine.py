@@ -7490,11 +7490,13 @@ def test_every_act_the_seat_answers_for_says_what_it_does_in_one_sentence(record
     """`GET /book/seat` keys its `may` by every act a seat performs, run it puts on the queue and
     write of the market, and its `demands` by every act the record files. On a desk keeping a
     record `/schema` serves `Act`: every act either names, with the few words a screen names it by
-    - never its key - and the one sentence saying what it does, and no other.
+    - never its key - and the one sentence saying what it does, both in a reader's words, and no
+    other.
 
     Killing mutations: an act's sentence dropped from the map that owns it (`EVENT_MEANING`'s
     `fill`), which leaves the seat's booking unexplained; an act with no label (`fill`'s blank);
-    a label that is its key in words (`market_tick`'s `market tick`), which the strip would show.
+    a label that is its key in words (`market_tick`'s `market tick`), which the strip would show;
+    a programmer's word in a sentence (`key_wrapped`'s `key`) or a label (`fill`'s `book a token`).
     """
     from test_schema_emission import one_sentence
 
@@ -7502,6 +7504,6 @@ def test_every_act_the_seat_answers_for_says_what_it_does_in_one_sentence(record
     acts = CLIENT.get('/schema').json()['Act']
     assert sorted(acts) == sorted(set(seat['may']) | set(seat['demands']))
     assert [act for act, entry in acts.items() if not one_sentence(entry['description'])] == []
-    assert [act for act, entry in acts.items()
-            if not 2 <= len(str(entry.get('label') or '').split()) <= 5
-            or entry['label'].replace(' ', '_') == act] == []
+    labels = {act: str(entry.get('label') or '') for act, entry in acts.items()}
+    assert [act for act, label in labels.items() if not 2 <= len(label.split()) <= 5
+            or not one_sentence(label) or label.replace(' ', '_') == act] == []

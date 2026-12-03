@@ -1220,19 +1220,27 @@ def answer_keys(fields, path):
         yield from answer_keys(f.sub_fields or (), path + '.' + f.key)
 
 
+#: Words a sentence a reader is shown never uses: a programmer's, or a name off the wire.
+UNSAID = re.compile(r'\b(?:null|truthy|falsy|tokens?|LSN|keys?|keyed|etag|cache|schema)\b|\w_|_\w',
+                    re.IGNORECASE)
+
+
 def one_sentence(description):
-    """Whether a description is one sentence: no sentence's end followed by another."""
-    return bool(description.strip()) and len(re.split(r'(?<=[.!?])\s+', description.strip())) == 1
+    """Whether a description is one sentence in a reader's words: no sentence's end followed by
+    another, and no word a programmer reads (`UNSAID`)."""
+    return (bool(description.strip()) and not UNSAID.search(description)
+            and len(re.split(r'(?<=[.!?])\s+', description.strip())) == 1)
 
 
 def test_every_answer_is_the_emitted_view_and_says_each_key_in_one_sentence():
     """The `Answer` store `/schema` serves is what `emit_answers` builds off the declared answers;
     every answer is one a gate drives a book to through the public verbs (`ANSWERED`), or held
     inside one that is; and every key an answer declares, at any depth, says what it is in one
-    sentence of its own rather than its name.
+    sentence of its own rather than its name, in a reader's words and never a programmer's.
 
     Killing mutations: a declaration left with no description (`XvaRow.cva`'s dropped), which
-    publishes its name; a second sentence in one; an answer declared that no gate produces.
+    publishes its name; a second sentence in one; a programmer's word in one (`XvaRow.cva`'s
+    `blank` said `null`); an answer declared that no gate produces.
     """
     from derivus import service
     from test_spine_engine import ANSWERED
