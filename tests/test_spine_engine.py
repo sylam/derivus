@@ -6491,7 +6491,7 @@ def test_a_path_save_asks_mark_over_the_book(recorded, desk):
     assert CLIENT.get('/paths').json()['path_transform'] == maps['path_transform']
 
 
-def test_a_close_asks_mark_over_the_firm_before_its_verdict_and_never_validate(recorded, desk):
+def test_a_close_asks_mark_over_the_firm_before_its_verdict_and_never_validate(recorded, quoting):
     """`POST /book/close` ASKS `mark` OVER THE FIRM, FIRST. A seat holding `validate` alone is
     refused in the service's own sentence before anything is compiled - on a day the close is not
     legal too, so it is never told what the day waits on - and the seat holding `mark` over `*` and
@@ -6504,8 +6504,7 @@ def test_a_close_asks_mark_over_the_firm_before_its_verdict_and_never_validate(r
     marking seat for want of `validate`; and the gate asking `mark` whatever the map says, which
     refuses the seat the record would take.
     """
-    with_client(desk)
-    assert ticketed('CLOSE-1').json()['written'] is True
+    assert booked(FX_CALL, 'CLOSE-1')['written'] is True
     assert CLIENT.post('/book/markets', json={'name': 'official', 'actor': ACTOR}).status_code == 200
     entitle(recorded, [(ACTOR, 'admin', '*'), (ACTOR, 'validate', '*'), (VIEWER, 'validate', '*'),
                        (MARKER, 'mark', '*')])
@@ -6513,7 +6512,7 @@ def test_a_close_asks_mark_over_the_firm_before_its_verdict_and_never_validate(r
     def close(seat, day):
         return CLIENT.post('/book/close', json={'date': day, 'actor': seat})
 
-    assert close(MARKER, '2026-12-31').status_code == 422, 'the cashflow of 2026 is unsettled'
+    assert close(MARKER, '2026-12-31').status_code == 422, 'the call of 2025 is not observed'
     for day in ('2024-06-28', '2026-12-31'):
         refused = close(VIEWER, day)
         assert refused.status_code == 422, (day, refused.text)
