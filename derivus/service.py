@@ -2623,7 +2623,7 @@ def answered(rows, lsn=None):
     for row in spine.cash(lsn):
         if row['kind'] == verbs.PAYMENT and row['agreement']:
             paid.setdefault(row['subject'], set()).add(row['agreement'])
-        if row['kind'] in verbs.SETTLES:
+        if row['kind'] in SETTLES:
             against.setdefault(row['subject'], []).append(row)
     elections = {row['instrument']: row['elections'] for row in state['instruments']}
     observed, unresolved = spine.observations(
@@ -2637,9 +2637,9 @@ def answered(rows, lsn=None):
         status, settled = (None, {}) if elsewhere else verbs.settlement(
             row['amount'], row['currency'], moved.get(row['key']), against.get(row['key'], ()),
             agreement)
-        owes = settled.get('outstanding', row['amount'])
-        held = holds.get(agreement) if row['kind'] in verbs.SETTLES and owes is not None \
-            and owes < 0 and (status or row['state']) != verbs.SETTLED else None
+        owes = spine.owed(dict(row, **settled))
+        held = holds.get(agreement) if row['kind'] in SETTLES and owes is not None \
+            and owes < 0 and (status or row['state']) != SETTLED else None
         answers.append(dict(
             row, agreement=agreement, state=status or row['state'], **settled,
             **({'held': held} if held else {}),
