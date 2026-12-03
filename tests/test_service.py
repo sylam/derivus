@@ -3987,10 +3987,12 @@ def test_edits_of_the_desks_files_landing_together_each_keep_the_others(vocabula
     others': eight calculations saved under eight names and eight curves entered in the seed, each
     from its own thread and all released together, stand in the files afterwards beside the
     thousand calculations the desk already kept, which make each save's read and write long enough
-    for the eight to meet.
+    for the eight to meet. Every seed it replaced is kept beside it, the seven backups within one
+    second each under a name of its own.
 
-    Killing mutation: the desk-file lock dropped from either verb, so an edit meets another's write
-    half-way and fails, or writes the file back without what the other wrote.
+    Killing mutations: the desk-file lock dropped from either verb, so an edit meets another's write
+    half-way and fails, or writes the file back without what the other wrote; a backup named to the
+    second, which keeps one of the seven.
     """
     vocabulary.mkdir()
     kept = {'kept{}'.format(n): {'Object': 'BaseValuation'} for n in range(1000)}
@@ -4014,6 +4016,7 @@ def test_edits_of_the_desks_files_landing_together_each_keep_the_others(vocabula
     assert written == [True] * len(asks)
     assert set(CLIENT.get('/calculations').json()['calculations']) == set(kept).union(names)
     assert set(names) <= set(json.loads((vocabulary / 'seed.json').read_text())['rates'])
+    assert len(list(vocabulary.glob('seed.json.bak_*'))) == len(names) - 1
 
 
 def verified(request={}):

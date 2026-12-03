@@ -7536,7 +7536,7 @@ def keep_seed():
     path = os.path.join(dv_home(), SEED_FILE)
     if not os.path.isfile(path):
         return None
-    backup = '{}.bak_{}'.format(path, time.strftime('%Y%m%d%H%M%S'))
+    backup = '{}.bak_{}'.format(path, datetime.datetime.now().strftime('%Y%m%d%H%M%S%f'))
     shutil.copyfile(path, backup)
     return backup
 
