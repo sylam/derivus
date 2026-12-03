@@ -175,6 +175,7 @@ function ClientPage({ id, lines, own, reads, rows, market, schema }: {
           <div className="note">No agreement is in force with {name}: declaring one opens Paper's
             form here, with {id} chosen.</div>
         )}
+        {own.length > 0 && holds.agreement && <div className="note">{holds.agreement}</div>}
         {own.map((row) => (
           <AgreementCard key={row.agreement} agreement={row} schema={schema} hold={holds.agreement}
                          amend={entities ? () => setForm({ agreement: row }) : undefined} />
@@ -214,7 +215,8 @@ function ClientPage({ id, lines, own, reads, rows, market, schema }: {
 /** An agreement as a credit officer says a CSA, every term off the netting set's declaration: the
  * collateral - whether it is held, never which way it moves, which no term read here says - then
  * each term with the currency or unit its description names, a term at its convention marked so
- * and the rest of those folded away; `amend` held where the seat may not restate it (`hold`). */
+ * and the rest of those folded away; `amend` held where the seat may not restate it (`hold`),
+ * which the list of agreements says once. */
 function AgreementCard({ agreement, schema, amend, hold }: {
   agreement: Agreement; schema: Schema; amend?: () => void; hold: string | null;
 }) {
@@ -235,7 +237,7 @@ function AgreementCard({ agreement, schema, amend, hold }: {
           <button className="ghost" onClick={() => opened(dispatch, state.doc, path)}>open its set</button>
         )}
         {amend && (
-          <Gated hold={hold}>
+          <Gated hold={hold} repeated>
             <button className="ghost" onClick={amend}>
               <Term of={{ act: 'agreement_declared' }}>amend</Term></button>
           </Gated>

@@ -79,7 +79,8 @@ export function PaperView() {
                       opened(dispatch, state.doc, path);
                     }}>open its set</button>
                   )}
-                  <Gated hold={hold}>
+                  {/* the form below says once why the seat declares none */}
+                  <Gated hold={hold} repeated>
                     <button className="ghost" onClick={(event) => {
                       event.preventDefault();
                       setAmending({ from: row, at: Date.now() });

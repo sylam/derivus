@@ -770,8 +770,11 @@ no node (every `may` of its act refused) says so in plain words with the verb a 
 holds (`clearsNone`), quoting no denial, since nothing was asked, and so do the close card and
 the Paper workspace's entity and agreement forms, a seat that may not declare them told which verb
 does over the scope the service says the act is judged at, the firm for these (`firm`); the
-record's sentence stands where any other control would file one. Each payment row says what the
-worklist states of it - what it still owes and how long past due, and the hold over one the bank
+record's sentence stands where any other control would file one. A list of rows held for one
+reason says it once, each row's control keeping the sentence on its hover alone (`Gated`'s
+`repeated`): the tickets, each list the back office clears, the amend beside each agreement on
+Paper and on a client's page, and a trade's unwinds where the seat unwinds nowhere. Each payment
+row says what the worklist states of it - what it still owes and how long past due, and the hold over one the bank
 pays, its reason and since when (`paymentNotes` in `web/src/desk.ts`) - and the XVA table says
 beside each set what its client owes the bank overdue as its row states it, added into nothing
 (`overdueText` in `web/src/client.ts`). **Held by**

@@ -54,27 +54,31 @@ export function BackOfficeView() {
         {error && <div className="error-box">{error}</div>}
         {check && <CloseCheck check={check} />}
         <Tickets key={worklist.seat ?? ''} worklist={worklist} />
-        {LISTS.map(({ list, title, act }) => (
-          <section className="card" key={list}>
-            <h3><Term of={{ answer: 'WorklistView', name: list }}>{title}</Term>{' '}
-              ({worklist.counts[list]}){' '}
-              <span className="hint">{grantsRead(state)?.read?.demands[act]}</span></h3>
-            {worklist[list].length ? (
-              <div className="tablewrap">
-                <table className="data">
-                  <tbody>
-                    {worklist[list].map((row, position) => (
-                      <Clearing key={`${row.key}/${row.agreement ?? ''}/${position}`} list={list}
-                                act={act} row={row} day={worklist.date} />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : <div className="nested">
-              {nothing(clearsNone(state, act), 'nothing waits on this seat')}
-            </div>}
-          </section>
-        ))}
+        {LISTS.map(({ list, title, act }) => {
+          // the list says once that the seat clears none of it, each row's control on its hover
+          const hold = clearsNone(state, act);
+          return (
+            <section className="card" key={list}>
+              <h3><Term of={{ answer: 'WorklistView', name: list }}>{title}</Term>{' '}
+                ({worklist.counts[list]}){' '}
+                <span className="hint">{grantsRead(state)?.read?.demands[act]}</span></h3>
+              {worklist[list].length > 0 && (
+                <div className="tablewrap">
+                  <table className="data">
+                    <tbody>
+                      {worklist[list].map((row, position) => (
+                        <Clearing key={`${row.key}/${row.agreement ?? ''}/${position}`}
+                                  list={list} act={act} hold={hold} row={row} day={worklist.date} />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {(hold || !worklist[list].length) && (
+                <div className="nested">{nothing(hold, 'nothing waits on this seat')}</div>)}
+            </section>
+          );
+        })}
       </div>
     </div>
   );
@@ -117,12 +121,13 @@ function Tickets({ worklist }: { worklist: Worklist }) {
     ? quoteAt(desk.data.quotes, row.deal_path, row.reference) : undefined);
   const quotes = useQuotes([...new Set([...worklist.pending, ...elsewhere]
     .flatMap((row) => given(row)?.quote_id ?? []))], desk.data?.quotes);
-  const signing = (row: WorkRow, hold: string | null) => {
+  // a row held where its whole list is says nothing beside its controls: the list says it once
+  const signing = (row: WorkRow, hold: string | null, repeated: boolean) => {
     const at = row.deal_path ? tradeAt(children, row.deal_path) : undefined;
     const quote = given(row);
     return (
       <Signing key={row.key} row={row} trade={at && rows.get(at.path)} now={now} hold={hold}
-               execution={executions.get(row.key)}
+               repeated={repeated} execution={executions.get(row.key)}
                quote={!desk.data ? undefined : quote ? quotes.data?.[quote.quote_id] : null}
                onSaid={setSaid} />
     );
@@ -148,7 +153,7 @@ function Tickets({ worklist }: { worklist: Worklist }) {
               <span>{said.text}</span>
             </div>
           )}
-          {worklist.pending.map((row) => signing(row, hold))}
+          {worklist.pending.map((row) => signing(row, hold, true))}
           {(hold || !worklist.pending.length)
             && nothing(clearsNone(state, 'approval') ?? hold, 'nothing waits on this seat to sign')}
         </div>
@@ -159,7 +164,7 @@ function Tickets({ worklist }: { worklist: Worklist }) {
             <Term of={{ answer: 'WorklistView', name: 'elsewhere' }}>Waiting on another seat</Term>
             {' '}({worklist.counts.elsewhere}) <span className="hint">read only</span></h3>
           <div className="nested">
-            {elsewhere.map((row) => signing(row, hold ?? row.may ?? null))}
+            {elsewhere.map((row) => signing(row, hold ?? row.may ?? null, hold !== null))}
           </div>
         </section>
       )}
@@ -171,10 +176,11 @@ function Tickets({ worklist }: { worklist: Worklist }) {
  * opening its page; who booked it, when and how long it has waited; why it waits, in the tier's own
  * words, and each check that sent it past an earlier tier, a line each; what it was quoted at, its
  * ticket a click away; the paper it books under - then its two verdicts, held where `hold` or the
- * seat's grant to refuse says. Either refusal is the service's sentence, verbatim. */
-function Signing({ row, trade, now, hold, execution, quote, onSaid }: {
-  row: WorkRow; trade?: BlotterRow; now: number; hold: string | null; execution?: string;
-  quote?: PendingQuote | null; onSaid: (said: Said) => void;
+ * seat's grant to refuse says, `hold` on the controls alone where its list says it (`repeated`).
+ * Either refusal is the service's sentence, verbatim. */
+function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: {
+  row: WorkRow; trade?: BlotterRow; now: number; hold: string | null; repeated: boolean;
+  execution?: string; quote?: PendingQuote | null; onSaid: (said: Said) => void;
 }) {
   const { state, dispatch } = useApp();
   const { schema } = state;
@@ -254,7 +260,7 @@ function Signing({ row, trade, now, hold, execution, quote, onSaid }: {
       {showing && quote && <TicketCard pending={quote} />}
       <div className="statusrow">
         <span className="editcell">
-          <Gated hold={hold}>
+          <Gated hold={hold} repeated={repeated}>
             <button className="ghost" disabled={filing}
                     onClick={() => decide(() => approveTicket(row.key))}>
               <Term of={{ act: 'approval' }}>approve</Term></button>
@@ -278,10 +284,10 @@ function Signing({ row, trade, now, hold, execution, quote, onSaid }: {
 /** One row and the fact that clears it: a payment `settled` with its money, under the agreement
  * the row carries; a fill `confirmed`; a call `settled` as a kind the row says it settles as, its
  * agreement the subject. The amount and the value date start at the row's own, the reference is
- * the settlement system's to state. */
-function Clearing({ list, act, row, day }: { list: List; act: Act; row: WorkRow; day: string }) {
-  // the worklist lists a row where the seat clears it at its node, which the row does not name
-  const hold = clearsNone(useApp().state, act);
+ * the settlement system's to state. Held where its list is (`hold`), which says why once. */
+function Clearing({ list, act, hold, row, day }: {
+  list: List; act: Act; hold: string | null; row: WorkRow; day: string;
+}) {
   const [amount, setAmount] = useState(row.amount === null || row.amount === undefined
     ? '' : String(row.amount));
   const [valueDate, setValueDate] = useState(list === 'payments' ? row.since ?? day : day);
@@ -350,7 +356,7 @@ function Clearing({ list, act, row, day }: { list: List; act: Act; row: WorkRow;
       ) : <td colSpan={4} />}
       <td>
         <span className="editcell">
-          <Gated hold={hold}>
+          <Gated hold={hold} repeated>
             <button className="ghost" disabled={filing} onClick={file}>
               <Term of={{ act }}>{moves ? 'settled' : 'confirmed'}</Term>
             </button>

@@ -11,8 +11,8 @@ import {
 } from '../positions';
 import { clientText, quoteAt, verdictOf, type Verdict } from '../quote';
 import {
-  bookRisk, clockOf, heldBack, marketOf, noneShown, readAs, riskNow, spineOf, unread, useApp,
-  useQuoteList, useQuotes, useRecordRows, written, type TermOf,
+  bookRisk, clearsNone, clockOf, heldBack, marketOf, noneShown, readAs, riskNow, spineOf, unread,
+  useApp, useQuoteList, useQuotes, useRecordRows, written, type TermOf,
 } from '../state';
 import { formatNumber, ungrouped } from '../tokens';
 import {
@@ -398,6 +398,8 @@ function Actions({ row, held, recording }: {
   const live = state.source?.kind === 'book';
   // each position is judged where it sits; a trade this seat is shown none of, at the book
   const hold = heldBack(state, 'fill');
+  // a seat unwinding nowhere is told once, each position's control holding its own sentence
+  const none = clearsNone(state, 'fill', 'unwind these');
   const open = held.filter((position) => !closed(position.quantity));
   return (
     <section className="card">
@@ -425,12 +427,15 @@ function Actions({ row, held, recording }: {
         {!recording ? (
           <div className="note">This desk keeps no record, so nothing is unwound at a price here:
             an unwind is a fill, and a fill is filed on a desk that records.</div>
-        ) : open.length ? open.map((position) => {
-          const key = `${position.agreement}/${position.portfolio}`;
-          const kept = heldBack(state, 'fill', position.portfolio);
-          return <Gated key={key} hold={kept}><Unwind row={row} position={position}
-            onVerdict={setVerdict} /></Gated>;
-        }) : (
+        ) : open.length ? <>
+          {none && <div className="note">{none}</div>}
+          {open.map((position) => {
+            const key = `${position.agreement}/${position.portfolio}`;
+            const kept = heldBack(state, 'fill', position.portfolio);
+            return <Gated key={key} hold={kept} repeated={none !== null}><Unwind row={row}
+              position={position} onVerdict={setVerdict} /></Gated>;
+          })}
+        </> : (
           <Gated hold={hold}><div className="note">{unread(state.paper) ?? `${held.length
             ? 'Closed: the record holds none of it' : noneShown(state)}, so there is nothing to unwind.`}
           </div></Gated>
