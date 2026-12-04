@@ -1311,6 +1311,12 @@ async def calibrate_spot_model(pair: str, family: str = '', actor: str | None = 
     while it runs; the wall time says what this fit took. `poll_result` follows it if the wait runs out; the fit carries
     on service-side either way.
 
+    THE FIT PRICES WHAT THE BOOK PINS: a trade reads these parameters only where its deal type's
+    `SpotModel` in the book's `Valuation Configuration` names the family. The answer's `reach` says,
+    from the book, each deal type it holds trades of on the pair and how many - pinned and priced
+    under this fit, or not pinned and staying on the lognormal reading - and that a quote made after
+    the fit prices under the family and accepting it pins its deal type for the whole book.
+
     There is nothing further to read: the written `<family>ModelParameters.<currency>` factor in
     the book's `Price Factors` IS the result, so `read_book` serves it like any other market data.
     A pair the book carries no built surface for refuses BY NAME - tick the market first. `actor` is

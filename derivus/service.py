@@ -8807,6 +8807,26 @@ def spot_model_block(document, pair, family):
         params['Bootstrapper Configuration'].get(calibrator.__name__))
 
 
+def spot_model_reach(document, pair, family):
+    """What a fit of `family` on `pair` prices on the book `document` is, in words: each deal type
+    honouring the family the book holds trades of on the pair, pinned to it or left lognormal
+    (`structures.priced_under`), and what a quote made now prices under and its acceptance pins."""
+    market, legs = market_of(document), structures.split_pair(pair)
+    held = Counter(block['Object'] for block in (
+        node['Instrument']['.Deal'] for _, node in walk_job_deals(
+            priced(document), lambda node: not ignored(node)) if not ignored(node))
+        if family in getattr(deal_class(block.get('Object')), 'spot_models', ())
+        and {block.get('Underlying_Currency'), block.get('Currency')} == set(legs))
+    told = ['{}, {} trade{} {}'.format(
+        kind, held[kind], 's' * (held[kind] != 1),
+        'pinned to {} and priced under this fit'.format(family)
+        if structures.priced_under(market, kind, *legs)[0] == family
+        else 'not pinned and staying on the lognormal reading') for kind in sorted(held)]
+    return ('On {} this book holds {}. A quote made now prices under {f}, and accepting it pins '
+            'its deal type to {f} for the whole book'.format(
+                pair, '; '.join(told) or 'no trade a {} fit prices'.format(family), f=family))
+
+
 def spot_model_edit(document, pair, family):
     """The calibration as ONE edit closure over a wire document, for `Book.mutate`: the quote block
     authored off the book's own built surface and installed through `market_edit`, `authored`
@@ -8832,7 +8852,8 @@ def spot_model_edit(document, pair, family):
                          quotes=len(block['instrument']['European_Options']),
                          source=block['instrument']['Quote_Source'],
                          parameters={key: value for key, value in fitted.items()
-                                     if key != 'Property_Aliases'})
+                                     if key != 'Property_Aliases'},
+                         **({'reach': spot_model_reach(document, pair, family)} if written else {}))
 
 
 class SpotModelJob(Progressing):

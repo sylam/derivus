@@ -977,22 +977,31 @@ def spot_model(book, deal_type, underlying, settlement, model):
     so one write reaches every iterate of the solve.
     """
     market = book.market()
-    factors = market_data(market)
-    standing = (market['Valuation Configuration'].get(deal_type) or {}).get('SpotModel')
-    model = standing or model
-    token = utils.spot_model_currency(underlying, settlement, base_currency(market))
-    factor = utils.spot_model_factor(model, token)
-    if factor in factors:
+    model, factor, pinned = priced_under(market, deal_type, underlying, settlement, model)
+    if factor in market_data(market):
         valuation_entry(book.document, market, deal_type)['SpotModel'] = model
         return None
     pair = '{}.{}'.format(underlying, settlement)
     return ('{} - this book carries no {} calibration for {}: a spot model is keyed off the pair, '
             'so this leg looked up {}. Calibrating the {} spot model for {} fits it, and it prices '
             'the smile along the path'.format(
-                'SKIPPED, this book pinning {} itself'.format(standing) if standing
+                'SKIPPED, this book pinning {} itself'.format(model) if pinned
                 else "priced GBM, every fixing's vol the surface read at the strike at that "
                      "fixing's tenor, not the at-the-money term structure",
                 model, pair, factor, model, pair))
+
+
+def priced_under(market, deal_type, underlying, settlement, model=None):
+    """`(family, factor, pinned)` - which spot model prices `deal_type` on the pair `underlying`
+    in `settlement` on the book `market` is the market of: the type's own `SpotModel` where the
+    book pins one (`pinned`), else `model`, a quote's, and the parameters it looks up by the
+    engine's own key; `(None, None, False)`, the lognormal reading, where neither names one."""
+    standing = (market['Valuation Configuration'].get(deal_type) or {}).get('SpotModel')
+    family = standing or model
+    if family is None:
+        return None, None, False
+    return family, utils.spot_model_factor(family, utils.spot_model_currency(
+        underlying, settlement, base_currency(market))), bool(standing)
 
 
 def valuation_entry(document, market, deal_type):

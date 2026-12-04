@@ -10107,6 +10107,57 @@ def test_a_spot_model_fitted_on_a_book_naming_a_file_is_the_fit_on_its_explicit_
         'Price Factors': ['LogVar2FJModelParameters.ZAR']}
 
 
+def usdzar_strip(kind, reference, table, **fields):
+    """A three-fixing USDZAR strip of the deal type `kind`, its fixings in `table`."""
+    dates = [BASE + pd.DateOffset(months=months) for months in (1, 2, 3)]
+    return dict({'Object': kind, 'Reference': reference, 'Currency': 'ZAR',
+                 'Underlying_Currency': 'USD', 'Discount_Rate': 'ZAR', 'FX_Volatility': 'USD.ZAR',
+                 'Buy_Sell': 'Sell', 'Option_Type': 'Call', 'Strike_Price': 19.0,
+                 'Underlying_Amount': 1e5, 'LeverageNotional': 2e5,
+                 table: [[date, date, None] for date in dates]}, **fields)
+
+
+def test_a_fit_says_which_deal_types_on_its_pair_it_prices_and_which_stay_lognormal(
+        tmp_path, monkeypatch):
+    """A USDZAR fit on a book pinning `FXTARFOptionDeal` to LogVar2FJ and holding one TARF and two
+    accumulators on USDZAR answers under `reach` that the TARF is pinned and priced under the fit,
+    the two accumulators not pinned and staying on the lognormal reading, and that a quote made now
+    prices under the family and accepting it pins its deal type for the whole book.
+
+    Killing mutation: the type read as priced under the fitted family whatever the book pins, which
+    calls the accumulators pinned.
+    """
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
+    path = built_surface(tmp_path / 'book.json', desk_smile())
+    try:
+        document = json.loads(path.read_text())
+        document['Calc']['Deals']['Deals']['Children'] += json.loads(dump([
+            {'Instrument': {'.Deal': usdzar_strip(
+                'FXAccumulatorOptionDeal', reference, 'Accumulator_ExpiryDates',
+                Barrier_Type='Up_And_Out', Barrier_Price=20.0)}} for reference in ('A1', 'A2')] + [
+            {'Instrument': {'.Deal': usdzar_strip(
+                'FXTARFOptionDeal', 'T1', 'TARF_ExpiryDates', Settlement_Style='Physical',
+                Option_Style='European', InvertedTarget=False, TargetLevel=1.0,
+                Expiry_Date=BASE + pd.DateOffset(months=3))}}]))
+        market = document['Calc']['MergeMarketData']['ExplicitMarketData']
+        market['Bootstrapper Configuration']['LogVar2FJModelParameters'] = SHORT_LADDER
+        market['Valuation Configuration'] = {'FXTARFOptionDeal': {'SpotModel': 'LogVar2FJ'}}
+        path.write_text(json.dumps(document, indent=2), newline='\n')
+        submitted = CLIENT.post('/book/model', json={'pair': 'USDZAR'}).json()
+        service.EXECUTOR.queue.join()
+        result = CLIENT.get('/results/{}'.format(submitted['result_id'])).json()
+        outcome = result['stats']['SpotModel']
+
+        assert outcome['written'] is True, (result.get('error'), outcome.get('refused'))
+        assert outcome['reach'] == (
+            'On USD.ZAR this book holds FXAccumulatorOptionDeal, 2 trades not pinned and staying '
+            'on the lognormal reading; FXTARFOptionDeal, 1 trade pinned to LogVar2FJ and priced '
+            'under this fit. A quote made now prices under LogVar2FJ, and accepting it pins its '
+            'deal type to LogVar2FJ for the whole book')
+    finally:
+        service.BOOK = None
+
+
 def test_the_book_parses_the_file_it_names_once_per_content(file_book):
     """A request's context is its own and the parse of the file is the BOOK's: three rounds of the
     status, the curve verb and the dependency walk, each read on contexts of its own, leave ONE
