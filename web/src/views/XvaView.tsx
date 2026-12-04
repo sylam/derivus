@@ -13,8 +13,7 @@ import {
   peaks, plural, replayRows, stampText, valuationDay, xvaTotals, type Peak,
 } from '../desk';
 import {
-  bookRisk, clockOf, heldSpreads, nothingWrong, runHeld, spineOf, unread, useApp, useRead,
-  type TermOf,
+  bookRisk, clockOf, heldSpreads, runHeld, spineOf, unread, useApp, useRead, type TermOf,
 } from '../state';
 import { formatNumber } from '../tokens';
 import { Amount, Gated, LimitLine, Money, OnStrip, Term } from '../components/Desk';
