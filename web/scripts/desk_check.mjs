@@ -946,7 +946,7 @@ check("a stat tile draws its label, then its amount and currency, a negative in 
         + '-12.5 %</div></div>']);
 check("a credit limit's line draws a negative figure in the loss colour, as a tile and a cell do",
       'a headroom gone below zero drawn as room left, or the limit itself drawn as a loss',
-      draw('LimitLine', { read: { currency: 'USD', flag: null, notes: [], figures: [
+      draw('LimitLine', { read: { currency: 'USD', flag: null, counts: [], said: null, figures: [
         { label: 'credit limit', value: 25000 }, { label: 'headroom', value: -5000 }] } })
         .match(/<b[^>]*>/g),
       ['<b>', '<b class="neg">']);

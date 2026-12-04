@@ -154,11 +154,13 @@ check("the paper names each settlement-state field and collateral column through
           && /replace\(\/_\/g, ' '\)/.test(text)).map(([path]) => path)), []);
 
 // --- why a seat may not act is the service's sentence (`may`), never one built here
-check("no view builds why a seat may not act: the reason is the service's own sentence",
+check("no view builds why a seat may not act, or who may: the reason is the service's own sentence",
       'a reason spelled in the client beside the one `GET /book/seat` and the worklist serve, a '
-      + 'second author of who may',
+      + 'second author of who may; or a hint naming the verb a seat must hold, as the credit '
+      + 'curve card and a close declared on the Back Office did',
       files.filter(([path, text]) => path !== 'answers.ts'
-        && /does not[^'`"\n]*: a seat holding/.test(text)).map(([path]) => path), []);
+        && /does not[^'`"\n]*: a seat holding|\ba seat holding\b/.test(
+          text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''))).map(([path]) => path), []);
 
 // --- a list says the act that clears it by its declared label, never the verb the act demands
 check('no view prints the verb an act demands where the act that clears a list is said',

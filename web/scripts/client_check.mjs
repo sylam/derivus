@@ -339,15 +339,15 @@ const UNMARKED = [
   client.unmarked(closed('official', true, true), true),
   client.unmarked(closed('official', true)), client.unmarked(null, true)];
 check('a close not there to read is a state of the desk known before asking off the record, said '
-      + 'as what is missing and who puts it right - no market designated for the P&L, which a '
-      + "seat holding admin designates, none declared on it, or for a read of the book's day no "
-      + 'marks for it - and a read that may be asked, or a desk keeping no record, says nothing',
+      + 'as what is missing and what it is - no market designated for the P&L, none declared on '
+      + "it, or for a read of the book's day no marks for it - and a read that may be asked, or a "
+      + 'desk keeping no record, says nothing',
       "a record that never designated a market or declared its close asked anyway, its refusal in a "
       + "red box; a close declared read as none; the book's day marked read as unmarked, or its "
-      + "marks judged for the P&L, which asks no day; the admin's part said of a close nobody "
-      + 'declared; or a state said in the words of the machine',
-      [UNMARKED.map((state) => state?.title ?? null), /A seat holding admin designates it/.test(
-        UNMARKED[0]?.hint), UNMARKED.slice(1).some((state) => /admin/.test(state?.hint ?? '')),
+      + "marks judged for the P&L, which asks no day; who may designate said here in a verb the "
+      + "service's grants alone may name; or a state said in the words of the machine",
+      [UNMARKED.map((state) => state?.title ?? null), /designates for its P&L\.$/.test(
+        UNMARKED[0]?.hint), UNMARKED.some((state) => /seat holding|admin/.test(state?.hint ?? '')),
        UNMARKED.some((state) => /designations|tiers|policy|mark_book|\{/.test(
          `${state?.title}${state?.hint}`))],
       [['No market is designated for the P&L.',
@@ -364,16 +364,18 @@ check('what a collateral number is read on is said one way on the strip, the col
       ['close of 2026-11-20', 'no close marked', 'unread', 'close unread', 'close of 2026-11-20']);
 
 const sent = (said) => [
-  / on the Back Office, on the market the desk designates for its P&L\./.test(said),
+  / on the Back Office( \([^)]+\))?, on the market the desk designates for its P&L\./.test(said),
   /official|any other/.test(said)];
 check('where no close stands the desk is sent to the Back Office, whose control declares on the '
-      + 'market the desk designates for its P&L, once and for every desk; by a seat holding the '
-      + 'verb the declaration demands, where the grants read name it',
+      + 'market the desk designates for its P&L, once and for every desk; by the act its declared '
+      + 'label names, who may do it left to the service',
       'the Back Office named for the market called official alone, which sends a desk '
-      + 'designating another to the chat for a close its own control declares; or the verb left out',
-      [sent(UNMARKED[1].hint), sent(client.declaredOn('mark')),
-       client.declaredOn('mark').startsWith('A close is declared by a seat holding mark on the '),
-       client.declaredOn().startsWith('A close is declared on the ')],
+      + 'designating another to the chat for a close its own control declares; or who may declare '
+      + 'it said here, in a verb beside the sentence the service gives a seat it holds back',
+      [sent(UNMARKED[1].hint), sent(client.declaredOn('declare the close')),
+       client.declaredOn('declare the close').startsWith(
+         'A close is declared on the Back Office (declare the close), on the '),
+       client.declaredOn().startsWith('A close is declared on the Back Office, on the ')],
       [[true, false], [true, false], true, true]);
 
 const UNREAD = 'the calculation policy in force states a CreditMonteCarlo block the engine refuses';
@@ -412,35 +414,30 @@ const LIMITS = [
   limited('OTHER', 50000, { usage: null, headroom: null, breached: null, not_comparable: OTHER }),
   limited('GROUP', 90000, { clients: ['GROUP', 'WITHIN', 'OVER'] })];
 const lineOf = (read) => read && [read.figures.map((figure) => `${figure.label} ${figure.value}`)
-  .join(', '), read.currency, read.flag, ...read.notes];
+  .join(', '), read.currency, read.flag,
+  ...read.counts.map(({ key, count }) => `${key} ${count}`), ...(read.said ? [read.said] : [])];
 check('a credit limit reads as the limit, the usage of the sets run and the headroom, flagged where '
-      + 'usage is over it; with a set unrun, or run on a book that has moved since, it says how '
-      + 'many and states no headroom, and no usage '
+      + 'usage is over it; with a set unrun, or run on a book that has moved since, it counts '
+      + 'them under the keys the service declares and states no headroom, and no usage '
       + "where none has run; not comparable, it is the limit and the service's sentence; a "
-      + "parent's says how many entities under it its usage covers, as the service names them; "
+      + "parent's counts the entities its usage covers, as the service names them; "
       + 'and an entity with no limit reads none',
       'headroom stated with a set unrun, room promised against exposure nobody has run; the '
       + 'stale sets left unsaid, a usage off a book that has moved read as standing; the '
       + 'breach flag turned, a limit within its usage flagged and one over it not; the '
       + 'not-comparable sentence swallowed, a limit in another currency read as unused; a usage '
       + "said where the service answers none, no set having run; a parent's limit read as the "
-      + "parent's alone; or "
-      + 'the entity counted among those under it, which says every limit covers one more',
+      + "parent's alone; or the counts said in sentences built here, beside the declared keys "
+      + 'whose sentences say what they count',
       [...LIMITS.map((entry) => lineOf(client.limitOf(entry.entity, LIMITS))),
        lineOf(client.limitOf('NONE', LIMITS)) ?? null],
-      [['credit limit 50000, usage of 2 sets 30000, headroom 20000', 'USD', null,
-        'It covers the entity under it.'],
+      [['credit limit 50000, usage of 2 sets 30000, headroom 20000', 'USD', null, 'clients 2'],
        ['credit limit 25000, usage of 2 sets 30000, headroom -5000', 'USD', 'over its limit'],
-       ['credit limit 50000, usage of 1 set 30000', 'USD', null,
-        '2 of its 3 sets have no run that is done, so no headroom is stated.'],
-       ['credit limit 50000, usage of 2 sets 30000', 'USD', null,
-        '1 of the 2 sets counted was run on a book that has moved since, so no headroom is '
-        + 'stated.'],
-       ['credit limit 50000', 'USD', null,
-        'Its set has no run that is done, so neither usage nor headroom is stated.'],
+       ['credit limit 50000, usage of 1 set 30000', 'USD', null, 'unrun 2'],
+       ['credit limit 50000, usage of 2 sets 30000', 'USD', null, 'stale 1'],
+       ['credit limit 50000', 'USD', null, 'unrun 1'],
        ['credit limit 50000', 'USD', null, OTHER],
-       ['credit limit 90000, usage of 2 sets 30000, headroom 60000', 'USD', null,
-        'It covers the 2 entities under it.'],
+       ['credit limit 90000, usage of 2 sets 30000, headroom 60000', 'USD', null, 'clients 3'],
        null]);
 const WITH = (without, amount = 50000) =>
   `credit limit ${amount}, usage without the trade ${without}, with it 30000`;
@@ -461,8 +458,7 @@ check('a credit charge reads each limit its set draws on as the usage without th
         'the trade would take it over its limit'],
        [`${WITH(28000, 25000)}, headroom after it -5000`, 'USD',
         'over its limit with or without the trade'],
-       [WITH(20000), 'USD', null,
-        '1 of its 2 sets has no run that is done, so no headroom is stated.'],
+       [WITH(20000), 'USD', null, 'unrun 1'],
        'over its limit with or without the trade', 'the trade would take it over its limit']);
 
 const KES_LINES = client.creditLines('KES', CREDIT);

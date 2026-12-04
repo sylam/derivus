@@ -8,7 +8,7 @@ import {
   noWindow, opensOn, pnlQuery, pnlRead, residualShare, type Pnl,
 } from '../pnl';
 import {
-  grantsRead, noPositions, pnlHeld, readAs, runHeld, spineOf, useApp, useRead,
+  clearsNone, noPositions, pnlHeld, readAs, runHeld, spineOf, useApp, useRead,
 } from '../state';
 import { formatNumber } from '../tokens';
 import { entityText } from '../desk';
@@ -66,13 +66,14 @@ export function PnlView() {
   const none = noPnl(recording, state.source?.kind === 'book') ?? closed;
   if (none) return <EmptyState {...none} />;
   if (days && !days.days.length) {
-    // the verb the declaration demands under the map in force, where the seat's grants are read
-    const verb = grantsRead(state)?.read?.demands.official_close_declared;
+    // the act by its declared label, and the service's sentence where this seat may not do it
+    const held = clearsNone(state, 'official_close_declared');
     return (
       <EmptyState
         title="No close has been marked yet."
-        hint={`The P&L runs between marked closes on '${days.market}'. ${declaredOn(verb)
-        }: the first marks are where the P&L starts.`}
+        hint={`The P&L runs between marked closes on '${days.market}'. ${declaredOn(
+          state.schema?.Act?.official_close_declared?.label)
+        }: the first marks are where the P&L starts${held ? `; ${held}` : ''}.`}
       />
     );
   }

@@ -18,9 +18,9 @@ export const CREDIT = 'credit:';
 const QuotesField = ({ name, children }: { name: string; children: string }) => (
   <Term of={{ store: 'MarketPrices', type: SURVIVAL_QUOTES, name }}>{children}</Term>);
 
+// who may write one is the service's to say, on the form it holds back
 const HOLDS = {
-  record: 'On this desk a curve is written for an entity the record declares, by a seat holding '
-    + 'mark over the book.',
+  record: 'On this desk a curve is written for an entity the record declares.',
   plain: 'This desk keeps no record: a curve is written for any counterparty named.',
 };
 

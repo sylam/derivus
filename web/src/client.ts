@@ -255,18 +255,18 @@ export function creditLines(id: string, reads: CreditReads): CreditLine[] {
             .map((row) => line(row.agreement, null))];
 }
 
-/** Where a close is declared, by a seat holding `verb` where its grants name one: the Back
- * Office's control names no market, and the service declares it on the one the desk designates for
- * its P&L, which the marks and the P&L read. */
-export const declaredOn = (verb?: string): string =>
-  `A close is declared${verb ? ` by a seat holding ${verb}` : ''} on the Back Office, on the `
+/** Where a close is declared: on the Back Office, by the act its declared `label` names where the
+ * declarations are read - who may do it being the service's to say - and on the market the desk
+ * designates for its P&L, which the marks and the P&L read. */
+export const declaredOn = (label?: string): string =>
+  `A close is declared on the Back Office${label ? ` (${label})` : ''}, on the `
   + 'market the desk designates for its P&L. The book is then marked at it through the chat';
 
-/** Why no close stands to read, with who puts it right: no market designated for the P&L, none
- * declared under that name, no marks for the day asked. */
+/** Why no close stands to read, and where it is put right: no market designated for the P&L,
+ * none declared under that name, no marks for the day asked. */
 const UNMARKED = {
   undesignated: ['No market is designated for the P&L.', 'A close is marked on the market the desk '
-    + 'designates for its P&L. A seat holding admin designates it.'],
+    + 'designates for its P&L.'],
   undeclared: ['No close stands on the market designated for the P&L.', `${declaredOn()}.`],
   unmarked: ['The book is not marked for the day asked.',
     'The book is marked at a close through the chat.'],
@@ -393,19 +393,21 @@ export const LIMIT_USAGE = 'A credit limit is held against the peak exposure of 
 
 /** One credit limit as a screen reads it: in the limit's `currency`, the limit, the usage and the
  * headroom where each is stated, and those amounts in reading order; the flag where usage is over
- * it, and what is said after. */
+ * it; the counts its declared keys carry (`counts`, each read through `Term`) and the service's
+ * sentence where its usage is not comparable (`said`). */
 export type LimitRead = {
   currency: string; limit: number; usage: number | null; headroom: number | null;
-  figures: { label: string; value: number }[]; flag: string | null; notes: string[];
+  figures: { label: string; value: number }[]; flag: string | null;
+  counts: { key: 'clients' | 'unrun' | 'stale'; count: number }[]; said: string | null;
 };
 
 /** A credit limit read off one entry of the XVA read's `limits`, or of a credit charge's, which
  * states the usage without the trade ahead of the usage with it. Usage is said only of sets that
  * have run and headroom only where every set has; the flag says a breach, of a charge whether the
- * trade makes it (`breached_without`); the notes say the entities `under` it that it covers, how
- * many sets have no run and how many were run on a book that has moved since, each with that no
- * headroom is stated for it, and the service's sentence where it is not comparable. */
-export function limitRead(entry: CreditLimit, under = 0): LimitRead {
+ * trade makes it (`breached_without`); the counts are the entities it covers where `covers` asks
+ * and more than one draws on it, the sets left out of the usage and those run on a book that has
+ * moved since, as the service counts them. */
+export function limitRead(entry: CreditLimit, covers = false): LimitRead {
   const { limit, sets, unrun, stale, usage, headroom, usage_without: without } = entry;
   const charge = without !== undefined;
   return {
@@ -422,26 +424,21 @@ export function limitRead(entry: CreditLimit, under = 0): LimitRead {
     flag: !entry.breached ? null : !charge ? WRONG.breached
       : entry.breached_without ? 'over its limit with or without the trade'
         : 'the trade would take it over its limit',
-    notes: [
-      ...(under ? [`It covers the ${under === 1 ? 'entity' : `${under} entities`} under it.`] : []),
-      ...(!unrun ? [] : [sets
-        ? `${unrun} of its ${sets + unrun} sets ${unrun === 1 ? 'has' : 'have'} no run that is `
-          + 'done, so no headroom is stated.'
-        : `${unrun === 1 ? 'Its set has' : `Its ${unrun} sets have`} no run that is done, so `
-          + 'neither usage nor headroom is stated.']),
-      ...(!stale ? [] : [`${stale} of the ${plural(sets, 'set')} counted `
-        + `${stale === 1 ? 'was' : 'were'} run on a book that has moved since, so no headroom `
-        + 'is stated.']),
-      ...(entry.not_comparable ? [entry.not_comparable] : []),
+    counts: [
+      ...(covers && entry.clients.length > 1
+        ? [{ key: 'clients' as const, count: entry.clients.length }] : []),
+      ...(unrun ? [{ key: 'unrun' as const, count: unrun }] : []),
+      ...(stale ? [{ key: 'stale' as const, count: stale }] : []),
     ],
+    said: entry.not_comparable ?? null,
   };
 }
 
 /** The credit limit declared on entity `id` as its row and its page read it (`limitRead`), with
- * how many entities under it its usage covers; undefined where none is declared on it. */
+ * the entities its usage covers; undefined where none is declared on it. */
 export function limitOf(id: string, limits: CreditLimit[]): LimitRead | undefined {
   const entry = limits.find((row) => row.entity === id);
-  return entry && limitRead(entry, entry.clients.length - 1);
+  return entry && limitRead(entry, true);
 }
 
 /** Money an answer states per currency - what a set's client owes the bank overdue

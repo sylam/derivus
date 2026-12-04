@@ -756,10 +756,14 @@ what the next run funds at beside every FVA it shows - the XVA table, a client's
 charge - off that answer alone (`fundedAt` in `web/src/client.ts`), and each credit limit on its
 entity's row and page and under a credit charge: the limit, the usage of the sets run, the headroom
 where every set has run, a flag where it is breached, and for a charge the usage without the trade
-ahead of the usage with it (`limitRead`). A set a row answers `never run` is among what the XVA
-table has a credit officer act on whatever is booked under it (`wrongWith`), so the table says
-nothing is to act on only where every set's run is done. **Held by**
-`web/scripts/paper_check.mjs`, `web/scripts/client_check.mjs`,
+ahead of the usage with it (`limitRead`). The sets left out of the usage, those run on a book that
+has moved and the entities a parent's covers are counted under the limit's declared keys
+(`unrun`, `stale`, `clients`), each read through `Term`, so the key's sentence says what it counts.
+Who may act is the service's sentence on any screen (`clearsNone`, `heldBack`), and where a close is
+declared names the act by its declared label (`declaredOn`). A set a row answers `never run` is
+among what the XVA table has a credit officer act on whatever is booked under it (`wrongWith`), so
+the table says nothing is to act on only where every set's run is done. **Held by**
+`web/scripts/paper_check.mjs`, `web/scripts/client_check.mjs`, `web/scripts/terms_check.mjs`,
 `test_spine_engine.py::test_the_xva_view_names_the_curves_a_credit_run_would_fund_at_and_keeps_the_answer`,
 `::test_the_xva_view_answers_its_rows_while_the_policy_in_force_cannot_be_read`,
 `::test_the_limits_are_kept_under_the_poll_s_key_and_a_restated_one_is_read_at_once`,

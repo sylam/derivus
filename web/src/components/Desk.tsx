@@ -11,7 +11,7 @@ import { byPath } from '../positions';
 import { verdictOf } from '../quote';
 import { grantsRead, heldBack, marketOf, spineOf, useApp, written, type Act } from '../state';
 import { declared, type TermOf } from '../state';
-import { formatNumber, type Kind } from '../tokens';
+import { fieldName, formatNumber, type Kind } from '../tokens';
 import { tradeAt } from '../trade';
 import type { DealNode, JobDoc, Schema } from '../types';
 import { DealPanels, type AmendField } from './FieldView';
@@ -92,7 +92,8 @@ export function Money({ value, currency, kind = 'money' }: {
 }
 
 /** One credit limit in a line (`limitRead`): whose it is where the line stands off its entity's
- * own row, its amounts, the flag where it is breached, and what is said after. */
+ * own row, its amounts, the flag where it is breached, each count under its declared key's name
+ * and sentence, and the service's sentence where its usage is not comparable. */
 export function LimitLine({ read, whose }: { read: LimitRead; whose?: string }) {
   return (
     <div className="ticketline limitline" title={LIMIT_USAGE}>
@@ -103,7 +104,11 @@ export function LimitLine({ read, whose }: { read: LimitRead; whose?: string }) 
             <Money value={figure.value} currency={read.currency} kind="whole" /></b></span>
       ))}
       {read.flag && <span className="chip error">{read.flag}</span>}
-      {read.notes.map((note) => <span key={note} className="hint">{note}</span>)}
+      {read.counts.map(({ key, count }) => (
+        <span key={key}><span className="hint">
+          <Term of={{ answer: 'CreditLimit', name: key }}>{fieldName(key)}</Term></span> {count}
+        </span>))}
+      {read.said && <span className="hint">{read.said}</span>}
     </div>
   );
 }
