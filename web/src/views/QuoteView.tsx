@@ -9,13 +9,12 @@ import { NO_PAPER, nodeAt } from '../positions';
 import {
   bookingNodes, clients, clientText, directions, type Draft, draftOf, firmText, ticketFields, keep,
   type Kept, landedAt, pathWords, requestOf, salesName, salesNames, solving, STANDS, standingIn,
-  type Verdict, verdictOf,
+  bankText, upFrontText, type Verdict, verdictOf,
 } from '../quote';
 import {
   acceptHeld, actingSeat, openTrade, runHeld, useApp, useQueued, useQuoteList, useQuotes,
   useStanding, type TermOf,
 } from '../state';
-import { formatNumber } from '../tokens';
 import type { PendingQuote, Quote, QuoteGiven, QuoteRead, StructureType } from '../types';
 import { TicketCard, ofPending, ofQuote } from '../components/TicketCard';
 
@@ -431,7 +430,8 @@ function Sheet({ id, quote }: { id: string; quote: Quote }) {
   );
 }
 
-/** The acceptance, asked for twice - the confirm naming the client, the structure and the net -
+/** The acceptance, asked for twice - the confirm naming the client, the structure, the premium up
+ * front and what the trade is worth to the bank at the quote, each saying whose -
  * and what it answered: where the trade landed with its row in the blotter, or the service's own
  * words and the one thing to do next. A quote booked reads as booked, and books no more. */
 function Acceptance({ id, pending, verdict, quoting, onVerdict, onRequote }: {
@@ -494,8 +494,10 @@ function Acceptance({ id, pending, verdict, quoting, onVerdict, onRequote }: {
         ) : <Gated hold={hold}>{asking ? (
           <div className="banner">
             Book the {salesName(state.schema, quote.structure)} for{' '}
-            <b>{clientText(quote.netting_set, paper.entities, paper.agreements)}</b> at net{' '}
-            <b>{formatNumber(quote.net, 'money')} {quote.currency}</b>?{' '}
+            <b>{clientText(quote.netting_set, paper.entities, paper.agreements)}</b>?{' '}
+            <Term of={ofQuote('premium.amount')}>Up front</Term>, <b>{upFrontText(quote.premium)}</b>;
+            {' '}<Term of={ofQuote('edge')}>worth to the bank at the quote</Term>,{' '}
+            <b>{bankText(quote)}</b>.{' '}
             <button className="primary" onClick={accept}>
               <Term of={{ act: 'fill' }}>book it</Term></button>{' '}
             <button className="ghost" onClick={() => setAsking(false)}>not yet</button>

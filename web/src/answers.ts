@@ -867,7 +867,7 @@ export type Quote = {
   legs: QuotedLeg[] | null;
   /** The legs' premiums summed, the client's paper at mid, which is what the trade marks at once booked */
   net_mid: number | null;
-  /** The mid plus the edge, with the sales margin where the charge is carried on the premium, so on a premium-charged structure what the client pays and on a solved one a figure no cash equals */
+  /** The mid plus the edge, with the sales margin where the charge is carried on the premium, in the client's sign: on a premium-charged structure what the client pays, and on a solved one a figure no cash equals, its negative being the sales margin the bank gains */
   net: number | null;
   /** The term that carries the desk's charge - a strike, a barrier, a width or a tier - or premium where nothing was solved */
   charged_on: string | null;

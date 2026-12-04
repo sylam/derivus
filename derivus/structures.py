@@ -438,10 +438,10 @@ class ForwardExtra(Structure):
 class TargetRedemptionForward(Structure):
     """A better rate than the forward at every fixing, bought with gearing and a redemption cap.
 
-    At each fixing to the tenor the client deals `notional` at the solved strike: they accrue the
-    whole of a favourable move and take `leverage` times the notional on an unfavourable one, and
-    the strip ends the moment their cumulative accrual reaches `target`. The STRIKE is therefore
-    the solved coordinate and the premium is zero.
+    At each fixing to the tenor the client deals `notional` at the solved strike: they accrue a
+    favourable move and take `leverage` times the notional on an unfavourable one, and the strip
+    ends at the fixing whose accrual reaches `target`, which pays only what is left of the target.
+    The STRIKE is therefore the solved coordinate and the premium is zero.
 
     ONE leg, because the deal itself is the strip: `FXTARFOptionDeal` prices every fixing, the
     knock-out and the partial accrual that fills the target, so the recipe has no `Price` step.
@@ -461,7 +461,9 @@ class TargetRedemptionForward(Structure):
                             'vanilla k periods long'),
               F('target', 'Float',
                 description='The accrual cap that redeems the strip, in the PAIR\'s own units - '
-                            '1.5 on USDZAR is 1.50 rand of cumulative favourable move'),
+                            '1.5 on USDZAR is 1.50 rand of cumulative favourable move - filled by '
+                            'fixings above the strike for a client buying the base and below it '
+                            'for one selling, the fixing that fills it paying only what is left'),
               F('leverage', 'Float', default=2.0,
                 description='The loss-side gearing: how many notionals the client deals on an '
                             'unfavourable fixing, against one on a favourable one')]
@@ -496,7 +498,9 @@ class Accumulator(Structure):
                 description='How often the strip fixes - 1M, 3M - the k-th fixing the expiry of a '
                             'vanilla k periods long'),
               Structure.strike('knockout',
-                               'The level that cancels the strip when a fixing observes it'),
+                               'The level that cancels the strip at the first fixing observing '
+                               'the pair at or beyond it: above spot for a client buying the base, '
+                               'an accumulator, and below spot for one selling it, a decumulator'),
               F('leverage', 'Float', default=2.0,
                 description='The loss-side gearing: how many notionals the client deals on an '
                             'unfavourable fixing, against one on a favourable one')]
@@ -983,9 +987,12 @@ def spot_model(book, deal_type, underlying, settlement, model):
         return None
     pair = '{}.{}'.format(underlying, settlement)
     return ('{} - this book carries no {} calibration for {}: a spot model is keyed off the pair, '
-            'so this leg looked up {}. Calibrating the {} spot model for {} fits it'.format(
+            'so this leg looked up {}. Calibrating the {} spot model for {} fits it, and it prices '
+            'the smile along the path'.format(
                 'SKIPPED, this book pinning {} itself'.format(standing) if standing
-                else 'priced GBM', model, pair, factor, model, pair))
+                else "priced GBM, every fixing's vol the surface read at the strike at that "
+                     "fixing's tenor, not the at-the-money term structure",
+                model, pair, factor, model, pair))
 
 
 def valuation_entry(document, market, deal_type):
@@ -2081,8 +2088,9 @@ class Quote(Answer):
                       'trade marks at once booked'),
         F('net', 'Float',
           description='The mid plus the edge, with the sales margin where the charge is carried '
-                      'on the premium, so on a premium-charged structure what the client pays and '
-                      'on a solved one a figure no cash equals'),
+                      'on the premium, in the client\'s sign: on a premium-charged structure what '
+                      'the client pays, and on a solved one a figure no cash equals, its negative '
+                      'being the sales margin the bank gains'),
         F('charged_on', 'Text',
           description="The term that carries the desk's charge - a strike, a barrier, a width or "
                       'a tier - or premium where nothing was solved'),

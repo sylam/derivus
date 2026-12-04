@@ -229,6 +229,22 @@ export function spreadText(quote: Quote): string {
     + `${quote.currency}.`;
 }
 
+/** The premium up front as the client deals it, off the sign its declaration states: who pays
+ * whom how much, or that none changes hands. */
+export function upFrontText(premium: Quote['premium']): string {
+  const money = `${formatNumber(Math.abs(premium.amount), 'money')} ${premium.currency}`;
+  return !premium.amount ? 'no premium changes hands' : premium.amount > 0
+    ? `the client pays the bank ${money}` : `the bank pays the client ${money}`;
+}
+
+/** What the trade is worth to the bank at the quote, each part by its name: the two-way levied
+ * (`edge`) and the sales margin posted (`margin`), in the quote's currency. */
+export function bankText(quote: Pick<Quote, 'edge' | 'margin' | 'currency'>): string {
+  const money = (value: number) => `${formatNumber(value, 'money')} ${quote.currency}`;
+  return `the two-way ${money(quote.edge)} and ${quote.margin
+    ? `the sales margin ${money(quote.margin.value)}` : 'no sales margin, none being posted'}`;
+}
+
 /** Each term the client never stated beside the structure's default the quote took for it, in one
  * sentence - or nothing where the ticket stated every one. */
 export function defaultedText(quote: Pick<Quote, 'defaulted' | 'params'>): string | null {

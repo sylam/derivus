@@ -2390,12 +2390,13 @@ def test_the_absence_note_names_the_factor_the_book_would_need(accrual_book):
 
     A spot model's parameters are named for the pair's NON-BASE token - the only leg the engine
     simulates and the only one a calibration can write - so `structures.spot_model` and
-    `get_spot_model_params_factor` make the same lookup. Unfitted, the note names that factor and
-    the calibration that installs it, of the leg's own pair; fitted, both orientations pin and
-    there is no note.
+    `get_spot_model_params_factor` make the same lookup. Unfitted, the note names that factor, the
+    calibration that installs it, of the leg's own pair, and where the GBM leg read its vol;
+    fitted, both orientations pin and there is no note.
 
     Killing mutations: the spot model never pinned on a fitted pair, which prices the strip GBM; the
-    remedy named as the HTTP route rather than the calibration a desk asks for.
+    remedy named as the HTTP route rather than the calibration a desk asks for; the GBM note saying
+    nothing of where on the surface each fixing's vol is read.
     """
     tarf = structures.quote(copy.deepcopy(accrual_book), 'TargetRedemptionForward', dict(
         accrual_params(target=TARGET), notional_currency='USD'))
@@ -2406,6 +2407,8 @@ def test_the_absence_note_names_the_factor_the_book_would_need(accrual_book):
         'the base currency is a numeraire, never a rate - it can name no block')
     assert 'keyed off the pair' in note and 'Calibrating the LogVar2FJ spot model for USD.ZAR ' \
         'fits it' in note and '/book/' not in note, 'a note without a remedy'
+    assert "every fixing's vol the surface read at the strike at that fixing's tenor, not the " \
+        'at-the-money term structure' in note, 'a GBM leg that does not say where it read its vol'
     assert tarf['valuation_configuration'] is None, 'a model was pinned that cannot be resolved'
 
     # and on the fitted book BOTH orientations join: the TARF forced onto the base currency, and

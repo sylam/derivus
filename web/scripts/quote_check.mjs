@@ -479,4 +479,21 @@ check("the desk's quotes filter by where each stands, each declared state counte
       [[['firm', 2], ['quoted', 0], ['accepted', 0], ['refused', 0], ['lapsed', 1], ['booked', 1]],
        ['b', 'd'], 5, ['a']]);
 
+// --- the acceptance: the premium up front and the bank's worth at the quote, each saying whose
+check('the acceptance says who pays whom the premium up front off its declared sign, or that none '
+      + 'changes hands, and apart from it what the trade is worth to the bank at the quote',
+      "a bare signed net, which a zero-cost quote reads as 'net -6,000' beside a premium of nought; "
+      + "or the premium's sign read the wrong way round; or the margin dropped from the bank's worth",
+      [quote.upFrontText({ amount: 0, currency: 'ZAR' }),
+       quote.upFrontText({ amount: 125000, currency: 'USD' }),
+       quote.upFrontText({ amount: -2500.5, currency: 'ZAR' }),
+       quote.bankText({ edge: 1200, currency: 'ZAR',
+                        margin: { amount: 6000, currency: 'ZAR', value: 6000,
+                                  pricing_currency: 'ZAR' } }),
+       quote.bankText({ edge: 0, currency: 'ZAR' })],
+      ['no premium changes hands', 'the client pays the bank 125,000 USD',
+       'the bank pays the client 2,500.50 ZAR',
+       'the two-way 1,200 ZAR and the sales margin 6,000 ZAR',
+       'the two-way 0 ZAR and no sales margin, none being posted']);
+
 done();

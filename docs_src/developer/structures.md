@@ -193,7 +193,10 @@ A leg whose type observes a fixing table (`accrues`, off `schema.OBSERVES`) is a
   `notional × increment / 100 × T / N`: the tier's coupon less the next wider one's, a rate a year
   earned in full where every fixing lands, `T` the ACT/365 years to the last fixing and `N` the
   fixings. **Held by** `test_a_wedding_cake_is_its_nested_range_accruals_with_incremental_payoffs`.
-- **Axis.** An accumulator's knock-out is a level and crosses like a barrier. A TARF's target is a
+- **Axis.** An accumulator's knock-out is a level and crosses like a barrier, above spot for a client
+  buying the base and below it for one selling, as its `knockout` field says; a TARF's `target` says
+  it is filled by fixings above the strike for the buyer and below it for the seller, the fixing that
+  fills it paying only what is left. A TARF's target is a
   sum of differences, and `1/S − 1/K` is not the reciprocal of `S − K`, so no reciprocal number
   means the same cap: a TARF on the quote currency refuses by name and `InvertedTarget` is always
   `False` (that flag is a different product — the whole fixing on the reciprocal axis). **Held by**
@@ -201,7 +204,9 @@ A leg whose type observes a fixing table (`accrues`, off `schema.OBSERVES`) is a
 - **Model.** A type whose `spot_models` do not admit `Structure.spot_model` pins nothing and has
   no note. Otherwise `spot_model` pins `Structure.spot_model` (`LogVar2FJ`) for the deal type in the copy's
   `Valuation Configuration` where the book carries that pair's calibration, and otherwise leaves the
-  leg on GBM with a `note` naming the missing factor and `/book/model`. The check is made here
+  leg on GBM with a `note` naming the missing factor, the calibration that fits it and where the GBM
+  leg reads each fixing's vol, the surface at the strike at that fixing's tenor rather than the
+  at-the-money term structure. The check is made here
   because a switch whose factor is absent makes the engine skip the deal, and a run that skipped a
   leg refuses the quote (`utils.run_whole`). A book that already declares a `SpotModel` for the
   type keeps it, and the check is made on that family, or a note would disagree with the number
@@ -372,8 +377,13 @@ their heads read (`Quoted Bid or Quoted Ask`).
 paid in: the premium a ticket states, in `notional_currency`, where the recipe solved a parameter
 to it (`SolveUnknown`, the `net` then being that premium crossed less the margin); nothing where a
 leg was solved to fund the rest (`Solve`, the `net` minus the margin); the `net` where nothing was
-solved. The acceptance books the mirror at minus it (`service.mirror_price`). **Held by**
-`test_spine_engine.py::test_an_accepted_quote_books_what_the_client_pays_whatever_it_solved`.
+solved. The acceptance books the mirror at minus it (`service.mirror_price`). `net` is in the
+client's sign, so on a solved structure its negative is the sales margin the bank gains; the Quote
+tab's acceptance asks for no bare net, saying who pays whom the premium up front (`upFrontText`)
+and apart from it what the trade is worth to the bank at the quote, the two-way and the sales
+margin (`bankText`). **Held by**
+`test_spine_engine.py::test_an_accepted_quote_books_what_the_client_pays_whatever_it_solved`,
+`web/scripts/quote_check.mjs`.
 
 **Held by** `test_a_two_sided_quote_charges_the_spread_and_leaves_the_book_at_mid`,
 `test_each_pillars_charge_is_what_repricing_that_pillar_costs` (each pillar's cost against a central
