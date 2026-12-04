@@ -1038,7 +1038,7 @@ export type ReconcileView = {
   terms_mismatch: OffPaper[] | null;
   /** The record's position the book file was last written at, blank on a file the service never wrote while the record was kept */
   lsn: number | null;
-  /** How many facts the record took since, blank on such a file */
+  /** How many facts the record took since, blank on such a file: the next write of the book file clears it, and most such facts - a close, marks, a settlement - need none, which those behind its positions count */
   events_behind: number | null;
   /** How many of them are this book's fills and restrikes, the only facts its positions are made of, blank on such a file */
   positions_behind: number | null;
@@ -1164,7 +1164,7 @@ export type SettlementRow = {
 export type SpineBlock = {
   /** The record's position the book file was last written at, blank on a file the service never wrote while the record was kept */
   lsn: number | null;
-  /** How many facts the record took since, blank on such a file */
+  /** How many facts the record took since, blank on such a file: the next write of the book file clears it, and most such facts - a close, marks, a settlement - need none, which those behind its positions count */
   events_behind: number | null;
   /** How many of them are this book's fills and restrikes, the only facts its positions are made of, blank on such a file */
   positions_behind: number | null;
@@ -1182,7 +1182,7 @@ export type SpineBlock = {
     market: string | null;
     /** Whether an official close is declared on that market */
     stands: boolean | null;
-    /** Whether the book is marked on that market for its own day */
+    /** Whether the book is marked on that market for its own day, which a P&L ending on that day reads: false until that day's close is declared on it and the book is then marked */
     marked: boolean | null;
     /** Whether the close standing for the book's own day waits on its marks: none stand on that close and the book holds something or traded since its last marks, a book holding nothing owing none */
     owes: boolean | null;

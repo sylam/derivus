@@ -1022,8 +1022,10 @@ def set_base_date(base_date: str, actor: str | None = None) -> dict:
     (the same benchmarks on new dates, the quotes exactly as they stand, no terminal asked) and,
     where the book declares a bootstrapper, the whole market is re-bootstrapped in one atomic write,
     so a bootstrap that complains writes nothing and hands its messages back. The answer names the
-    date, the blocks re-authored and the price factors the re-solve rewrote; a block too old to
-    carry its conventions is named in `held_out` and left standing.
+    date, the blocks re-authored and the price factors the re-solve rewrote - a credit curve among
+    them, its default swaps running from the book's day to the quarterly date each tenor reaches,
+    so a new day re-solves it off the same spreads; a block too old to carry its conventions is
+    named in `held_out` and left standing.
 
     `tick_market_from_bloomberg` and `configure_curve` already roll the date FORWARD onto the day
     their quotes were snapped. This is the verb that puts it anywhere - a back-valuation included -

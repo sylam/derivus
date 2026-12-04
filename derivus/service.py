@@ -2740,7 +2740,9 @@ BEHIND = [
       description="The record's position the book file was last written at, blank on a file the "
                   'service never wrote while the record was kept'),
     F('events_behind', 'Integer',
-      description='How many facts the record took since, blank on such a file'),
+      description='How many facts the record took since, blank on such a file: the next write of '
+                  'the book file clears it, and most such facts - a close, marks, a settlement - '
+                  'need none, which those behind its positions count'),
     F('positions_behind', 'Integer',
       description="How many of them are this book's fills and restrikes, the only facts its "
                   'positions are made of, blank on such a file'),
@@ -2771,7 +2773,9 @@ class SpineBlock(Answer):
               F('stands', 'Bool',
                 description='Whether an official close is declared on that market'),
               F('marked', 'Bool',
-                description='Whether the book is marked on that market for its own day'),
+                description="Whether the book is marked on that market for its own day, which a "
+                            "P&L ending on that day reads: false until that day's close is "
+                            'declared on it and the book is then marked'),
               F('owes', 'Bool',
                 description="Whether the close standing for the book's own day waits on its "
                             'marks: none stand on that close and the book holds something or '
