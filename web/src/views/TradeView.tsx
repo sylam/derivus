@@ -149,7 +149,7 @@ function Terms({ row, set, units, quote }: {
             </thead>
             <tbody>
               {legs.map((leg) => {
-                const size = sizeOf(leg.deal, leg.object, schema, scale);
+                const size = sizeOf(leg.deal, leg.object, schema, market, scale);
                 const levels = quoted(leg, market, schema);
                 return (
                   <tr key={leg.path}>
@@ -480,7 +480,7 @@ function Unwind({ row, position, onVerdict }: {
   const at = Number(ungrouped(price.trim()));
   const cost: Price = { amount: at, currency: currency.trim(), day: day || undefined };
   const typed = units.trim() !== '' && price.trim() !== '' && isFinite(count) && isFinite(at);
-  const size = tradeSize(row, state.schema);
+  const size = tradeSize(row, marketOf(state), state.schema);
   const client = clientName(state.paper.data?.entities ?? [], position.counterparty)
     || 'the client';
   // the reference the price is typed beside: the desk's mark of these units, or why none is read

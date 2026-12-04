@@ -1331,6 +1331,13 @@ the desk makes or gives up against it at the price (`unwindAgainst`), or why no 
 `::test_a_position_netted_to_nothing_reads_closed_where_it_sat`,
 `web/scripts/desk_check.mjs`, `web/scripts/trade_check.mjs`, `web/scripts/positions_check.mjs`.
 
+A row's side and size have one owner in the web client (`sizeOf` in `web/src/blotter.ts`), which
+the blotter, a client's positions and a trade's and a quote's ticket words read: the first side
+the deal states, else, for a deal exchanging the cash its `settles` declare on a pair the market
+says (`pairOf`), the amount in the pair's base currency, bought where the desk receives it and
+sold where it pays it, else the first amount its type declares.
+**Held by** `web/scripts/blotter_check.mjs`, `web/scripts/trade_check.mjs`.
+
 **A booking.** `POST /book/deals` lands its change on a copy of the book validated whole and
 writes it only where nothing is newly said (`service.deal_verdict`): no message against the
 changed deal, against a deal the book carried no message about, or about market data the book did

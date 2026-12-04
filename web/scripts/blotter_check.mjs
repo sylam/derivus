@@ -79,7 +79,7 @@ const SCHEMA = { Instrument: {
 
 /** A row's size as a reader sees it: [side, what the amount is of, the amount]. */
 const read = (object, deal, schema = SCHEMA) => {
-  const size = blotter.sizeOf({ Object: object, ...deal }, object, schema);
+  const size = blotter.sizeOf({ Object: object, ...deal }, object, schema, null);
   return [size.side?.value ?? null, size.of?.value ?? null, size.amount?.value ?? null];
 };
 
@@ -107,8 +107,8 @@ check('a payout is of the payoff currency the deal states, and of its own Curren
        read('FXOneTouchOption', { ...TOUCH, Payoff_Currency: '' })],
       [['Buy', 'USD', 1e6], ['Buy', 'ZAR', 1e6]]);
 
-check('a forward\'s direction is a word, read off the first amount its type declares: a sell '
-        + 'amount sells, and a negative one buys',
+check('a forward on no pair the market can say reads its direction off the first amount its type '
+        + 'declares, as a word: a sell amount sells, and a negative one buys',
       'the side left to the sign, which shows a ZAR purchase as `-113 800 000` and nothing else; '
       + 'the word read off the field name alone, which calls a negative sell amount a Sell; or the '
       + 'sign kept beside the word, which reads as the purchase of a negative',
@@ -301,8 +301,8 @@ check('a structure is on the one pair its legs are on, and a set holding two pai
       ['EURZAR', null]);
 
 /** A size under the record: [side, amount, the amount's hover]. */
-const held = (deal, units) => {
-  const size = blotter.sizeOf(deal, deal.Object, SCHEMA, units);
+const held = (deal, units, market = null) => {
+  const size = blotter.sizeOf(deal, deal.Object, SCHEMA, market, units);
   return [size.side?.value ?? null, size.amount?.value ?? null, size.amount?.title ?? null];
 };
 
@@ -317,6 +317,31 @@ check('a short position holds the other side, its amount unsigned, a word side a
       [held(ON_USD, -1), held(FORWARD, -1)],
       [['Buy', 2e6, '2,000,000 written, -1 held'],
        ['Buy', 1e6, '1,000,000 written, -1 held']]);
+
+/** A size on a market's pairs, as a reader sees it: [side, what the amount is of, the amount]. */
+const onPair = (deal, market) => {
+  const size = blotter.sizeOf(deal, deal.Object, SCHEMA, market);
+  return [size.side?.value ?? null, size.of?.value ?? null, size.amount?.value ?? null];
+};
+const USDZAR = { 'Price Factors': { 'FXVol.USD.ZAR': {} } };
+const BUYS_USD = { Object: 'FXForwardDeal', Buy_Currency: 'USD', Buy_Amount: 1e6,
+                   Sell_Currency: 'ZAR', Sell_Amount: 1.89e7 };
+const SELLS_USD = { Object: 'FXForwardDeal', Buy_Currency: 'ZAR', Buy_Amount: 1.89e7,
+                    Sell_Currency: 'USD', Sell_Amount: 1e6 };
+check("a forward on a pair reads on the pair's base currency, bought where the desk receives it "
+        + 'and sold where it pays it, either way round, an NDF on a cross and a swap by its '
+        + 'near leg alike, and held short the other way',
+      'the first declared amount read whatever the pair, which says a desk buying 1,000,000 USD '
+        + 'against ZAR sells 18,900,000 ZAR beside USDZAR - selling the pair it bought - and an '
+        + 'NDF selling sterling against the rand buys ZAR; or the side read off the field name '
+        + 'alone, which calls a negative buy amount a purchase',
+      [onPair(BUYS_USD, USDZAR), onPair(SELLS_USD, USDZAR), onPair(GBPZAR, LEGS),
+       onPair({ ...GBPZAR, Buy_Amount: 5e6, Sell_Amount: 1.138e8 }, LEGS), onPair(SWAP, LEGS),
+       onPair({ ...SWAP, Near_Buy_Far_Sell_Ccy: 'USD', Near_Sell_Far_Buy_Ccy: 'EUR',
+                Near_Buy_Amount: 1158000, Near_Sell_Amount: 1e6 }, LEGS),
+       held(BUYS_USD, -1, USDZAR)],
+      [['Buy', 'USD', 1e6], ['Sell', 'USD', 1e6], ['Sell', 'GBP', 5e6], ['Buy', 'GBP', 5e6],
+       ['Buy', 'EUR', 1e6], ['Sell', 'EUR', 1e6], ['Sell', 1e6, '1,000,000 written, -1 held']]);
 
 const BOOK = blotter.toRows([node({ Object: 'NettingCollateralSet', Reference: 'ISDA-1' }, [
   node({ Object: 'StructuredDeal', Reference: 'FE' }, [node(ON_USD), node(TARF)]),

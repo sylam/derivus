@@ -393,7 +393,7 @@ function TradeRow({ trade, market, schema, recording, mark }: {
       <td className="ref" title={row.reference}>{row.reference}
         {closed && <span className="badge">closed</span>}</td>
       <td className="type" title={row.object}>{row.object}</td>
-      <TradeCells size={sizeOf(row.deal, row.object, schema, row.units)}
+      <TradeCells size={sizeOf(row.deal, row.object, schema, market, row.units)}
                   read={quoted(row, market, schema)} object={row.object} schema={schema}
                   closed={closed} />
       <td className="date">{row.expiry ?? ''}</td>

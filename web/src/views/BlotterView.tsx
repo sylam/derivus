@@ -230,7 +230,7 @@ function Row(props: {
 }) {
   const { dispatch } = useApp();
   const { row, schema, selected, emphasised, collapsed, opened } = props;
-  const size = sizeOf(row.deal, row.object, schema, row.units);
+  const size = sizeOf(row.deal, row.object, schema, props.market, row.units);
   const read = quoted(row, props.market, schema);
   const shut = closed(row.units);
 

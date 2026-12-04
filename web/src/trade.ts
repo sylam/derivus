@@ -130,12 +130,12 @@ export function movedTerms(changed: Moved[], deal: Record<string, unknown>,
 export const legsOf = (row: BlotterRow): BlotterRow[] => (row.children.length ? row.children
   : [row]);
 
-/** The trade's size as written: its own, else the one size every leg states - a collar's two
- * options on one notional - else none. */
-export function tradeSize(row: BlotterRow, schema: Schema | null): Size {
-  const own = sizeOf(row.deal, row.object, schema);
+/** The trade's size as written, on the pairs of `market`: its own, else the one size every leg
+ * states - a collar's two options on one notional - else none. */
+export function tradeSize(row: BlotterRow, market: Market | null, schema: Schema | null): Size {
+  const own = sizeOf(row.deal, row.object, schema, market);
   if (own.amount || !row.children.length) return own;
-  const legs = row.children.map((leg) => sizeOf(leg.deal, leg.object, schema));
+  const legs = row.children.map((leg) => sizeOf(leg.deal, leg.object, schema, market));
   const said = (size: Size) => `${size.amount?.value} ${size.of?.value}`;
   return legs.every((leg) => leg.amount && said(leg) === said(legs[0]))
     ? { amount: legs[0].amount, of: legs[0].of } : {};
@@ -234,13 +234,13 @@ export function ticketWords(row: BlotterRow, name: string, market: Market | null
                             schema: Schema | null): string {
   const levels = (one: BlotterRow, legged: boolean) => {
     const read = quoted(one, market, schema);
-    return [legged && sideText(sizeOf(one.deal, one.object, schema).side),
+    return [legged && sideText(sizeOf(one.deal, one.object, schema, market).side),
       legged && read.sense?.toLowerCase(),
       read.strike && `${legged ? '' : read.sense ? 'strike ' : 'at '}${cellText(read.strike.value)}`,
       read.barrier && `barrier ${cellText(read.barrier.value)}`].filter(Boolean).join(' ');
   };
   const read = quoted(row, market, schema);
-  const size = tradeSize(row, schema);
+  const size = tradeSize(row, market, schema);
   const end = row.expiry ?? row.roll;
   return [name,
     [sideText(size.side),

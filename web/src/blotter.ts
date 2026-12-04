@@ -153,21 +153,30 @@ const other = (value: string, values?: string[]): string => (values?.length === 
  * declared states neither. It is OF the first currency
  * the deal states among: the one a `settles` declaration pays that amount in, `<Word>_Currency`
  * for a word of its name, the deal's own `Currency`; `Units` and `Volume` are of none. A type
- * marking no side holds it in its sizes: a `Buy_` or `Sell_` amount, the other way if negative,
- * the amount beside that word then its size, unsigned. Held at `units` of the record, the amount
- * is the written one times their size, and the side the other one where they are short. */
+ * marking no side holds it in its sizes, as the market says a forward: on the pair the row is on
+ * (`pairOf` in `market`), the leg of its first exchange in the pair's base currency, else its
+ * first declared amount's leg - bought where the desk receives it, sold where it pays it - its
+ * size unsigned. Held at `units` of the record, the amount is the written one times their size,
+ * and the side the other one where they are short. */
 export function sizeOf(deal: Record<string, unknown>, object: string, schema: Schema | null,
-                       units?: number): Size {
+                       market: Market | null, units?: number): Size {
   const fields = fieldsOf(schema, object);
   const declared = Object.entries(fields ?? {});
   const sized = declared.filter(([, field]) => field.sized);
   const stated = pick(deal, declared.filter(([, field]) => field.side).map(([key]) => key));
   let amount = pick(deal, [...sized.filter(([, field]) => field.required),
                            ...sized.filter(([, field]) => !field.required)].map(([key]) => key));
-  const word = amount && /(Buy|Sell)_Amount$/.exec(amount.key)?.[1];
-  let side: Picked | undefined = stated ?? (amount && word
-    ? { key: amount.key, value: Number(amount.value) < 0 ? OTHER[word] : word } : undefined);
-  if (!stated && amount && word) amount = { ...amount, value: Math.abs(Number(amount.value)) };
+  let side: Picked | undefined = stated;
+  if (!stated && amount) {
+    const pair = pairOf(deal, market, fields);
+    const legs = exchanges(deal, fields);
+    const leg = (pair && legs[0]?.find((one) => one.currency === pair.base))
+      ?? legs.flat().find((one) => one.key === amount!.key);
+    if (leg) {
+      amount = { key: leg.key, value: leg.amount };
+      side = { key: leg.key, value: leg.sign > 0 ? 'Buy' : 'Sell' };
+    }
+  }
   if (units !== undefined) {
     const held = `${formatNumber(units)} held`;
     if (side && units < 0) {
@@ -230,20 +239,24 @@ export function cellText(value: unknown, kind: Kind = 'plain'): string | undefin
  * is the chain of surfaces a pair the market holds none of is quoted along. */
 type Pair = { base: string; quote: string; through?: string[] };
 
-/** One side of an exchange: a currency, how much of it, and the field stating that amount. */
-type Leg = { currency: string; amount: number; key: string };
+/** One side of an exchange: a currency, how much of it, the field stating that amount, and its
+ * `sign`, 1 where the desk receives it and -1 where it pays it. */
+type Leg = { currency: string; amount: number; key: string; sign: number };
 
 /** What a deal exchanges, an amount of one currency for one of another: each date its type
  * declares settling two payments in two currencies - a forward's one, a swap's near then far -
- * else its `Buy_` and `Sell_` amounts, as a type declaring no such date states them. */
+ * else its `Buy_` and `Sell_` amounts, as a type declaring no such date states them; an amount
+ * stated negative turns the way it moves. */
 function exchanges(deal: Record<string, unknown>, fields?: Record<string, Descriptor>): Leg[][] {
   const declared = Object.values(fields ?? {}).flatMap((field) => (
     Array.isArray(field.settles) && field.settles.length === 2 ? [field.settles] : []));
-  return (declared.length ? declared : [['Buy', 'Sell'].map(
-    (word) => ({ currency: `${word}_Currency`, amount: `${word}_Amount` }))])
-    .map((cash) => cash.map(({ currency, amount }) => ({
-      currency: String(deal[currency] ?? ''), amount: Math.abs(Number(deal[amount ?? ''])),
-      key: amount ?? '' })))
+  return (declared.length ? declared : [['Buy', 'Sell'].map((word) => (
+    { currency: `${word}_Currency`, amount: `${word}_Amount`, sign: word === 'Buy' ? 1 : -1 }))])
+    .map((cash) => cash.map(({ currency, amount, sign }) => {
+      const stated = Number(deal[amount ?? '']);
+      return { currency: String(deal[currency] ?? ''), amount: Math.abs(stated), key: amount ?? '',
+               sign: (sign ?? 1) * (stated < 0 ? -1 : 1) };
+    }))
     .filter(([one, other]) => one.currency && other.currency && one.currency !== other.currency);
 }
 
@@ -659,7 +672,7 @@ export const markPath = (row: BlotterRow): string => row.position?.deal_paths[0]
  * cell - an amount under a position the one held, a level on the pair's axis - never the text the
  * cell formats it to, and the reference whole, a spreadsheet having no tree to read a role under. */
 export function exported(row: BlotterRow, market: Market | null, schema: Schema | null): unknown[] {
-  const size = sizeOf(row.deal, row.object, schema, row.units);
+  const size = sizeOf(row.deal, row.object, schema, market, row.units);
   const read = quoted(row, market, schema);
   return [row.reference, row.object, size.side?.value,
     [read.on?.value, read.sense].filter(Boolean).join(' '), size.amount?.value, size.of?.value,

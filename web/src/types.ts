@@ -16,8 +16,9 @@ export type Descriptor = {
    * it. */
   side?: boolean;
   /** Instrument only: what a date settles, each payment naming the field stating its currency and
-   * the one stating its amount; a table's keyed by its column. */
-  settles?: { currency: string; amount: string | null }[] | Record<string, unknown>;
+   * the one stating its amount, and its sign, 1 received and -1 paid; a table's keyed by its
+   * column. */
+  settles?: { currency: string; amount: string | null; sign: number }[] | Record<string, unknown>;
   values?: string[];
   bind?: string;
   obj?: string | string[];

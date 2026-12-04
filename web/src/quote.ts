@@ -11,8 +11,8 @@ import { PLUS, entityText, instantMs, peaks } from './desk';
 import { under, type Agreement, type Entity } from './positions';
 import { formatNumber, isBlank } from './tokens';
 import type {
-  Acceptance, Booked, ChargeAsk, DealNode, Descriptor, Increment, JobDoc, PendingQuote, Quote,
-  QuoteGiven,
+  Acceptance, Booked, ChargeAsk, DealNode, Descriptor, Increment, JobDoc, Market, PendingQuote,
+  Quote, QuoteGiven,
   QuoteRead, QuotedLeg, ResultSummary, Schema, Section, Standing, Stepped, StructureType,
 } from './types';
 
@@ -174,16 +174,17 @@ export type TicketLeg = {
   schedule?: { value: unknown; declared?: Descriptor };
 };
 
-/** The legs of a quote, each against the deal of its own position in the structure it composes. */
-export function ticketLegs(quote: Quote, deal: Record<string, unknown>,
-                           schema: Schema | null): TicketLeg[] {
+/** The legs of a quote, each against the deal of its own position in the structure it composes,
+ * read on the pairs of `market`. */
+export function ticketLegs(quote: Quote, deal: Record<string, unknown>, schema: Schema | null,
+                           market: Market | null): TicketLeg[] {
   const children = toRows((deal.Children ?? []) as DealNode[], [], undefined);
   return quote.legs.map((leg, at) => {
     const row = children[at];
-    const read = quoted(row, null, schema);
+    const read = quoted(row, market, schema);
     const field = Object.keys(leg.solved ?? {})[0];
     const strip = pick(row.deal, STRIP_FIELDS);
-    return { leg, row, read, size: sizeOf(row.deal, row.object, schema),
+    return { leg, row, read, size: sizeOf(row.deal, row.object, schema, market),
              solved: !field ? undefined : read.strike?.key === field ? 'strike'
                : read.barrier?.key === field ? 'barrier' : undefined,
              schedule: strip && { value: strip.value,

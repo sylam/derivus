@@ -11,7 +11,7 @@ import {
   spreadText, ticketLegs, type TicketLeg,
 } from '../quote';
 import {
-  clockOf, declared, runHeld, useApp, useQueued, useStanding, type TermOf,
+  clockOf, declared, marketOf, runHeld, useApp, useQueued, useStanding, type TermOf,
 } from '../state';
 import { formatNumber } from '../tokens';
 import { tradeAt } from '../trade';
@@ -34,7 +34,7 @@ export function TicketCard({ pending }: { pending: PendingQuote }) {
   const { schema } = state;
   const paper = state.paper.data ?? NO_PAPER;
   const { quote } = pending;
-  const legs = ticketLegs(quote, pending.deal, schema);
+  const legs = ticketLegs(quote, pending.deal, schema, marketOf(state));
   const first = legs[0]?.row.deal ?? {};
   const surface = first.FX_Volatility;
   const spot = onMarketAxis(quote.spot.value_market, quote.params.pair, surface);
