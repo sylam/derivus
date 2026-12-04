@@ -399,7 +399,7 @@ function Actions({ row, held, recording }: {
   // each position is judged where it sits; a trade this seat is shown none of, at the book
   const hold = heldBack(state, 'fill');
   // a seat unwinding nowhere is told once, each position's control holding its own sentence
-  const none = clearsNone(state, 'fill', 'unwind these');
+  const none = clearsNone(state, 'fill');
   const open = held.filter((position) => !closed(position.quantity));
   return (
     <section className="card">

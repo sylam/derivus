@@ -360,8 +360,10 @@ describe of the document on screen, waits on the seat's grants and is never sent
 from one (`runHeld`), whose ask would be refused and file a denial.
 `may` answers the verdict itself, act -> node -> null where the record admits the act there and
 else, in the act's own words, that this seat does not do it and the verb a seat that does holds
-over that node, the firm for `*` (`service.WHO_DOES`, off the label `/schema` serves for it) - the
-record's own denial left to the act, which names its remedy. The verdict is the record's
+over that node, the firm for `*` and for an act judged at the firm (`service.who_does`, off the
+label `/schema` serves for it) - the record's own denial left to the act, which names its remedy;
+the worklist says why a seat may not sign in the same words, and the client spells no reason of
+its own (`web/scripts/terms_check.mjs`). The verdict is the record's
 (`spine.may`): the writer's (`SpineLog.denied`) for each act the
 map has a seat's verb do, the queue's (`spine.admission`) for each run it admits (`RUNS`), at
 the book, each node declared or holding a position, and each node above one; and each write of
@@ -806,10 +808,10 @@ delete included, and names each disagreement's trade, what is wrong and what to 
 row keyed by what its clearing fact is filed against, a call's naming the kinds of money it
 settles as (`settles_as`, the record's `HELD`), and a ticket's row naming its trade, booker,
 tier, booked price and the tier's sentence for why it waits. Its `pending` are the tickets the
-seat may sign; those it is shown and may not are `elsewhere`, each with `may`, the record's
-sentence why - the denial of its approval where the verdict is filed (`service.filed_at`), else
-its tier's four eyes (`tiers.refuses`) - so a maker reads its own ticket waiting on a checker,
-never as its to sign. **Held by**
+seat may sign; those it is shown and may not are `elsewhere`, each with `may`, why - where the
+verdict is filed (`service.filed_at`) that the seat does not sign a ticket there and who does, as
+`GET /book/seat` says it (`service.who_does`), else its tier's four eyes (`tiers.refuses`) - so a
+maker reads its own ticket waiting on a checker, never as its to sign. **Held by**
 `test_pnl.py::test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement`,
 `test_spine_engine.py::test_a_page_walks_the_record_forward_one_event_at_a_time`,
 `::test_what_the_file_lost_is_drift_under_a_pin_that_has_seen_every_position`,
@@ -822,15 +824,13 @@ The web client reads the worklist ONCE per head and seat into its store (`workli
 and the banner, the Back Office and the approval queue count from that one answer. The Back
 Office workspace (`web/src/views/BackOfficeView.tsx`) is the seat that signs, pays, confirms and
 posts: the `pending` tickets with approve and refuse-with-a-reason, those `elsewhere` read only
-beside the record's sentence for why this seat does not sign them, then the `payments`,
+beside the row's sentence for why this seat does not sign them, then the `payments`,
 `unconfirmed` and `calls` lists - each the list of its own verb - every row beside the fact that
 clears it, with the day's close check and the close behind its verdict. A list the seat clears at
 no node (every `may` of its act refused) counts nothing, its worklist holding none of it whatever
-is due, and says so in plain words with the verb a seat clearing it holds (`clearsNone`), quoting
-no denial, since nothing was asked, and so do the close card and
-the Paper workspace's entity and agreement forms, a seat that may not declare them told which verb
-does over the scope the service says the act is judged at, the firm for these (`firm`); the
-record's sentence stands where any other control would file one. A list of rows held for one
+is due, and says so in the service's sentence at the book (`clearsNone`), and so do the close card
+and the Paper workspace's entity and agreement forms, a seat that may not declare them told which
+verb does over the firm; the client builds no sentence of its own. A list of rows held for one
 reason says it once, each row's control keeping the sentence on its hover alone (`Gated`'s
 `repeated`): the tickets, each list the back office clears, the amend beside each agreement on
 Paper and on a client's page, and a trade's unwinds where the seat unwinds nowhere. Each payment

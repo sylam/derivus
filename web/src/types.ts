@@ -588,7 +588,8 @@ export type Reconcile = {
  * a call the amount and currency it calls and the kinds of money it settles as, and a call nobody
  * can work out what is not known. A ticket's row names its trade, and a pending one its tier,
  * what it fell past first as its ticket reads it, what it was booked at, why it waits and `may`:
- * null where the seat may sign it, else the record's sentence why not. */
+ * null where the seat may sign it, else why not - its tier's four eyes, or that it does not sign
+ * there and who does, as `GET /book/seat` says it. */
 export type WorkRow = {
   kind: string; what: string; key: string; lsn: number | null; since: string | null;
   amount?: number | null; currency?: string | null; agreement?: string | null;
@@ -615,7 +616,7 @@ export type RefusalCode = 'no_actor' | 'not_granted' | 'unpriced' | 'recorded' |
  * at, each reaching every path under it and null where nothing narrows it, `demands`, the verb
  * each act the record files demands under the map in force, `firm`, the acts it judges at the
  * firm whatever node performs them, and `may`, per act and per node the service gates it at, null
- * where the seat may and else the sentence the record refuses it with. */
+ * where the seat may and else, in the act's own words, that it does not and who does. */
 export type SeatGrants = {
   seat: string; verbs: Record<string, string[] | null>; demands: Record<string, string>;
   firm: string[];

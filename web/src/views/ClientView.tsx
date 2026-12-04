@@ -121,8 +121,8 @@ function ClientPage({ id, lines, own, reads, rows, market, schema }: {
     : setForm(line.fix === 'curve' ? { curve: true } : { agreement: { entity: id } }));
   // a fix is held as the form it opens is held
   const holds = {
-    entity: clearsNone(state, 'entity_declared', 'declare entities'),
-    agreement: clearsNone(state, 'agreement_declared', 'declare agreements'),
+    entity: clearsNone(state, 'entity_declared'),
+    agreement: clearsNone(state, 'agreement_declared'),
     curve: heldBack(state, 'survival_curve'),
   };
 

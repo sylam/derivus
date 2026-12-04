@@ -519,9 +519,9 @@ export function declared(schema: Schema | null, of: TermOf): { says: string | nu
 export const grantsRead = (state: AppState) => (state.grants?.asked === state.seat ? state.grants : null);
 
 /** Why the seat may not `act` at `node`, the book where none is named - as for the firm's own facts
- * (null), which the record judges at the firm whatever the node: the sentence the record refuses
- * it with, as `GET /book/seat` answers it (`may`); null where it may, at a node the answer does
- * not name - the act is judged when it is sent - off a desk that records, and until it is read. */
+ * (null), which the record judges at the firm whatever the node: in the act's own words, as
+ * `GET /book/seat` answers it (`may`); null where it may, at a node the answer does not name - the
+ * act is judged when it is sent - off a desk that records, and until it is read. */
 export function heldBack(state: AppState, act: Act, node?: string | null): string | null {
   const grants = grantsRead(state);
   if (!spineOf(state) || !grants) return null;
@@ -530,20 +530,16 @@ export function heldBack(state: AppState, act: Act, node?: string | null): strin
 }
 
 /** What a list of the rows `act` clears, or a control performing it, says where the seat may not
- * perform it at any node the service judges it at (`may`): in plain words that it does not `deed`,
- * and the verb a seat that does holds (`demands`) over the scope the record judges the act at -
- * the firm for its own facts (`firm`), else this book. Nothing was asked, so no denial is quoted;
- * a refused read says its own words. Null where the seat may anywhere, off a desk that records
- * and until read. */
-export function clearsNone(state: AppState, act: Act, deed = 'clear these'): string | null {
+ * perform it at any node the service judges it at (`may`): the service's verdict at the book
+ * (`heldBack`), else at the first node it names - that the seat does not do it and who does, over
+ * the firm for its own facts; a refused read says its own words. Null where the seat may anywhere,
+ * off a desk that records and until read. */
+export function clearsNone(state: AppState, act: Act): string | null {
   const grants = grantsRead(state);
   if (!spineOf(state) || !grants) return null;
   if (grants.refused !== null) return grants.refused;
   const verdicts = Object.values(grants.read?.may[act] ?? {});
-  return verdicts.length && !verdicts.includes(null)
-    ? `${grants.read?.seat} does not ${deed}: a seat holding ${grants.read?.demands[act]} over `
-      + `${grants.read?.firm.includes(act) ? 'the firm' : 'this book'} does`
-    : null;
+  return verdicts.length && !verdicts.includes(null) ? heldBack(state, act) ?? verdicts[0] : null;
 }
 
 /** Whether a read the seat's grants gate must wait: on a desk that records, until the grants are

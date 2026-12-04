@@ -20,7 +20,7 @@ export function PaperView() {
   const { schema } = state;
   const recording = spineOf(state) !== null;
   const [amending, setAmending] = useState<{ from: Agreement; at: number } | null>(null);
-  const hold = clearsNone(state, 'agreement_declared', 'declare agreements');
+  const hold = clearsNone(state, 'agreement_declared');
 
   const paper = { ...(state.paper.data ?? NO_PAPER), error: state.paper.error };
 
@@ -104,7 +104,7 @@ export function PaperView() {
 /** Declaring a legal entity: its id as the legal system knows it, its name and the parent it is
  * grouped under. */
 function EntityForm({ entities }: { entities: Entity[] }) {
-  const hold = clearsNone(useApp().state, 'entity_declared', 'declare entities');
+  const hold = clearsNone(useApp().state, 'entity_declared');
   const [entity, setEntity] = useState({ entity: '', name: '', parent: '' });
   const [said, setSaid] = useState<Said>(null);
 

@@ -113,6 +113,13 @@ check('no view explains a declared term in its own words beside it',
         .filter(([, , line]) => /<Term\b/.test(line) && /\btitle=(["']|\{["'`])/.test(line))
         .map(([path, at]) => `${path}:${at}`), []);
 
+// --- why a seat may not act is the service's sentence (`may`), never one built here
+check("no view builds why a seat may not act: the reason is the service's own sentence",
+      'a reason spelled in the client beside the one `GET /book/seat` and the worklist serve, a '
+      + 'second author of who may',
+      files.filter(([path, text]) => path !== 'answers.ts'
+        && /does not[^'`"\n]*: a seat holding/.test(text)).map(([path]) => path), []);
+
 // --- every act a tab shows, or holds a control back on, is declared
 const registry = files.find(([path]) => path === 'registry.ts')[1];
 const acts = new Set([...registry.matchAll(/acts:\s*\[([^\]]*)\]/g)]

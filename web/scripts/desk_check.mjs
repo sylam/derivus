@@ -585,14 +585,15 @@ check('a P&L answering no row says in its table\'s place that no position stood 
        'sales-9 is shown none of it, seeing only what sits under HARBOURLINE/FX']);
 
 const NO_SEAT ='No seat is set, and this desk files every act under the seat that asks.';
-// the record's own sentences, as the service answers them for a seat working HARBOURLINE/fx
-const SAID = { book: 'sales-1 holds no book over HARBOURLINE',
-               firm: 'sales-1 holds no document over every book' };
+// the service's sentences (`service.who_does`) for a seat working HARBOURLINE/fx
+const SAID = { book: 'this seat does not book a trade: a seat holding book over HARBOURLINE does',
+               firm: 'this seat does not declare an agreement: a seat holding document over the '
+                 + 'firm does' };
 const MAY = { fill: { HARBOURLINE: SAID.book, 'HARBOURLINE/fx': null },
               agreement_declared: { HARBOURLINE: SAID.firm, 'HARBOURLINE/fx': SAID.firm },
               run: { HARBOURLINE: null } };
 check("a control is held by the service's verdict on its act at its node, the book where none is "
-      + "named and for the firm's own facts, in the record's own sentence; a node or an act the "
+      + "named and for the firm's own facts, in the service's own sentence; a node or an act the "
       + 'answer does not name is offered, the act judged when it is sent',
       "the verdict read off another node or act; a node the answer does not name read off a node "
       + 'above it, which holds HARBOURLINE/fxo from a booking the service would judge itself; a '
@@ -615,24 +616,25 @@ check('nothing is held back off a desk that records, before the grants of the se
        state.heldBack(seated(null, '', { grants: { asked: '', read: null, refused: NO_SEAT } }),
                       'fill')],
       [null, null, null, null, NO_SEAT]);
-const SETTLES = (fx) => mays({ status_transition: { HARBOURLINE: SAID.book, 'HARBOURLINE/fx': fx } });
-check('a list the seat clears none of says so in plain words where every node refuses its act, '
-      + 'naming the verb a seat clearing it holds; one it clears at any node, or an act no node '
-      + 'judges, says nothing; a refused read says its own words; the close, which the service '
-      + 'says the record judges at the firm, says which seat declares it over the firm',
-      "the record's denial shown on the list, which quotes a denial nothing filed and names an "
-      + 'event type; a list the seat clears at one node said to be none of its; a refused read '
-      + "said as a plain no; or the deed dropped, or the scope not read off the service's firm "
-      + "acts, which sends a book's mark to declare the firm's close",
-      [state.clearsNone(SETTLES(SAID.book), 'status_transition'),
+const SETTLE = (node) =>
+  `this seat does not record a settlement: a seat holding settle over ${node} does`;
+const SETTLES = (fx) => mays({
+  status_transition: { 'HARBOURLINE/fx': fx, HARBOURLINE: SETTLE('HARBOURLINE') } });
+const CLOSE = 'this seat does not declare the close: a seat holding mark over the firm does';
+check("a list the seat clears none of says so in the service's own sentence where every node "
+      + 'refuses its act, the one at the book, else the first named; one it clears at any node, '
+      + 'or an act no node judges, says nothing; a refused read says its own words; the close, '
+      + 'which the record judges at the firm, says which seat declares it over the firm',
+      'a sentence spelled here beside the one the service serves, a second author of why a seat '
+      + 'may not; the verdict at another node than the book where the book is judged; a list the '
+      + 'seat clears at one node said to be none of its; or a refused read said as a plain no',
+      [state.clearsNone(SETTLES(SETTLE('HARBOURLINE/fx')), 'status_transition'),
        state.clearsNone(SETTLES(null), 'status_transition'), state.clearsNone(mays(MAY), 'confirmed'),
        state.clearsNone(seated(null, '', { grants: { asked: '', read: null, refused: NO_SEAT } }),
                         'status_transition'),
-       state.clearsNone(mays({ official_close_declared: { HARBOURLINE: SAID.firm,
-                                                          'HARBOURLINE/fx': SAID.firm } }),
-                        'official_close_declared', 'declare the close')],
-      ['sales-1 does not clear these: a seat holding settle over this book does', null, null,
-       NO_SEAT, 'sales-1 does not declare the close: a seat holding mark over the firm does']);
+       state.clearsNone(mays({ official_close_declared: { 'HARBOURLINE/fx': CLOSE } }),
+                        'official_close_declared')],
+      [SETTLE('HARBOURLINE'), null, null, NO_SEAT, CLOSE]);
 const UNREAD = { asked: 'sales-1', read: null, refused: null };
 check('a read the grants gate waits on a desk that records until they are read for the seat on '
       + 'screen - none read yet, or those of the seat typed before - and no longer once they are, '

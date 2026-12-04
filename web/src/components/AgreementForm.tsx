@@ -37,7 +37,7 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
   schema: Schema; entities: Entity[]; agreements: Agreement[]; unstated: SettlementState;
   from?: Partial<Agreement>;
 }) {
-  const hold = clearsNone(useApp().state, 'agreement_declared', 'declare agreements');
+  const hold = clearsNone(useApp().state, 'agreement_declared');
   const [named, setNamed] = useState({
     agreement: from?.agreement ?? '', entity: from?.entity ?? '', kind: from?.kind ?? '' });
   const [terms, setTerms] = useState<Record<string, unknown>>(from?.terms ?? { Object: SET });

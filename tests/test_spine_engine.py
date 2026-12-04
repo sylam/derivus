@@ -4049,16 +4049,17 @@ def test_the_worklist_names_each_ticket_and_the_seat_it_waits_on(recorded, desk)
     it, named as a trade - its reference, path, client and agreement, its booker, its tier, the
     price it was booked at and the tier's own sentence for what it wants, which its booker's own
     signature does not clear. Its booker, which holds `approve` too, and a seat that only reads are
-    each shown it waiting on another seat, with the record's sentence why: the tier's four eyes,
-    and the denial of the approval it holds no grant for. A read no seat signs lists it to sign
-    beside `seat` null, and one on a box narrowing nothing is read for the seat it names. Signed by
-    the second seat, it leaves the list.
+    each shown it waiting on another seat, with the sentence why: the tier's four eyes, and for the
+    approval it holds no grant for the act's own words, as `/book/seat` says them at the node the
+    ticket books at. A read no seat signs lists it to sign beside `seat` null, and one on a box
+    narrowing nothing is read for the seat it names. Signed by the second seat, it leaves the list.
 
     Killing mutations: `seat` answered null on a box narrowing nothing, which a desk reads as no
     seat named and shows the seat nothing it may sign; the tier's four eyes dropped from the
     sentence, which reads the booker's own signature as the verdict standing; four eyes not asked
     of the seat reading, which lists the booker's own ticket to sign; the grant not asked where the
-    ticket books, which lists it to sign for a seat that only reads; and the client named by its
+    ticket books, which lists it to sign for a seat that only reads; the record's denial answered
+    as the reason, which names the act's key and the break-glass seat; and the client named by its
     entity id, which a desk reads as a code.
     """
     def worklist(**params):
@@ -4089,8 +4090,10 @@ def test_the_worklist_names_each_ticket_and_the_seat_it_waits_on(recorded, desk)
                            "approver are one seat - have another seat sign it".format(ACTOR))]
     assert risk['seat'] == RISK_SEAT and {
         name: count for name, count in risk['counts'].items() if count} == {'elsewhere': 1}
-    assert risk['elsewhere'][0]['may'].startswith(
-        'actor {!r} holds no approve scope'.format(RISK_SEAT)), risk['elsewhere']
+    signs = CLIENT.get('/book/seat', params={'actor': RISK_SEAT}).json()['may']['approval']
+    assert risk['elsewhere'][0]['may'] == signs['spine-desk'] == (
+        'this seat does not sign a ticket: a seat holding approve over spine-desk does'), (
+        risk['elsewhere'], signs)
     nobody = worklist()
     assert nobody['seat'] is None and nobody['pending'][0]['key'] == waiting['ticket']
 
@@ -6276,8 +6279,10 @@ def test_a_seat_reads_at_each_node_whether_it_may_act_and_who_does(recorded, des
     document every act and run is open. Under one, a seat granted `book` and `validate` at its FX
     node may fill there alone - at the book and at the rates node above another seat's position it
     reads that it does not book a trade there and a seat holding `book` does, and its fill at the
-    book is then refused in the record's words - and may run a what-if at the book and at its
-    node, the queue admitting a seat that works one node of a book, but not at the rates node. A
+    book is then refused in the record's words - and reads at every node that a seat holding
+    `mark` over the firm declares the close, the firm's own fact whatever node asks - and may run
+    a what-if at the book and at its node, the queue admitting a seat that works one node of a
+    book, but not at the rates node. A
     seat holding no `validate` reads at the book that a seat holding it runs a valuation, its risk
     read refused; a seat holding every verb over `*` may do everything everywhere.
 
@@ -6290,7 +6295,8 @@ def test_a_seat_reads_at_each_node_whether_it_may_act_and_who_does(recorded, des
     the writer's refusal; `sees` asking whether the seat holds a verb everywhere rather than at
     the book, which shows the seat granted at the book its node; the nodes above a position's
     left out, which names the rates node nowhere; the record's denial answered as the seat's
-    reason, which reads its key and its remedy rather than the act's words.
+    reason, which reads its key and its remedy rather than the act's words; a firm's fact said
+    over the node asked, which sends a seat to a book's grant for the firm's close.
     """
     with_client(desk)
     book, fx, rates = 'spine-desk', 'spine-desk/FX', 'spine-desk/RATES'
@@ -6314,6 +6320,9 @@ def test_a_seat_reads_at_each_node_whether_it_may_act_and_who_does(recorded, des
         book: True, fx: True, rates: False}
     assert seat['fill'][book] == 'this seat does not book a trade: a seat holding book over '         'spine-desk does', seat['fill']
     assert seat['fill'][rates] == 'this seat does not book a trade: a seat holding book over '         'spine-desk/RATES does', seat['fill']
+    assert {seat['official_close_declared'][node] for node in (book, fx, rates)} == {
+        'this seat does not declare the close: a seat holding mark over the firm does'}, seat[
+        'official_close_declared']
     root = ticketed('CF-ROOT', actor=DESK_FX)
     assert "holds no book scope over 'spine-desk'" in root.json()['detail'], root.text
     unrun = may(DESK_TWO)['run'][book]

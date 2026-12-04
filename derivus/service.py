@@ -4806,9 +4806,9 @@ def book_worklist(actor: str = None):
     one also its `tier`, `fell_past` and `size`, as its position's ticket reads them, the `price`
     and `currency` it was booked at, `waits_on`, the tier's own sentence for what it wants, and
     `may`: null in `pending`, and in `elsewhere` - the pending tickets the seat is shown and may
-    not sign - the record's sentence why: the denial of its approval where the verdict is filed
-    (`spine.may`, `filed_at`), else its tier's four eyes (`tiers.refuses`). So a maker reads its
-    own ticket waiting on a checker, never as its to sign.
+    not sign - why: where the verdict is filed (`filed_at`) the seat holds no grant to sign, in the
+    act's own words as `/book/seat` says it (`who_does`), else its tier's four eyes
+    (`tiers.refuses`). So a maker reads its own ticket waiting on a checker, never as its to sign.
     """
     document, _ = recording().read()
     book, seat, sight = book_name(document), spine.reader(actor), spine.sight(actor)
@@ -4867,8 +4867,8 @@ def book_worklist(actor: str = None):
                 entries[entry['lsn']] = entry
                 placed.setdefault(entry['ticket'], []).append(position)
         nodes = {row['key']: filed_at(placed[row['key']]) for row in found}
-        granted = {} if sight is None else spine.may(actor, sorted(set(nodes.values())), {})[
-            'approval']
+        granted = {} if sight is None else who_does({'approval': spine.may(
+            actor, sorted(set(nodes.values())), {})['approval']}, demands)['approval']
         return [dict(row, price=booked[row['lsn']].get('price'),
                      currency=booked[row['lsn']].get('currency'),
                      tier=entries[row['lsn']]['tier'], fell_past=entries[row['lsn']]['fell_past'],
@@ -4974,13 +4974,31 @@ class SeatView(Answer):
 WHO_DOES = 'this seat does not {}: a seat holding {} over {} does'
 
 
+def at_firm(act):
+    """Whether the record judges `act` at the firm whatever node performs it
+    (`capability.FIRM_TYPES`), a narrower act by the type it narrows."""
+    capability = spine.package().capability
+    return capability.NARROWS.get(act, act) in capability.FIRM_TYPES
+
+
+def who_does(verdicts, verbs):
+    """`spine.may`'s act -> node -> verdict as the seat asking reads it: null where it may, else
+    that it does not do the act and the verb `verbs` has a seat that does hold (`WHO_DOES`), over
+    the node, or the firm for `*` and for an act judged there (`at_firm`) - the record's own
+    denial, which names the act's key and its remedy, left to the act."""
+    labels = acts()
+    return {act: {node: refused and WHO_DOES.format(
+        labels[act]['label'], verbs[act], 'the firm' if node == '*' or at_firm(act) else node)
+        for node, refused in at.items()} for act, at in verdicts.items()}
+
+
 @app.get('/book/seat', summary='What the seat asking may do, and at which nodes')
 def book_seat(actor: str = None):
     """`SeatView` - the seat this request's acts are filed under, the nodes it holds each verb at
     (`spine.sight`), the map in force (`spine.demands`), the acts judged at the firm whatever node
     performs them (`capability.FIRM_TYPES`, a narrower act by the type it narrows), what it is
     shown (`spine.reaches`), and `may`: act -> node -> null where the seat may perform it there
-    (`spine.may`), else why not in the act's own words (`WHO_DOES`), for every act the map has a
+    (`spine.may`), else why not in the act's own words (`who_does`), for every act the map has a
     seat's verb do and every run in `RUNS` at the book, each node declared or holding a position
     and each node above one, and every write of `MARKET_WRITES` where it is judged (`written`),
     the firm keyed `*` - kept on the served book under the poll's key. A request naming no seat
@@ -4999,17 +5017,13 @@ def book_seat(actor: str = None):
         asks = dict({name: (verb, refused, anywhere, None)
                      for name, (verb, _, refused, anywhere) in runs.items()},
                     **{name: written(name) for name in MARKET_WRITES})
-        verbs, labels = dict(demands, **{name: ask[0] for name, ask in asks.items()}), acts()
-        return {act: {node: refused and WHO_DOES.format(
-            labels[act]['label'], verbs[act], 'the firm' if node == '*' else node)
-            for node, refused in at.items()}
-            for act, at in spine.may(seat, sorted(nodes), asks).items()}
+        return who_does(spine.may(seat, sorted(nodes), asks),
+                        dict(demands, **{name: ask[0] for name, ask in asks.items()}))
 
     return {'seat': seat, 'verbs': {verb: None if sight is None else sight[verb]
                                     for verb in spine.package().vocabulary.VERBS},
             'demands': demands,
-            'firm': sorted(act for act in demands if spine.package().capability.NARROWS.get(
-                act, act) in spine.package().capability.FIRM_TYPES),
+            'firm': sorted(act for act in demands if at_firm(act)),
             'may': may({}, None) if BOOK is None else polled(BOOK, ('seat', seat), may),
             'sees': None if spine.reaches(sight, book_served())
             else sorted({at for nodes in sight.values() for at in nodes})}
