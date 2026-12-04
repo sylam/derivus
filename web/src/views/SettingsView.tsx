@@ -1,10 +1,10 @@
 import { savePaths } from '../api';
 import { DataTable } from '../components/DataTable';
-import { DescriptorPanel, EditableScalar } from '../components/FieldView';
+import { DescriptorPanel, EditableScalar, FieldView } from '../components/FieldView';
 import { Whose } from '../components/Whose';
 import { edited, mapRows, type MapName } from '../files';
 import { heldBack, marketOf, useApp, written } from '../state';
-import { isObject } from '../tokens';
+import { isObject, sectionAs } from '../tokens';
 import type { Descriptor, NamedFile } from '../types';
 
 /** Which file a named row is, by the key the job names it under. */
@@ -34,9 +34,9 @@ export function SettingsView() {
 
 /** What is left of the configuration half once the quotes and the bootstrap have screens of their
  * own, as the market the book prices on states it, each entry marked whose it is: System
- * Parameters against the schema's System store, and every other market-data section as itself,
- * `.ModelParams` getting its two tables through FieldView and everything else falling to the JSON
- * view rather than to nothing. */
+ * Parameters against the schema's System store, and every other market-data section as itself
+ * (`sectionAs`) - a token whole through FieldView, a routing that routes nothing not at all, and
+ * everything else as its fields. */
 function Stated() {
   const { state } = useApp();
   const { doc, schema } = state;
@@ -56,11 +56,20 @@ function Stated() {
                          of={{ store: 'System', type: '' }}
                          aside={(key) => <Whose path={['System Parameters', key]} />} />
       )}
-      {others.map(([section, values]) => (
-        <DescriptorPanel key={section} title={section}
-                         values={isObject(values) ? values : { value: values }}
-                         aside={(key) => <Whose path={[section, key]} />} />
-      ))}
+      {others.map(([section, values]) => {
+        const shown = sectionAs(values);
+        return shown === 'value' ? (
+          <section key={section} className="card">
+            <h3>{section}</h3>
+            <div className="pager"><Whose path={[section]} /></div>
+            <FieldView value={values} />
+          </section>
+        ) : shown && (
+          <DescriptorPanel key={section} title={section}
+                           values={isObject(values) ? values : { value: values }}
+                           aside={(key) => <Whose path={[section, key]} />} />
+        );
+      })}
       {merge.MarketDataFile ? (
         <div className="pager">market data file: {String(merge.MarketDataFile)}</div>
       ) : null}

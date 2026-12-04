@@ -5,7 +5,7 @@ import { declared, marketOf, useApp, type TermOf } from '../state';
 import {
   SUPPORT_ROW, blankShape, choiceText, currencyOf, curveOf, defaultText, editRaw, encodeScalar,
   fieldName, formatNumber, inputType, isBlank, isEditableScalar, isObject, kindOf, label,
-  offsetText, onScreen, sharedSections, token, ungrouped,
+  modelRoutes, offsetText, onScreen, sharedSections, token, ungrouped,
 } from '../tokens';
 import type { Descriptor, Schema, Section } from '../types';
 import { quotesNormal } from '../vols';
@@ -62,18 +62,12 @@ export function FieldView({ value, descriptor, normal }: {
   if (value === 'null' && descriptor?.widget === 'Table') {
     return <DataTable columns={descriptor.col_names ?? []} index={[]} data={[]} />;
   }
-  const params = token(value, '.ModelParams');
-  if (isObject(params)) {
-    return (
-      <div>
-        {(['modeldefaults', 'modelfilters'] as const).map((half) => (
-          <div key={half}>
-            <div className="pager">{half}</div>
-            <JsonView value={params[half]} />
-          </div>
-        ))}
-      </div>
-    );
+  // the process each factor type is simulated with, as the legacy notebook's table read it
+  const routes = modelRoutes(value);
+  if (routes) {
+    return <DataTable columns={['Risk_Factor.Stochastic_Process', 'Where', 'Equals']} index={[]}
+                      data={routes.map((rule) => [`${rule.factor}.${rule.method}`, rule.where,
+                                                  rule.equals])} />;
   }
   const descriptorToken = token(value, '.Descriptor');
   if (descriptorToken !== undefined) return <span className="num">{String(descriptorToken)}</span>;

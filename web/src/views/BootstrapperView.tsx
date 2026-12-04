@@ -6,7 +6,7 @@ import { DescriptorPanel, EditableScalar } from '../components/FieldView';
 import { Navigator, type Page } from '../components/Navigator';
 import { Whose } from '../components/Whose';
 import { blockHint, heldBack, marketOf, useApp, written } from '../state';
-import { isObject, token } from '../tokens';
+import { isObject, paramRules } from '../tokens';
 import type { ConfigSection, JobDoc, Schema } from '../types';
 
 type Configure = (entry: string, fields: Record<string, unknown>) => Promise<string[] | null>;
@@ -90,11 +90,6 @@ function RuleTable({ schema, name, declared, value, configure }: {
   const menu = menuOf(schema, declared.menu);
   // each type's scheme where no rule names one, as the engine answers it
   const schemes = state.describe?.interpolation ?? {};
-  const params = token(value, '.ModelParams');
-  const half = (key?: string): Record<string, unknown> => {
-    const stated = isObject(params) ? params[key ?? ''] : undefined;
-    return isObject(stated) ? stated : {};
-  };
   const attribute = declared.key ?? '';
   const save = configure && (async (factor: string, fields: Record<string, unknown>) =>
     setRefused(await configure(factor, fields)));
@@ -103,10 +98,8 @@ function RuleTable({ schema, name, declared, value, configure }: {
     ...Object.keys(menu).map((factor) => ({
       factor, method: schemes[factor] ?? '', where: '', equals: '',
       path: at(declared.entry, factor) })),
-    ...Object.entries(half(declared.rules)).flatMap(([factor, filed]) =>
-      (Array.isArray(filed) ? filed as [[string, string], string][] : [])
-        .map(([[where, equals], method]) => ({
-          factor, method, where, equals, path: at(declared.rules, factor) }))),
+    ...paramRules(value, declared.rules ?? '').map((rule) => (
+      { ...rule, path: at(declared.rules, rule.factor) })),
   ];
 
   return (

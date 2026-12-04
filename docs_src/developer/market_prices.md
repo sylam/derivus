@@ -871,6 +871,12 @@ A curve or surface field the market leaves at its declared blank (the shape's `b
 `schema.TYPES`) reads `default blank`, its value a dash, as any blank field does, rather than the
 blank's text (`blankShape` in `web/src/tokens.ts`). **Held by** `web/scripts/tokens_check.mjs`.
 
+The Settings screen draws a section nothing declares as what it is (`sectionAs` in
+`web/src/tokens.ts`): `Model Configuration` as the process each factor type, then each named
+factor, is simulated with (`modelRoutes`), in the table the Bootstrapper's interpolation rules read
+as, and not at all where it routes nothing; any other section as its entries. **Held by**
+`web/scripts/tokens_check.mjs`.
+
 ## Open
 
 The surrogate vanilla pricer ([limitations](../limitations.md#the-calibration)); the tick, which

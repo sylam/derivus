@@ -270,6 +270,35 @@ export function onPaper(fields: Section, unstated: SettlementState): Section {
     }));
 }
 
+/** One rule of a `.ModelParams` token: the factor type it routes and what it routes it to, with
+ * the attribute a single factor is named by and the name it must equal, blank for a type's own. */
+export type ParamRule = { factor: string; method: string; where: string; equals: string };
+
+/** The rules a `.ModelParams` token states under `half` - one per type, or a list per type of
+ * `[[attribute, equals], method]` - a row each. */
+export function paramRules(value: unknown, half: string): ParamRule[] {
+  const params = token(value, '.ModelParams');
+  const stated = isObject(params) ? params[half] : undefined;
+  return !isObject(stated) ? [] : Object.entries(stated).flatMap(([factor, held]) => (
+    Array.isArray(held)
+      ? (held as [[string, string], string][]).map(([[where, equals], method]) => (
+        { factor, method, where, equals }))
+      : [{ factor, method: String(held), where: '', equals: '' }]));
+}
+
+/** Every rule a `.ModelParams` token routes by, each type's own ahead of the rules naming single
+ * factors; null where the value is no such token. */
+export const modelRoutes = (value: unknown): ParamRule[] | null => (
+  token(value, '.ModelParams') === undefined ? null
+    : [...paramRules(value, 'modeldefaults'), ...paramRules(value, 'modelfilters')]);
+
+/** How a section nothing declares is drawn: as its fields, or - a token - as the one value it is,
+ * never a field the engine lacks, and not at all where it routes nothing (`modelRoutes`). */
+export const sectionAs = (values: unknown): 'fields' | 'value' | null => (
+  modelRoutes(values)?.length === 0 ? null
+    : isObject(values) && Object.keys(values).some((key) => key.startsWith('.')) ? 'value'
+      : 'fields');
+
 /** Where a key of a deal's terms is declared, as the dotted name `Term` reads under its type: a
  * field of `fields`, else a column of the first of its containers' tables declaring one. */
 export function heldAt(fields: Section, key: string, under = ''): string | undefined {

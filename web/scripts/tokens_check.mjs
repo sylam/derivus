@@ -133,4 +133,20 @@ check("a menu's blank choice reads blank, among its choices and as an option to 
       [field('FieldView', { value: 'Linear', descriptor: NEAR }), tokens.choiceText('Linear')],
       ['<span>Linear<span class="hint">(blank | HermiteRT | Linear)</span></span>', 'Linear']);
 
+const ROUTED = { '.ModelParams': { modeldefaults: { FxRate: 'GBMAssetPriceModel' },
+  modelfilters: { InterestRate: [[['id', 'ZAR'], 'HullWhite2FactorModel']] } } };
+const ROUTED_DRAWN = field('FieldView', { value: ROUTED });
+check('a section nothing declares is drawn as what it is: a model routing as the process each '
+        + 'factor type, then each named factor, is simulated with, one routing nothing not at '
+        + 'all, and plain entries as fields',
+      'the token taken for a field, which reads ".ModelParams (the engine has no such field)"; '
+        + 'the routing dumped as JSON under its two keys; or one routing nothing drawn as a card',
+      [[ROUTED, { '.ModelParams': { modeldefaults: {}, modelfilters: {} } },
+        { Base_Currency: 'USD' }].map(tokens.sectionAs),
+       (ROUTED_DRAWN.match(/<td[^>]*>[^<]*<\/td>/g) ?? []).map((td) => td.replace(/<[^>]+>/g, '')),
+       /modeldefaults|modelfilters|\{/.test(ROUTED_DRAWN)],
+      [['value', null, 'fields'],
+       ['FxRate.GBMAssetPriceModel', '', '', 'InterestRate.HullWhite2FactorModel', 'id', 'ZAR'],
+       false]);
+
 done();
