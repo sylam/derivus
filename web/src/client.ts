@@ -57,33 +57,71 @@ export type Line = {
  * that records, the netting sets naming it on one that does not - its credit curve stated in the
  * market's `factors`, and each factor its agreements' terms name that the market lacks
  * (`Agreement.lacks`) but the credit curve, which has its line, or what refused that walk
- * (`unwalked`). */
+ * (`unwalked`); on a desk that records, the credit limits it draws on (`limits`, the XVA read's)
+ * or a note that none covers it. A group's holder (`groupLimit`) wants no paper or curve. */
 export function readiness(id: string, entities: Entity[] | null, agreements: Agreement[],
                           doc: JobDoc | null, reconcile: Reconcile | null,
                           factors: Record<string, unknown> | undefined,
-                          unwalked: string[] | null = null): Line[] {
+                          unwalked: string[] | null = null,
+                          limits: CreditLimit[] | null = null): Line[] {
   const credit = `${SURVIVAL}.${id}`;
-  const lines: Line[] = entities ? paperLines(id, entities, agreements, doc, reconcile) : [{
+  const group = groupLimit(id, agreements, limits);
+  const lines: Line[] = entities ? paperLines(id, entities, agreements, doc, reconcile, group) : [{
     tone: 'note', text: `This desk keeps no record: ${id} is the counterparty ${
       agreements.map((row) => row.agreement).join(', ')} name${agreements.length === 1 ? 's' : ''}.`,
   }];
   const wanting = agreements.flatMap((row) => (row.lacks ?? [])
     .filter((factor) => factor !== credit).map((factor): Line => ({
       tone: 'todo', text: `${row.agreement} names ${factor}, which the market does not hold.` })));
-  return [...lines, factors?.[credit] ? { tone: 'ok', text: `Its credit curve ${credit} is stated.` }
-    : { tone: 'todo', fix: 'curve', text: `No credit curve ${credit}: its CVA cannot be read.` },
+  const curve: Line[] = factors?.[credit]
+    ? [{ tone: 'ok', text: `Its credit curve ${credit} is stated.` }]
+    : group ? [] : [{ tone: 'todo', fix: 'curve',
+                      text: `No credit curve ${credit}: its CVA cannot be read.` }];
+  return [...lines, ...curve,
     ...wanting, ...(unwalked ? [{ tone: 'warn' as const, text: 'What its terms name that the '
       + `market lacks is not read, the book's calculation refusing it: ${unwalked.join('; ')}.` }]
-      : [])];
+      : []), ...(entities && limits && !group ? limitLines(id, entities, limits) : [])];
+}
+
+/** The credit limit entity `id` holds for the entities under it (`CreditLimit.clients`) where it
+ * has no agreement of its own: a group's holder, which trades through them; undefined otherwise. */
+export const groupLimit = (id: string, agreements: Agreement[],
+                           limits: CreditLimit[] | null): CreditLimit | undefined =>
+  (agreements.length ? undefined
+    : limits?.find((row) => row.entity === id && row.clients.length > 1));
+
+const limitAmount = ({ limit }: CreditLimit) =>
+  `${formatNumber(limit.amount, 'money')} ${limit.currency}`;
+
+const coveredText = (entities: Entity[], row: CreditLimit) =>
+  row.clients.filter((client) => client !== row.entity)
+    .map((client) => entityText(entities, client)).join(', ');
+
+/** Each credit limit client `id` draws on, its own or one an entity above it holds, and whose -
+ * or a note, never a want, that none is declared for it or any entity above it. */
+function limitLines(id: string, entities: Entity[], limits: CreditLimit[]): Line[] {
+  const drawn = limits.filter((row) => row.clients.includes(id));
+  return !drawn.length
+    ? [{ tone: 'note', text: 'No credit limit is declared for it or any entity above it.' }]
+    : drawn.map((row): Line => ({ tone: 'ok', text: row.entity === id
+      ? `It holds a credit limit of ${limitAmount(row)}${row.clients.length > 1
+        ? `, covering ${coveredText(entities, row)} under it too` : ''}.`
+      : `It draws on the credit limit of ${limitAmount(row)} that ${
+        entityText(entities, row.entity)} holds for the entities under it.` }));
 }
 
 function paperLines(id: string, entities: Entity[], agreements: Agreement[], doc: JobDoc | null,
-                    reconcile: Reconcile | null): Line[] {
+                    reconcile: Reconcile | null, group?: CreditLimit): Line[] {
   const entity = entities.find((row) => row.entity === id);
   const named = entity ? { tone: 'ok' as const, text: `${entityText(entities, id)} is declared as `
     + `a legal entity${entity.parent ? `, under ${entityText(entities, entity.parent)}` : ''}.` }
     : { tone: 'todo' as const, fix: 'entity' as const,
         text: `No legal entity ${id} is declared.` };
+  if (group) {
+    return [named, { tone: 'ok', text: `It holds a credit limit of ${limitAmount(group)} for the `
+      + `entities under it, ${coveredText(entities, group)}, which trade on their own agreements: `
+      + 'it wants no agreement or credit curve of its own.' }];
+  }
   if (!agreements.length) {
     return [named, { tone: 'todo', fix: 'agreement', text: 'No agreement is in force.' }];
   }

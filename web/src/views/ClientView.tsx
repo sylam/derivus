@@ -4,8 +4,8 @@ import {
   MARKED, baseDateOf, quoted, rowsByPath, sizeOf, toRows, type BlotterRow,
 } from '../blotter';
 import {
-  CLIENT, RUNS, agreementsOf, fundedAt, heldUnder, noEntity, readiness, ready, termsReading,
-  touching,
+  CLIENT, RUNS, agreementsOf, fundedAt, groupLimit, heldUnder, noEntity, readiness, ready,
+  termsReading, touching,
   type Held, type Line, type Term as TermRead,
 } from '../client';
 import { EmptyState } from '../components/EmptyState';
@@ -74,21 +74,23 @@ export function ClientView() {
                        ...creditCounterparties(null, doc, {}), state.selection.picks[CLIENT] ?? '']);
   const pages = [...ids].filter(Boolean).sort().map((id) => {
     const own = agreementsOf(id, reads.agreements, rows, xva.data?.sets ?? []);
+    const limits = xva.data?.limits ?? null;
     const lines = readiness(id, reads.entities, own, doc, state.record.reconcile,
                             market?.['Price Factors'], recording ? paper.data?.lacksRefused ?? null
-                              : xva.data?.lacks_refused ?? null);
-    return { id, lines, own };
+                              : xva.data?.lacks_refused ?? null, limits);
+    return { id, lines, own, group: !!groupLimit(id, own, limits) };
   }).sort((a, b) => Number(ready(a.lines)) - Number(ready(b.lines)));
 
   return (
     <Navigator screen={CLIENT} empty={recording
       ? noEntity(schema.Act?.entity_declared?.label, clearsNone(state, 'entity_declared'))
       : 'No netting set in the book names a counterparty.'}
-               pages={pages.map(({ id, lines, own }) => ({
-                 id, folder: ready(lines) ? 'ready to trade' : 'not ready to trade',
+               pages={pages.map(({ id, lines, own, group }) => ({
+                 id, folder: group ? 'holds a group limit'
+                   : ready(lines) ? 'ready to trade' : 'not ready to trade',
                  label: entityText(reads.entities, id),
                  content: <ClientPage id={id} lines={lines} own={own} reads={reads} rows={rows}
-                                      market={market} schema={schema} />,
+                                      market={market} schema={schema} group={group} />,
                }))} />
   );
 }
@@ -101,9 +103,9 @@ const FIXES: Record<NonNullable<Line['fix']>, [string, Act]> = {
   curve: ['state the curve', 'survival_curve'],
 };
 
-function ClientPage({ id, lines, own, reads, rows, market, schema }: {
+function ClientPage({ id, lines, own, reads, rows, market, schema, group }: {
   id: string; lines: Line[]; own: Agreement[]; reads: Reads; rows: Map<string, BlotterRow>;
-  market: Market | null; schema: Schema;
+  market: Market | null; schema: Schema; group: boolean;
 }) {
   const { state, dispatch } = useApp();
   const [form, setForm] = useState<{ agreement?: Partial<Agreement>; curve?: boolean } | null>(null);
@@ -149,7 +151,9 @@ function ClientPage({ id, lines, own, reads, rows, market, schema }: {
       <section className="card">
         <h3>Is it ready to trade</h3>
         <div className={`verdict ${todo ? 'not' : 'ready'}`}>
-          {todo ? `Not ready to trade: ${plural(todo, 'thing')} to put right.` : 'Ready to trade.'}
+          {todo ? `Not ready to trade: ${plural(todo, 'thing')} to put right.`
+            : group ? 'Holds a credit limit for the entities under it: nothing to put right.'
+              : 'Ready to trade.'}
         </div>
         <ul className="facts">
           {lines.map((line, at) => (

@@ -781,6 +781,10 @@ where every set has run, a flag where it is breached, and for a charge the usage
 ahead of the usage with it (`limitRead`). The sets left out of the usage, those run on a book that
 has moved and the entities a parent's covers are counted under the limit's declared keys
 (`unrun`, `stale`, `clients`), each read through `Term`, so the key's sentence says what it counts.
+A client's readiness names each limit it draws on and whose it is, its own or one an entity above
+it holds (`CreditLimit.clients`), and says as a note, never a want, that none covers it; an entity
+holding a limit over entities under it with no agreement of its own is that group's holder and
+asks for no agreement or credit curve (`groupLimit`).
 Who may act is the service's sentence on any screen (`clearsNone`, `heldBack`), and where a close is
 declared names the act by its declared label (`declaredOn`). A set a row answers `never run` is
 among what the XVA table has a credit officer act on whatever is booked under it (`wrongWith`), so

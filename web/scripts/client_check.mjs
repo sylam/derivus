@@ -175,6 +175,41 @@ check('a client says whether it is a declared legal entity; on a desk with none 
           + 'desk-booker does not declare a legal entity.',
         'No legal entity is declared yet: one is declared on Paper.'],
        false]);
+// a group's holder above Marrick, and the limits the XVA read declares: Kestrel's covers Alderby
+const GROUPED = [{ entity: 'GRP', name: 'Grange', parent: null },
+                 ...ENTITIES.map((row) => (row.entity === 'MAR' ? { ...row, parent: 'GRP' } : row))];
+const limitOn = (entity, clients, amount, currency) => ({
+  entity, name: null, clients, limit: { amount, currency }, sets: 0, unrun: 0, stale: 0,
+  usage: null, headroom: null, breached: null, not_comparable: null });
+const HOLDERS = [limitOn('KES', ['KES', 'ALD'], 5e6, 'USD'), limitOn('GRP', ['GRP', 'MAR'], 2e7, 'EUR')];
+const drawing = (id, entities, limits) => client.readiness(
+  id, entities, client.agreementsOf(id, entities && PAPER, ROWS, []), DOC, null,
+  { [`SurvivalProb.${id}`]: {} }, null, limits);
+check("a client's readiness says the credit limit it draws on and whose it is, its own or one an "
+      + 'entity above it holds, and as a note, never a want, that none covers it',
+      "a subsidiary's limit looked for on its own entity alone, which says no limit covers it while "
+      + "its parent's does; the missing limit counted as a thing to put right; or a limit said on a "
+      + 'desk keeping no record, or before the XVA read answers',
+      [['KES', 'ALD', 'OFF'].map((id) => drawing(id, GROUPED, HOLDERS).at(-1)),
+       client.ready(drawing('OFF', GROUPED, HOLDERS)),
+       drawing('KES', null, HOLDERS).length, drawing('KES', GROUPED, null).length],
+      [[{ tone: 'ok', text: 'It holds a credit limit of 5,000,000 USD, covering Alderby (ALD) under '
+          + 'it too.' },
+        { tone: 'ok', text: 'It draws on the credit limit of 5,000,000 USD that Kestrel (KES) holds '
+          + 'for the entities under it.' },
+        { tone: 'note', text: 'No credit limit is declared for it or any entity above it.' }],
+       true, 2, 3]);
+check("an entity holding a group's limit with no agreement of its own reads as that holder and asks "
+      + 'for nothing - no agreement, no credit curve - while one holding no limit still wants both',
+      'the holder asked for an agreement and a credit curve it has no use for, which files it as not '
+      + 'ready to trade with two things to put right',
+      [client.readiness('GRP', GROUPED, [], DOC, null, {}, null, HOLDERS),
+       client.groupLimit('GRP', [], HOLDERS)?.entity ?? null,
+       client.ready(client.readiness('GRP', GROUPED, [], DOC, null, {}, null, null))],
+      [[{ tone: 'ok', text: 'Grange (GRP) is declared as a legal entity.' },
+        { tone: 'ok', text: 'It holds a credit limit of 20,000,000 EUR for the entities under it, '
+          + 'Marrick (MAR), which trade on their own agreements: it wants no agreement or credit '
+          + 'curve of its own.' }], 'GRP', false]);
 
 // ---- its paper against the market ----------------------------------------------------------------
 
