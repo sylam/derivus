@@ -6758,6 +6758,33 @@ def test_the_consolidated_risk_is_the_book_priced_once_and_it_follows_a_booking(
     assert all(row['risk'] == row['value'] * 0.01 for row in after['quotes'])
 
 
+def test_the_risk_reads_the_rand_on_usdzar_and_the_surface_s_vega_by_expiry(quoting):
+    """`/book/risk` reads the rand spot on USDZAR, the pair `FXVol.USD.ZAR` orders: its level the
+    factor's reciprocal, its delta per 1% of the pair minus the factor's, its derivative per unit
+    of the pair the factor's times minus the level squared; the surface's vega at each expiry is
+    its nodes there summed.
+
+    Killing mutation: the level left as the factor's own, the rand's price in dollars.
+    """
+    for deal in (FX_OPTION, dict(FX_OPTION, Reference='OPT2', Strike_Price=SPOT * 1.05,
+                                 Expiry_Date=BASE + pd.DateOffset(months=6),
+                                 Delivery_Date=BASE + pd.DateOffset(months=6))):
+        assert CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': deal}),
+                           headers=JSON).json()['written'] is True
+    risk = CLIENT.get('/book/risk').json()
+    spot = next(row for row in risk['greeks'] if row['factor'] == 'FxRate.ZAR')
+    assert risk['pairs'] == [{
+        'pair': 'USDZAR', 'factor': 'FxRate.ZAR', 'level': 1.0 / spot['level'],
+        'value': -spot['value'] * spot['level'] ** 2, 'risk': -spot['risk'], 'per': 'per 1%'}]
+    nodes = {}
+    for row in risk['greeks']:
+        if row['factor'] == 'FXVol.USD.ZAR':
+            nodes.setdefault(row['tenor'][1], []).append(row['risk'])
+    assert len(nodes) > 1 and any(len(risks) > 1 for risks in nodes.values()), nodes
+    assert risk['vegas'] == [{'surface': 'FXVol.USD.ZAR', 'expiry': expiry, 'vega': sum(risks)}
+                             for expiry, risks in sorted(nodes.items())]
+
+
 def test_the_risk_reads_each_factor_per_the_move_a_desk_quotes_and_that_move_reprices_to_it(book):
     """`/book/risk` reads every row per the move its factor's class declares - a spot per 1% of its
     level, a curve point per basis point, a surface node per vol point, a type declaring none per

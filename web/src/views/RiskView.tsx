@@ -8,7 +8,7 @@ import {
 } from '../desk';
 import { EmptyState } from '../components/EmptyState';
 import { closed, positionName, type Position } from '../positions';
-import { bookRisk, clockOf, marketOf, openTrade, useApp } from '../state';
+import { bookRisk, clockOf, openTrade, useApp } from '../state';
 import { axisText, formatNumber } from '../tokens';
 import { tradeAt } from '../trade';
 import type { BookRisk, GreekRow } from '../types';
@@ -34,11 +34,10 @@ export function RiskView() {
   // from quotes, one click away
   const quotes = (risk.data?.quotes ?? []).length > 0 && state.selection.picks.risk === 'quotes';
 
-  const market = marketOf(state);
   const rows = useMemo(
     () => (risk.data && quotes ? sortGreeks(quoteView(risk.data), key, descending)
-      .map((row) => onPair(row, market)) : []),
-    [risk.data, quotes, key, descending, market]);
+      .map((row) => onPair(row, risk.data!.pairs)) : []),
+    [risk.data, quotes, key, descending]);
 
   // the risk verb answers over the LIVE book; a document opened from a file has no server-side
   // book to differentiate, and saying so is better than showing another book's numbers under it
@@ -123,7 +122,7 @@ export function RiskView() {
               <button className="ghost" title={EXPORTS} onClick={() => saveCsv(
                 `risk ${quotes ? 'by quote' : 'by factor'} ${valuationDay(state.doc) || 'undated'}`,
                 quotes ? quotesExport(rows, state.schema, currency)
-                  : readingExport(data.greeks, state.schema, market, currency))}>
+                  : readingExport(data, state.schema, currency))}>
                 export CSV
               </button>
             </div>
@@ -166,7 +165,7 @@ export function RiskView() {
                 </table>
               </div>
             ) : (
-              <DeskReading rows={data.greeks} currency={currency} />
+              <DeskReading risk={data} currency={currency} />
             )}
           </>
         )}
@@ -178,9 +177,11 @@ export function RiskView() {
 /** The gradient as a desk reads it, every number per the move its factor is quoted by: the spot
  * deltas together, each curve by tenor, each vol surface by expiry with its nodes a click away, and
  * whatever has no declared move per unit, apart. */
-function DeskReading({ rows, currency }: { rows: GreekRow[]; currency: string }) {
+function DeskReading({ risk, currency }: { risk: BookRisk; currency: string }) {
   const { state } = useApp();
-  const reading = useMemo(() => riskReading(rows, state.schema), [rows, state.schema]);
+  const rows = risk.greeks;
+  const reading = useMemo(() => riskReading(rows, state.schema, risk.vegas),
+                          [rows, state.schema, risk.vegas]);
   const unit = currency ? ` (${currency})` : '';
   if (rows.length === 0) {
     return (
@@ -190,7 +191,7 @@ function DeskReading({ rows, currency }: { rows: GreekRow[]; currency: string })
     );
   }
   const per = sharedPer(reading.spots);
-  const spots = reading.spots.map((row) => onPair(row, marketOf(state)));
+  const spots = reading.spots.map((row) => onPair(row, risk.pairs));
   return (
     <>
       {spots.length > 0 && (

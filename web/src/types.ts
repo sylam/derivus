@@ -393,6 +393,8 @@ export type BookRisk = {
   quoted: string[];
   /** Why a book's quotes did not reach its risk, where they did not; null where they all did. */
   quote_note: string | null;
+  pairs: answers.PairRisk[];
+  vegas: answers.SurfaceVega[];
 };
 
 /** One netting set: what the BOOK says it is now over what the last RUN said about it. The two

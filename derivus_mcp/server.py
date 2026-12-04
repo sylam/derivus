@@ -1595,17 +1595,20 @@ def book_risk_summary(actor: str | None = None) -> dict:
     `greeks` is every factor's own row - `factor`, `tenor` (absent for a spot) and `value` per
     unit of that factor - where a spot, and anything no quote builds, is read. Every row also
     carries `level`, the factor or quote it is taken at, and `risk`, the same derivative per the
-    move `per` names - a spot per 1% of itself, a rate per bp, a vol per vol point. Never the whole
-    per-deal table: `deal_values` on a `price_candidate` run serves that, and the web blotter
-    renders the lot.
+    move `per` names - a spot per 1% of itself, a rate per bp, a vol per vol point. `pairs` and
+    `vegas` come WHOLE, as the Risk tab shows them: each FX spot on its `pair` as the market quotes
+    it (USDZAR, not the engine's USD per ZAR), its `level` and `risk`, the delta per 1% of that
+    pair; and each vol `surface`'s `vega` per `expiry`, per vol point - delta and vega by pair.
+    Never the whole per-deal table: `deal_values` on a `price_candidate` run serves that, and the
+    web blotter renders the lot.
 
     The mark is the book's value at its date: a premium the record holds as due is not in it, so
     what a trade made today, its premium in, is `book_pnl`'s read to now.
 
     Cheap and cached on the book's own content, so asking again after nothing moved costs nothing;
     a booking or a market tick moves the etag and the numbers follow. `actor` is the seat reading.
-    What each key of a row means is declared under `RiskView`, `FactorRisk` and `QuoteRisk`,
-    which `describe_answer` reads.
+    What each key of a row means is declared under `RiskView`, `FactorRisk`, `QuoteRisk`,
+    `PairRisk` and `SurfaceVega`, which `describe_answer` reads.
     """
     risk = service().call('GET', '/book/risk', params=_stated(actor=actor))
 
@@ -1618,6 +1621,7 @@ def book_risk_summary(actor: str | None = None) -> dict:
             'mtm': risk['mtm'], 'quotes': quotes[:MAX_GREEK_ROWS], 'quote_rows': len(quotes),
             'quoted': risk['quoted'], 'quote_note': risk['quote_note'],
             'greeks': greeks[:MAX_GREEK_ROWS], 'greek_rows': len(greeks),
+            'pairs': risk['pairs'], 'vegas': risk['vegas'],
             'hint': 'the per-deal values are behind price_candidate + deal_values; XVA is '
                     'xva_view'}
 

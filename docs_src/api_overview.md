@@ -375,7 +375,11 @@ thing. Risk is whole-book and counterparty-blind, answered inline and cached on 
 everything the run reads, so a client polls it on the same beat it polls `/book`; it is read in the
 quotes the book's factors are built from, refitted once per market and kept by the market's hash, so
 a booking does not refit, and a block that cannot carry a quote derivative is named in
-`quote_note` and read on its factors while the rest stays in quotes. A book in which nothing
+`quote_note` and read on its factors while the rest stays in quotes. Each FX spot is read on its
+pair as the market's vol surfaces order it, and each vol surface's vega by expiry
+(`service.read_on_pairs`), the one reading the Risk tab and `book_risk_summary` show (**Held by**
+`tests/test_service.py::test_the_risk_reads_the_rand_on_usdzar_and_the_surface_s_vega_by_expiry`).
+A book in which nothing
 prices - closed out, of sets and structures holding nothing, or of a cap on its optionlet list or a
 swaption on its legs whose every child is ignored - reads as an empty book with no run
 (`schema.live_deals`; **Held by**

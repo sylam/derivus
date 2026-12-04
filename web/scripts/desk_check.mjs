@@ -135,7 +135,10 @@ const GREEKS = [
   read('FXVol.EUR.USD.rho', 17851.2, -0.4, 1, false, 'per unit', [0.4]),
   { factor: 'EquityPrice.NOLEVEL', value: 42.0, level: null, risk: null, per: 'per 1%' },
 ];
-const reading = desk.riskReading(GREEKS, SCHEMA);
+// the service's vega of the 2D surface at each expiry; a cube it reads none of
+const VEGAS = [{ surface: 'FXVol.USD.ZAR', expiry: 0.25, vega: GREEKS[6].risk },
+               { surface: 'FXVol.USD.ZAR', expiry: 0.5, vega: GREEKS[4].risk + GREEKS[5].risk }];
+const reading = desk.riskReading(GREEKS, SCHEMA, VEGAS);
 check('every spot reads together, largest per its move first, and a per-unit row stands apart',
       'the spots ranked on the per-unit derivative, which puts the rand at 120m over the pound at '
       + "6m though a 1% move of each is 69,566 against 78,720; an SVI parameter, which has no "
@@ -151,6 +154,13 @@ check("a surface's vega is its nodes summed across moneyness, an expiry each, in
       [['FXVol.USD.ZAR', 'per vol point', [[[0.25], 16], [[0.5], 5313, 2]].map(
         ([key, risk, count = 1]) => [key, risk, count])],
        ['ForwardPriceVol.GOLD', 'per vol point', [[[47073, 0.5], 2, 2]]]]);
+check("a surface's bucket shows the vega the service reads at its expiry, and a cube's, which the "
+      + 'service reads none of, its nodes summed',
+      "the bucket left at the screen's own sum, a vega the service did not read; or the vega "
+      + 'matched on the surface alone, which shows the 6M vega at 3M',
+      desk.riskReading(GREEKS, SCHEMA, [{ surface: 'FXVol.USD.ZAR', expiry: 0.5, vega: 1.0 }])
+        .surfaces.map((ladder) => ladder.buckets.map((bucket) => Math.round(bucket.risk))),
+      [[16, 1], [2]]);
 check("a curve's ladder is a tenor each in tenor order, its total the parallel basis point",
       'the ladder in the order the answer lists it, 3Y above 3M; or the total of the per-unit '
       + 'derivatives, a parallel move of one hundred percent',
@@ -355,13 +365,21 @@ check("a spot reads on its pair against the base: the base currency's price of a
       }),
       [['USDZAR', 17.35, true, 'USD per 1 ZAR'], ['EURUSD', 1.158, false, 'USD per 1 EUR'],
        null, ['USDJPY', 163.9344, true, 'USD per 1 JPY']]);
-const zar = desk.onPair(GREEKS[0], PAIRS);
-check("a turned spot's delta is per 1% of the pair: the engine's number with its sign turned",
-      'the 1% of FxRate.ZAR shown under USDZAR, a long rand read as long dollars; or the per-unit '
-      + 'derivative left per unit of USD per ZAR, whose hover then reads at 17.35',
-      [zar.pair, Number(zar.level.toFixed(4)), Math.round(zar.risk),
-       Math.round(zar.value * zar.level * 0.01)],
-      ['USDZAR', 17.35, -Math.round(GREEKS[0].risk), -Math.round(GREEKS[0].risk)]);
+// the service's reading of each FX spot (`RiskView.pairs`): the rand on USDZAR, the pound on none
+const READ_PAIRS = [
+  { pair: 'USDZAR', factor: 'FxRate.ZAR', level: 1 / 0.0576369,
+    value: -GREEKS[0].value * 0.0576369 ** 2, risk: -GREEKS[0].risk, per: 'per 1%' },
+  { pair: null, factor: 'FxRate.GBP', level: 1.312, value: GREEKS[1].value, risk: GREEKS[1].risk,
+    per: 'per 1%' }];
+const zar = desk.onPair(GREEKS[0], READ_PAIRS);
+check("a spot shows the service's reading on its pair, and one the service orders on no pair as "
+      + 'it came',
+      "the gradient's own row shown, USD per ZAR at 0.0576 where a desk reads USDZAR 17.35 and a "
+      + 'long rand read as long dollars; or the first pair the service read given to every spot, '
+      + 'which files the pound under USDZAR',
+      [zar.pair, Number(zar.level.toFixed(4)), zar.risk, zar.value,
+       desk.onPair(GREEKS[1], READ_PAIRS).pair],
+      ['USDZAR', 17.35, -GREEKS[0].risk, READ_PAIRS[0].value, undefined]);
 
 // --- the exports: each table's rows under its own heads, every number as itself
 const MARKED = { ...RISK, per_deal: [{ reference: 'ISDA-KESTREL', deal_path: '0', value: 1234567.891 },
@@ -401,7 +419,8 @@ check('the desk reading exports as one table: every spot on its pair at its leve
       'a risk written as displayed, which exports 78,720 as text and rounds a ladder to cents; a '
       + "surface's nodes written each under its bucket's coordinates, which a sum then counts as "
       + 'the screen does not; or the spots written before they are read on their pairs',
-      desk.readingExport(GREEKS, SCHEMA, PAIRS, 'USD'),
+      desk.readingExport({ ...RISK, greeks: GREEKS, pairs: READ_PAIRS, vegas: VEGAS }, SCHEMA,
+                         'USD'),
       [['Factor', 'Coordinates', 'Level', 'Risk', 'per', 'Ccy'],
        ['FxRate.GBP', null, 1.312, GREEKS[1].risk, 'per 1%', 'USD'],
        ['USDZAR FxRate.ZAR', null, zar.level, zar.risk, 'per 1%', 'USD'],

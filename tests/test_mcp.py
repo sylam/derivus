@@ -994,14 +994,19 @@ def test_what_a_trade_made_today_is_pointed_at_the_p_and_l_to_now():
 def test_the_risk_summary_ranks_by_the_move_each_row_is_read_per(book):
     """`book_risk_summary` leads with what the book moves most per the move a desk reads each
     factor by. On the one-cash-flow book the rand spot's 1% outranks the ZAR curve's basis point,
-    though per unit the curve's derivative is twenty times the spot's.
+    though per unit the curve's derivative is twenty times the spot's. The spot read on its pair
+    comes whole, the service's own row.
 
-    Killing mutation: the rows ranked by the per-unit `value`, which leads with the curve.
+    Killing mutations: the rows ranked by the per-unit `value`, which leads with the curve; or the
+    pairs left off the summary.
     """
-    greeks = mcp_server.book_risk_summary()['greeks']
+    summary = mcp_server.book_risk_summary()
+    greeks = summary['greeks']
     assert [(row['factor'], row['per']) for row in greeks[:2]] == [
         ('FxRate.ZAR', 'per 1%'), ('InterestRate.ZAR', 'per bp')], greeks
     assert abs(greeks[1]['value']) > abs(greeks[0]['value']), 'the ranking test is vacuous'
+    risk = CLIENT.get('/book/risk').json()
+    assert summary['pairs'] == risk['pairs'] != [] and summary['vegas'] == risk['vegas']
 
 
 def test_the_values_of_a_failed_run_are_its_own_error():

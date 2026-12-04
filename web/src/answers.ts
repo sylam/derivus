@@ -625,6 +625,21 @@ export type OffPaper = {
   fields: unknown[] | null;
 };
 
+export type PairRisk = {
+  /** The pair as the market quotes it, its base currency first as the market's vol surfaces order the two, blank where none orders them */
+  pair: string | null;
+  /** The price factor the pair is read off, a currency priced in the book's base */
+  factor: string | null;
+  /** The pair's spot as the market quotes it, which is how a seat reads the live spot, the factor's own level where no pair is known */
+  level: number | null;
+  /** The change in the whole book's value per unit change of the level, in the report currency */
+  value: number | null;
+  /** The delta: the change in the book's value, in the report currency, for an up move of the level by 1% */
+  risk: number | null;
+  /** The step the delta is read per */
+  per: "per 1%" | null;
+};
+
 export type PendingQuote = {
   /** The quote as it was given */
   quote: Quote | null;
@@ -1068,6 +1083,10 @@ export type RiskView = {
   quoted: unknown[] | null;
   /** Why some quote blocks were read on their factors rather than their quotes, blank where every block reached the risk */
   quote_note: string | null;
+  /** Each FX spot the book is sensitive to, on its pair as the market quotes it */
+  pairs: PairRisk[] | null;
+  /** Each vol surface on moneyness and expiry, its vega at each expiry */
+  vegas: SurfaceVega[] | null;
 };
 
 export type SeatView = {
@@ -1160,6 +1179,15 @@ export type SpineBlock = {
     /** Whether the close standing for the book's own day waits on its marks: none stand on that close and the book holds something or traded since its last marks, a book holding nothing owing none */
     owes: boolean | null;
   } | null;
+};
+
+export type SurfaceVega = {
+  /** The vol surface price factor */
+  surface: string | null;
+  /** The expiry, in years from the book's date */
+  expiry: number | null;
+  /** The change in the book's value, in the report currency, for every node of the surface at the expiry moved up one vol point together */
+  vega: number | null;
 };
 
 export type Ticket = {

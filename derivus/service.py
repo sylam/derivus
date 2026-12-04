@@ -2154,17 +2154,56 @@ def quote_rows(config):
     return rows, sorted(map(utils.check_tuple_name, config.calibrated_factors))
 
 
+def quoted_pair(factors, currency, base):
+    """`(base, quote)`: `currency` and the book's `base` in the order the market quotes them - the
+    order its `FXVol.BASE.QUOTE` surfaces chain them, a surface of the pair or a chain through a
+    third - and None where no surface orders them."""
+    legs = [name.split('.')[1:] for name in factors
+            if name.startswith('FXVol.') and name.count('.') == 2]
+    for start, end in ((currency, base), (base, currency)):
+        reached = [start]
+        for at in reached:
+            if at == end:
+                return start, end
+            reached.extend(quote for left, quote in legs if left == at and quote not in reached)
+    return None
+
+
+def read_on_pairs(greeks, market):
+    """`(pairs, vegas)`: each FX spot's row of `greeks` on its pair as the market quotes it
+    (`quoted_pair`) - an `FxRate` being its currency priced in the base, a pair quoting the base
+    first reads the reciprocal, whose 1% is minus 1% of the rate to first order exactly - as the
+    factor reads where no surface orders the pair; and per vol surface on moneyness and expiry,
+    each expiry's vega, its nodes summed."""
+    factors, base = market['Price Factors'], structures.base_currency(market)
+    pairs, vegas = [], {}
+    for row in greeks:
+        name = utils.check_rate_name(row['factor'])
+        if name[0] == 'FxRate' and 'tenor' not in row and row['level'] and name[1] != base:
+            pair = quoted_pair(factors, name[1], base)
+            turned = {} if pair is None or pair[0] != base else {
+                'level': 1.0 / row['level'], 'value': -row['value'] * row['level'] ** 2,
+                'risk': -row['risk']}
+            pairs.append(dict(row, pair=pair and ''.join(pair), **turned))
+        elif (issubclass(getattr(riskfactors, name[0], object), riskfactors.Factor2D)
+              and row['per'] == riskfactors.VOL_POINT[2] and len(row.get('tenor', ())) == 2):
+            vegas.setdefault((row['factor'], row['tenor'][1]), []).append(row['risk'])
+    return pairs, [{'surface': surface, 'expiry': expiry, 'vega': sum(risks)}
+                   for (surface, expiry), risks in sorted(vegas.items())]
+
+
 def consolidated_risk(document):
     """`RiskView` less the seat's positions: ONE base valuation with `Greeks: 'First'` over the
     book as it stands, in its own Context, the `mtm` frame's rows riding the gradient's forward
     pass - `per_deal` its top-level rows and `in_sets` those one level inside a top-level netting
-    set - and the risk in quote space where the book's factors are built from quotes
-    (`quote_run`). A book holding nothing live never reaches a run."""
+    set - the risk in quote space where the book's factors are built from quotes (`quote_run`),
+    and the spots and vol surfaces read on their pairs and expiries (`read_on_pairs`). A book
+    holding nothing live never reaches a run."""
     run = dict(document, Calc=dict(document['Calc'], Calculation=dict(
         document['Calc']['Calculation'], Object='BaseValuation', Greeks='First')))
     answer = {'as_of': as_of(), 'currency': structures.reporting_currency(document),
               'mtm': 0.0, 'per_deal': [], 'in_sets': [], 'greeks': [], 'quotes': [],
-              'quoted': [], 'quote_note': None}
+              'quoted': [], 'quote_note': None, 'pairs': [], 'vegas': []}
     if not live_deals(job_children(run)):
         return answer
 
@@ -2188,6 +2227,7 @@ def consolidated_risk(document):
                                       'value': value})
     gradient = out['Results'].get('Greeks_First')
     answer['greeks'] = [] if gradient is None else greek_rows(gradient)
+    answer['pairs'], answer['vegas'] = read_on_pairs(answer['greeks'], market_of(document))
     return answer
 
 
@@ -2271,6 +2311,36 @@ class QuoteRisk(Answer):
                       'unit of the quote as quoted for any other')]
 
 
+class PairRisk(Answer):
+    """One FX spot in the consolidated risk, read on its pair as the market quotes it."""
+    fields = [
+        F('pair', 'Text',
+          description="The pair as the market quotes it, its base currency first as the market's "
+                      'vol surfaces order the two, blank where none orders them'),
+        F('factor', 'Text',
+          description="The price factor the pair is read off, a currency priced in the book's base"),
+        F('level', 'Float',
+          description="The pair's spot as the market quotes it, which is how a seat reads the live "
+                      "spot, the factor's own level where no pair is known"),
+        F('value', 'Float',
+          description="The change in the whole book's value per unit change of the level, in the "
+                      'report currency'),
+        F('risk', 'Float',
+          description="The delta: the change in the book's value, in the report currency, for an "
+                      'up move of the level by 1%'),
+        F('per', 'Text', values=['per 1%'], description='The step the delta is read per')]
+
+
+class SurfaceVega(Answer):
+    """One vol surface's vega at one expiry in the consolidated risk."""
+    fields = [
+        F('surface', 'Text', description='The vol surface price factor'),
+        F('expiry', 'Float', description='The expiry, in years from the book\'s date'),
+        F('vega', 'Float',
+          description="The change in the book's value, in the report currency, for every node of "
+                      'the surface at the expiry moved up one vol point together')]
+
+
 class PositionMark(Answer):
     """One position's share of the mark of the node that prices it."""
     fields = [
@@ -2324,7 +2394,11 @@ class RiskView(Answer):
                       "greeks too and are never added to the quotes' sensitivities"),
         F('quote_note', 'Text',
           description='Why some quote blocks were read on their factors rather than their quotes, '
-                      'blank where every block reached the risk')]
+                      'blank where every block reached the risk'),
+        F('pairs', 'Table', parts=PairRisk,
+          description='Each FX spot the book is sensitive to, on its pair as the market quotes it'),
+        F('vegas', 'Table', parts=SurfaceVega,
+          description='Each vol surface on moneyness and expiry, its vega at each expiry')]
 
 
 @app.get('/book/risk', summary="The book's consolidated risk - every counterparty at once")
@@ -2349,8 +2423,10 @@ def book_risk(actor: str = None):
     coordinate - `value` per unit of the factor at `level`, `risk` the same per the move `per`
     names; `quotes` is `{block, quote, value, level, risk, per}` per quote the book's factors are
     built from, `value` per unit of the quote as quoted, `quoted` the factors those rows stand for
-    and `quote_note` names each block read on its factors instead, and why. `per_position` is each
-    position's own mark (`marked_positions`), those the seat `actor` sees (`spine.visible`).
+    and `quote_note` names each block read on its factors instead, and why. `pairs` is each FX
+    spot's greek on its pair as the market quotes it and `vegas` each vol surface's vega per expiry
+    (`read_on_pairs`). `per_position` is each position's own mark (`marked_positions`), those the
+    seat `actor` sees (`spine.visible`).
     """
     live = live_book()
     # before the cache: a warm answer served to a seat the cold one refuses is no admission

@@ -226,9 +226,10 @@ export type Ladder = {
 };
 
 /** The gradient as a desk reads it: every spot's delta together, largest first; each curve's
- * ladder by tenor; each surface's buckets by expiry - its nodes summed across the axis its type
- * declares as moneyness, the nodes kept on the bucket - and every row read per unit apart. */
-export function riskReading(rows: GreekRow[], schema: Schema | null) {
+ * ladder by tenor; each surface's buckets by expiry - the service's vega there, else its nodes
+ * summed across the axis its type declares as moneyness, the nodes kept on the bucket - and every
+ * row read per unit apart. */
+export function riskReading(rows: GreekRow[], schema: Schema | null, vegas: BookRisk['vegas']) {
   const spots: GreekRow[] = [];
   const units: GreekRow[] = [];
   const held = new Map<string, GreekRow[]>();
@@ -251,6 +252,11 @@ export function riskReading(rows: GreekRow[], schema: Schema | null) {
       bucket.risk += riskOf(node);
       bucket.nodes.push(node);
       buckets.set(JSON.stringify(key), bucket);
+    }
+    for (const bucket of buckets.values()) {
+      const read = vegas.find((row) => row.surface === factor && bucket.key.length === 1
+        && row.expiry === bucket.key[0]);
+      if (read) bucket.risk = read.vega!;
     }
     (count === 1 ? curves : surfaces).push({
       factor, per: sharedPer(nodes), axes, across,
@@ -299,15 +305,11 @@ export function spotQuoted(factor: string, level: number, market: Market | null)
   return read && { ...read, held: `${base} per 1 ${currency}` };
 }
 
-/** A gradient row of an FX spot re-read on its pair: the level the market quotes, the derivative
- * per unit of it, and the risk per 1% of it - the engine's 1% of a reciprocal is minus 1% of the
- * pair, to first order exactly. Any other row as it came. */
-export function onPair(row: GreekRow, market: Market | null): GreekRow & { pair?: string } {
-  const spot = typeof row.level === 'number'
-    ? spotQuoted(row.factor, row.level, market) : undefined;
-  if (!spot || !spot.turned) return spot ? { ...row, pair: spot.pair } : row;
-  return { ...row, pair: spot.pair, level: spot.level, value: -row.value * row.level! ** 2,
-           risk: row.risk === null || row.risk === undefined ? row.risk : -row.risk };
+/** A gradient row of an FX spot as the service reads it on its pair: the level the market quotes,
+ * the derivative per unit of it, and the delta per 1% of it. Any other row as it came. */
+export function onPair(row: GreekRow, pairs: BookRisk['pairs']): GreekRow & { pair?: string } {
+  const read = pairs.find((pair) => pair.pair && pair.factor === row.factor);
+  return read && row.tenor === undefined ? { ...row, ...read } as GreekRow & { pair: string } : row;
 }
 
 // ---- the market as a desk reads it --------------------------------------------------------------
@@ -512,11 +514,11 @@ export const quotesExport = (rows: GreekRow[], schema: Schema | null, currency: 
 /** The desk reading as the one table its export writes: every spot on its pair at its level, each
  * curve's and surface's buckets under its factor - a surface's the sum its row shows - then each
  * row read per unit; every risk the number itself, the report currency in a column of its own. */
-export function readingExport(rows: GreekRow[], schema: Schema | null, market: Market | null,
-                              currency: string): unknown[][] {
-  const reading = riskReading(rows, schema);
+export function readingExport(risk: BookRisk, schema: Schema | null, currency: string):
+  unknown[][] {
+  const reading = riskReading(risk.greeks, schema, risk.vegas);
   return [['Factor', 'Coordinates', 'Level', 'Risk', 'per', 'Ccy'],
-    ...reading.spots.map((spot) => onPair(spot, market)).map((row) =>
+    ...reading.spots.map((spot) => onPair(spot, risk.pairs)).map((row) =>
       [factorText(row), undefined, row.level, riskOf(row), perOf(row), currency]),
     ...[...reading.curves, ...reading.surfaces].flatMap((ladder) => ladder.buckets.map((bucket) =>
       [ladder.factor, tenorText(bucket.key, bucketAxes(ladder)), undefined, bucket.risk,
