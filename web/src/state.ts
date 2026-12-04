@@ -176,10 +176,11 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, schemaError: action.error };
     // a REFRESH keeps the desk views standing: the numbers on screen were true of the book they
     // were computed over, and the honest thing is to keep showing them while they are refetched,
-    // marked as behind. A different DOCUMENT is a different book, and they go.
+    // marked as behind - not a describe or a validate, each of one document. A new DOCUMENT goes.
     case 'DOC_LOADED':
       return action.refresh
-        ? { ...state, doc: action.doc, source: action.source, docError: null, validate: null }
+        ? { ...state, doc: action.doc, source: action.source, docError: null, describe: null,
+            validate: null }
         : {
             ...state, doc: action.doc, source: action.source, docError: null,
             selection: { deal: null, picks: {} }, describe: null, validate: null, run: IDLE_RUN,

@@ -512,8 +512,11 @@ export type SpineBlock = {
 };
 
 /** `GET /book/status`. It carries the desk's whole orientation; this client renders the rest off
- * the document it already holds and reads only the record's block here. */
-export type BookStatus = { etag: string; spine: SpineBlock | null };
+ * the document it already holds and reads the record's block here, and the trades the book holds
+ * (`deals`) and the netting sets they sit in, which the tools count alike. */
+export type BookStatus = {
+  etag: string; spine: SpineBlock | null; deals: number; netting_sets: string[];
+};
 
 /** One line of the strip: the envelope - `record_time` the writer's clock, `effective_time` when
  * the fact is TRUE, null where it carries no truth-time of its own - and what the service tells of

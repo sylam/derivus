@@ -14,8 +14,8 @@ import {
   axisText, formatNumber, isObject, label, tenorLabel, token, ungrouped,
 } from './tokens';
 import type {
-  BookRisk, BookXva, DealMark, Descriptor, GreekRow, HeldSpreads, JobDoc, Market, RefusalCode,
-  Schema, XvaSet,
+  BookRisk, BookStatus, BookXva, DealMark, Descriptor, GreekRow, HeldSpreads, JobDoc, Market,
+  RefusalCode, Schema, XvaSet,
 } from './types';
 import { axisNames } from './vols';
 
@@ -75,6 +75,12 @@ export function stampText(stamp: string | null | undefined): string {
 export function plural(count: number, unit: string): string {
   return `${count} ${unit}${count === 1 ? '' : 's'}`;
 }
+
+/** What a book holds as a desk counts it, off `GET /book/status` as the tools read it: its trades
+ * and the netting sets they sit in. */
+export const tradesText = ({ deals, netting_sets: sets }:
+  Pick<BookStatus, 'deals' | 'netting_sets'>): string =>
+  `${plural(deals, 'trade')} in ${plural(sets.length, 'netting set')}`;
 
 /** Money's age as the service states it, in days past its due date: due today at nought. */
 export const pastDue = (days: number): string => (days ? `${plural(days, 'day')} past due`

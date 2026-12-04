@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { failure, postValidate } from '../api';
-import { runHeld, useApp } from '../state';
+import { failure, getBookStatus, postValidate } from '../api';
+import { tradesText } from '../desk';
+import { clockOf, runHeld, useApp, useRead } from '../state';
 import { Gated } from './Desk';
 
-/** The one-line read on the loaded document: the book by type, both halves of the factor
+/** The one-line read on the loaded document: on the live book its trades and the netting sets they
+ * sit in as `GET /book/status` and the tools count them, the engine's parse by type behind it, and
+ * on a file that parse alone; both halves of the factor
  * universe, the calculation, the queue's cost class - `/describe`'s answer, which App refreshes
  * whenever the document moves. Validate on demand - admitted as a what-if is, so held where a run
  * is (`runHeld`), a refusal said in its place - messages verbatim: they are the engine's own
@@ -15,11 +18,13 @@ export function JobHeader() {
   const { doc, describe, validate } = state;
   // a refusal is the document's it was asked of, and leaves when the document moves
   const [asked, setRefused] = useState<{ of: typeof doc; said: string } | null>(null);
+  const live = state.source?.kind === 'book';
+  const status = useRead(live ? getBookStatus : null, [clockOf(state)]);
   if (!doc) return null;
   const refused = asked?.of === doc ? asked.said : null;
 
-  const dealCount = describe
-    ? Object.values(describe.deals).reduce((a, b) => a + b, 0) : null;
+  const parsed = describe
+    && Object.entries(describe.deals).map(([t, n]) => `${n} ${t}`).join(', ');
   const unread = state.paths.data?.named.filter((named) => named.unread) ?? [];
 
   return (
@@ -32,13 +37,13 @@ export function JobHeader() {
           </button>
         </span>
       )}
+      {live && status.data && (
+        <span title={parsed ? `the engine parsed ${parsed}` : undefined}>
+          {tradesText(status.data)}</span>
+      )}
       {describe && (
         <>
-          <span><b>{dealCount}</b> deal{dealCount === 1 ? '' : 's'}{' '}
-            <span className="hint">
-              ({Object.entries(describe.deals).map(([t, n]) => `${n} ${t}`).join(', ')})
-            </span>
-          </span>
+          {!live && <span className="hint">parsed {parsed}</span>}
           <span><b>{describe.factors.resolved.length}</b> factors resolved</span>
           {describe.factors.missing.length > 0 && (
             <span className="bad"><b>{describe.factors.missing.length}</b> missing:{' '}

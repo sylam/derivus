@@ -326,6 +326,19 @@ check('a run read after the book moved under it says it is of an earlier book; a
        reopened.run.resultId],
       [false, true, 'r1', null]);
 
+const DESCRIBED = { deals: { NettingCollateralSet: 6, FXForwardDeal: 33 } };
+const described = state.reducer(state.reducer(state.INITIAL, book('e1')),
+                                { type: 'DESCRIBED', describe: DESCRIBED });
+check("the header counts the live book's trades and the netting sets they sit in as the status the "
+        + "tools read says them, and a book that moved drops the describe of the last one",
+      "every node the engine parsed added up, which reads 39 deals for 11 trades in 6 sets; or the "
+        + 'describe kept through a refresh, which shows a book of trades as the 0 deals of the '
+        + 'blank one it was booked into',
+      [desk.tradesText({ deals: 11, netting_sets: ['A', 'B', 'C', 'D', 'E', 'F'] }),
+       desk.tradesText({ deals: 1, netting_sets: ['A'] }), described.describe,
+       state.reducer(described, { ...book('e2'), refresh: true }).describe],
+      ['11 trades in 6 netting sets', '1 trade in 1 netting set', DESCRIBED, null]);
+
 // --- an FX spot on its pair as the market quotes it, by the blotter's rule
 const PAIRS = { 'System Parameters': { Base_Currency: 'USD' }, 'Price Factors': {
   'FXVol.USD.ZAR': {}, 'FXVol.EUR.USD': {}, 'FXVol.USD.JPY': {}, 'FxRate.ZAR': { Spot: 0.0576369 },

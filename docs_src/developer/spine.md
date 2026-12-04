@@ -372,7 +372,11 @@ it is sent. An
 acceptance files a quote and its fill, so its control is held where either is (`acceptHeld`).
 What the client asks of its own accord that the queue admits as a what-if, the risk read and the
 describe of the document on screen, waits on the seat's grants and is never sent for a seat held
-from one (`runHeld`), whose ask would be refused and file a denial.
+from one (`runHeld`), whose ask would be refused and file a denial. A describe is of one document
+and leaves when the book moves, so none outlives the book it was asked of; the header counts the
+live book's trades and the netting sets they sit in off `GET /book/status`, the count the tools
+give, never what the engine parsed (`tradesText` in `web/src/desk.ts`, held by
+`web/scripts/desk_check.mjs`).
 `may` answers the verdict itself, act -> node -> null where the record admits the act there and
 else, in the act's own words, that this seat does not do it and the verb a seat that does holds
 over that node, the firm for `*` and for an act judged at the firm (`service.who_does`, off the

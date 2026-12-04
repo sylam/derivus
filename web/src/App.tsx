@@ -217,9 +217,11 @@ export function App() {
   const describable = runHeld(state) === null;
   useEffect(() => {
     if (!state.doc || !describable) return;
+    let live = true;
     postDescribe(state.doc)
-      .then((describe) => dispatch({ type: 'DESCRIBED', describe }))
+      .then((describe) => { if (live) dispatch({ type: 'DESCRIBED', describe }); })
       .catch(() => undefined);
+    return () => { live = false; };
   }, [state.doc, describable]);
 
   // tab mirrored to the hash - back/forward for free, no router (the static mount has no SPA
