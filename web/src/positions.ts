@@ -131,6 +131,15 @@ export const positionName = (position: { reference: string | null; instrument: s
 export const closed = (held: Position[] | undefined): boolean =>
   !!held?.length && held.every((position) => position.status === 'closed');
 
+/** What the record holds of a trade, a line per position as its answer reads it: closed or the
+ * quantity it holds, its portfolio where the trade sits in more than one, and the quantity waiting
+ * on a second seat, null where none does - nothing netted. */
+export const heldLines = (held: Position[]) => held.map((position) => ({
+  id: positionId(position), closed: closed([position]), quantity: position.quantity,
+  portfolio: held.length > 1 ? position.portfolio || 'no portfolio' : null,
+  pending: position.pending || null,
+}));
+
 /** What the record holds of a node at the net of its positions, and none where it holds none. */
 export const netOf = (held: Position[]): number | undefined =>
   (held.length ? held.reduce((sum, row) => sum + row.quantity, 0) : undefined);

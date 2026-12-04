@@ -1466,7 +1466,10 @@ A trade's page tells a seat shown no position in it, no fill of it, no quote tha
 no row of its history that the record holds none only where `GET /book/seat` answers that the
 seat is shown the whole book (`sees` null), and else that the seat is shown none, with the nodes it
 sees; the record's strip says the same to a seat shown no
-row (`noneShown` in `web/src/state.ts`). The book marks a node two positions hold at their net, and
+row (`noneShown` in `web/src/state.ts`). What the page says the record holds is each position's
+own answer - `closed` or the `quantity` it holds, its portfolio where the trade sits in more than
+one, and the `pending` quantity waiting on a second seat - nothing netted (`heldLines` in
+`web/src/positions.ts`). The book marks a node two positions hold at their net, and
 a screen showing one of them shows the risk answer's own share of that mark for the position
 (`per_position`, read by `markShown` in `web/src/trade.ts`), off a risk read of the book as it
 stands (`riskNow` in `web/src/state.ts`). An unwind's price is typed beside the position's unit

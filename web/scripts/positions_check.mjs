@@ -240,6 +240,19 @@ check('a position netted to nothing reads closed in its leaf and in the blotter\
        positions.heldColumns([{ ...HELD, quantity: 1 }, { ...HELD, quantity: -1 }],
                              PAPER.entities)[3]],
       [[['desk', [['FX', [['CALL1', 'closed · ISDA-1']]]]]], 'closed', 'approved']);
+const lines = (held) => positions.heldLines(held).map(({ id, ...line }) => line);
+check('a trade page says what each position holds and what of it waits on a second seat as its '
+      + 'answer reads them - a close-out waiting at the trade\'s own position closed with it '
+      + 'pending, one waiting in another portfolio a line of its own - nothing netted',
+      'the positions netted, which reads a trade held long here and short there as closed and '
+        + 'hides the close-out waiting; or the pending dropped, which reads a close-out nobody '
+        + 'signed as done',
+      [lines([{ ...SHUT, pending: -1 }]),
+       lines([{ ...HELD, quantity: 1, portfolio: 'desk/FX' },
+              { ...HELD, quantity: -1, pending: -1, portfolio: 'desk', status: 'pending' }])],
+      [[{ closed: true, quantity: 0, portfolio: null, pending: -1 }],
+       [{ closed: false, quantity: 1, portfolio: 'desk/FX', pending: null },
+        { closed: false, quantity: -1, portfolio: 'desk', pending: -1 }]]);
 const ROLLING = blotter.heldRows(blotter.toRows([{ ...deal('NettingCollateralSet', 'ISDA-1'),
   Children: [deal('FXOptionDeal', 'CALL1', { Expiry_Date: { '.Timestamp': '2026-02-01' } }),
              deal('FXOptionDeal', 'CALL2', { Expiry_Date: { '.Timestamp': '2026-02-01' } })] }],

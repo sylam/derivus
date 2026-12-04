@@ -7,7 +7,7 @@ import { EmptyState } from '../components/EmptyState';
 import { FieldView } from '../components/FieldView';
 import { reportCurrency, lagsBook, stampText } from '../desk';
 import {
-  NO_PAPER, byPath, clientName, closed, netOf, nodeAt, type Position, type Ticket,
+  NO_PAPER, byPath, clientName, closed, heldLines, netOf, nodeAt, type Position, type Ticket,
 } from '../positions';
 import { clientText, quoteAt, verdictOf, type Verdict } from '../quote';
 import {
@@ -100,8 +100,8 @@ function Terms({ row, set, units, held, quote }: {
   const paper = state.paper.data ?? NO_PAPER;
   const market = marketOf(state);
   const shut = closed(held);
-  // a trade the record closed reads at its sizes as written
-  const scale = shut ? undefined : units ?? undefined;
+  // a trade the record holds nothing of, closed or at a net of none, reads at its sizes as written
+  const scale = shut || !units ? undefined : units;
   const read = quoted(row, market, schema);
   const what = tradeName(row, quote, schema);
   const legs = legsOf(row);
@@ -118,10 +118,16 @@ function Terms({ row, set, units, held, quote }: {
           {units !== undefined && (
             <span>
               {units === null ? unread(state.paper) ?? <>{noneShown(state)}: its sizes are as written</>
-                : shut ? <><Term of={QUANTITY}><b>closed</b></Term>: netted to nothing, its sizes
-                  are as written</>
-                : <><Term of={QUANTITY}>held</Term> <b>{formatNumber(units)}</b> of the trade as
-                  written</>}
+                : heldLines(held).map((line, at) => (
+                  <Fragment key={line.id}>{at ? '; ' : ''}
+                    {line.closed ? <><Term of={STATUS}><b>closed</b></Term>: holds nothing</>
+                      : <><Term of={QUANTITY}>held</Term> <b>{formatNumber(line.quantity)}</b></>}
+                    {line.portfolio && ` in ${line.portfolio}`}
+                    {line.pending !== null && <>, <b>{formatNumber(line.pending)}</b>{' '}
+                      <Term of={PENDING}>waiting on a second seat</Term></>}
+                  </Fragment>))}
+              {units !== null && (scale === undefined ? '; its sizes are as written'
+                : ' of the trade as written')}
             </span>
           )}
         </div>
@@ -172,6 +178,8 @@ const CHIP: Record<string, string> = { approved: 'done', pending: 'running', rej
 
 /** What the record holds of the trade, a key of the declared `Position`. */
 const QUANTITY: TermOf = { answer: 'Position', name: 'quantity' };
+const PENDING: TermOf = { answer: 'Position', name: 'pending' };
+const STATUS: TermOf = { answer: 'Position', name: 'status' };
 
 /** A node's mark, a key of the declared `DealMark` the risk answer's rows are. */
 const MARK: TermOf = { answer: 'DealMark', name: 'value' };
