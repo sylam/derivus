@@ -921,9 +921,11 @@ def update_market_quotes(quotes: dict, bootstrap: bool = True, actor: str | None
     tick. With `bootstrap` (the default) the engine turns the quotes into the price factors the
     pricers read, and the book file gains everything in one atomic write; a bootstrap that
     complains refuses the WHOLE write and hands its messages back as `refused`. After a
-    successful tick, `solve_deal` and `price_candidate` price against the fresh market. `actor` is
-    the seat writing it - on a recorded desk one holding `mark`, as for every verb that moves the
-    market."""
+    successful tick, `solve_deal` and `price_candidate` price against the fresh market. It writes
+    the LIVE market every seat prices on and files the tick on the record - never a what-if: what a
+    1% move of a pair does to the book, to first order, is `book_risk_summary`'s `pairs` `risk`.
+    `actor` is the seat writing it - on a recorded desk one holding `mark`, as for every verb that
+    moves the market."""
     return service().call('POST', '/book/market', json=dict({
         'quotes': quotes, 'bootstrap': 'Yes' if bootstrap else 'No'}, **_stated(actor=actor)))
 
@@ -1040,7 +1042,9 @@ def patch_market_values(patch: dict, actor: str | None = None) -> dict:
     the engine's own rule.
     A `Market Prices` block is refused here too, naming `update_market_quotes` as the remedy: a
     quote moves the book through the path that bootstraps, never through a values patch. One atomic
-    write; every client sees it on its next read. `actor` is the seat writing it."""
+    write of the LIVE market, filed as a tick on the record; every client sees it on its next read.
+    It is never a what-if: what a 1% move of a pair does to the book, to first order, is
+    `book_risk_summary`'s `pairs` `risk`. `actor` is the seat writing it."""
     return service().call('POST', '/book/market',
                           json=dict({'patch': patch}, **_stated(actor=actor)))
 
@@ -1599,6 +1603,10 @@ def book_risk_summary(actor: str | None = None) -> dict:
     `vegas` come WHOLE, as the Risk tab shows them: each FX spot on its `pair` as the market quotes
     it (USDZAR, not the engine's USD per ZAR), its `level` and `risk`, the delta per 1% of that
     pair; and each vol `surface`'s `vega` per `expiry`, per vol point - delta and vega by pair.
+    A pair's `level` is where the live spot stands as the market quotes it, and its `risk` the
+    first-order answer to "what does a 1% move do", read without moving the market:
+    `patch_market_values` and `update_market_quotes` write the live market and file a tick, and
+    are never a what-if.
     Never the whole per-deal table: `deal_values` on a `price_candidate` run serves that, and the
     web blotter renders the lot.
 
