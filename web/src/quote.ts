@@ -218,6 +218,12 @@ export function onMarketAxis(level: number, pair: unknown, surface: unknown):
   return read && { pair: read.pair, level: read.level };
 }
 
+/** What a quote says of how it was priced, as it says it: its spot's note, its own notes, and each
+ * leg's by its role. */
+export const pricingNotes = (quote: Quote): string[] => [quote.spot.note, ...(quote.notes ?? []),
+  ...quote.legs.map((leg) => leg.note && `${leg.role}: ${leg.note}`)]
+  .filter((note): note is string => !!note);
+
 /** What the market's two-way cost the client and where it was charged, in one sentence - or the
  * quote's own word that there was none to charge. */
 export function spreadText(quote: Quote): string {

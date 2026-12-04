@@ -9,7 +9,7 @@ import { Gated, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import { pastDue, stampText } from '../desk';
 import { NO_PAPER } from '../positions';
-import { clientText, quoteAt, spreadText } from '../quote';
+import { clientText, pricingNotes, quoteAt, spreadText } from '../quote';
 import { closeMarks, noWork } from '../spine';
 import {
   type Act, clearsNone, heldBack, marketOf, opened, useApp, useQuoteList, useQuotes,
@@ -186,8 +186,8 @@ function Tickets({ worklist }: { worklist: Worklist }) {
 /** One pending ticket as its signer reads it: the client, what the ticket does and the trade in one
  * line - a structure by the terms its quote states, a restrike with the terms it moves - its reference
  * opening its page; who booked it, when and how long it has waited; why it waits, in the tier's own
- * words, and each check that sent it past an earlier tier, a line each; what it was quoted at, its
- * ticket a click away; the paper it books under - then its two verdicts, held where `hold` or the
+ * words, and each check that sent it past an earlier tier, a line each; what it was quoted at and
+ * what the quote says of how it was priced (`pricingNotes`), its ticket a click away; the paper it books under - then its two verdicts, held where `hold` or the
  * seat's grant to refuse says, `hold` on the controls alone where its list says it (`repeated`).
  * Either refusal is the service's sentence, verbatim. */
 function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: {
@@ -236,6 +236,7 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
           {showing ? 'hide its ticket' : 'show its ticket'}
         </button>
         <div className="hint">{spreadText(quote.quote)}</div>
+        {pricingNotes(quote.quote).map((note) => <div key={note} className="hint">{note}</div>)}
       </>
     );
   };

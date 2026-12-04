@@ -185,6 +185,13 @@ check('a leg reads on the pair the market quotes, by the blotter\'s rule: a ZARU
                          one.solved ?? null]),
       [['protection', 'USDZAR', 'Call', 18.018, 'Buy', null],
        ['financing', 'USDZAR', 'Put', 17.1051, 'Sell', 'strike']]);
+check('what a quote says of how it was priced reads as it says it: its spot\'s, its own, and each '
+        + 'leg\'s by its role',
+      'a leg\'s model note left off, the ticket to sign silent that a leg priced lognormal',
+      quote.pricingNotes({ ...ZARUSD, spot: { ...ZARUSD.spot, note: 'priced on the ticked spot' },
+                           notes: ['the premium is quoted'],
+                           legs: [ZARUSD.legs[0], { ...ZARUSD.legs[1], note: 'priced GBM' }] }),
+      ['priced on the ticked spot', 'the premium is quoted', 'financing: priced GBM']);
 
 const fixing = (day, settles) => [{ '.Timestamp': day }, { '.Timestamp': settles }, 0.0];
 const TARF = {

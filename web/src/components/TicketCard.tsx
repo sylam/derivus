@@ -7,8 +7,8 @@ import { fundedAt, limitRead } from '../client';
 import { lagsBook, stampText } from '../desk';
 import { NO_PAPER } from '../positions';
 import {
-  STANDS, chargeAsk, chargeLines, clientText, defaultedText, firmText, onMarketAxis, salesName,
-  solvedNumbers, spreadText, ticketLegs, type TicketLeg,
+  STANDS, chargeAsk, chargeLines, clientText, defaultedText, firmText, onMarketAxis, pricingNotes,
+  salesName, solvedNumbers, spreadText, ticketLegs, type TicketLeg,
 } from '../quote';
 import {
   clockOf, declared, marketOf, runHeld, useApp, useQueued, useStanding, type TermOf,
@@ -123,10 +123,7 @@ export function TicketCard({ pending }: { pending: PendingQuote }) {
             book's spot, charged where the spread is.
           </div>
         )}
-        {[quote.spot.note, ...(quote.notes ?? []),
-          ...quote.legs.map((leg) => leg.note && `${leg.role}: ${leg.note}`)]
-          .filter((note): note is string => !!note)
-          .map((note) => <div key={note} className="hint ticketnote">{note}</div>)}
+        {pricingNotes(quote).map((note) => <div key={note} className="hint ticketnote">{note}</div>)}
         <div className="ticketline">
           <span><Term of={ofPending('quoted_by')}>quoted by</Term>{' '}
             <b>{pending.quoted_by ?? 'no seat named'}</b>{' '}
