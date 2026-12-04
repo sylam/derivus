@@ -18,9 +18,6 @@ import {
 import { formatNumber } from '../tokens';
 import { Amount, LimitLine, Money, OnStrip, Term } from '../components/Desk';
 
-/** What a cell says of a done run whose row keeps no peaks. */
-const UNKEPT = 'this row was filed before rows kept a run\'s peaks: a recalc keeps them';
-
 /** The declared key each kind of wrong is read off, none where no answer declares it. */
 const WRONG_OF: Partial<Record<Wrong['kind'], TermOf>> = {
   failed: { answer: 'XvaRow', name: 'status' }, unrun: { answer: 'XvaRow', name: 'status' },
@@ -124,9 +121,9 @@ export function XvaView() {
             {xvaTotals(view).sums.map((sum) => (
               <span key={sum.currency ?? ''}>
                 {' '}· <Term of={{ answer: 'XvaRow', name: 'cva' }}>CVA</Term>
-                {' '}over the {sum.counted} run{' '}
+                {' '}over {plural(sum.counted, 'run')}{' '}
                 <b>{formatNumber(sum.cva, 'money')}</b>{' '}
-                {sum.currency ?? '(currency unknown)'}</span>
+                {sum.currency}</span>
             ))}
           </span>
           <button className="ghost" title={EXPORTS} onClick={() => saveCsv(
@@ -369,7 +366,7 @@ function LineCells({ line, reads }: { line: CreditLine; reads: Reads }) {
   const age = run && ageOf(run.as_of, reads.read);
   const top = peaks(run?.peaks ?? null);
   const why = !run || run.status === 'never run' ? 'never run' : run.status === 'failed'
-    ? 'run failed' : !run.peaks ? 'not kept' : 'no column';
+    ? 'run failed' : 'no column';
   // whether a set is collateralised is its agreement's on a desk that records, else its row's
   const collateralOf = reads.recording && line.paper !== null ? 'Agreement' : 'XvaRow';
   const amount = (peak: Peak, day: string): ReactNode => (
@@ -377,7 +374,7 @@ function LineCells({ line, reads }: { line: CreditLine; reads: Reads }) {
       <div className="hint">{day}</div></div>);
   const peak = (values: ReactNode[]) => (
     <td className="n">{values.length ? values : (
-      <span className="hint" title={why === 'not kept' ? UNKEPT : undefined}>
+      <span className="hint">
         <Term of={{ answer: 'XvaRow', name: run?.status === 'done' ? 'peaks' : 'status' }}>
           {why}</Term>
       </span>

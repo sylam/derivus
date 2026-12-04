@@ -622,13 +622,9 @@ function isOrphan(set: XvaSet): boolean {
   return set.note !== null;
 }
 
-/** One currency's sums: the CVA over the book's own sets that have RUN in it - never an orphan,
- * whose exposure has left the book, nor a set with no number - and the FVA over the rows that CARRY
- * one, counted apart since a row filed before the column existed reads null there. `currency` is
- * null for rows filed before the run kept one. */
-type XvaSum = {
-  currency: string | null; cva: number; counted: number; fva: number; countedFva: number;
-};
+/** One currency's sums over the book's own sets whose run is done in it - never an orphan, whose
+ * exposure has left the book: their CVA, their FVA and how many runs they add. */
+type XvaSum = { currency: string | null; cva: number; counted: number; fva: number };
 
 type XvaTotals = {
   /** Sets the book holds now. Orphans are counted apart, because they are not the book's. */
@@ -662,26 +658,20 @@ export function xvaTotals(view: BookXva): XvaTotals {
     if (set.status !== 'done') continue;
     let sum = totals.sums.find((held) => held.currency === set.currency);
     if (!sum) {
-      sum = { currency: set.currency, cva: 0, counted: 0, fva: 0, countedFva: 0 };
+      sum = { currency: set.currency, cva: 0, counted: 0, fva: 0 };
       totals.sums.push(sum);
     }
-    if (typeof set.cva === 'number') {
-      sum.cva += set.cva;
-      sum.counted += 1;
-    }
-    if (typeof set.fva === 'number') {
-      sum.fva += set.fva;
-      sum.countedFva += 1;
-    }
+    // a done row carries every column a run files: one that does not is served as failed
+    sum.cva += set.cva!;
+    sum.fva += set.fva!;
+    sum.counted += 1;
   }
   return totals;
 }
 
 /** The replay tuple, labelled: what the row IS to the book over what the RUN was, in that order.
  * A null reads as absent rather than as a blank - the expander is where a desk goes to find out
- * whether a number can be reproduced, and half a tuple must look like half a tuple. `FVA` is here
- * as well as in the table because its absence is a fact about the RUN: a null beside a `done` row
- * says the row predates the column, which is what an old `as_of` and a recalc would fix. */
+ * whether a number can be reproduced, and half a tuple must look like half a tuple. */
 export function replayRows(set: XvaSet): [string, string | null][] {
   return [
     ['Deal path', set.deal_path],

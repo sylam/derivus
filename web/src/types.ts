@@ -389,7 +389,8 @@ export type BookRisk = {
 };
 
 /** One netting set: what the BOOK says it is now over what the last RUN said about it. The two
- * halves can disagree - that is staleness, and the service reports it on purpose. */
+ * halves can disagree - that is staleness, and the service reports it on purpose. A done row
+ * carries every column a run files; a row lacking one is served as failed, saying to recalc. */
 export type XvaSet = {
   reference: string;
   deal_path: string | null;
@@ -405,14 +406,12 @@ export type XvaSet = {
   status: string;
   /** Null unless `status` is 'done'; in `currency`. */
   cva: number | null;
-  /** The currency THIS row's run reported in - not the open book's - and null on a row filed
-   * before the run kept it. */
+  /** The currency THIS row's run reported in - not the open book's - null where it never ran. */
   currency: string | null;
   /** The funding adjustment, a column of the SAME unit of work per set, so it shares this row's
    * `as_of`, replay tuple and currency, read off the set's run with the FVA alone on - at both
-   * periods 0 where it has a margin period of risk. Null on a done row means that row was filed
-   * before the column existed, not that funding cost nothing: a book whose calculation states no
-   * funding curve reads 0.0. */
+   * periods 0 where it has a margin period of risk; 0.0 where the calculation states no funding
+   * curve, and null unless `status` is 'done'. */
   fva: number | null;
   /** When THAT row's run happened - not when the view was read. */
   as_of: string | null;
@@ -420,7 +419,6 @@ export type XvaSet = {
   plan_hash: string | null;
   values_hash: string | null;
   seed: number | null;
-  /** Null on a row filed before the replay tuple carried it. */
   quasi_seed: number | null;
   /** The engine's own wording, and a string only where `status` is 'failed'. */
   error: string | null;
@@ -441,11 +439,11 @@ export type XvaSet = {
    * as it stands or never ran. */
   moved: string | null;
   /** The run's largest `EE` and each `PFE_<percentile>`, each with the day it first falls on -
-   * null on a row filed before rows kept them. */
+   * null unless `status` is 'done'. */
   peaks: Record<string, { value: number; day: string }> | null;
   /** The run's expected exposure on its first day, the base date: the set's value net of the
-   * collateral it holds, nought where the client is owed, in the run's `currency` - null where it
-   * never ran and on a row filed before rows kept it. */
+   * collateral it holds, nought where the client is owed, in the run's `currency` - null unless
+   * `status` is 'done'. */
   after_collateral: number | null;
   /** What the set's client owes the bank past its due date on the book's day, by currency, and
    * the oldest in days - `amounts` empty where nothing is - shown beside the exposure and added to

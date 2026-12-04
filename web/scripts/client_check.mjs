@@ -99,20 +99,23 @@ const PAPER = [
   { agreement: 'ISDA-OFF', entity: 'OFF', kind: 'ISDA 2002', terms: { Object: SET } },
 ];
 check("a client's agreements are those legal declares with it, and on a desk keeping no record the "
-      + 'netting sets naming it wherever they sit in the book, collateralised and lacking as its XVA '
-      + 'row says',
-      "another entity's agreement taken; the walk kept to the top level, which loses a set nested "
-      + 'under a book node; a set read off its type name rather than the credit support it states; '
-      + "another set's row read for its collateral or what it lacks; or the balance's currency "
-      + 'read off another key than what the row says the set holds',
+      + 'netting sets its XVA rows say name it, wherever they sit in the book, with their terms, '
+      + 'collateralised and lacking as the row says',
+      "another entity's agreement taken; a set read off the book's own credit support rather than "
+      + "the row's counterparty, a second reading beside the service's; a set that has left the "
+      + "book listed; another set's terms read; or the balance's currency read off another key "
+      + 'than what the row says the set holds',
       [client.agreementsOf('ALD', PAPER, ROWS, []).map((row) => row.agreement),
        client.agreementsOf('ALD', null, ROWS, [
-         { deal_path: '0', collateralized: false, lacks: ['FxRate.SEK'], held: null },
-         { deal_path: '1/0', collateralized: true, lacks: ['FxRate.CHF'],
-           held: { currency: 'CHF', balance: 0 } }])
+         { reference: 'ISDA-KES', counterparty: 'KES', deal_path: '0', collateralized: false,
+           lacks: ['FxRate.SEK'], held: null },
+         { reference: 'CSA-ALD', counterparty: 'ALD', deal_path: '1/0', collateralized: true,
+           lacks: ['FxRate.CHF'], held: { currency: 'CHF', balance: 0 } },
+         { reference: 'ALD-GONE', counterparty: 'ALD', deal_path: null, collateralized: false,
+           lacks: null, held: null }])
          .map((row) => [row.agreement, row.entity, row.collateralized, row.lacks,
-                        row.balance_currency])],
-      [['ISDA-NEW'], [['CSA-ALD', 'ALD', true, ['FxRate.CHF'], 'CHF']]]);
+                        row.balance_currency, row.terms.Reference])],
+      [['ISDA-NEW'], [['CSA-ALD', 'ALD', true, ['FxRate.CHF'], 'CHF', 'CSA-ALD']]]);
 
 const ENTITIES = [{ entity: 'KES', name: 'Kestrel', parent: null },
                   { entity: 'ALD', name: 'Alderby', parent: 'KES' },

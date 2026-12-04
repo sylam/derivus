@@ -877,13 +877,13 @@ check('a credit curve is stated for the entities a record declares, else for eve
 // --- XVA: a row's own currency
 const xset = (reference, currency, cva, fva) => ({ reference, currency, cva, fva, status: 'done',
   note: null, recalc: null });
-const VIEW = { as_of: '', path: '', sets: [xset('A', 'USD', 6114.49, 1941.65),
-                                           xset('B', 'ZAR', 1295.26, 0), xset('C', null, 10, null)] };
+const VIEW = { as_of: '', path: '', sets: [xset('A', 'USD', 6114.5, 1941.5),
+                                           xset('B', 'ZAR', 1295.25, 0), xset('C', 'USD', 10, 2)] };
 check('amounts in two currencies are never added: one sum per currency the rows ran in',
-      "every row's CVA added under the open book's currency, which reads 6,114.49 USD plus "
-      + '1,295.26 ZAR as 7,409.75 ZAR',
-      desk.xvaTotals(VIEW).sums.map((sum) => [sum.currency, sum.cva, sum.counted, sum.countedFva]),
-      [['USD', 6114.49, 1, 1], ['ZAR', 1295.26, 1, 1], [null, 10, 1, 0]]);
+      "every row's CVA added under the open book's currency, which reads 6,114.50 USD plus "
+      + "1,295.25 ZAR as 7,409.75 ZAR; or a row's numbers summed under another currency",
+      desk.xvaTotals(VIEW).sums.map((sum) => [sum.currency, sum.cva, sum.counted, sum.fva]),
+      [['USD', 6124.5, 2, 1943.5], ['ZAR', 1295.25, 1, 0]]);
 
 // --- XVA: how large a run's exposure gets, off the peaks its row keeps
 const PEAKS = { EE: { value: 5, day: '2026-12-16' }, 'PFE_97.5': { value: 9, day: '2027-02-16' },

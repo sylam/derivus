@@ -31,20 +31,16 @@ export function openClient(dispatch: Dispatch<Action>, id: string) {
 }
 
 /** A client's agreements: on a desk that records, the ones its record declares with the entity; on
- * one that does not, every row of the book (`rowsByPath`, the caller's) whose credit support names
- * it - a netting set's terms being its agreement - collateralised, lacking and holding its balance
- * in a currency as the XVA read's row of that set (`sets`) says. */
+ * one that does not, each set of the book the XVA read (`sets`) says names it as its counterparty -
+ * a netting set's terms, its row of the book (`rowsByPath`, the caller's), being its agreement -
+ * collateralised, lacking and holding its balance in a currency as that row says. */
 export function agreementsOf(id: string, declared: Agreement[] | null,
                              rows: Map<string, BlotterRow>, sets: XvaSet[]): Agreement[] {
   if (declared) return declared.filter((row) => row.entity === id);
-  return [...rows.values()]
-    .filter((row) => token(row.deal.Credit_Support_Amounts, 'Counterparty') === id)
-    .map((row) => {
-      const set = sets.find((one) => one.deal_path === row.path);
-      return { agreement: row.reference, entity: id, kind: '', terms: row.deal,
-               collateralized: !!set?.collateralized, lacks: set?.lacks ?? null,
-               balance_currency: set?.held?.currency ?? null };
-    });
+  return sets.filter((set) => set.counterparty === id && set.deal_path !== null).map((set) => ({
+    agreement: set.reference, entity: id, kind: '', terms: rows.get(set.deal_path!)?.deal ?? {},
+    collateralized: set.collateralized, lacks: set.lacks, balance_currency: set.held?.currency ?? null,
+  }));
 }
 
 // ---- is it ready to trade ----------------------------------------------------------------------

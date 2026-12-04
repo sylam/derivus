@@ -165,6 +165,16 @@ check('the size a cap read a ticket at is shown where a seat decides on it: the 
       ['views/BackOfficeView.tsx', 'views/QuoteView.tsx'].filter((path) =>
         !/name: '(?:tier\.)?size'/.test(files.find(([at]) => at === path)?.[1] ?? '')), []);
 
+// --- the XVA view reads a row as the service serves it, and the row's own counterparty
+check("the XVA view reads no shape of a row an older service filed, and a set's client off its "
+      + "row's counterparty",
+      'a branch for a done row lacking its peaks, its currency or its FVA, which the service now '
+      + "serves as failed; or the book's own credit support read for whose a set is, beside the "
+      + "service's reading",
+      files.filter(([path, text]) => ['views/XvaView.tsx', 'client.ts'].includes(path)
+        && /Credit_Support_Amounts, 'Counterparty'|not kept|currency unknown|countedFva/.test(text))
+        .map(([path]) => path), []);
+
 // --- every act a tab shows, or holds a control back on, is declared
 const registry = files.find(([path]) => path === 'registry.ts')[1];
 const acts = new Set([...registry.matchAll(/acts:\s*\[([^\]]*)\]/g)]
