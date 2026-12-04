@@ -5629,6 +5629,9 @@ def topological_sort(graph_unsorted, canonical=False):
 
 def get_fieldname(field, obj):
     """Needed to evaluate nested fields - e.g. collateral fields"""
+    if isinstance(obj, str):
+        # a table completed from its declarations reads 'null': no rows, so it names nothing
+        return []
     if isinstance(field, tuple):
         if len(field) == 1:
             # a table's row that is not an object names no factor; its deal's validation names it

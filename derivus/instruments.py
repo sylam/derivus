@@ -2164,11 +2164,12 @@ class NettingCollateralSet(Deal):
 
     @classmethod
     def collateral(cls, assets):
-        """`{table: rows}` for each collateral table `assets` states, a row stated by its columns'
-        names as it is and one stated as a list of cells as a row stating nothing, which
-        `meaningless` names."""
+        """`{table: rows}` for each collateral table `assets` states rows in, a table's blank
+        `'null'` stating none: a row stated by its columns' names as it is and one stated as a list
+        of cells as a row stating nothing, which `meaningless` names."""
         return {f.name: [row if isinstance(row, dict) else {} for row in assets[f.name]]
-                for f in declared_fields(cls)['Collateral_Assets'].parts if (assets or {}).get(f.name)}
+                for f in declared_fields(cls)['Collateral_Assets'].parts
+                if (assets or {}).get(f.name) not in (None, [], 'null')}
 
     @classmethod
     def haircuts(cls, row):

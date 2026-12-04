@@ -657,7 +657,8 @@ def test_a_set_omitting_its_support_amounts_and_assets_holds_a_zero_csa():
     """What omitting the two containers means: no threshold, no minimum transfer and no
     independent amount, each one row at rating 1 of nothing, and no collateral asset - so a
     collateralised set stating neither marks and holds bit for bit as the set stating those zeros
-    and four empty asset tables, where it once failed the run on the support it could not read.
+    and four empty asset tables, where it once failed the run on the support it could not read,
+    and as the set stating each table as its declared blank `'null'`.
     An amount the stated block leaves out is that zero too, so a block stating the independent
     amount and the thresholds alone marks and holds bit for bit the same. No asset is cash in the
     balance currency cut by nothing, so a sole cash row stating only that currency, neither
@@ -665,7 +666,8 @@ def test_a_set_omitting_its_support_amounts_and_assets_holds_a_zero_csa():
 
     KILLING MUTATIONS: the support amounts' completion back to empty lists, whose `.value()` fails
     the set; a container's completion handed over as its children's wire defaults, the tables as
-    the four characters `'null'` read as assets; a support amount's convention marker removed,
+    the four characters `'null'` read as assets; a table stated `'null'` walked for the factors
+    its rows name, which fails the load on a character; a support amount's convention marker removed,
     which fails the block stating the others on a KeyError for the one it omits; a haircut read
     off the row by name with no convention, which fails the set's compile on the row stating
     none."""
@@ -676,9 +678,10 @@ def test_a_set_omitting_its_support_amounts_and_assets_holds_a_zero_csa():
     some = {dial: zeros[dial] for dial in ('Independent_Amount', 'Received_Threshold',
                                            'Posted_Threshold')}
     runs = []
+    tables = ('Cash_Collateral', 'Bond_Collateral', 'Equity_Collateral', 'Commodity_Collateral')
     for terms in (omitted, dict(omitted, Credit_Support_Amounts=zeros, Collateral_Assets={
-            table: [] for table in ('Cash_Collateral', 'Bond_Collateral', 'Equity_Collateral',
-                                    'Commodity_Collateral')}),
+            table: [] for table in tables}),
+                  dict(omitted, Collateral_Assets=dict.fromkeys(tables, 'null')),
                   dict(omitted, Credit_Support_Amounts=some),
                   dict(omitted, Collateral_Assets={'Cash_Collateral': [{'Currency': 'EUR'}]})):
         context = derivus.Context()
