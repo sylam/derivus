@@ -2746,9 +2746,10 @@ def spine_block(document):
     what a client asks the strip past - `paper` the LSN the paper last moved at (`spine.papered`),
     and `close`: the market the record designates for the P&L, null where it designates none,
     whether an official close `stands` declared on it, whether the book is `marked` on it for
-    its own base day (`pnl_marks`) and whether the close standing for that day `owes` its marks
-    (`owes_marks`). NO DIVERGENCE HERE: counting it folds the whole log, linear in the history, on
-    the read every client polls; reconcile pays for it on demand."""
+    its own base day (`pnl_marks`), whether the close standing for that day `owes` its marks
+    (`owes_marks`) and whether a `tolerance` for the P&L is declared (`spine.tolerances`). NO
+    DIVERGENCE HERE: counting it folds the whole log, linear in the history, on the read every
+    client polls; reconcile pays for it on demand."""
     if not spine.configured():
         return None
     pinned, (market, closes, marks) = pin_of(document), pnl_marks(document, designated=False)
@@ -2758,7 +2759,9 @@ def spine_block(document):
                  'events_behind': None, 'positions_behind': None, 'paper': spine.papered(),
                  'close': {'market': market['name'], 'stands': bool(closes), 'marked': day in marks,
                            'owes': close is not None and owes_marks(
-                               close, marks, book_name(document))}}, **behind(document))
+                               close, marks, book_name(document)),
+                           'tolerance': spine.package().oracle.PNL in spine.tolerances()}},
+                **behind(document))
 
 
 #: Where the book file stands against the record (`behind`), which the status's record block and
@@ -2807,7 +2810,11 @@ class SpineBlock(Answer):
               F('owes', 'Bool',
                 description="Whether the close standing for the book's own day waits on its "
                             'marks: none stand on that close and the book holds something or '
-                            'traded since its last marks, a book holding nothing owing none')])]
+                            'traded since its last marks, a book holding nothing owing none'),
+              F('tolerance', 'Bool',
+                description='Whether the tolerance policy names an epsilon for the profit and '
+                            'loss, within which a window and the sum of its days are held equal, '
+                            'the last bit where it names none')])]
 
 
 def answered(rows, lsn=None):

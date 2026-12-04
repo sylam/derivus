@@ -1233,6 +1233,8 @@ export type SpineBlock = {
     marked: boolean | null;
     /** Whether the close standing for the book's own day waits on its marks: none stand on that close and the book holds something or traded since its last marks, a book holding nothing owing none */
     owes: boolean | null;
+    /** Whether the tolerance policy names an epsilon for the profit and loss, within which a window and the sum of its days are held equal, the last bit where it names none */
+    tolerance: boolean | null;
   } | null;
 };
 

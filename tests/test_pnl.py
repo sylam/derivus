@@ -2541,7 +2541,8 @@ def test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_someth
     declared = CLIENT.post('/book/close', content=dump({'actor': ACTOR}), headers=JSON).json()
     lsn = declared['recorded']['lsn']
     assert unmarked() == ([], 0), 'a close over a book holding nothing waits on marks'
-    assert close() == {'market': 'official', 'stands': True, 'marked': False, 'owes': False}
+    assert close() == {'market': 'official', 'stands': True, 'marked': False, 'owes': False,
+                       'tolerance': False}
     assert checked() == (lsn, False, False), 'the check says an empty book waits on marks'
     refused = CLIENT.post('/book/marks', content=dump({'actor': ACTOR}), headers=JSON)
     assert refused.status_code == 422 and 'holds nothing and traded nothing' in refused.json()[
@@ -2551,7 +2552,8 @@ def test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_someth
     assert checked() == (lsn, False, True)
     marked()
     assert unmarked() == ([], 0)
-    assert close() == {'market': 'official', 'stands': True, 'marked': True, 'owes': False}
+    assert close() == {'market': 'official', 'stands': True, 'marked': True, 'owes': False,
+                       'tolerance': False}
     assert checked() == (lsn, True, False)
 
 

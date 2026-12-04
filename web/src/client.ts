@@ -343,6 +343,14 @@ export function unmarked(spine: SpineBlock | null, day = false): { title: string
   return title ? { title, hint } : null;
 }
 
+/** What a record's set-up still lacks for the P&L where its tolerance policy names no epsilon for
+ * it (`tolerance` on the record's `close`): a window and the sum of its days held equal to the
+ * last bit. Null where one is named, and on a desk keeping no record. */
+export const untolerated = (spine: SpineBlock | null): string | null =>
+  (spine && !spine.close.tolerance ? 'No tolerance is declared for the P&L, so the record holds a '
+    + 'window and the sum of its days equal to the last bit, which sums in two orders need not '
+    + 'meet: an epsilon in the reporting currency is declared in the tolerance policy' : null);
+
 /** What a collateral number is read on, in words: the close of `day`, that no close is marked
  * where that is why none is read (`noClose`, off `unmarked`), and else that it is `unread`. */
 export const closeRead = (day: string | undefined, noClose: boolean, unread = 'unread'): string =>

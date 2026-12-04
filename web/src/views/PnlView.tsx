@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { getMarkedDays, getPnl } from '../api';
-import { declaredOn, unmarked } from '../client';
+import { declaredOn, unmarked, untolerated } from '../client';
 import { Amount, Gated, Money, Stat, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import {
@@ -8,7 +8,7 @@ import {
   noPnl, opensOn, pnlQuery, pnlRead, residualShare, restruckTogether, type Pnl,
 } from '../pnl';
 import {
-  clearsNone, noPositions, pnlHeld, readAs, runHeld, spineOf, useApp, useRead,
+  clearsNone, heldBack, noPositions, pnlHeld, readAs, runHeld, spineOf, useApp, useRead,
 } from '../state';
 import { formatNumber } from '../tokens';
 import { entityText } from '../desk';
@@ -91,9 +91,15 @@ export function PnlView() {
   const later = endsAfter(days?.days ?? [], from);
   // the book's beginning, named in the declared word wherever the window names its start
   const began = <Term of={{ answer: 'PnlMarks', name: 'beginning' }}>since the book began</Term>;
+  // a set-up still naming no epsilon for the P&L, what declares one and the service's word on who
+  const lacks = untolerated(spineOf(state));
+  const declares = heldBack(state, 'policy_declared');
   return (
     <div className="main">
       <div className="panel">
+        {lacks && (
+          <div className="note">{lacks} - <Term of={{ act: 'policy_declared' }} held={declares} />
+            {declares ? `: ${declares}` : ', which this seat may do'}.</div>)}
         <div className="blotterbar">
           <label className="hint"><Term of={{ answer: 'PnlView', name: 'start' }}>From</Term>{' '}
             <select value={from || answer.start.day || ''}

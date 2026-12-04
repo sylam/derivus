@@ -779,7 +779,10 @@ an official close `stands` declared on it (`service.spine_block`), and whether t
 `marked` on it for its own base day (`service.pnl_marks`, read only where a close stands) and
 whether the close standing for that day `owes` its marks (`service.owes_marks`), never over a book
 holding nothing: what a read of a marked close needs, as fields, so a client tells "no close
-stands" and "not marked" without reading a refusal's words.
+stands" and "not marked" without reading a refusal's words. `tolerance` says whether the tolerance
+policy names an epsilon for the P&L (`spine.tolerances`, `oracle.PNL`); where it names none the
+P&L screen lists it among what the set-up lacks, the act that declares it and the service's word
+on who may (`untolerated` in `web/src/client.ts`), and no default epsilon stands in.
 `GET /book/xva` keeps its answer under the same key over the XVA file's stamp (`service.xva_view`),
 so a poll with nothing moved parses no file, each set's `recalc` read beside it off the queue
 (`ComputeExecutor.xva_pending`), which a book served anew still reads: the rows, and

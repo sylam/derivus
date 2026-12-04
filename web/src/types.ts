@@ -518,7 +518,9 @@ export type SpineBlock = {
   positions_behind: number | null;
   uncarried: string | null;
   paper: number;
-  close: { market: string | null; stands: boolean; marked: boolean; owes: boolean };
+  close: {
+    market: string | null; stands: boolean; marked: boolean; owes: boolean; tolerance: boolean;
+  };
 };
 
 /** `GET /book/status`. It carries the desk's whole orientation; this client renders the rest off

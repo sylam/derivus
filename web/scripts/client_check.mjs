@@ -434,6 +434,16 @@ check('a close not there to read is a state of the desk known before asking off 
         'No close stands on the market designated for the P&L.',
         'The book is not marked for the day asked.', null, null, null,
         'The book owes no marks for the day asked.'], true, false, false]);
+const tolerated = (tolerance) => ({ ...closed('official', true), close: {
+  ...closed('official', true).close, tolerance } });
+check('a record whose tolerance policy names no epsilon for the P&L says what its set-up lacks, '
+      + 'and nothing once one is named or where no record is kept',
+      'the hint shown whatever the record declares, which tells a desk that named an epsilon to '
+      + 'name one; or never, which leaves its check refusing to compare with nothing said',
+      [/^No tolerance is declared for the P&L.*tolerance policy$/.test(
+        client.untolerated(tolerated(false))), client.untolerated(tolerated(true)),
+       client.untolerated(null)],
+      [true, null, null]);
 check('what a collateral number is read on is said one way on the strip, the column and a set\'s '
       + 'cell: the close of its day, that no close is marked where that is why none is read, '
       + 'and else that it is unread, in the place\'s own word',
