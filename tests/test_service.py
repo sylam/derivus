@@ -9804,18 +9804,20 @@ def test_a_file_rewritten_inside_one_tick_is_a_new_run(tmp_path, monkeypatch):
         service.BOOK = None
 
 
-def test_the_context_keeps_the_file_and_what_a_bootstrap_wrote_across_loads(tmp_path):
-    """A `Context` is a SESSION over the market data file its jobs name: the file is parsed once
-    and kept, each job's explicit sections merge onto it, and nothing empties its price factors.
-    So a factor the file holds and no job states is the file's on every load, and a curve a
-    bootstrap wrote into the context is the curve the next job reads.
+def test_a_job_naming_a_market_file_reads_the_file_whatever_ran_on_the_context_before_it(
+        tmp_path):
+    """A `Context` keeps the parse of each file its jobs name and writes none of them: a job
+    naming a market data file prices on the file as parsed and on what it states itself, whatever
+    an earlier job on the context stated, solved or patched.
 
     The file holds the multi-curve world's quotes and a FLAT seed for `USD-3M`. Job one prices a
-    four-year swap and bootstraps; job two, stating nothing, prices a three-year swap on the solved
-    curve - the number a fresh context reads after a bootstrap of its own, to the bit.
+    four-year swap and bootstraps. Job two, naming the file and stating nothing, reads the flat
+    seed and the file's own `FxRate.USD`, and prices as a new context does. Job three states the
+    curve job one solved and prices as a new context does after a bootstrap of its own, to the
+    bit.
 
-    KILLING MUTATION: `load_json` emptying the kept file's `Price Factors`, which drops the file's
-    `FxRate.USD` and the solved curve alike.
+    KILLING MUTATION: `load_json` merging a job onto the file's parse (`Config.job` not taken),
+    which hands job two the solved curve.
     """
     from rates_world import par_swap
 
@@ -9827,30 +9829,37 @@ def test_the_context_keeps_the_file_and_what_a_bootstrap_wrote_across_loads(tmp_
     path.write_text(json.dumps({'MarketData': market}))
     document['Calc']['MergeMarketData'] = {'MarketDataFile': str(path), 'ExplicitMarketData': {}}
 
-    def swap_job(years):
+    def swap_job(years, **factors):
         job = json.loads(json.dumps(document))
         job['Calc']['Deals']['Deals']['Children'] = [{'Instrument': {'.Deal': wire(par_swap(
             'SWP', 'USD', 'USD-3M', 'USD-3M', years, 3.9))}}]
+        job['Calc']['MergeMarketData']['ExplicitMarketData'] = {'Price Factors': factors}
         return json.dumps(job), 'posted'
 
     def value(context):
         frame = context.run_job()[1]['Results']['mtm']
         return float(frame.loc[frame['Reference'] == 'SWP', 'Value'].iloc[0])
 
+    def curve(context):
+        return context.current_cfg.params['Price Factors']['InterestRate.USD-3M']['Curve'].array
+
     session = derivus.Context().load_json(swap_job(4))
-    factors = session.current_cfg.params['Price Factors']
-    assert factors['FxRate.USD'] == market['Price Factors']['FxRate.USD']
+    assert session.current_cfg.params['Price Factors']['FxRate.USD'] == \
+        market['Price Factors']['FxRate.USD']
     session.bootstrap()
-    solved = factors['InterestRate.USD-3M']['Curve'].array.copy()
-    assert not np.array_equal(solved[:, 1], np.full(len(solved), 0.01)), 'nothing was solved'
+    solved = wire(session.current_cfg.params['Price Factors']['InterestRate.USD-3M'])
+    assert not np.array_equal(curve(session)[:, 1], np.full(len(curve(session)), 0.01)), \
+        'nothing was solved'
 
     session.load_json(swap_job(3))
-    factors = session.current_cfg.params['Price Factors']
-    assert np.array_equal(factors['InterestRate.USD-3M']['Curve'].array, solved)
-    assert factors['FxRate.USD'] == market['Price Factors']['FxRate.USD']
+    assert np.array_equal(curve(session), [[0.0, 0.01], [5.0, 0.01]])
+    assert session.current_cfg.params['Price Factors']['FxRate.USD'] == \
+        market['Price Factors']['FxRate.USD']
+    assert value(session) == value(derivus.Context().load_json(swap_job(3)))
+
     fresh = derivus.Context().load_json(swap_job(3))
     fresh.bootstrap()
-    assert value(session) == value(fresh)
+    assert value(session.load_json(swap_job(3, **{'InterestRate.USD-3M': solved}))) == value(fresh)
 
 
 # --------------------------------------------------------------------------------------------

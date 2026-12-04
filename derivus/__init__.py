@@ -336,7 +336,7 @@ class Context:
             kept = parses and parses.get(digest)
             self.parsed[digest] = pickle.loads(kept) if kept else parse(self.parse_path(name), data)
             if parses and not kept:
-                # pickled before a load merges onto it, so every copy starts from the file alone
+                # no load writes a parse, so the copy pickled is the file alone whenever taken
                 parses.put(digest, pickle.dumps(self.parsed[digest]))
         self.digests[name] = digest
         return self.parsed[digest]
@@ -361,8 +361,7 @@ class Context:
 
     def reading(self):
         """A new Context on this one's maps holding this one's parse of the calendar its last job
-        named: a calendar is read and never written, while each load merges onto a market of its
-        own."""
+        named and of no market, which each fork reads off the file its job names."""
         context = Context(self.path_map, self.file_map)
         digest = self.current_cfg.files.get('CalendDataFile')
         if digest:
@@ -394,7 +393,8 @@ class Context:
             self.stressed_config_file = market_data.get('StressedMarketDataFile')
 
             if named['MarketDataFile']:
-                cfg = self.cached(named['MarketDataFile'], self.load_config, parses)
+                # the job's own config over the file's parse, which no load writes
+                cfg = self.cached(named['MarketDataFile'], self.load_config, parses).job()
             else:
                 cfg = Config()
             for section, section_data in market_data.get('ExplicitMarketData', {}).items():

@@ -237,7 +237,7 @@ class SolveUnknown(object):
 class Loads(collections.namedtuple('Loads', 'document context')):
     """The book as a quote loads it: its wire `document`, and `context`, which makes the new Context
     each load of it is made on - in a quote, one holding the calendar parse of its first load
-    (`Context.reading`), while each merges onto a market of its own."""
+    (`Context.reading`), while each reads the market off the file it names."""
 
     @classmethod
     def of(cls, book):

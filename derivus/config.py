@@ -12,6 +12,7 @@
 ########################################################################
 
 import os
+import copy
 import json
 import logging
 import operator
@@ -525,6 +526,20 @@ class Config(object):
 
         # make sure that there are no default calibration mappings
         self.calibration_process_map = {}
+
+    def job(self):
+        """A config for ONE job over this parse of a market data file: each section its own, holding
+        the file's blocks by reference, so what the job states, calibrates or patches replaces a
+        block on its own section and never writes the parse the next job starts from."""
+        job = copy.copy(self)
+        job.params = {name: ModelParams((section.modeldefaults, section.modelfilters))
+                      if isinstance(section, ModelParams) else dict(section)
+                      for name, section in self.params.items()}
+        job.deals = dict(self.deals)
+        job.calibrated_factors, job.quote_leaves = {}, {}
+        job.artifacts = utils.ArtifactStore()
+        job._universe = job._universe_of = None
+        return job
 
     def deals_from_object_map(self, object_map):
         """A `{Object: {Reference: field}}` map (a Hedging_Problem's Tradable_Instruments or

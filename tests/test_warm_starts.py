@@ -304,3 +304,31 @@ def test_an_atm_energy_row_reads_each_jobs_own_forward_on_one_context(tmp_path):
         context.load_json(text).bootstrap()
     assert shared.current_cfg.params['Price Factors'][CS_FACTOR] == \
         fresh.current_cfg.params['Price Factors'][CS_FACTOR]
+
+
+def test_a_job_naming_a_market_reads_nothing_an_earlier_job_left_on_the_context(tmp_path):
+    """A job naming a market file prices on the file as parsed and on what it states itself: loaded
+    after a job on the same context that restated a forward, stated a forward the file lacks and
+    fitted the energy block, it saves the job a fresh context saves, to the byte.
+
+    Killing mutation: `Context.load_json` merging a job onto the file's parse (`Config.job` not
+    taken)."""
+    cfg = jsonlib.load(open(CS_JOB))
+    market = cfg['Calc']['MergeMarketData']['ExplicitMarketData']
+    path = tmp_path / 'market.json'
+    path.write_text(jsonlib.dumps({'MarketData': market}))
+    forward = market['Price Factors']['ForwardPrice.BRENT']
+    higher = dict(forward, Curve={'.Curve': dict(forward['Curve']['.Curve'], data=[
+        [t, 1.1 * f] for t, f in forward['Curve']['.Curve']['data']])})
+
+    def job(**factors):
+        return jsonlib.dumps({'Calc': dict(cfg['Calc'], MergeMarketData={
+            'MarketDataFile': str(path), 'ExplicitMarketData': {'Price Factors': factors}})}), 'job'
+
+    shared, fresh = derivus.Context(), derivus.Context()
+    earlier = shared.load_json(job(**{'ForwardPrice.BRENT': higher, 'ForwardPrice.OTHER': forward}))
+    earlier.bootstrap()
+    fitted = earlier.current_cfg.params['Price Factors'][CS_FACTOR]
+    assert shared.load_json(job()).save_json(None) == fresh.load_json(job()).save_json(None)
+    # and the later load took nothing from the job before it: what that one fitted is still its own
+    assert fitted != shared.current_cfg.params['Price Factors'].get(CS_FACTOR)
