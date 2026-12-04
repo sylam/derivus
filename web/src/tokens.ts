@@ -100,6 +100,18 @@ export function currencyOf(description: string, keys: string[],
 export const kindOf = (descriptor?: Descriptor): Kind => (descriptor?.sized ? 'money'
   : descriptor?.obj === 'Percent' ? 'percent' : descriptor?.obj === 'Basis' ? 'basis' : 'plain');
 
+/** What leaving a field out means, as the hint beside it says: `default` and the value its
+ * declaration defaults to - `blank` for none, a table's no rows - and the word alone where the
+ * value is a shape a line cannot say, which the field shows beside it. */
+export function defaultText(descriptor: Descriptor): string {
+  const { value } = descriptor;
+  if (isBlank(value) || value === 'null') return 'default blank';
+  if (typeof value === 'number') return `default ${formatNumber(value, kindOf(descriptor))}`;
+  const said = isObject(value) ? token(value, '.Timestamp') ?? token(value, '.DateOffset')
+    ?? token(value, '.Percent') ?? token(value, '.Basis') : value;
+  return said === undefined || Array.isArray(value) ? 'default' : `default ${label(value)}`;
+}
+
 /** An excel day number as the ISO date it names. */
 const excelDate = (serial: number): string =>
   new Date(Date.UTC(1899, 11, 30) + Math.round(serial) * 86_400_000).toISOString().slice(0, 10);

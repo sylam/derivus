@@ -87,4 +87,19 @@ check("a field's label is its name in plain words whatever its sentence says, th
       [tokens.fieldName('Buy_Amount'), tokens.fieldName('Strike_Price'), tokens.fieldName('Note')],
       ['Buy Amount', 'Strike Price', 'Note']);
 
+check('a field left out says default and the value its declaration means by that: a number as '
+      + 'the field reads one, a date, a menu choice, blank for none and for a table of no rows',
+      'the old word, convention, which no declaration states any more; the value left off, which '
+      + 'reads a blank and a zero alike; or a date or a percent said as its token',
+      [tokens.defaultText({ widget: 'Float', value: 0, description: '' }),
+       tokens.defaultText({ widget: 'Float', value: 0.25, obj: 'Percent', description: '' }),
+       tokens.defaultText({ widget: 'Dropdown', value: 'European', description: '' }),
+       tokens.defaultText({ widget: 'DatePicker', value: { '.Timestamp': '2027-01-04' },
+                            description: '' }),
+       tokens.defaultText({ widget: 'Text', value: null, description: '' }),
+       tokens.defaultText({ widget: 'Table', value: 'null', description: '' }),
+       tokens.defaultText({ widget: 'Container', value: {}, description: '' })],
+      ['default 0', 'default 0.25 %', 'default European', 'default 2027-01-04', 'default blank',
+       'default blank', 'default']);
+
 done();

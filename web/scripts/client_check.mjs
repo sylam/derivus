@@ -37,18 +37,18 @@ const SCHEMA = { Instrument: {
 } };
 const read = (terms, collateralized) => {
   const reading = client.termsReading({ terms, collateralized }, SCHEMA);
-  const rows = (list) => list.map((term) => [term.words, term.value, term.unit, term.convention]);
-  return [reading.currency ?? null, rows(reading.terms), rows(reading.conventions)];
+  const rows = (list) => list.map((term) => [term.words, term.value, term.unit, term.atDefault]);
+  return [reading.currency ?? null, rows(reading.terms), rows(reading.defaults)];
 };
 const CSA = { Object: SET, Reference: 'CSA-1', Collateralized: 'True', Agreement_Currency: 'EUR',
               Liquidation_Period: 10, Credit_Support_Amounts: {
                 Counterparty: 'ALDER', Minimum_Posted: support([[1, 250000], [2, 500000]]) } };
 
-check("a collateralised set reads every collateral term first, at its convention or stated, then "
+check("a collateralised set reads every collateral term first, at its default or stated, then "
       + 'each other term stated, in the currency or unit its description names, the rest apart',
       'a collateral term read only where stated, which drops a zero threshold off a CSA; the '
       + "credit support list's last row read, 500,000 for the 250,000 a run reads; the unit read "
-      + "as its phrase, 'the agreement currency' for EUR; a term at its convention listed with "
+      + "as its phrase, 'the agreement currency' for EUR; a term at its default listed with "
       + 'the stated ones; or a term labelled by the first clause of its sentence rather than its '
       + 'name',
       read(CSA, true),
@@ -60,7 +60,7 @@ check("a collateralised set reads every collateral term first, at its convention
        [['Cash Collateral', 'none', '', true]]]);
 
 check('a set whose collateral is off reads only what it states',
-      'the collateral terms of an uncollateralised set shown at their conventions, a threshold it '
+      'the collateral terms of an uncollateralised set shown at their defaults, a threshold it '
       + 'does not have',
       read({ Object: SET, Collateralized: 'False', Agreement_Currency: 'USD',
              Credit_Support_Amounts: { Counterparty: 'KES' } }, false),
@@ -80,7 +80,7 @@ check('a collateralised set reads as collateralised and no more: its reading nam
       + 'collateralised set two-way: the type declares both sides for every set, and says '
       + 'nothing of this one',
       Object.keys(client.termsReading({ terms: CSA, collateralized: true }, SCHEMA)).sort(),
-      ['conventions', 'currency', 'terms']);
+      ['currency', 'defaults', 'terms']);
 
 // ---- which agreements, and is it ready -----------------------------------------------------------
 
@@ -170,9 +170,9 @@ check("a client's readiness says the gaps went unread where the book's calculati
 
 const worded = (terms, collateralized = false) => {
   const reading = client.termsReading({ terms, collateralized }, DECLARED);
-  return [...reading.terms, ...reading.conventions].map((term) => term.key);
+  return [...reading.terms, ...reading.defaults].map((term) => term.key);
 };
-check("a set's own funding curve is no term a client's page reads, stated or at its convention",
+check("a set's own funding curve is no term a client's page reads, stated or at its default",
       'the term read off the declaration whole, which words the curve of an adjustment no screen '
       + 'shows',
       [worded(NAMING), worded({ ...CSA }, true).includes('Funding_Rate')],

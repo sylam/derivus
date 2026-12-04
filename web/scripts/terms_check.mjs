@@ -139,6 +139,16 @@ check("no panel labels a field with its sentence or a piece of it: the label is 
       files.filter(([, text]) => /description\.(?:length\s*[<>]|split\(|slice\()/.test(text))
         .map(([path]) => path), []);
 
+// --- a field left out reads at its default, the word the declarations use
+const DEFAULTED = ['components/FieldView.tsx', 'views/ClientView.tsx',
+                   'components/AgreementForm.tsx'];
+check('no panel rendering declared fields calls a default a convention',
+      'a hint reading "convention" beside a field left out, a word no declaration states, where '
+      + 'the hint says default and the value',
+      files.filter(([path, text]) => DEFAULTED.includes(path)
+        && /\bconventions?\b/.test(text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')))
+        .map(([path]) => path), []);
+
 // --- every act a tab shows, or holds a control back on, is declared
 const registry = files.find(([path]) => path === 'registry.ts')[1];
 const acts = new Set([...registry.matchAll(/acts:\s*\[([^\]]*)\]/g)]

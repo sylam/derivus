@@ -107,16 +107,16 @@ export const ready = (lines: Line[]): boolean => !lines.some((line) => line.tone
 
 /** One term as a credit officer reads it: its name in plain words, its value - a
  * credit support list's first amount, which a run reads - with the currency or unit its description
- * names, whether it stands at its convention, and the side of the bank its description names -
+ * names, whether it stands at its default, and the side of the bank its description names -
  * what marks a collateral term, and no word on which way a set's collateral moves. */
 export type Term = {
-  key: string; words: string; value: string; unit: string; convention: boolean; side?: string;
+  key: string; words: string; value: string; unit: string; atDefault: boolean; side?: string;
 };
 
 /** Whether the terms state the collateral flag, the currency its collateral amounts are in, its
- * terms and those at their conventions apart. */
+ * terms and those at their defaults apart. */
 type TermsReading = {
-  currency?: string; terms: Term[]; conventions: Term[];
+  currency?: string; terms: Term[]; defaults: Term[];
 };
 
 /** The words a collateral term's declaration names the bank's side of it in. */
@@ -134,13 +134,13 @@ function term(key: string, field: Descriptor, value: unknown,
       : field.widget !== 'Table' ? label(amount) || 'none'
         : Array.isArray(held) ? plural(held.length, 'row') : 'none',
     unit: currency(field.description) ?? (phrase.startsWith('the ') ? '' : phrase),
-    convention: isBlank(value), side: SIDE.exec(field.description)?.[1],
+    atDefault: isBlank(value), side: SIDE.exec(field.description)?.[1],
   };
 }
 
 /** An agreement's terms in words, off its type's own sections - a container's terms each a term
  * of its own: a set the service reads collateralised has every collateral term first, at its
- * convention or not, then each other term stated, the rest at their conventions apart; a set whose
+ * default or not, then each other term stated, the rest at their defaults apart; a set whose
  * collateral is off only what it states, collateral it does not have meaning nothing. The flag
  * itself is the agreement's. */
 export function termsReading({ terms, collateralized }: Agreement, schema: Schema): TermsReading {
@@ -156,9 +156,9 @@ export function termsReading({ terms, collateralized }: Agreement, schema: Schem
   const rest = all.filter((row) => !row.side);
   return {
     currency: moving.map((row) => row.unit).find(Boolean),
-    terms: !collateralized ? all.filter((row) => !row.convention)
-      : [...moving, ...rest.filter((row) => !row.convention)],
-    conventions: !collateralized ? [] : rest.filter((row) => row.convention),
+    terms: !collateralized ? all.filter((row) => !row.atDefault)
+      : [...moving, ...rest.filter((row) => !row.atDefault)],
+    defaults: !collateralized ? [] : rest.filter((row) => row.atDefault),
   };
 }
 

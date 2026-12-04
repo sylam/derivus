@@ -214,7 +214,7 @@ function ClientPage({ id, lines, own, reads, rows, market, schema }: {
 
 /** An agreement as a credit officer says a CSA, every term off the netting set's declaration: the
  * collateral - whether it is held, never which way it moves, which no term read here says - then
- * each term with the currency or unit its description names, a term at its convention marked so
+ * each term with the currency or unit its description names, a term at its default marked so
  * and the rest of those folded away; `amend` held where the seat may not restate it (`hold`),
  * which the list of agreements says once. */
 function AgreementCard({ agreement, schema, amend, hold }: {
@@ -251,11 +251,11 @@ function AgreementCard({ agreement, schema, amend, hold }: {
             in</Term> {read.currency}</>}.
       </div>
       <Terms terms={read.terms} type={String(agreement.terms.Object)} />
-      {read.conventions.length > 0 && (
+      {read.defaults.length > 0 && (
         <details className="fold">
-          <summary>{plural(read.conventions.length, 'more term')} at {
-            read.conventions.length === 1 ? 'its convention' : 'their conventions'}</summary>
-          <Terms terms={read.conventions} type={String(agreement.terms.Object)} />
+          <summary>{plural(read.defaults.length, 'more term')} at {
+            read.defaults.length === 1 ? 'its default' : 'their defaults'}</summary>
+          <Terms terms={read.defaults} type={String(agreement.terms.Object)} />
         </details>
       )}
     </div>
@@ -269,9 +269,9 @@ function Terms({ terms, type }: { terms: TermRead[]; type: string }) {
       {terms.map((term) => [
         <div key={`${term.key}k`} className="k" title={term.key}>
           <Term of={{ store: 'Instrument', type, name: term.key }}>{term.words}</Term></div>,
-        <div key={`${term.key}v`} className={`v${term.convention ? ' convention' : ''}`}>
+        <div key={`${term.key}v`} className={`v${term.atDefault ? ' atdefault' : ''}`}>
           {term.value}{term.unit && ` ${term.unit}`}
-          {term.convention && <span className="hint">its convention</span>}
+          {term.atDefault && <span className="hint">default</span>}
         </div>,
       ])}
     </div>

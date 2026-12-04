@@ -96,7 +96,7 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
       {held && (
         <div className="banner">
           {named.agreement} is in force: filing this restates it whole, every term left out going
-          back to its convention. {moved.length
+          back to its default. {moved.length
             ? `Terms that differ from the version in force: ${moved.join(', ')}.`
             : 'No term differs from the version in force yet.'}
         </div>

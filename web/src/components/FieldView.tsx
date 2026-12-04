@@ -3,8 +3,9 @@ import { failure } from '../api';
 import { factorNames } from '../desk';
 import { declared, marketOf, useApp, type TermOf } from '../state';
 import {
-  SUPPORT_ROW, currencyOf, curveOf, editRaw, encodeScalar, fieldName, formatNumber, isBlank,
-  isEditableScalar, isObject, kindOf, label, offsetText, onScreen, sharedSections, token, ungrouped,
+  SUPPORT_ROW, currencyOf, curveOf, defaultText, editRaw, encodeScalar, fieldName, formatNumber,
+  isBlank, isEditableScalar, isObject, kindOf, label, offsetText, onScreen, sharedSections, token,
+  ungrouped,
 } from '../tokens';
 import type { Descriptor, Schema, Section } from '../types';
 import { quotesNormal } from '../vols';
@@ -174,7 +175,7 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
               <DescriptorPanel
                 title={<>
                   <Labelled name={key} descriptor={descriptor} term={termOf(key)} />
-                  {!descriptor.required && values[key] === undefined ? ' · convention' : ''}</>}
+                  {!descriptor.required && values[key] === undefined ? ' · default' : ''}</>}
                 fields={descriptor?.sub_fields} of={of} under={`${under}${key}.`}
                 values={whole} editable={editable} ask={ask} tables={tables} currency={inCurrency}
                 onAmend={onAmend && (!editable || editable(key, descriptor!))
@@ -243,12 +244,12 @@ function Labelled({ name, descriptor, term }: {
 }
 
 /** `stated` is whether the DOCUMENT says this key, which is not whether the row has a value: a
- * field that must be stated shows what a blank panel shows, and the red `*` is the difference
- * between a term the author wrote and a placeholder standing in for one. A `null` or a blank is
- * what a form round-trips for nothing, so it is not a statement here either - which is what the
- * engine's own booking verdict says. A field not `required` left unstated reads as its declared
- * default, lighter and named a convention; `currency` is the amount's. Its label is `term`'s where
- * one names its declaration, the sentence on it. */
+ * field that must be stated and is not says so, in red, which is the difference between a term the
+ * author wrote and a placeholder standing in for one. A `null` or a blank is what a form
+ * round-trips for nothing, so it is not a statement here either - which is what the engine's own
+ * booking verdict says. A field not `required` left unstated reads as its declared default,
+ * lighter, its hint saying so with the value (`defaultText`); `currency` is the amount's. Its label
+ * is `term`'s where one names its declaration, the sentence on it. */
 function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, beside, normal, ask,
                     tables, currency, term }: {
   name: string; descriptor?: Descriptor; value: unknown; stated?: boolean; declared: boolean;
@@ -257,18 +258,18 @@ function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, b
 }) {
   const editable = onAmend !== undefined && descriptor !== undefined &&
     isEditableScalar(descriptor, value);
-  const convention = descriptor !== undefined && !descriptor.required && !stated;
+  const atDefault = descriptor !== undefined && !descriptor.required && !stated;
   return (
     <>
       <div className="k">
         <Labelled name={name} descriptor={descriptor} term={term} />
-        {descriptor?.required && !stated && <span className="required"> *</span>}
+        {descriptor?.required && !stated && <span className="required">must be stated</span>}
         {currency && <span className="chip">{currency}</span>}
-        {convention && <span className="hint">convention</span>}
+        {atDefault && <span className="hint">{defaultText(descriptor!)}</span>}
         {!declared && <span className="hint">(the engine has no such field)</span>}
         {aside}
       </div>
-      <div className={convention ? 'v convention' : 'v'}>
+      <div className={atDefault ? 'v atdefault' : 'v'}>
         {tables && onAmend && descriptor?.widget === 'Table'
           ? <TableEdit name={name} declared={descriptor} value={value} onAmend={onAmend} />
           : editable
