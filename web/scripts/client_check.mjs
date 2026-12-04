@@ -408,13 +408,15 @@ check("a run set's line counts the trades booked under it since its run off the 
       [[['ISDA-KES', 1], ['CSA-KES', 0], ['KES-OLD', 0], ['KES-GONE', 0], ['ISDA-NEW-KES', null]],
        [null, null, null, null]]);
 
-const closed = (market, stands, marked = false) => ({
-  lsn: 4, events_behind: 0, positions_behind: 0, paper: 1, close: { market, stands, marked } });
+const closed = (market, stands, marked = false, owes = !marked) => ({
+  lsn: 4, events_behind: 0, positions_behind: 0, paper: 1,
+  close: { market, stands, marked, owes } });
 const UNMARKED = [
   client.unmarked(closed(null, false), true), client.unmarked(closed('official', false), true),
   client.unmarked(closed('official', true), true),
   client.unmarked(closed('official', true, true), true),
-  client.unmarked(closed('official', true)), client.unmarked(null, true)];
+  client.unmarked(closed('official', true)), client.unmarked(null, true),
+  client.unmarked(closed('official', true, false, false), true)];
 check('a close not there to read is a state of the desk known before asking off the record, said '
       + 'as what is missing and what it is - no market designated for the P&L, none declared on '
       + "it, or for a read of the book's day no marks for it - and a read that may be asked, or a "
@@ -422,14 +424,16 @@ check('a close not there to read is a state of the desk known before asking off 
       "a record that never designated a market or declared its close asked anyway, its refusal in a "
       + "red box; a close declared read as none; the book's day marked read as unmarked, or its "
       + "marks judged for the P&L, which asks no day; who may designate said here in a verb the "
-      + "service's grants alone may name; or a state said in the words of the machine",
+      + "service's grants alone may name; or a state said in the words of the machine; or a book "
+      + 'holding nothing told to mark what the marks refuse, `owes` unread',
       [UNMARKED.map((state) => state?.title ?? null), /designates for its P&L\.$/.test(
         UNMARKED[0]?.hint), UNMARKED.some((state) => /seat holding|admin/.test(state?.hint ?? '')),
        UNMARKED.some((state) => /designations|tiers|policy|mark_book|\{/.test(
          `${state?.title}${state?.hint}`))],
       [['No market is designated for the P&L.',
         'No close stands on the market designated for the P&L.',
-        'The book is not marked for the day asked.', null, null, null], true, false, false]);
+        'The book is not marked for the day asked.', null, null, null,
+        'The book owes no marks for the day asked.'], true, false, false]);
 check('what a collateral number is read on is said one way on the strip, the column and a set\'s '
       + 'cell: the close of its day, that no close is marked where that is why none is read, '
       + 'and else that it is unread, in the place\'s own word',

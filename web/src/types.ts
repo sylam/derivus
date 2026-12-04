@@ -664,15 +664,16 @@ export type SeatGrants = {
 /** `GET /book/close/check` - whether a close on `date` is legal, the diary rows it waits on, and
  * the payments and premiums due by it and not settled, which hold nothing. */
 export type CloseVerdict = {
-  date: string; legal: boolean; due: number;
+  /** The day asked about, and the market a close of it is declared on. */
+  date: string; market: string; legal: boolean; due: number;
   outstanding: { kind: string; leg: string; due_date: string | null; instrument: string | null;
                  reason: string | null }[];
   unsettled: { key: string | null; outstanding: number | null; age: number }[];
   /** The service's sentence for days the record never carried, which hold every close; null
    * where none stand. */
   uncarried: string | null;
-  /** The record's position of the close standing for the day on the market designated for the
-   * P&L, null where none stands; whether marks stand for the day, and whether it waits on them. */
+  /** The record's position of the close standing for the day on that market, null where none
+   * stands; whether marks stand for the day, and whether it waits on them. */
   close: number | null; marked: boolean; owes: boolean;
 };
 

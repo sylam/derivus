@@ -332,8 +332,11 @@ A seat that holds the verb an act demands at no node at all is told so before an
 request names is read - the ticket, the quote, the deal or the subject of a settlement - in the
 act's own words as the seat view says them at the book (`service.seated`, `spine.nowhere`,
 `WHO_DOES`), its denial landed at the book served: signing or refusing a ticket, booking, taking
-on a node, amending, accepting a quote, and recording a settlement, a confirmation, collateral or
-margin. A seat holding the verb somewhere is judged where the act lands; a request naming no
+on a node, amending, accepting a quote, recording a settlement, a confirmation, collateral or
+margin, filing a print, an election or a ruling, and declaring the close. Deleting a deal and
+striking the settlement file are not seated: neither files a fact the map names, a delete asking
+`book` where the deal is held and the file `settle` over the book before either reads the request.
+A seat holding the verb somewhere is judged where the act lands; a request naming no
 seat, and one under no readable capabilities document, meet the act's own refusals. **Held by**
 `test_mcp.py::test_a_seat_holding_an_act_s_verb_nowhere_is_told_so_before_what_it_named`,
 `test_spine_engine.py::test_a_strip_row_names_the_trade_who_did_it_and_what_it_opens`,
@@ -690,12 +693,16 @@ prints knocked out owes its rebate and nothing after. `GET /book/close/check?dat
 and `POST /book/close` refuses an illegal day
 with nothing appended, naming what each row waits on in the sentence the worklist reads a payment
 by (`service.waiting_on`) and the verb a seat holds to file it; a second close for a day
-supersedes the first. The check names the `close` standing for the day on the market designated
-for `pnl` - its position, the latest where the day was declared again, blank where none stands -
-whether it is `marked` and whether it `owes` its marks (`service.owes_marks`), which the Back
-Office's close panel says beside the control that declares the day again (`closeMarks` in
-`web/src/spine.ts`). **Held by**
+supersedes the first. The check names the `market` a close of the day is declared on - read
+through the declaration's own owner (`service.official_market`), the one designated for `pnl` and
+`official` where none is - and the `close` standing there: its position, the latest where the day
+was declared again, blank where none stands, whether it is `marked` and whether it `owes` its marks
+(`service.owes_marks`), which the Back Office's close panel says beside the control that declares
+the day again (`closeMarks` in `web/src/spine.ts`); the XVA and P&L screens read `owes` too, a book
+holding nothing owing no marks (`unmarked` in `web/src/client.ts`). **Held by**
 `test_pnl.py::test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_something`,
+`::test_the_close_check_reads_the_close_on_the_market_the_declaration_lands_it`,
+`web/scripts/client_check.mjs`,
 `web/scripts/spine_check.mjs`. A close naming no market is
 declared on the one the `tiers` policy designates for `pnl`, which the marks and the P&L read - a
 desk has one official close - and on `official` where it designates none. `POST /book/settlements`

@@ -3794,7 +3794,10 @@ def book_lifecycle(request: dict):
     print `{index, date, source, value}`, the `election` a holder made `{instrument, choice}`, or
     the `determination` an agent ruled `{subject, ruling}`. A knock, an expiry or an accrual
     follows from these and is refused by name, as is a price printed at zero or below; a seat the
-    writer does not admit is answered in the record's words. 404 where no home is configured."""
+    writer does not admit is answered in the record's words, one holding the fact's verb nowhere
+    before anything is read (`seated`). 404 where no home is configured."""
+    if request.get('event_type') in spine.package().verbs.LIFECYCLE_TYPES:
+        seated(request['event_type'], request.get('actor'))
     document, _ = recording().read()
     filed = spine.apply_lifecycle(request.get('event_type'), request.get('body'),
                                   actor_name=request.get('actor'), book_name=book_name(document),
@@ -3974,8 +3977,14 @@ def pnl_marks(document, designated=True):
     once for a request."""
     market = (spine.designated_market(spine.PNL) if designated
               else {'name': spine.designation(spine.PNL)})
-    closes = spine.closes(market['name'])
-    return market, closes, book_marks_on(book_name(document), closes) if closes else {}
+    return (market,) + marks_on(document, market['name'])
+
+
+def marks_on(document, market):
+    """`(closes, marks)` - every close declared on the market named `market` and the marks of the
+    book `document` names on them (`book_marks_on`), read only where a close stands."""
+    closes = spine.closes(market)
+    return closes, book_marks_on(book_name(document), closes) if closes else {}
 
 
 def marked_instruments(book, since, head=None):
@@ -5569,6 +5578,9 @@ class CloseVerdict(Answer):
     the money due by it that is not settled (`close_verdict`), and the close standing for it."""
     fields = [
         F('date', 'Date', description='The day a close is asked about'),
+        F('market', 'Text',
+          description='The market a close of the day is declared on, the one the desk designates '
+                      'for the P&L and official where it designates none'),
         F('legal', 'Bool',
           description='True where nothing is outstanding, no day stands uncarried, and a close may '
                       'be declared on the day'),
@@ -5587,9 +5599,8 @@ class CloseVerdict(Answer):
                       'seat does about them, as the record block of the status says it, which hold '
                       'every close until they are carried, blank where none stand'),
         F('close', 'Integer',
-          description="The record's position of the close standing for the day on the market "
-                      'designated for the P&L, the latest where the day was declared again, '
-                      'blank where none stands'),
+          description="The record's position of the close standing for the day on that market, "
+                      'the latest where the day was declared again, blank where none stands'),
         F('marked', 'Bool',
           description='Whether marks stand for the day on that market'),
         F('owes', 'Bool',
@@ -5602,14 +5613,16 @@ class CloseVerdict(Answer):
 def book_close_check(date: str):
     """`?date=YYYY-MM-DD` - `CloseVerdict`, the catch-up rule as a read: whether a close on the day
     is legal over the book's own diary (`close_verdict`), and the money due by it and not settled;
-    and the close standing for the day on the market designated for the P&L, whether it is marked
-    and whether it `owes_marks`. Nothing is declared here. 404 where no home is configured."""
+    and the close standing for the day on the `market` a close is declared on (`official_market`,
+    as the declaration reads it), whether it is marked and whether it `owes_marks`. Nothing is
+    declared here. 404 where no home is configured."""
     day = read_day(date)
     document, etag = recording().read()
-    _, closes, marks = pnl_marks(document, designated=False)
+    market = official_market()
+    closes, marks = marks_on(document, market)
     close = {row['date']: row for row in closes}.get(day)
     return dict(close_verdict(announced(document, book_etag=etag), day, uncarried(document)),
-                close=close and close['lsn'], marked=day in marks,
+                market=market, close=close and close['lsn'], marked=day in marks,
                 owes=close is not None and owes_marks(close, marks, book_name(document)))
 
 
@@ -5621,7 +5634,9 @@ def book_close(request: dict):
     the record designates for the P&L (`official_market`), `date` to the book's own day, parsed
     as the check parses it. A day the check calls illegal is refused, with nothing appended, in the
     sentence naming the days the record never carried where any stand (`uncarried`), else naming
-    what each row waits on and the verb that files it. 404 where no home is configured."""
+    what each row waits on and the verb that files it; a seat holding the declaration's verb
+    nowhere before anything is read (`seated`). 404 where no home is configured."""
+    seated('official_close_declared', request.get('actor'))
     document, etag = recording().read()
     # the verb the declaration itself demands under the map in force, asked before the diary
     spine.entitled(spine.demands()['official_close_declared'], request.get('actor'), None,

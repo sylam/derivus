@@ -6842,13 +6842,20 @@ def test_a_close_asks_mark_over_the_firm_before_its_verdict_and_never_validate(r
     legal too, so it is never told what the day waits on - and the seat holding `mark` over `*` and
     no `validate` declares the close, the diary it stands behind being the hub's. The verb asked
     is the one the declaration demands under the map in force: where a document moves the act to
-    `approve`, the seat holding `approve` declares and the one holding `mark` is refused first.
+    `approve`, the seat holding `approve` declares and the one holding `mark` is refused first. A
+    seat holding the verb nowhere is refused in the act's own words, as its seat view says them
+    (`seated`), and so is one filing a print.
 
     Killing mutations: the gate removed, which answers the seat holding `validate` alone with what
     the illegal day waits on; the diary compiled under the requester's seat, which refuses the
-    marking seat for want of `validate`; and the gate asking `mark` whatever the map says, which
-    refuses the seat the record would take.
+    marking seat for want of `validate`; the gate asking `mark` whatever the map says, which
+    refuses the seat the record would take; and the close not seated, which refuses in the writer's
+    scope words rather than the act's.
     """
+    def who_does(act, verb):
+        where = 'the firm' if service.at_firm(act) else service.book_served()
+        return service.WHO_DOES.format(service.acts()[act]['label'], verb, where)
+
     assert booked(FX_CALL, 'CLOSE-1')['written'] is True
     assert CLIENT.post('/book/markets', json={'name': 'official', 'actor': ACTOR}).status_code == 200
     entitle(recorded, [(ACTOR, 'admin', '*'), (ACTOR, 'validate', '*'), (VIEWER, 'validate', '*'),
@@ -6861,7 +6868,10 @@ def test_a_close_asks_mark_over_the_firm_before_its_verdict_and_never_validate(r
     for day in ('2024-06-28', '2026-12-31'):
         refused = close(VIEWER, day)
         assert refused.status_code == 422, (day, refused.text)
-        assert "holds no mark scope over '*', so no close is declared" in refused.json()['detail']
+        assert refused.json()['detail'].startswith(who_does('official_close_declared', 'mark'))
+    printed = CLIENT.post('/book/lifecycle', json={'event_type': 'fixing_observed', 'actor': VIEWER,
+                                                   'body': {}})
+    assert printed.json()['detail'].startswith(who_does('fixing_observed', 'mark')), printed.text
     assert facts(recorded, 'official_close_declared') == []
     declared = close(MARKER, '2024-06-28')
     assert declared.status_code == 200, declared.text
@@ -6872,7 +6882,7 @@ def test_a_close_asks_mark_over_the_firm_before_its_verdict_and_never_validate(r
                        (MARKER, 'mark', '*')], verbs={'official_close_declared': 'approve'})
     moved = close(MARKER, '2024-06-28')
     assert moved.status_code == 422, moved.text
-    assert "holds no approve scope over '*', so no close is declared" in moved.json()['detail']
+    assert moved.json()['detail'].startswith(who_does('official_close_declared', 'approve'))
     assert close(VIEWER, '2024-06-28').status_code == 200
 
 

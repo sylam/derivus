@@ -2555,6 +2555,25 @@ def test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_someth
     assert checked() == (lsn, True, False)
 
 
+def test_the_close_check_reads_the_close_on_the_market_the_declaration_lands_it(recorded, desk):
+    """ONE MARKET A CLOSE IS DECLARED ON. A desk designating no market for the P&L declares its
+    close on `official`, and the close check reads that market and the close standing there - its
+    market named, its position - where it once looked on the designated market and found none.
+
+    Killing mutation: the check reading the designated market alone, which says no close stands
+    on the day the declaration just closed.
+    """
+    def checked():
+        verdict = CLIENT.get('/book/close/check', params={'date': '2024-06-28'}).json()
+        return verdict['market'], verdict['close']
+
+    designated(recorded, fixings=False, processes=())
+    assert checked() == ('official', None)
+    declared = CLIENT.post('/book/close', content=dump({'actor': ACTOR}), headers=JSON).json()
+    assert (declared['market'], checked()) == (
+        'official', ('official', declared['recorded']['lsn'])), declared
+
+
 def test_a_seat_reading_a_node_is_answered_that_node_s_p_and_l_summed_over_it(recorded, desk):
     """THE P&L BY NODE: a seat granted `validate` at a node reads the rows under it, and every
     total is summed over those rows alone - never the book's total beside a node's rows. Money

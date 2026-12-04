@@ -317,13 +317,16 @@ export const declaredOn = (label?: string): string =>
   + 'market the desk designates for its P&L. The book is then marked at it through the chat';
 
 /** Why no close stands to read, and where it is put right: no market designated for the P&L,
- * none declared under that name, no marks for the day asked. */
+ * none declared under that name, no marks for the day asked - or none owed, a book holding and
+ * trading nothing since its last marks owing none. */
 const UNMARKED = {
   undesignated: ['No market is designated for the P&L.', 'A close is marked on the market the desk '
     + 'designates for its P&L.'],
   undeclared: ['No close stands on the market designated for the P&L.', `${declaredOn()}.`],
   unmarked: ['The book is not marked for the day asked.',
     'The book is marked at a close through the chat.'],
+  owesNone: ['The book owes no marks for the day asked.',
+    'A book holding nothing and trading nothing since its last marks owes none, so none are read.'],
 };
 
 /** What a read on a marked close - the P&L's days, a collateral call on the book's own day - says
@@ -334,7 +337,8 @@ const UNMARKED = {
 export function unmarked(spine: SpineBlock | null, day = false): { title: string; hint: string } | null {
   const [title, hint] = !spine ? [] : spine.close.market === null ? UNMARKED.undesignated
     : !spine.close.stands ? UNMARKED.undeclared
-      : day && !spine.close.marked ? UNMARKED.unmarked : [];
+      : day && !spine.close.marked ? (spine.close.owes ? UNMARKED.unmarked : UNMARKED.owesNone)
+        : [];
   return title ? { title, hint } : null;
 }
 

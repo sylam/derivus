@@ -250,6 +250,8 @@ export type CashView = {
 export type CloseVerdict = {
   /** The day a close is asked about */
   date: string | null;
+  /** The market a close of the day is declared on, the one the desk designates for the P&L and official where it designates none */
+  market: string | null;
   /** True where nothing is outstanding, no day stands uncarried, and a close may be declared on the day */
   legal: boolean | null;
   /** How many diary rows of any kind and state fall due on or before the day */
@@ -260,7 +262,7 @@ export type CloseVerdict = {
   unsettled: DiaryRow[] | null;
   /** The days the record never carried the book's unpaid money over and what a seat does about them, as the record block of the status says it, which hold every close until they are carried, blank where none stand */
   uncarried: string | null;
-  /** The record's position of the close standing for the day on the market designated for the P&L, the latest where the day was declared again, blank where none stands */
+  /** The record's position of the close standing for the day on that market, the latest where the day was declared again, blank where none stands */
   close: number | null;
   /** Whether marks stand for the day on that market */
   marked: boolean | null;
