@@ -2324,7 +2324,7 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
         'currency': reporting_currency(document),
         'spread_note': None if halves else '{} {} - there is no two-way to charge, so the quote '
         'is the mid'.format(prices_block(surface),
-                            'carries no Quoted_Bid/Quoted_Ask'
+                            'carries no Quoted Bid or Quoted Ask'
                             if quote_points(market, surface) else 'is not on this book'),
         # what the RUNNER did to this job that the book did not say - the quote prices a simulated
         # leg on the declared count whatever the book states, and a thinner book is told so here

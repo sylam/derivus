@@ -695,7 +695,8 @@ def test_a_book_with_no_two_way_quotes_exactly_as_it_always_did(book):
     pillar by pillar - which is a statement about the market rather than about the book.
 
     Killing mutations: a leg no vega reaches charged zero rather than nothing; the risk note saying
-    the quote is the full two-way spread, which contradicts `spread_note` on this book.
+    the quote is the full two-way spread, which contradicts `spread_note` on this book; the note
+    naming the columns as raw keys, `Quoted_Bid/Quoted_Ask`.
     """
     ask = forward_extra_params(floor=SPOT * 0.97)
     mid = structures.quote(book, 'ForwardExtra', ask)
@@ -704,7 +705,9 @@ def test_a_book_with_no_two_way_quotes_exactly_as_it_always_did(book):
     assert [row['spread_charge'] for row in mid['legs']] == [None, None]
     assert [row['spread_source'] for row in mid['legs']] == [None, None]
     assert [row['spread'] for row in mid['legs']] == [None, None]
-    assert 'Quoted_Bid' in mid['spread_note'] and 'FXVolPrices.USD.ZAR' in mid['spread_note']
+    # the columns named as their heads read, never as raw keys
+    assert mid['spread_note'].startswith(
+        'FXVolPrices.USD.ZAR carries no Quoted Bid or Quoted Ask - there is no two-way'), mid
     assert 'the quote is the mid' in mid['spread_note'] and 'two-way' not in mid['risk']['note']
     assert mid['edge'] == 0.0 and abs(mid['net']) <= SOLVE_TOLERANCE
 

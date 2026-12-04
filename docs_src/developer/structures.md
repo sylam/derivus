@@ -361,7 +361,8 @@ everything charged), `edge` (the two-way charge alone, non-negative by construct
 `spread_charge`, `spread_source` and `spread` rows `{pillar, vega, half, cost}`, where `half` is always
 the market's half-spread and `cost` the money charged. A leg no reading reaches carries `null`, never
 `0.0`, since a zero reads as a spread measured and found to be nothing. A book with no two-way runs
-no greeks at all and quotes the mid, with `spread_note` saying why.
+no greeks at all and quotes the mid, with `spread_note` saying why, the two-way's columns named as
+their heads read (`Quoted Bid or Quoted Ask`).
 
 `premium` is the one statement of what the client pays, `{amount, currency}` in the currency it is
 paid in: the premium a ticket states, in `notional_currency`, where the recipe solved a parameter
