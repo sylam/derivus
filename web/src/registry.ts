@@ -24,7 +24,7 @@ import { TradeView } from './views/TradeView';
 import { XvaView } from './views/XvaView';
 
 /** A tab: its view, and `acts`, each act it files and run it asks, which the tab shows the seat
- * on screen may or may not do here (`MayHere`). */
+ * on screen may or may not do here (`MayHere`) - a market entry's retire (`Whose`) files a tick. */
 type Workspace = { id: string; label: string; view: ComponentType; acts: Act[] };
 
 export const WORKSPACES: Workspace[] = [
@@ -48,14 +48,14 @@ export const WORKSPACES: Workspace[] = [
   { id: 'paper', label: 'Paper', view: PaperView, acts: ['entity_declared', 'agreement_declared'] },
   // one client whole: whether it is ready to trade, its paper, its curve, its trades and its XVA
   { id: CLIENT, label: 'Clients', view: ClientView,
-    acts: ['agreement_declared', 'survival_curve', 'run'] },
+    acts: ['agreement_declared', 'survival_curve', 'run', 'market_tick'] },
   // the market, in the order it is built: the quotes, the benchmark rows a curve is set up from,
   // the dials that turn them into factors, the factors themselves
   { id: 'prices', label: 'Market Prices', view: MarketPricesView,
     acts: ['market_tick', 'terminal_tick'] },
-  { id: 'curves', label: 'Curves', view: CurvesView, acts: ['curve'] },
+  { id: 'curves', label: 'Curves', view: CurvesView, acts: ['curve', 'market_tick'] },
   { id: 'bootstrap', label: 'Bootstrapper', view: BootstrapperView,
-    acts: ['market_configuration'] },
+    acts: ['market_configuration', 'market_tick'] },
   // the tickers underneath all of it: what this desk could quote, what a terminal verified about
   // those claims, and which print every knot was solved from
   { id: 'securities', label: 'Securities', view: SecuritiesView,
@@ -63,5 +63,5 @@ export const WORKSPACES: Workspace[] = [
   { id: 'market', label: 'Market Data', view: MarketDataView,
     acts: ['market_tick', 'survival_curve'] },
   { id: 'calculation', label: 'Calculation', view: CalculationView, acts: ['run'] },
-  { id: 'settings', label: 'Settings', view: SettingsView, acts: ['paths'] },
+  { id: 'settings', label: 'Settings', view: SettingsView, acts: ['paths', 'market_tick'] },
 ];

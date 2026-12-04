@@ -220,6 +220,16 @@ const acts = new Set([...registry.matchAll(/acts:\s*\[([^\]]*)\]/g)]
 for (const [, text] of files) {
   for (const match of text.matchAll(/(?:heldBack|clearsNone)\(\s*state,\s*'([^']+)'/g)) acts.add(match[1]);
 }
+// a tab showing a market entry's retire (`Whose`, a credit card holding one) files a tick
+const RETIRES = /<(?:Whose|CreditCard)\b/;
+check("every tab showing a market entry's retire lists the tick it files among its acts",
+      'a retire control on a tab whose acts do not name what it files, so the seat is told nothing '
+      + 'of whether it may press it',
+      [...registry.matchAll(
+        /id: (?:'(\w+)'|CLIENT), label: '[^']*', view: (\w+),\s*acts: \[([^\]]*)\]/g)]
+        .filter(([, , view, listed]) => RETIRES.test(files.find(([path]) =>
+          path === `views/${view}.tsx`)?.[1] ?? '') && !listed.includes("'market_tick'"))
+        .map(([, id, view]) => id ?? view), []);
 check('every act a tab shows the seat, or holds a control back on, says what it does',
       "an act a tab lists or a control is held on that no declaration names, whose chip and hold "
       + 'explain nothing',
