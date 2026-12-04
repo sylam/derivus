@@ -58,6 +58,13 @@ def parse_output_results(data):
     return tostring(results, encoding='utf-8').decode('utf-8')
 
 
+def set_ois_group_size(cx, size):
+    """Set `OIS_Cashflow_Group_Size` on the job's config without writing into a cached parse."""
+    vc = cx.current_cfg.params['Valuation Configuration']
+    vc['CFFloatingInterestListDeal'] = dict(vc['CFFloatingInterestListDeal'],
+                                            OIS_Cashflow_Group_Size=size)
+
+
 def rename_factor(cx, old_name, new_name):
     for old_local_df in [x for x in cx.current_cfg.params['Price Models'] if x.endswith(old_name)]:
         new_local_df = old_local_df.replace(old_name, new_name)
@@ -190,8 +197,7 @@ class PFE(JOB):
         # load up a calendar (for theta)
         self.business_day = self.cx.current_cfg.holidays['Johannesburg']['businessday']
         # set the OIS cashflow flag to speed up prime linked swaps
-        self.cx.current_cfg.params[
-            'Valuation Configuration']['CFFloatingInterestListDeal']['OIS_Cashflow_Group_Size'] = 1
+        set_ois_group_size(self.cx, 1)
 
     def valid(self):
         if not self.cx.current_cfg.deals['Deals']['Children'][0]['Children']:
@@ -318,7 +324,7 @@ class CVA_GRAD(JOB):
         # load up a calendar (for theta)
         self.business_day = cx.current_cfg.holidays['Johannesburg']['businessday']
         # set the OIS cashflow flag to speed up prime linked swaps
-        self.cx.current_cfg.params['Valuation Configuration']['CFFloatingInterestListDeal']['OIS_Cashflow_Group_Size'] = 1
+        set_ois_group_size(self.cx, 1)
         # change the currency
         self.params['Currency'] = self.cx.current_cfg.deals['Calculation']['Currency']
         # does this netting set have any combination deals?
@@ -433,7 +439,7 @@ class COLLVA(JOB):
         # load up a calendar (for theta)
         self.business_day = cx.current_cfg.holidays['Johannesburg']['businessday']
         # set the OIS cashflow flag to speed up prime linked swaps
-        self.cx.current_cfg.params['Valuation Configuration']['CFFloatingInterestListDeal']['OIS_Cashflow_Group_Size'] = 1
+        set_ois_group_size(self.cx, 1)
         from derivus.utils import Curve
         # change the currency
         self.params['Currency'] = self.balance_currency
@@ -569,7 +575,7 @@ class FVA(JOB):
         # load up a calendar (for theta)
         self.business_day = cx.current_cfg.holidays['Johannesburg']['businessday']
         # set the OIS cashflow flag to speed up prime linked swaps
-        self.cx.current_cfg.params['Valuation Configuration']['CFFloatingInterestListDeal']['OIS_Cashflow_Group_Size'] = 1
+        set_ois_group_size(self.cx, 1)
         from derivus.utils import Curve
         # change the currency
         self.params['Currency'] = self.cx.current_cfg.deals['Calculation']['Currency']
@@ -674,7 +680,7 @@ class SA_CVA(JOB):
     def __init__(self, cx, rundate, input_path, outputdir, netting_set, stats, log):
         super(SA_CVA, self).__init__(cx, rundate, input_path, outputdir, netting_set, stats, log)
         # set the OIS cashflow flag to speed up prime linked swaps
-        self.cx.current_cfg.params['Valuation Configuration']['CFFloatingInterestListDeal']['OIS_Cashflow_Group_Size'] = 1
+        set_ois_group_size(self.cx, 1)
         # does this netting set have any combination deals?
         self.cominations = 0
         if 'HullWhite2FactorModelParameters.USD-OIS' not in self.cx.current_cfg.params['Price Factors']:

@@ -108,7 +108,7 @@ class Factor1D(object):
         slice - the near leg on `[:near_idx_end+1]`, whose +1 keeps the near tenor in the near leg,
         and the far leg on `[near_idx_end:]`.
         """
-        self.param = param
+        self.param = dict(param)
         self.tenors = self.get_tenor()
         self.base_date = self.param.get('base_date')
         self.delta = np.zeros_like(self.tenors)
@@ -140,13 +140,18 @@ class Factor1D(object):
 
     def get_tenor(self):
         """Gets the tenor points stored in the Curve attribute"""
-        if self.param['Curve'] is None or not isinstance(self.param['Curve'], utils.Curve):
+        curve = self.param['Curve']
+        if curve is None or not isinstance(curve, utils.Curve):
             self.param['Curve'] = utils.Curve([], [(0.0, 0.0)])
+            return self.param['Curve'].array[:, 0]
 
-        # make sure there are no duplicate tenors    
-        tenors = np.unique(self.param['Curve'].array[:, 0])
-        rates = np.interp(tenors, *self.param['Curve'].array.T)
-        self.param['Curve'].array = np.vstack((tenors, rates)).T
+        # deduplicate onto a fresh Curve so a shared parse's Curve is never mutated
+        tenors = np.unique(curve.array[:, 0])
+        if (tenors.size != curve.array.shape[0]
+                or not np.array_equal(tenors, curve.array[:, 0])
+                or curve.array.dtype != np.float64):
+            rates = np.interp(tenors, *curve.array.T)
+            self.param['Curve'] = utils.Curve(curve.meta, np.vstack((tenors, rates)).T)
         return self.param['Curve'].array[:, 0]
 
     def get_tenor_indices(self):

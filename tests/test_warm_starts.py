@@ -332,3 +332,124 @@ def test_a_job_naming_a_market_reads_nothing_an_earlier_job_left_on_the_context(
     assert shared.load_json(job()).save_json(None) == fresh.load_json(job()).save_json(None)
     # and the later load took nothing from the job before it: what that one fitted is still its own
     assert fitted != shared.current_cfg.params['Price Factors'].get(CS_FACTOR)
+
+
+def test_a_curve_with_duplicate_knots_keeps_its_cached_parse_untouched(tmp_path):
+    """Running a valuation or a credit Monte Carlo with `CDS_Tenors` over a market file whose
+    interest-rate and survival curves carry a duplicate tenor knot does not mutate the cached
+    parse: a second load on the same context saves the same bytes and hashes to the same plan and
+    values as a fresh context.
+
+    Killing mutations: `Factor1D.get_tenor` reassigning `self.param['Curve'].array` in place on the
+    shared `Curve`; `Factor1D.__init__` keeping `param` by reference so `CreditMonteCarlo.run`'s
+    `SurvivalProb(survivalprob)` overwrites the parse's `Curve` entry."""
+    market = {
+        'MarketData': {
+            'System Parameters': {
+                'Base_Currency': 'USD', 'Base_Date': {'.Timestamp': '2025-01-02'}},
+            'Price Factors': {
+                'FxRate.USD': {'Spot': 1.0, 'Interest_Rate': 'USD'},
+                'InterestRate.USD': {
+                    'Currency': 'USD', 'Day_Count': 'ACT_365', 'Sub_Type': None,
+                    'Curve': {'.Curve': {'meta': [], 'data': [
+                        [0.0, 0.05], [1.0, 0.05], [1.0, 0.06], [5.0, 0.05]]}}},
+                'SurvivalProb.CPTY': {
+                    'Recovery_Rate': 0.4,
+                    'Curve': {'.Curve': {'meta': [], 'data': [
+                        [0.0, 0.02], [1.0, 0.02], [1.0, 0.03], [5.0, 0.02]]}}},
+            },
+            'Price Models': {
+                'HullWhite1FactorInterestRateModel.USD': {
+                    'Alpha': 0.05, 'Lambda': 0.0,
+                    'Sigma': {'.Curve': {'meta': [], 'data': [[0.0, 0.01]]}},
+                    'Quanto_FX_Volatility': None, 'Quanto_FX_Correlation': 0.0}},
+            'Model Configuration': {'.ModelParams': {
+                'modeldefaults': {'InterestRate': 'HullWhite1FactorInterestRateModel'},
+                'modelfilters': {}}},
+            'Correlations': {},
+        }
+    }
+    path = tmp_path / 'market.json'
+    path.write_text(jsonlib.dumps(market))
+    job_doc = {
+        'Calc': {
+            'Calculation': {
+                'Object': 'CreditMonteCarlo',
+                'Base_Date': {'.Timestamp': '2025-01-02'},
+                'Currency': 'USD',
+                'Time_Grid': {'.Grid': [{'.DateOffset': '0d'}, {'.DateOffset': '1y'}]},
+                'Batch_Size': 16, 'Simulation_Batches': 1, 'Random_Seed': 1,
+                'Dynamic_Scenario_Dates': 'No',
+                'Credit_Valuation_Adjustment': {
+                    'Calculate': 'Yes', 'Counterparty': 'CPTY',
+                    'Deflate_Stochastically': 'No', 'Stochastic_Hazard_Rates': 'No',
+                    'CDS_Tenors': [1, 3], 'Gradient': 'No'},
+            },
+            'Deals': {'Reference': 'BOOK', 'Deals': {'Children': [{
+                'Instrument': {'.Deal': {
+                    'Object': 'NettingCollateralSet', 'Reference': 'NS',
+                    'Collateralized': 'False', 'Agreement_Currency': 'USD'}},
+                'Children': [{
+                    'Instrument': {'.Deal': {
+                        'Object': 'FixedCashflowDeal', 'Reference': 'CF',
+                        'Currency': 'USD', 'Discount_Rate': 'USD',
+                        'Payment_Date': {'.Timestamp': '2026-01-02'}, 'Amount': 1000.0}}}],
+            }]}},
+            'MergeMarketData': {'MarketDataFile': str(path), 'ExplicitMarketData': {}},
+        }
+    }
+    payload = (jsonlib.dumps(job_doc), 'job')
+    shared, fresh = derivus.Context(), derivus.Context()
+    shared.load_json(payload)
+    before = (shared.plan_hash(), shared.values_hash(), shared.save_json(None))
+    _, out = shared.run_job()
+    assert out['Results']['cva'] > 0.0
+    shared.load_json(payload)
+    assert (shared.plan_hash(), shared.values_hash(), shared.save_json(None)) == before
+    assert shared.save_json(None) == fresh.load_json(payload).save_json(None)
+
+
+def test_batch_ois_group_size_does_not_leak_into_the_cached_parse(tmp_path):
+    """Overriding `OIS_Cashflow_Group_Size` on a batch job's config leaves the cached market parse
+    untouched, so a second job loaded on the same context reads the file's own value and saves
+    identically to a fresh context.
+
+    Killing mutation: mutating `Valuation Configuration.CFFloatingInterestListDeal` in place on the
+    cached parse, so the second job inherits `1` instead of the file's `4`."""
+    import derivus_batch
+
+    market = {
+        'MarketData': {
+            'System Parameters': {
+                'Base_Currency': 'USD', 'Base_Date': {'.Timestamp': '2025-01-02'}},
+            'Price Factors': {
+                'FxRate.USD': {'Spot': 1.0, 'Interest_Rate': 'USD'},
+                'InterestRate.USD': {
+                    'Currency': 'USD', 'Day_Count': 'ACT_365', 'Sub_Type': None,
+                    'Curve': {'.Curve': {'meta': [], 'data': [[0.0, 0.05], [5.0, 0.05]]}}}},
+            'Valuation Configuration': {
+                'CFFloatingInterestListDeal': {'OIS_Cashflow_Group_Size': 4}},
+        }
+    }
+    path = tmp_path / 'market.json'
+    path.write_text(jsonlib.dumps(market))
+    job_doc = {
+        'Calc': {
+            'Calculation': {
+                'Object': 'BaseValuation',
+                'Base_Date': {'.Timestamp': '2025-01-02'},
+                'Currency': 'USD'},
+            'Deals': {'Reference': 'BOOK', 'Deals': {'Children': []}},
+            'MergeMarketData': {'MarketDataFile': str(path), 'ExplicitMarketData': {}},
+        }
+    }
+    payload = (jsonlib.dumps(job_doc), 'job')
+    shared, fresh = derivus.Context(), derivus.Context()
+    shared.load_json(payload)
+    derivus_batch.set_ois_group_size(shared, 1)
+    assert shared.current_cfg.params['Valuation Configuration']['CFFloatingInterestListDeal'][
+        'OIS_Cashflow_Group_Size'] == 1
+    shared.load_json(payload)
+    assert shared.current_cfg.params['Valuation Configuration']['CFFloatingInterestListDeal'][
+        'OIS_Cashflow_Group_Size'] == 4
+    assert shared.save_json(None) == fresh.load_json(payload).save_json(None)

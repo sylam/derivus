@@ -383,7 +383,7 @@ class Context:
             return obj
 
         # read the raw json data (skips deals) - needs to load later
-        data = self.current_cfg.read_json(jobfilename)
+        data = Config().read_json(jobfilename)
         named = self.named(data)
 
         market_data = data['Calc'].get('MergeMarketData', {})
