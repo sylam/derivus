@@ -4,8 +4,8 @@ import { declaredOn, unmarked } from '../client';
 import { Amount, Gated, Money, Stat, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import {
-  BREAK_HEADS, FACTOR_HEADS, behind, breakPosition, explained, factorLabel, FIGURES, noPnl,
-  noWindow, opensOn, pnlQuery, pnlRead, residualShare, type Pnl,
+  BREAK_HEADS, FACTOR_HEADS, behind, breakPosition, endsAfter, explained, factorLabel, FIGURES,
+  noPnl, opensOn, pnlQuery, pnlRead, residualShare, type Pnl,
 } from '../pnl';
 import {
   clearsNone, noPositions, pnlHeld, readAs, runHeld, spineOf, useApp, useRead,
@@ -56,7 +56,7 @@ export function PnlView() {
   // book it was read at
   const query = pnlQuery(from, to, scope, explain);
   const waits = runHeld(state, hold);
-  const read = readAs(hold, useRead(recording && days?.days.length && !waits ? async () => ({
+  const read = readAs(hold, useRead(recording && days && opens && !waits ? async () => ({
     asked: current.current, answer: await getPnl(query) }) : null,
   [recording, days, pnlRead(state.seat, query), again, waits]));
   const { answer, asked: readAt } = read.data ?? {};
@@ -65,36 +65,38 @@ export function PnlView() {
 
   const none = noPnl(recording, state.source?.kind === 'book') ?? closed;
   if (none) return <EmptyState {...none} />;
-  if (days && !days.days.length) {
+  if (days && !opens) {
     // the act by its declared label, and the service's sentence where this seat may not do it
     const held = clearsNone(state, 'official_close_declared');
     return (
       <EmptyState
         title="No close has been marked yet."
-        hint={`The P&L runs between marked closes on '${days.market}'. ${declaredOn(
+        hint={`A P&L this seat reads runs to a marked close on '${days.market}'. ${declaredOn(
           state.schema?.Act?.official_close_declared?.label)
-        }: the first marks are where the P&L starts${held ? `; ${held}` : ''}.`}
+        }: the first marks end the first, read since the book began${held ? `; ${held}` : ''}.`}
       />
     );
   }
   if (!answer) {
-    const held = read.held && !marked.error;
     return error ? (
       <div className="main"><div className="panel">
-        <div className={marked.error ? 'error-box' : read.tone}>
-          {held && !opens ? noWindow(error, days?.days ?? []) : error}</div>
+        <div className={marked.error ? 'error-box' : read.tone}>{error}</div>
       </div></div>
     ) : <EmptyState title="Reading the P&L…" hint="The marks of both days, the trades and the cash between them." />;
   }
 
   const currency = answer.currency ?? '';
-  const later = (days?.days ?? []).filter((marked) => marked.day > answer.start.day);
+  const later = endsAfter(days?.days ?? [], from);
+  // the book's beginning, named in the declared word wherever the window names its start
+  const began = <Term of={{ answer: 'PnlMarks', name: 'beginning' }}>since the book began</Term>;
   return (
     <div className="main">
       <div className="panel">
         <div className="blotterbar">
           <label className="hint"><Term of={{ answer: 'PnlView', name: 'start' }}>From</Term>{' '}
-            <select value={from || answer.start.day} onChange={(event) => setStart(event.target.value)}>
+            <select value={from || answer.start.day || ''}
+                    onChange={(event) => setStart(event.target.value)}>
+              {answer.start.beginning && <option value="">since the book began</option>}
               {(days?.days ?? []).slice(0, toNow ? -1 : undefined).map((marked) => (
                 <option key={marked.day} value={marked.day}>{marked.day}</option>))}
             </select>
@@ -153,7 +155,7 @@ export function PnlView() {
           <div className="stat">
             <div className="label">Window</div>
             <div className="value">
-              {answer.start.day} →{' '}
+              {answer.start.beginning ? began : answer.start.day} →{' '}
               {answer.end.live ? <Term of={{ answer: 'PnlMarks', name: 'live' }}>now</Term>
                 : answer.end.day}
             </div>

@@ -2685,6 +2685,15 @@ class PnL:
         return dict(marks, document=stored(marks['job']),
                     units=cls.unit_marks(stored(marks['result'])))
 
+    @classmethod
+    def beginning(cls, end, document):
+        """The start of a window opening where the book began: before its first fill it held
+        nothing and was worth nothing, so it comes before every day and every fact, and it reads
+        the job and close of `end`, a job of `document` holding nothing where `end` is live."""
+        return dict({key: end.get(key) for key in ('job', 'files', 'values_hash', 'values')},
+                    day='', lsn=0, units={}, beginning=True,
+                    document=end.get('document') or cls.marks_job(document, {}))
+
     @staticmethod
     def within(row, portfolio=None, agreement=None, clients=None, sight=None):
         """Whether a position row sits in the scope asked for: under a portfolio path, under one

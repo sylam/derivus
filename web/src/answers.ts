@@ -664,18 +664,20 @@ export type PendingQuote = {
 };
 
 export type PnlMarks = {
-  /** The day of the close the marks value the book on, the book's own date at a live end */
-  day: string | null;
-  /** The record's position the book was read at for the marks, its latest at a live end */
+  /** The day of the close the marks value the book on, the book's own date at a live end, absent at the book's beginning */
+  day?: string | null;
+  /** The record's position the book was read at for the marks, its latest at a live end, and 0, before every fact, at the book's beginning */
   lsn: number | null;
-  /** The hash of the official close values the marks stand on, absent at a live end */
+  /** The hash of the official close values the marks stand on, absent at a live end and at the book's beginning */
   values_hash?: string | null;
-  /** The address of the marks' job on the record, absent at a live end */
+  /** The address of the marks' job on the record, absent at a live end and at the book's beginning */
   job?: string | null;
-  /** The address of the marks' result on the record, absent at a live end */
+  /** The address of the marks' result on the record, absent at a live end and at the book's beginning */
   result?: string | null;
   /** True where the end is the book as it stands now, valued now and recorded nowhere */
   live?: true | null;
+  /** True where the window starts since the book began, no marks standing before its end: before its first fill the book held nothing and was worth nothing, so every fill, premium, payment and fee since is in the window */
+  beginning?: true | null;
 };
 
 export type PnlRow = {
@@ -726,7 +728,7 @@ export type PnlRow = {
 export type PnlView = {
   /** The reporting currency of the start's marks, which every figure is stated in */
   currency: string | null;
-  /** The marks the window starts on */
+  /** The marks the window starts on, or the book's beginning where none stand before its end */
   start: PnlMarks | null;
   /** The marks the window ends on, or the book as it stands */
   end: PnlMarks | null;

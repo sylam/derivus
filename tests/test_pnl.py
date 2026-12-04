@@ -229,9 +229,10 @@ def test_the_book_makes_its_marks_move_plus_its_cash_and_a_month_is_its_days(rec
     portfolios sum to the book; the two days sum to the window over both in every figure but the
     new-deal split; the explain of a day on which only the rand moved leaves, beyond its carry and
     the rand's move off the start's own sensitivity, exactly the carry's own move with the rand;
-    live, a move of the rand is the held quantity times the move of its unit; and a fill booked
-    with no price, and a settlement against a payment nothing announces, are NAMED rather than read
-    as zero.
+    live, a move of the rand is the held quantity times the move of its unit, and read before any
+    close is marked the window opens since the book began, its premiums every fill's; and a fill
+    booked with no price, and a settlement against a payment nothing announces, are NAMED rather
+    than read as zero.
 
     Killing mutations: the premium's sign; the rand premium taken at face value; the payment at
     the end's close rather than its own day's; the expiry's basis never released; an expired
@@ -269,7 +270,11 @@ def test_the_book_makes_its_marks_move_plus_its_cash_and_a_month_is_its_days(rec
     assert CLIENT.post('/book/close', content=dump({'actor': ACTOR}),
                        headers=JSON).status_code == 200
     unmarked = CLIENT.get('/book/pnl')
-    assert unmarked.status_code == 422 and 'no marks stand for any day' in unmarked.text
+    assert unmarked.status_code == 200, unmarked.text
+    assert unmarked.json()['start'] == {'lsn': 0, 'beginning': True} and unmarked.json()['end'][
+        'live'] is True, 'read to now with nothing marked, the window opens since the book began'
+    assert unmarked.json()['total']['premiums'] == pytest.approx(-(
+        price_long + 2 * price_short + price_binary + 1_000.0 + 2 * price_split), rel=1e-15)
     first = marked()
     assert first['instruments'] == 5 and first['market'] == 'official'
 
@@ -537,6 +542,59 @@ def test_a_window_across_a_restated_reporting_currency_is_refused_by_name(record
             'is stated in one currency, so read it up to the last marks before 2024-07-01 and '
             'from 2024-07-01 on, each in its own currency'), params
     assert between('2024-07-01')['currency'] == 'ZAR'
+
+
+def test_a_book_s_first_day_is_read_since_it_began_and_adds_up_with_the_next(
+        recorded, minted, desk, tmp_path, monkeypatch):
+    """A BOOK BEGINS EMPTY. A close is declared on a recorded book holding nothing, two cashflows
+    are booked that day - one for a premium, one for none - and the close is declared again and
+    marked: the day's P&L, asked with no start, starts since the book began, holding nothing, and
+    is the end marks, each unit valued alone, plus the premium to the cent. With the next day
+    marked, the two days add up, figure by figure, to the window over both read on a twin record
+    whose first day was never marked; a start named on a day with no marks is still refused.
+
+    Killing mutation: the fills before the first marks left out of the window, which reads the
+    day as its marks alone, 17,800,000.00 more than the book made.
+    """
+    price = 17_800_000.0
+
+    def played(home, path, first_marked):
+        designated(home, fixings=False)
+        closed()
+        booked(LONG, 1.0, 'EXEC-A', BOOK, price)
+        booked(NEW, 2.0, 'EXEC-B', BOOK, 0.0)
+        closed()
+        if first_marked:
+            marked()
+        rolled(path, END, 18.0)
+        closed_and_marked()
+
+    played(recorded, desk, True)
+    first = CLIENT.get('/book/pnl', params={'end': '2024-06-28'}).json()
+    assert first['start'] == {'lsn': 0, 'beginning': True}, first['start']
+    assert first['complete'] is True and first['end']['day'] == '2024-06-28'
+    long, new = (keyed(first)[(instrument_of(reference), BOOK)] for reference in ('CF-A', 'CF-B'))
+    assert long['unit_end'] == pytest.approx(unit(LONG, START, 18.5), rel=1e-12)
+    assert new['unit_end'] == pytest.approx(unit(NEW, START, 18.5), rel=1e-12)
+    assert round(first['total']['pnl'], 2) == round(
+        long['unit_end'] + 2.0 * new['unit_end'] - price, 2)
+    assert first['total']['value_start'] == 0.0 and first['total']['premiums'] == -price
+    second = between('2024-06-28', '2024-07-01')
+    refused = CLIENT.get('/book/pnl', params={'start': '2024-06-27', 'end': '2024-06-28'})
+    assert refused.status_code == 422 and 'no marks stand for 2024-06-27' in refused.text
+
+    twin = tmp_path / 'twin'
+    shutil.copytree(str(minted), str(twin / 'spine'))
+    monkeypatch.setenv('DV_SPINE_HOME', str(twin / 'spine'))
+    body = document()
+    body['Calc']['Deals']['Deals']['Children'] = [netting_set(CLIENT_SET, 'CPTY_A')]
+    (twin / 'book.json').write_text(json.dumps(body, indent=2), newline='\n')
+    service.BOOK = service.Book(str(twin / 'book.json'))
+    played(twin / 'spine', twin / 'book.json', False)
+    whole = CLIENT.get('/book/pnl', params={'end': '2024-07-01'}).json()
+    assert whole['start'] == {'lsn': 0, 'beginning': True} and whole['complete'] is True
+    summed(whole, (first, second), *keyed(whole))
+    assert set(keyed(whole)) == set(keyed(first)) == set(keyed(second))
 
 
 #: A rand strip paying a coupon on the second marked day, on the day lived after the last marks,

@@ -149,7 +149,8 @@ prints the fixing, or files the election, a close waits on; and book_cash reads 
 and their balances back; collateral_calls reads what each agreement's CSA calls on a marked close,
 settled with file_status as collateral against the agreement. THE P&L: once the day's close is
 declared, mark_book values one unit of every instrument on it, and book_pnl reads what the book
-made between two marked days or since the last marks. THE PAPER the book trades under is
+made between two marked days or since the last marks, a first day since the book began. THE
+PAPER the book trades under is
 declared too, by the seat
 that keeps the legal documents: declare_legal_entity and declare_agreement, the terms a netting set
 and never a balance, and describe_agreements to read them - a booking then names its agreement, the
@@ -2009,9 +2010,11 @@ def book_pnl(start: str | None = None, end: str | None = None, portfolio: str | 
              agreement: str | None = None, client: str | None = None,
              explain: bool = False, actor: str | None = None) -> dict:
     """The desk's P&L between the marks of two days (`YYYY-MM-DD`), or from the last marks to now
-    where `end` is not named: per position and in total, the values at both ends - each close being
-    the end of its day, so less what the day paid - the premiums the fills paid, the payments and
-    fees, `existing` (what the positions held moved) and `trading` (what the window's fills earned
+    where `end` is not named, and since the book began - holding nothing, worth nothing, every
+    fill since in the window, the answer's `start` saying `beginning` - where `start` is not named
+    and no marks stand before the end: per position and in total, the values at both ends - each
+    close being the end of its day, so less what the day paid - the premiums the fills paid, the
+    payments and fees, `existing` (what the positions held moved) and `trading` (what the window's fills earned
     against the end), and the P&L split realised - at average cost, the cash included - and
     unrealised. Narrowed by a `portfolio` path, an `agreement` or a `client` entity with everything
     grouped under it. A figure nobody can know - a fill with no price, a payment nothing determined

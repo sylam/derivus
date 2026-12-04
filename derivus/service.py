@@ -3859,22 +3859,28 @@ PNL_RUNS = ('pnl_to_now', 'pnl_explain')
 class PnlMarks(Answer):
     """One end of a P&L's window: the marks it reads, or the book as it stands."""
     fields = [
-        F('day', 'Date',
+        F('day', 'Date', default=None,
           description="The day of the close the marks value the book on, the book's own date at a "
-                      'live end'),
+                      "live end, absent at the book's beginning"),
         F('lsn', 'Integer',
           description="The record's position the book was read at for the marks, its latest at a "
-                      'live end'),
+                      "live end, and 0, before every fact, at the book's beginning"),
         F('values_hash', 'Text', default=None,
           description='The hash of the official close values the marks stand on, absent at a '
-                      'live end'),
+                      "live end and at the book's beginning"),
         F('job', 'Text', default=None,
-          description="The address of the marks' job on the record, absent at a live end"),
+          description="The address of the marks' job on the record, absent at a live end and at "
+                      "the book's beginning"),
         F('result', 'Text', default=None,
-          description="The address of the marks' result on the record, absent at a live end"),
+          description="The address of the marks' result on the record, absent at a live end and "
+                      "at the book's beginning"),
         F('live', 'Text', default=None, values=[True],
           description='True where the end is the book as it stands now, valued now and recorded '
-                      'nowhere')]
+                      'nowhere'),
+        F('beginning', 'Text', default=None, values=[True],
+          description='True where the window starts since the book began, no marks standing '
+                      'before its end: before its first fill the book held nothing and was worth '
+                      'nothing, so every fill, premium, payment and fee since is in the window')]
 
 
 class PnlView(Answer):
@@ -3884,7 +3890,8 @@ class PnlView(Answer):
           description="The reporting currency of the start's marks, which every figure is "
                       'stated in'),
         F('start', 'Container', parts=PnlMarks,
-          description='The marks the window starts on'),
+          description="The marks the window starts on, or the book's beginning where none stand "
+                      'before its end'),
         F('end', 'Container', parts=PnlMarks,
           description='The marks the window ends on, or the book as it stands'),
         F('scope', 'Container', description='What the read is narrowed to', parts=[
@@ -3923,9 +3930,10 @@ class PnlView(Answer):
 def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreement: str = None,
              client: str = None, explain: bool = False, actor: str = None):
     """`PnlView` - what the book made between the marks of two days, or since the last marks where
-    `end` is not named: per position `value_end - value_start + premiums + payments + fees`, its
-    `existing` and `trading` split, `realised` at average cost, each settlement or fee in the window
-    it was filed in, a settlement moving another amount than its payment under `breaks`, and a
+    `end` is not named, and since the book began, holding nothing, where `start` is not named and
+    no marks stand before the end (`PnL.beginning`): per position `value_end - value_start +
+    premiums + payments + fees`, its `existing` and `trading` split, `realised` at average cost,
+    each settlement or fee in the window it was filed in, a settlement moving another amount than its payment under `breaks`, and a
     number nobody can know named under `unknown` and never read as zero, a total over one null.
 
     `portfolio` (a path under the book), `agreement` or `client` (an entity and every entity
@@ -3948,15 +3956,16 @@ def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreemen
     end_day = None if end is None else read_day(end)
     start_day = read_day(start) if start is not None else max(
         (day for day in days if end_day is None or day < end_day), default=None)
-    for day in [start_day] + ([] if end_day is None else [end_day]):
+    for day in [day for day in (start_day, end_day) if day is not None]:
         if day not in marks:
             raise HTTPException(422, (
                 NO_MARKS + 'a seat holding {} marks the book at a close').format(
-                day or end_day and 'a day before {}'.format(end_day) or 'any day',
-                market['name'], ', '.join(days) or 'none', spine.MARK))
-    first = PnL.loaded(marks[start_day])
+                day, market['name'], ', '.join(days) or 'none', spine.MARK))
+    # with no marks before the end the window opens where the book began, holding nothing
+    first = None if start_day is None else PnL.loaded(marks[start_day])
     last = (PnL.loaded(marks[end_day]) if end_day is not None
-            else live_marks(document, book, first))
+            else live_marks(document, book, first or {'lsn': 0}))
+    first = first or PnL.beginning(last, document)
     if last['day'] < first['day'] or (end_day is not None and last['lsn'] <= first['lsn']):
         raise HTTPException(422, 'the P&L runs forward: the marks of {} do not come after those '
                                  'of {}'.format(last['day'], first['day']))
@@ -3982,7 +3991,8 @@ def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreemen
     return dict(answer, currency=currency,
                 scope=dict(scope, clients=None if client is None else sorted(scope['clients'])),
                 **{side: {field: marks_of[field] for field in (
-                    'day', 'lsn', 'values_hash', 'job', 'result', 'live') if field in marks_of}
+                    ('lsn', 'beginning') if marks_of.get('beginning') else
+                    ('day', 'lsn', 'values_hash', 'job', 'result', 'live')) if field in marks_of}
                    for side, marks_of in (('start', first), ('end', last))})
 
 
@@ -3993,10 +4003,12 @@ def valued_between(first, last, document, marks, closes, scope, through=False, c
     positions meet (`window_payments`), with the last day of each instrument that has one. `through`
     holds a position whose last day is `last`'s through it rather than closing it there, as a
     netting set holds a deal until its cash moves. The base currency is the start's job's, off the
-    files it read as they stood (`close_mkt` where the caller already loaded it)."""
+    files it read as they stood (`close_mkt` where the caller already loaded it), the book's at a
+    beginning on a live end."""
     book = book_name(document)
     reporting = structures.reporting_currency(first['document'])
-    base = structures.base_currency(close_mkt if close_mkt is not None else close_market(first))
+    base = structures.base_currency(close_mkt if close_mkt is not None else close_market(first)
+                                    if first['job'] else market_of(document))
     for marks_of in (first, last) if first is not last else (first,):
         marks_of['rates'] = PnL.rates(marks_of.pop('values', None) or spine.stored(
             marks_of['values_hash']), reporting, base)
@@ -4004,7 +4016,7 @@ def valued_between(first, last, document, marks, closes, scope, through=False, c
     # a business day ends at its marks - an end-of-day cut, not the clock a fact was recorded by -
     # and the day being lived after the last
     cut = sorted((row['lsn'], day) for day, row in marks.items())
-    if last['lsn'] > cut[-1][0]:
+    if not cut or last['lsn'] > cut[-1][0]:
         cut.append((last['lsn'], last['day']))
     def between(after, until):
         return spine.fills(book, after, until)
@@ -4015,7 +4027,7 @@ def valued_between(first, last, document, marks, closes, scope, through=False, c
     def rates(day, lsn):
         # the day being lived has no close struck on it: the book as it stands prices it, as it
         # prices what that day paid, and a day between it and the last marks has its own close
-        live = (last.get('live') and day >= last['day'] and day > days[-1]
+        live = (last.get('live') and day >= last['day'] and day > max(days, default='')
                 and lsn >= last['lsn'])
         return last['rates'] if live else struck(day, lsn)
 

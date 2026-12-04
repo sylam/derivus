@@ -45,7 +45,7 @@ export type Explain = {
   note: string | null;
 };
 
-export type Marks = { day: string; lsn: number; live?: boolean };
+export type Marks = { day?: string; lsn: number; live?: boolean; beginning?: boolean };
 
 /** A settlement that moved another amount than the payment it settles determines, the P&L
  * booking the determined one: each in its own currency, the difference null across two. */
@@ -124,22 +124,23 @@ export function behind(end: string, readAt: string | undefined, now: string | un
   return !end && readAt !== undefined && now !== readAt;
 }
 
-/** The window the page opens on, a blank being the service's own - the last marks, to now: both
- * blank, and for a seat `held` from a read to now the last two of the marked `days`, which asks
- * no what-if - null where fewer than two are marked, when that seat has no window to read. */
+/** The window the page opens on, a blank being the service's own - the last marks before the end,
+ * else since the book began, to now: both blank, and for a seat `held` from a read to now the last
+ * two of the marked `days`, or the one day since the book began, which asks no what-if - null
+ * where none is marked, when that seat has no window to read. */
 export function opensOn(days: { day: string }[], held: boolean):
   { start: string; end: string } | null {
   if (!held) return { start: '', end: '' };
   const [start, end] = days.slice(-2).map((marked) => marked.day);
-  return end === undefined ? null : { start, end };
+  if (start === undefined) return null;
+  return end === undefined ? { start: '', end: start } : { start, end };
 }
 
-/** What a seat `hold` keeps from a P&L to now is told where `opensOn` finds it no window among
- * the marked `days`: that line, and that a P&L between two marked days, which is not held from
- * it, reads once two are marked - beside the one day that is. */
-export const noWindow = (hold: string, days: { day: string }[]): string =>
-  `${hold} A P&L between two marked days is not held from this seat, and reads once two days `
-  + `are marked: ${days.length ? `only ${days[0].day} is` : 'none is'}.`;
+/** The marked `days` a window from `from` can end on, the start the reader chose rather than the
+ * one answered: those after it, and every one where it is blank, the service's own start - the
+ * last marks before the end, else since the book began - a blank sorting before every day. */
+export const endsAfter = (days: { day: string }[], from: string): { day: string }[] =>
+  days.filter((marked) => marked.day > from);
 
 /** What one P&L read is of, asked again where it moves: the seat reading, which is shown the
  * positions under its own nodes, and the `query` asked (`pnlQuery`). */

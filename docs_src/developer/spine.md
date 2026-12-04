@@ -1334,7 +1334,7 @@ to now or explained (`pnlHeld`, the service's verdict on that run), which a held
 that line standing in the read's place with nothing another seat read (`readAs`, `bookRisk` in
 `web/src/state.ts`). The
 P&L page opens such a seat on the last two marked days, a window that asks no what-if (`opensOn`),
-tells it where fewer are marked that such a window reads once two are (`noWindow`), and reads
+on the one marked day read since the book began where only one is, and reads
 again for another seat (`pnlRead`). Neither read is asked, and no such run is offered (`runHeld`),
 before the grants are read for the seat on screen (`grantsOwed`), the book loading with where the record stands (`readBook`).
 **Held by** `web/scripts/desk_check.mjs`, `web/scripts/pnl_check.mjs`,
@@ -1541,6 +1541,15 @@ price leaves the basis unknown, never zero. **Held by**
   structures share (`PnL.apart`);
 - a position whose last day falls in the window closes there, its basis released;
 - what nobody can know is named under `unknown`, and a total over it is null.
+
+A window asked with no start opens on the last marks before its end, and where none stand, since
+the book began (`PnL.beginning`, its `start` saying `beginning`): before its first fill a book
+holds nothing and is worth nothing, so every start value is zero and every fill, premium, payment
+and fee since the record began is in the window, read on the end's job and close; a start named
+on a day with no marks is refused. **Held by**
+`test_pnl.py::test_a_book_s_first_day_is_read_since_it_began_and_adds_up_with_the_next`,
+`::test_the_book_makes_its_marks_move_plus_its_cash_and_a_month_is_its_days` (to now with nothing
+marked).
 
 A window is stated in the currency its start's marks report in (`currency`), and one whose end
 reports in another, the book restated between them, is refused by name with each end's currency

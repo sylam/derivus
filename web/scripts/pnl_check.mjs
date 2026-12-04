@@ -83,23 +83,22 @@ const opens = (days, held) => {
   const window = pnl.opensOn(days, held);
   return window && [window.start, window.end];
 };
-check('the page opens to now from the last marks for a seat that may ask a what-if; for a seat '
-      + 'held from one it opens on the last two marked days, a window that asks none, and on no '
-      + 'window where fewer than two days are marked',
+check('the page opens to now from the service\'s own start for a seat that may ask a what-if; for '
+      + 'a seat held from one it opens on the last two marked days, a window that asks none, on '
+      + 'the one day marked since the book began, and on no window where none is marked',
       'the held seat still opened to now, which holds it from every window the page could show '
-      + 'it; its window opened on the first two days marked; or one marked day read as a window',
+      + 'it; its window opened on the first two days marked; or one marked day read as no window, '
+      + 'which hides the first day\'s P&L from a seat that may read it',
       [opens(DAYS, false), opens(DAYS, true), opens(DAYS.slice(0, 1), true), opens([], true)],
-      [['', ''], ['2024-07-01', '2024-07-02'], null, null]);
-const HOLD = 'Needs validate: sales-9 holds it nowhere.';
-check('a held seat with no window is told, after the line holding it, that a P&L between two '
-      + 'marked days is not held from it and reads once two are marked, beside the one that is',
-      'the held line left alone, which reads as though the seat may never read a P&L here; or '
-      + 'the day marked left out, which leaves it to guess how many closes are owed',
-      [pnl.noWindow(HOLD, DAYS.slice(0, 1)), pnl.noWindow(HOLD, [])],
-      [`${HOLD} A P&L between two marked days is not held from this seat, and reads once two `
-        + 'days are marked: only 2024-06-28 is.',
-       `${HOLD} A P&L between two marked days is not held from this seat, and reads once two `
-        + 'days are marked: none is.']);
+      [['', ''], ['2024-07-01', '2024-07-02'], ['', '2024-06-28'], null]);
+check('a window from a marked day ends on a later one, and one from the service\'s own start on '
+      + 'any marked day, the first read since the book began',
+      'a blank start offering no end, which leaves the first day marked no end to choose once '
+      + 'the page opens on it to now; or the chosen start offered as its own end, which the '
+      + 'service refuses as running backwards',
+      [pnl.endsAfter(DAYS, '').map((marked) => marked.day),
+       pnl.endsAfter(DAYS, '2024-07-01').map((marked) => marked.day)],
+      [['2024-06-28', '2024-07-01', '2024-07-02'], ['2024-07-02']]);
 
 const QUERY = pnl.pnlQuery('2024-07-01', '2024-07-02', {}, false);
 check('a P&L read is of the seat reading and the query asked: another seat reads again, and so '
