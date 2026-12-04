@@ -198,6 +198,16 @@ check('a level written on the pair\'s quote currency reads one over it, its sens
       + 'it is the put on the euro',
       shown(ON_ZAR), ['EURZAR', 'Put', '19.5', null, null]);
 
+const STRUCK = { Object: 'FXTARFOptionDeal', Trade_Date: { '.Timestamp': '2026-11-16' },
+                 Expiry_Date: { '.Timestamp': '2027-01-25' }, TARF_ExpiryDates: [
+                   [{ '.Timestamp': '2026-12-21' }, { '.Timestamp': '2026-12-23' }, null],
+                   [{ '.Timestamp': '2027-01-25' }, { '.Timestamp': '2027-01-27' }, null]] };
+check('a trade struck on the book\'s date shows its first fixing as its next date, the day it was '
+      + 'traded being a record that falls due on no day',
+      'the trade date read as a date it carries, which shows a TARF booked today as due today with '
+        + 'nothing in the diary that day',
+      [rowOf(STRUCK).next, rowOf({ ...STRUCK, Trade_Date: { '.Timestamp': '2026-12-01' } }).next],
+      ['2026-12-21', '2026-12-21']);
 check('a level written on the pair\'s base currency reads as written, its sense as written',
       'every level of a deal naming a pair turned, which prints USDZAR 18.25 as 0.0547945 and '
       + 'its call as a put',

@@ -51,6 +51,8 @@ const EXPIRY_FIELDS = [
   'Far_Settlement_Date', 'Settlement_Date', 'Delivery_Date', 'Payment_Date', 'Extension_Date',
   'Barrier_Limit_Date', 'Forward_Date',
 ];
+/** Dates a deal keeps as a record, which fall due on no day: never its next date. */
+const RECORD_DATES = ['Trade_Date'];
 
 // ---- dates --------------------------------------------------------------------------------------
 
@@ -490,9 +492,9 @@ export function toRows(
 
     const expiry = pick(deal, EXPIRY_FIELDS);
     const expiryDate = expiry ? dateOf(expiry.value) : undefined;
-    const upcoming = base
-      ? datesIn(deal).filter((d) => d >= base).sort()
-      : datesIn(deal).sort();
+    const due = datesIn(Object.fromEntries(
+      Object.entries(deal).filter(([key]) => !RECORD_DATES.includes(key))));
+    const upcoming = base ? due.filter((d) => d >= base).sort() : due.sort();
     const next = upcoming[0];
 
     const own = expiryDate ?? next;

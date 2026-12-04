@@ -1455,7 +1455,10 @@ one owner of who booked a trade: the Blotter's "Booked by" and its own-trades fi
 (`bookedBy` in `web/src/positions.ts`), the trade's page and a position's first fill read it, and
 never a ticket's seat, which a restrike signs again. A seat with grants at nodes reads only the
 rows under them (`spine.visible`), totals summed over those - presentation while one class key
-opens every body.
+opens every body. A Blotter row's next date is the first date on or after the book's date that its
+deal carries and that falls due, never the trade date a deal keeps as a record (`RECORD_DATES` in
+`web/src/blotter.ts`), and a reference too long for its cell is clipped at its tail beside its
+caret and read whole on its hover.
 A client's pending quote is shown the same way, by the `portfolio` it books under, a quote being
 confidential to those who need it (FX Global Code, Principle 19): `GET /book/quotes` lists, and
 `GET /book/quote/{id}` and its sheet answer, the quotes under the seat's nodes and the quotes the

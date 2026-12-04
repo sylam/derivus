@@ -414,6 +414,12 @@ table.blotter td.clip { max-width: 160px; overflow: hidden; text-overflow: ellip
    type clipped to their hover, and the terms wrapping rather than widening the row */
 table.blotter th, table.blotter td { padding-left: 6px; padding-right: 6px; }
 table.blotter td.ref { max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
+/* a name too long for its cell clips its own text beside its caret: a link clipped by the cell
+   would be one box, swapped whole for the ellipsis */
+table.blotter td.ref button.tradelink {
+  max-width: calc(100% - 1.5em); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  vertical-align: bottom;
+}
 table.blotter td.type { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
 table.blotter td.terms { white-space: normal; min-width: 160px; max-width: 190px; }
 
