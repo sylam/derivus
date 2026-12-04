@@ -31,7 +31,7 @@ export type ActivityRow = {
   agreement: string | null;
   /** The legal entity a declaration of an entity or an agreement is about, blank on every other event */
   entity: string | null;
-  /** On a restrike or a restatement of an agreement, each term it moved, blank on any other event */
+  /** On a restrike or a restatement of an agreement each term it moved, and on a filing of the credit limits each entity's limit it moved, set or withdrew, blank on any other event */
   changed: Moved[] | null;
 };
 
@@ -613,6 +613,18 @@ export type Increment = {
   limits: CreditLimit[] | null;
 };
 
+export type LimitsDeclared = {
+  /** Where the record filed the declaration */
+  recorded: {
+    /** The declaration's position in the record */
+    lsn: number | null;
+  } | null;
+  /** The address the declared document is stored under */
+  blob: string | null;
+  /** Each legal entity's limit the document moved, newly set or withdrew by leaving it out, of the limits in force before it */
+  changed: Moved[] | null;
+};
+
 export type MarkedDay = {
   /** The day of the close marked */
   day: string | null;
@@ -628,11 +640,11 @@ export type MarkedDays = {
 };
 
 export type Moved = {
-  /** The term that moved, one inside a container named by its path through it */
+  /** The term that moved, one inside a container named by its path through it, or the legal entity whose credit limit moved */
   field: string | null;
-  /** What the term read before, as the book file writes it, its declared default where it was not stated */
+  /** What the term read before, as the book file writes it, its declared default where it was not stated, or the limit before, blank where none was set */
   was: string | null;
-  /** What the term reads after, as the book file writes it, its declared default where it is not stated */
+  /** What the term reads after, as the book file writes it, its declared default where it is not stated, or the limit after, blank where it was withdrawn */
   became: string | null;
   /** The place of the structure's leg the term is on, as a deal path below the structure's own, blank for a term of the structure itself */
   leg: string | null;

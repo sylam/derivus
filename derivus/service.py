@@ -2682,7 +2682,7 @@ def moved_legs(one, other, at=()):
         yield from moved_legs(was.get('Children') or [], became.get('Children') or [], leg)
 
 
-#: How many fields a restrike's sentence names one by one before it counts them instead.
+#: How many terms or limits the strip's sentence names one by one before it counts them instead.
 FEW_FIELDS = 3
 
 
@@ -3410,17 +3410,19 @@ def expiries(rows, today):
 
 
 class Moved(Answer):
-    """One term a restrike or a restatement moved (`moved_fields`), on a line of the record's strip
-    (`ActivityRow`) or an agreement (`Agreement`)."""
+    """One term a restrike or a restatement moved (`moved_fields`), or one legal entity's credit
+    limit a filing of the limits moved, set or withdrew (`limits_restated`), on a line of the
+    record's strip (`ActivityRow`), an agreement (`Agreement`) or a declaration's answer."""
     fields = [
         F('field', 'Text',
-          description='The term that moved, one inside a container named by its path through it'),
+          description='The term that moved, one inside a container named by its path through it, '
+                      'or the legal entity whose credit limit moved'),
         F('was', 'Text',
           description='What the term read before, as the book file writes it, its declared default '
-                      'where it was not stated'),
+                      'where it was not stated, or the limit before, blank where none was set'),
         F('became', 'Text',
           description='What the term reads after, as the book file writes it, its declared default '
-                      'where it is not stated'),
+                      'where it is not stated, or the limit after, blank where it was withdrawn'),
         F('leg', 'Text',
           description="The place of the structure's leg the term is on, as a deal path below the "
                       "structure's own, blank for a term of the structure itself")]
@@ -3459,8 +3461,9 @@ class ActivityRow(Answer):
           description='The legal entity a declaration of an entity or an agreement is about, blank '
                       'on every other event'),
         F('changed', 'Table', parts=Moved,
-          description='On a restrike or a restatement of an agreement, each term it moved, blank '
-                      'on any other event')]
+          description='On a restrike or a restatement of an agreement each term it moved, and on a '
+                      "filing of the credit limits each entity's limit it moved, set or withdrew, "
+                      'blank on any other event')]
 
 
 class ActivityPage(Answer):
@@ -3538,12 +3541,13 @@ UNTOLD = dict.fromkeys(('deal_path', 'agreement', 'entity', 'changed'))
 def telling(rows):
     """The strip's `rows`, each its `summary` naming the trade, agreement or client it is about -
     a refusal, a hold and a release with the reason it states, a write of the market the act and
-    what it moved, a filing of the credit limits its act and how many entities it sets them for -
+    what it moved, a filing of the credit limits its act and what it moved (`limits_restated`) -
     `by` who did it - the refused seat
     on a denial, the tier on the hub's own approval - and the `deal_path`, `agreement` and
     `entity` it opens, null where it names none. A restrike's `changed` is the terms it moved
-    (`restrike`) and a restatement's of an agreement those it moved of the declaration it stood
-    over (`agreement_moved`), each sentence naming them where few, null on every other row and
+    (`restrike`), a restatement's of an agreement those it moved of the declaration it stood over
+    (`agreement_moved`) and a filing's of the credit limits each limit it moved, set or withdrew of
+    those standing before it, each sentence naming them where few, null on every other row and
     where this box's store lacks either set of terms. A box serving no book names a trade off the
     record's own copy of its terms, at no path."""
     if not rows:
@@ -3675,10 +3679,10 @@ def telling(rows):
             return dict(answer, summary='{}: moved {}'.format(
                 MARKET_MEANING[body['act']][0], ', '.join(body['touched'])))
         if capability.act_of(kind, body) == policy.LIMITS_POLICY:
-            named = len(spine.stored(body['blob'])[policy.LIMITS_SECTION])
-            return dict(answer, summary='{} for {} {}'.format(
-                capability.ACT_MEANING[policy.LIMITS_POLICY][0], named,
-                'entity' if named == 1 else 'entities'))
+            changed, words = limits_restated(spine.limits(row['lsn'] - 1), spine.stored(
+                body['blob'])[policy.LIMITS_SECTION], clients)
+            return dict(answer, changed=changed,
+                        summary=capability.ACT_MEANING[policy.LIMITS_POLICY][0] + words)
         return answer
 
     def money(body):
@@ -4845,18 +4849,58 @@ def book_calculations():
 
 @app.post('/book/limits', summary='Declare the credit limit each legal entity is held to')
 def book_limits_declared(request: dict):
-    """`{limits, actor}` - declare the `limits` policy: per legal entity the credit limit its
-    exposure is held against, `{"LEI-A": {"amount": 5000000, "currency": "USD"}}`, an amount above
-    zero of the currency named. A limit on a parent is drawn on by every entity under it.
+    """`LimitsDeclared` - `{limits, actor}` declares the `limits` policy: per legal entity the
+    credit limit its exposure is held against, `{"LEI-A": {"amount": 5000000, "currency": "USD"}}`,
+    an amount above zero of the currency named. A limit on a parent is drawn on by every entity
+    under it.
 
     The record checks the document's shape, and an entity it does not hold is refused by name, a
     422, with nothing filed: a limit on one is a rule nothing enforces. The act demands
     `document`, the seat that keeps the paper declaring a limit as it declares the entity, enforced
-    by the record; the last declaration stands whole, and one naming no entity limits nobody. 404
-    where no home is configured.
+    by the record; the last declaration stands whole, and one naming no entity limits nobody.
+    `changed` is each limit the document moved, set or withdrew by leaving it out of those in
+    force (`limits_restated`). 404 where no home is configured.
     """
     recorded()
-    return policy_declared(spine.declare_limits, request, spine.package().policy.LIMITS_SECTION)
+    section, was = spine.package().policy.LIMITS_SECTION, spine.limits()
+    answer = policy_declared(spine.declare_limits, request, section)
+    return dict(answer, changed=limits_restated(was, spine.stored(answer['blob'])[section])[0])
+
+
+def limits_restated(was, became, clients=lambda entity: entity):
+    """`(changed, words)` for the credit limits `was` restated whole as `became`, each `{legal
+    entity: {amount, currency}}` (`moved_fields`, by entity): `[{field, was, became}]` for each
+    limit moved, newly set (`was` None) or withdrawn by being left out (`became` None), and what
+    the strip's sentence says after the act's words - each entity by its name (`clients`) with its
+    limits where few, else how many entities the document limits."""
+    changed = [{'field': entity, 'was': before, 'became': after}
+               for entity, before, after in moved_fields(was, became, {})]
+    if not 0 < len(changed) <= FEW_FIELDS:
+        return changed, ' for {} {}'.format(len(became), 'entity' if len(became) == 1 else
+                                            'entities')
+
+    def limit(stated):
+        amount = float(stated['amount'])
+        return '{:,.{}f} {}'.format(amount, 0 if amount.is_integer() else 2, stated['currency'])
+
+    def said(row):
+        if row['became'] is None:
+            return '{} withdrawn'.format(clients(row['field']))
+        return '{} {}'.format(clients(row['field']), 'new at ' + limit(row['became'])
+                              if row['was'] is None else '{} to {}'.format(
+                                  limit(row['was']), limit(row['became'])))
+
+    return changed, ': ' + '; '.join(map(said, changed))
+
+
+class LimitsDeclared(Answer):
+    """`POST /book/limits`: the credit limits declared, and what the filing moved."""
+    fields = [
+        RECORDED,
+        F('blob', 'Text', description='The address the declared document is stored under'),
+        F('changed', 'Table', parts=Moved,
+          description="Each legal entity's limit the document moved, newly set or withdrew by "
+                      'leaving it out, of the limits in force before it')]
 
 
 class DeclaredLimits(Answer):

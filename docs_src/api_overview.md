@@ -450,7 +450,9 @@ sentence under `refused`.
 
 A COUNTERPARTY CREDIT LIMIT is declared on a desk that records: `POST /book/limits`
 `{limits, actor}` declares the `limits` policy under `document`, `{entity: {amount, currency}}` with
-the amount above zero, an entity the record does not hold refused by name, and `GET /book/limits`
+the amount above zero, an entity the record does not hold refused by name, the document stated
+whole so a limit left out is withdrawn, and the answer `{recorded, blob, changed}` listing each
+limit the filing moved, set or withdrew as `{field: entity, was, became}`; `GET /book/limits`
 answers the one in force with its `blob` and `lsn`, nulls where none is declared. `GET /book/xva`
 then answers `limits` beside its rows, one entry per limited entity:
 `{entity, name, limit, clients, usage, headroom, sets, unrun, stale, breached, not_comparable}`.

@@ -7102,7 +7102,8 @@ def test_a_limit_is_declared_on_a_legal_entity_the_record_holds_and_on_no_other(
     declared = policy_posted('limits', {'LEI-A': limit})
     assert declared.status_code == 200, declared.text
     blob = declared.json()['blob']
-    assert declared.json() == {'recorded': {'lsn': started + 1}, 'blob': blob}
+    assert declared.json() == {'recorded': {'lsn': started + 1}, 'blob': blob,
+                               'changed': [{'field': 'LEI-A', 'was': None, 'became': limit}]}
     assert CLIENT.get('/book/limits').json() == {
         'limits': {'LEI-A': limit}, 'blob': blob, 'lsn': started + 1}
     assert facts(recorded, 'policy_declared')[-1] == (
@@ -7120,23 +7121,56 @@ def test_a_limit_is_declared_on_a_legal_entity_the_record_holds_and_on_no_other(
 
 
 def test_the_strip_says_a_limits_filing_in_its_act_s_words(recorded, desk):
-    """A FILING OF THE CREDIT LIMITS READS AS WHAT IT DID: its row on the strip says the limits act
-    in its declared words and how many entities it sets them for, one and then two, while a policy
-    of another name keeps the record's own sentence.
+    """A FILING OF THE CREDIT LIMITS SAYS WHAT IT DID, by entity, off the one owner of what two
+    statements differ on (`service.limits_restated`). Five entities: the first filing sets two
+    limits; the second moves one, withdraws the other by leaving it out and sets a third at an
+    amount with cents; the third moves one and sets three. Each filing's answer lists each limit it
+    moved, set or withdrew with what it was and became, and its row on the strip carries the same
+    and says the limits act in its declared words, each limit by its client's name where they are
+    few and the entities limited counted where they are four, while a policy of another name keeps
+    the record's own sentence. Every filing's answer carries what `LimitsDeclared` names.
 
-    Killing mutation: the limits filing told as any policy declaration, which reads 'a policy
-    document was declared' for a limit set on two clients.
+    Killing mutation: the limits before a filing read at its own position rather than the one
+    before it, which says on the strip that every filing moved nothing.
     """
-    entity_declared('LEI-A'), entity_declared('LEI-B')
-    limit = {'amount': 5_000_000.0, 'currency': 'USD'}
-    for stated in ({'LEI-A': limit}, {'LEI-A': limit, 'LEI-B': limit}):
-        assert policy_posted('limits', stated).status_code == 200
+    for entity in ('LEI-A', 'LEI-B', 'LEI-C', 'LEI-D', 'LEI-E'):
+        entity_declared(entity)
+    five, three, two, one, cents = (usd(amount) for amount in (
+        5_000_000.0, 3_000_000.0, 2_000_000.0, 1_000_000.0, 1_500_000.5))
+    filings = [{'LEI-A': five, 'LEI-B': two}, {'LEI-A': three, 'LEI-C': cents},
+               {'LEI-A': five, 'LEI-B': two, 'LEI-C': cents, 'LEI-D': one, 'LEI-E': one}]
+    answers = []
+    for stated in filings:
+        answer = policy_posted('limits', stated)
+        assert answer.status_code == 200, answer.text
+        answers.append(answer.json())
     assert policy_posted('calculations', {'CreditMonteCarlo': {'Simulation_Batches': 20}},
                          actor=ACTOR).status_code == 200
-    told = sorted(strip()['rows'], key=lambda row: row['lsn'])
-    assert [row['summary'] for row in told if row['event_type'] == 'policy_declared'][-3:] == [
-        'set the credit limits for 1 entity', 'set the credit limits for 2 entities',
-        'a policy document was declared']
+
+    def moved(entity, was, became):
+        return {'field': entity, 'was': was, 'became': became}
+
+    changed = [[moved('LEI-A', None, five), moved('LEI-B', None, two)],
+               [moved('LEI-A', five, three), moved('LEI-B', two, None),
+                moved('LEI-C', None, cents)],
+               [moved('LEI-A', three, five), moved('LEI-B', None, two), moved('LEI-D', None, one),
+                moved('LEI-E', None, one)]]
+    assert [answer['changed'] for answer in answers] == changed, answers
+    told = [(row['changed'], row['summary']) for row in sorted(
+        strip()['rows'], key=lambda row: row['lsn']) if row['event_type'] == 'policy_declared']
+    assert told[-4:] == [
+        (changed[0], 'set the credit limits: LEI-A Ltd new at 5,000,000 USD; LEI-B Ltd new at '
+                     '2,000,000 USD'),
+        (changed[1], 'set the credit limits: LEI-A Ltd 5,000,000 USD to 3,000,000 USD; LEI-B Ltd '
+                     'withdrawn; LEI-C Ltd new at 1,500,000.50 USD'),
+        (changed[2], 'set the credit limits for 5 entities'),
+        (None, 'a policy document was declared')], told
+
+    produced = {'LimitsDeclared': answers}
+    assert sorted(produced) == sorted(ANSWERED[
+        'test_the_strip_says_a_limits_filing_in_its_act_s_words'])
+    wrong = unheld(produced)
+    assert wrong == [], '\n'.join(wrong)
 
 
 #: The seat that keeps the bank's paper: its legal entities, their agreements and their limits.
@@ -8367,6 +8401,7 @@ def test_every_booking_answer_carries_what_its_declaration_names(recorded, quoti
 
 ANSWERED['test_a_restated_agreement_says_what_it_moved_wherever_it_is_read'] = (
     'AgreementDeclared',)
+ANSWERED['test_the_strip_says_a_limits_filing_in_its_act_s_words'] = ('LimitsDeclared',)
 
 
 def test_a_restated_agreement_says_what_it_moved_wherever_it_is_read(recorded, desk):

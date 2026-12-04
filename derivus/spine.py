@@ -1364,10 +1364,10 @@ def declare_limits(limits, actor_name=None, effective_time=None):
                           actor_name, effective_time)
 
 
-def limits():
+def limits(lsn=None):
     """`{legal entity: {amount, currency}}` - the credit limits the `limits` policy standing in the
-    record declares, empty where this home declared none."""
-    return folded(lambda log: package().policy.limits_in_force(log))
+    record at `lsn` declares, empty where this home declared none."""
+    return folded(lambda log: package().policy.limits_in_force(log, lsn))
 
 
 def policy_in_force(name):

@@ -2272,18 +2272,20 @@ def describe_credit_limits() -> dict:
 
 @MCP.tool()
 def declare_credit_limits(limits: dict, actor: str | None = None) -> dict:
-    """Declare the desk's counterparty credit limits as the seat holding `document`, which
-    declares the entities they are set on: `limits` is
-    `{"<entity id>": {"amount": 5000000, "currency": "USD"}}`, an amount above zero per declared
-    legal entity (`describe_agreements` lists them), in the
-    currency the book's credit run reports in - a limit in another is never converted and reads
-    not comparable. A limit on a parent entity is drawn on by every entity under it.
+    """Declare the desk's counterparty credit limits WHOLE: state every limit that is to stand,
+    since one left out is WITHDRAWN and `{}` withdraws all; the answer lists what the filing did,
+    `changed`, each entity whose limit moved, was newly set or was withdrawn, `{field: entity,
+    was, became}`, a side with no limit null. Answers `{recorded: {lsn}, blob, changed}`.
 
-    Never choose a limit yourself: it is the desk's credit policy, so declare what you are told.
-    The document stands WHOLE: state every limit that is to stand, one left out being withdrawn,
-    and `{}` withdrawing all. An entity the record does not declare is refused by name with
-    nothing recorded. Nothing is blocked by a limit: `xva_view` reports usage against it and
-    `xva_increment` whether a trade would breach it. Answers `{recorded: {lsn}, blob}`.
+    Filed as the seat holding `document`, which declares the entities they are set on: `limits`
+    is `{"<entity id>": {"amount": 5000000, "currency": "USD"}}`, an amount above zero per
+    declared legal entity (`describe_agreements` lists them), in the currency the book's credit
+    run reports in - a limit in another is never converted and reads not comparable. A limit on a
+    parent entity is drawn on by every entity under it. Never choose a limit yourself: it is the
+    desk's credit policy, so declare what you are told. An entity the record does not declare is
+    refused by name with nothing recorded. Nothing is blocked by a limit: `xva_view` reports usage
+    against it and `xva_increment` whether a trade would breach it. What each key means is
+    declared under `LimitsDeclared`, which `describe_answer` reads.
     """
     return service().call('POST', '/book/limits', json=dict(
         {'limits': limits}, **_stated(actor=actor)))

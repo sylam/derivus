@@ -878,7 +878,7 @@ head reads on from the cursor and appends, and another question starts from noth
 The fold reads envelopes alone; the service opens the
 bodies of the page it answers (`told`), so each row's `summary` names the trade and client, the
 agreement or the entity it is about (a filing of the credit limits its act's declared words and
-how many entities it sets them for), `by` says who did it - the seat a denial refused, the tier
+what it moved, below), `by` says who did it - the seat a denial refused, the tier
 an automatic signature came from - and `deal_path`, `agreement` and `entity` are what it opens, a
 restruck deal opening the terms the file holds now. The web banner (`web/src/spine.ts`) follows
 reconcile's lists, never the behind counts, because every write re-pins the file at the head, a
@@ -1141,6 +1141,16 @@ declaration stands whole. A document limiting a group on its parent and one memb
 `test_spine_engine.py::test_a_limit_is_declared_on_a_legal_entity_the_record_holds_and_on_no_other`,
 `::test_the_seat_keeping_the_paper_declares_the_credit_limits_and_no_other_policy`,
 `test_mcp.py::test_the_credit_limits_reach_a_model_as_the_record_declares_them`.
+
+A filing says what it did, by entity, off the owner of what two statements differ on
+(`service.limits_restated` over `service.moved_fields`): `POST /book/limits` answers `changed`
+(`LimitsDeclared`), each limit the document moved, newly set or withdrew by leaving it out of
+those in force, with the limit it was and became, a side with none null; the filing's row on the
+strip carries the same against the limits standing at the position before it (`spine.limits`),
+its sentence naming each by its client's name with its limits where they are few - `set the credit
+limits: Client A 5,000,000 USD to 3,000,000 USD; Client B withdrawn` - and else counting the
+entities the document limits. **Held by**
+`test_spine_engine.py::test_the_strip_says_a_limits_filing_in_its_act_s_words`.
 
 `service.limit_usage` is the one owner of usage. An entity's usage is the sum, over the netting
 sets the book carries against it and against every entity under it by the record's `parent` chain
