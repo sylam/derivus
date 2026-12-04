@@ -888,7 +888,7 @@ export type Quote = {
   currency: string | null;
   /** Why there is no two-way to charge and the quote is at mid, blank where there is one */
   spread_note: string | null;
-  /** What the quoting did that the book did not say, blank where nothing */
+  /** What the quoting did that the book did not say, and each leg priced under a fitted spot model, which shows no vega to the surface's quotes, blank where nothing */
   notes: unknown[] | null;
   /** What the trade does to the book's risk to each quoted pillar and the charge the desk policy scales from it */
   risk: Record<string, unknown> | null;
@@ -987,7 +987,7 @@ export type QuotedLeg = {
   note: string | null;
   /** The two-way spread charged on the leg in the quote's currency, blank where no vega could be read */
   spread_charge: number | null;
-  /** Where the vega the charge is read off came from, blank where none was read */
+  /** Where the vega the charge is read off came from: surface, the leg's own run on the surface's quotes; lognormal reading, the same leg at the same terms priced lognormal, a leg under a fitted spot model reading nothing off the quotes and so showing no vega to them; blank where none was read */
   spread_source: "surface" | "lognormal reading" | null;
   /** Per volatility pillar, the client paper's vega, the market's half spread and the charge it makes in the quote's currency, blank where none was read */
   spread: unknown[] | null;

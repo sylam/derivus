@@ -6483,6 +6483,42 @@ def test_a_what_if_of_a_quote_pinning_a_model_the_book_does_not_says_it_re_marks
     assert notes(deal=trade) is None
 
 
+def test_a_leg_under_a_fitted_law_is_said_to_show_the_surface_no_vega(quoting_two_way):
+    """A strip quoted on a fitted book walks the fitted law, which reads nothing off the surface's
+    quotes, so the risk the quote measures shows the surface no vega from it and its spread is
+    charged on a lognormal reading of the same leg: the quote says so in words beside the numbers.
+    A what-if of that quote asking its greeks says the same of every accumulator its run prices
+    under the law; one asking none says nothing of vega. No number moves.
+
+    Killing mutation: the quote's sentence keyed on a leg read off the surface, which says nothing
+    of the fitted leg.
+    """
+    document = json.loads(quoting_two_way.read_text())
+    document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
+        'LogVar2FJModelParameters.ZAR'] = json.loads(dump(CALIBRATED))
+    document['Calc']['Calculation']['MCMC_Simulations'] = structures.declared_paths()
+    quoting_two_way.write_text(json.dumps(document, indent=2), newline='\n')
+    service.BOOK = service.Book(str(quoting_two_way))
+    quote = quote_of('Accumulator', ACCUMULATOR)
+
+    def notes(**overrides):
+        answer = CLIENT.post('/book/price', content=dump(dict(
+            quote_id=quote['quote_id'], **overrides)), headers=JSON).json()
+        service.EXECUTOR.queue.join()
+        return answer.get('notes')
+
+    assert quote['legs'][0]['spread_source'] == 'lognormal reading'
+    assert quote['notes'] == [
+        'the accumulator leg is priced under a fitted spot model, which reads nothing off the '
+        "surface's quotes, so the risk the quote measures shows no vega to the surface from it, "
+        'and its spread is charged on a lognormal reading of the same leg']
+    assert notes(calculation_overrides={'Greeks': 'First'}) == [
+        'every FXAccumulatorOptionDeal in the run, 1 of them, is priced under LogVar2FJ and shows '
+        "no vega to the volatility surface: a fitted spot model reads nothing off the surface's "
+        'quotes']
+    assert notes() is None
+
+
 def test_a_quote_with_no_map_prices_on_the_book_and_names_the_spot_it_used(quoting, tmp_path):
     """A quote prices on the LIVE spot when the terminal is up; the fallback when it is not IS the
     old path, said float for float.

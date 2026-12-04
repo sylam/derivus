@@ -813,7 +813,8 @@ async def price_candidate(deal: dict | None = None, parent_reference: str | None
     `actor` is the seat reading. Where the quote pins a deal type the book holds to another spot
     model than the book's, `notes` says the run re-marks the book's trades of that type under the
     quote's model too: read it out with the numbers, the change in the book's total then not being
-    the candidate's alone.
+    the candidate's alone. Where the run lists vega, `notes` also names each deal type it prices
+    under a spot model, which shows no vega to the surface, a fitted law reading nothing off it.
     """
     request = _stated(deal=deal, parent_reference=parent_reference, quote_id=quote_id,
                       calculation_overrides=calculation_overrides or None, actor=actor)

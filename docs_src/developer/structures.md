@@ -351,7 +351,10 @@ the runner is that data's only reader.
   reads no surface and publishes no quote leaves, so it is read on a copy with its spot model dropped
   — the lognormal reading at the same terms, the vega a desk would hedge in —
   and `spread_source` says `'surface'` or `'lognormal reading'`. Without that substitution a fitted
-  strip would capture nothing.
+  strip would capture nothing. The quote's `notes` say of each such leg that the risk it measures
+  shows the surface no vega from it (`UNSURFACED`), and a what-if listing vega says it of each type
+  its run prices under a spot model (`service.pin_notes`). **Held by**
+  `tests/test_service.py::test_a_leg_under_a_fitted_law_is_said_to_show_the_surface_no_vega`.
 - A leg's charge is `Σ_pillars |vega_p| × half_p`. The absolute value is the rule: a pillar is dealt
   on the side the risk puts it, not the side the leg's `Buy_Sell` says — a geared strip booked `Buy`
   is short vol at every ATM pillar, and signing by the label quotes the desk paying the client. The

@@ -1234,6 +1234,12 @@ def leg_vega(book, leg, surface):
                       'charged on it'))))
 
 
+#: What a quote says of a leg whose vega `leg_vega` read lognormal, its law being a fitted one.
+UNSURFACED = ("the {} leg is priced under a fitted spot model, which reads nothing off the "
+              "surface's quotes, so the risk the quote measures shows no vega to the surface from "
+              'it, and its spread is charged on a lognormal reading of the same leg')
+
+
 def spread_block(vega, source, halves, scale=1.0):
     """What a leg's row says about the two-way: `{spread_charge, spread_source, spread}`.
 
@@ -2053,7 +2059,10 @@ class QuotedLeg(Answer):
                       'no vega could be read'),
         F('spread_source', 'Text',
           values=['surface', 'lognormal reading'],
-          description='Where the vega the charge is read off came from, blank where none was read'),
+          description="Where the vega the charge is read off came from: surface, the leg's own run "
+                      "on the surface's quotes; lognormal reading, the same leg at the same terms "
+                      'priced lognormal, a leg under a fitted spot model reading nothing off the '
+                      'quotes and so showing no vega to them; blank where none was read'),
         F('spread', 'Table',
           description="Per volatility pillar, the client paper's vega, the market's half spread "
                       "and the charge it makes in the quote's currency, blank where none was read")]
@@ -2120,7 +2129,9 @@ class Quote(Answer):
           description='Why there is no two-way to charge and the quote is at mid, blank where '
                       'there is one'),
         F('notes', 'Table',
-          description='What the quoting did that the book did not say, blank where nothing'),
+          description='What the quoting did that the book did not say, and each leg priced under '
+                      "a fitted spot model, which shows no vega to the surface's quotes, blank "
+                      'where nothing'),
         F('risk', 'Container',
           description="What the trade does to the book's risk to each quoted pillar and the "
                       'charge the desk policy scales from it'),
@@ -2342,8 +2353,11 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
                             'carries no Quoted Bid or Quoted Ask'
                             if quote_points(market, surface) else 'is not on this book'),
         # what the RUNNER did to this job that the book did not say - the quote prices a simulated
-        # leg on the declared count whatever the book states, and a thinner book is told so here
-        'notes': [x for x in [thin_paths(document['Calc']['Calculation'])] if x] or None,
+        # leg on the declared count whatever the book states, and a thinner book is told so here -
+        # and each leg under a fitted law, which shows the surface no vega
+        'notes': [x for x in [thin_paths(document['Calc']['Calculation'])] + [
+            UNSURFACED.format(leg.role) for leg, (_, source, _) in zip(legs, vegas)
+            if source == 'lognormal reading'] if x] or None,
         # what the residual this trade leaves on the book costs to hedge, and what the policy did
         # with it. `scale` is None where the feature never ran; the note says why
         'risk': risk,
