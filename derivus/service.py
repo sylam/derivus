@@ -173,17 +173,6 @@ def load(job, context=None):
                                             parses=BOOK and BOOK.parses)
 
 
-def beside(context, job):
-    """`job` loaded over the market `context` holds: a copy of it carrying `job`'s deals and
-    calculation. What `load(job)` builds where `job` differs in those alone from the job `context`
-    loaded, with the market read once."""
-    other = deepcopy(context)
-    load(dict(job, Calc={key: section for key, section in job['Calc'].items()
-                         if key != 'MergeMarketData'}), other)
-    other.current_cfg.files = context.current_cfg.files
-    return other
-
-
 def stamp(document, *sections):
     """The hash of what an answer worked out from `document` read: the named sections of its
     `Calc` - every one where none is named. A file a section names is a read-only input, a new
@@ -1861,7 +1850,7 @@ def what_if(jobs, actor, book, terms=None):
     contexts, stamp = [run], replay(run)
     if terms is not None:
         # the jobs are one market and one calculation, so each after the first moves the plan alone
-        contexts += [beside(run, job) for job in jobs[1:]]
+        contexts += [load(job) for job in jobs[1:]]
         plans = [context.plan_hash() for context in contexts]
         limits = limits_against(terms)
         run, stamp = IncrementJob(contexts, terms, limits), dict(

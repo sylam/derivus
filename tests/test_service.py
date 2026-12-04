@@ -9749,38 +9749,6 @@ def test_an_edit_to_either_named_file_is_a_new_run_and_the_request_parses_neithe
         service.BOOK = None
 
 
-def test_the_second_job_of_an_increment_is_loaded_over_the_market_the_first_read(
-        tmp_path, monkeypatch):
-    """The jobs of an increment are one market under two deal trees and two calculations, so each
-    after the first is loaded over the market the first read (`beside`) and its replay tuple is the
-    first's with its own plan. On a book naming a market data file and a calendar, NS_3 with its
-    first deal beside its mirror, and each funded: each such context has the plan hash, the values
-    hash and the files of the same job loaded on its own, its values hash is the first job's, and
-    it runs to the same adjustment to the bit.
-
-    Killing mutations: the copy left holding the first job's deals or calculation, where its plan
-    hash is the first's; the files it read not carried over, where it names no market data file.
-    """
-    monkeypatch.setenv('DV_HOME', str(tmp_path))
-    named_book(tmp_path)
-    try:
-        document = service.BOOK.read()[0]
-        at = next(path for path, node in service.netting_sets(document)
-                  if node['Instrument']['.Deal']['Reference'] == 'NS_3')
-        jobs, _ = service.xva_pair(document, at + '/0')
-        first = service.load(jobs[0])
-        for job, name in zip(jobs[1:], ('cva', 'fva', 'fva')):
-            over, apart = service.beside(first, job), service.load(job)
-            assert over.plan_hash() == apart.plan_hash() != first.plan_hash()
-            assert over.values_hash() == apart.values_hash() == first.values_hash()
-            assert over.current_cfg.files == apart.current_cfg.files
-            assert all(over.current_cfg.files.values()), over.current_cfg.files
-            numbers = [float(context.run_job()[1]['Results'][name]) for context in (over, apart)]
-            assert numbers[0] == numbers[1] > 0.0, (name, numbers)
-    finally:
-        service.BOOK = None
-
-
 def test_a_file_rewritten_inside_one_tick_is_a_new_run(tmp_path, monkeypatch):
     """The XVA tab knows a named file by its bytes, never by its clock: the market data file
     rewritten with its size and modified time held, EQ_3's spot moved from 115 to 116, gives NS_3
@@ -9804,20 +9772,20 @@ def test_a_file_rewritten_inside_one_tick_is_a_new_run(tmp_path, monkeypatch):
         service.BOOK = None
 
 
-def test_a_job_naming_a_market_file_reads_the_file_whatever_ran_on_the_context_before_it(
-        tmp_path):
-    """A `Context` keeps the parse of each file its jobs name and writes none of them: a job
-    naming a market data file prices on the file as parsed and on what it states itself, whatever
-    an earlier job on the context stated, solved or patched.
+def test_a_context_is_a_cache_and_carries_no_job_s_market_to_the_next(tmp_path):
+    """A `Context` keeps the parse of each file its jobs name and nothing a job stated, solved or
+    patched: a job naming a market data file prices on the file as parsed and on what it states
+    itself, and a job naming no market has none, whatever ran on the context before it.
 
     The file holds the multi-curve world's quotes and a FLAT seed for `USD-3M`. Job one prices a
     four-year swap and bootstraps. Job two, naming the file and stating nothing, reads the flat
     seed and the file's own `FxRate.USD`, and prices as a new context does. Job three states the
     curve job one solved and prices as a new context does after a bootstrap of its own, to the
-    bit.
+    bit. Job four names no market and holds no price factor.
 
-    KILLING MUTATION: `load_json` merging a job onto the file's parse (`Config.job` not taken),
-    which hands job two the solved curve.
+    KILLING MUTATIONS: `load_json` merging a job onto the file's parse (`Config.job` not taken),
+    which hands job two the solved curve; a job naming no market loaded onto the config the job
+    before it left, which hands job four that job's market.
     """
     from rates_world import par_swap
 
@@ -9829,11 +9797,13 @@ def test_a_job_naming_a_market_file_reads_the_file_whatever_ran_on_the_context_b
     path.write_text(json.dumps({'MarketData': market}))
     document['Calc']['MergeMarketData'] = {'MarketDataFile': str(path), 'ExplicitMarketData': {}}
 
-    def swap_job(years, **factors):
+    def swap_job(years, named=True, **factors):
         job = json.loads(json.dumps(document))
         job['Calc']['Deals']['Deals']['Children'] = [{'Instrument': {'.Deal': wire(par_swap(
             'SWP', 'USD', 'USD-3M', 'USD-3M', years, 3.9))}}]
         job['Calc']['MergeMarketData']['ExplicitMarketData'] = {'Price Factors': factors}
+        if not named:
+            del job['Calc']['MergeMarketData']
         return json.dumps(job), 'posted'
 
     def value(context):
@@ -9860,6 +9830,8 @@ def test_a_job_naming_a_market_file_reads_the_file_whatever_ran_on_the_context_b
     fresh = derivus.Context().load_json(swap_job(3))
     fresh.bootstrap()
     assert value(session.load_json(swap_job(3, **{'InterestRate.USD-3M': solved}))) == value(fresh)
+
+    assert not session.load_json(swap_job(3, named=False)).current_cfg.params['Price Factors']
 
 
 # --------------------------------------------------------------------------------------------

@@ -382,26 +382,24 @@ class Context:
 
             return obj
 
-        cfg = self.current_cfg
         # read the raw json data (skips deals) - needs to load later
         data = self.current_cfg.read_json(jobfilename)
         named = self.named(data)
 
-        if 'MergeMarketData' in data['Calc']:
-            market_data = data['Calc']['MergeMarketData']
-            # check if there's a stressed marketdata defined (record but don't load it)
-            self.stressed_config_file = market_data.get('StressedMarketDataFile')
+        market_data = data['Calc'].get('MergeMarketData', {})
+        # check if there's a stressed marketdata defined (record but don't load it)
+        self.stressed_config_file = market_data.get('StressedMarketDataFile')
 
-            if named['MarketDataFile']:
-                # the job's own config over the file's parse, which no load writes
-                cfg = self.cached(named['MarketDataFile'], self.load_config, parses).job()
-            else:
-                cfg = Config()
-            for section, section_data in market_data.get('ExplicitMarketData', {}).items():
-                cfg.merge_section(section, section_data)
+        if named['MarketDataFile']:
+            # the job's own config over the file's parse, which no load writes
+            cfg = self.cached(named['MarketDataFile'], self.load_config, parses).job()
+        else:
+            # a job naming no file starts from the declared sections, each empty
+            cfg = Config()
+        for section, section_data in market_data.get('ExplicitMarketData', {}).items():
+            cfg.merge_section(section, section_data)
 
-        # the calendars are the file the job names, none where it names none, whatever an earlier
-        # job left on a config this context keeps
+        # the calendars are the file the job names, none where it names none
         cfg.holidays = {}
         if named['CalendDataFile']:
             cfg.holidays = self.cached(named['CalendDataFile'], cfg.parse_calendar_file, parses)

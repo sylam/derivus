@@ -235,8 +235,8 @@ model neither reads an old CVA as live nor runs a simulation to answer a delta. 
 each row with its peaks and, asked for one set by `reference`, answers that row with its exposure
 profile; the list never says where the projection sits on the server. What one trade adds
 to its client's XVA is `xva_increment`, never a difference against a row: the row's run draws on
-another grid. Its runs are one market under other deal trees and calculations, so each after the
-first is loaded over the market the first read (`service.beside`); a set reads its FVA, in the
+another grid. Its runs are one market under other deal trees and calculations, each loaded whole
+off the parse the book keeps of the file it names (`service.load`); a set reads its FVA, in the
 row and the increment alike, off a run with the FVA alone on, at both periods 0 where it has a
 margin period of risk, and every other number off a run with the CVA alone on
 (`service.xva_runs`), a calculation stating no funding curve running the second not at all and
@@ -259,7 +259,6 @@ what its trade does to each limit its set draws on. Neither tool adds a call for
 `test_the_increment_tool_asks_of_a_trade_the_book_holds_by_its_path`,
 `test_service.py::test_a_held_trades_increment_is_the_one_it_answered_as_a_candidate`,
 `::test_an_increment_of_a_held_trade_refuses_by_name`,
-`test_service.py::test_the_second_job_of_an_increment_is_loaded_over_the_market_the_first_read`,
 `::test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0`,
 `::test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0`.
 
