@@ -42,8 +42,8 @@ minting its home to the folds producing the day's P&L: play it here or open it f
 
 A `fill` says who booked what, against whom and where, so one fold has two views: by portfolio it
 is the book, where risk and P&L are owned; by agreement it is the credit view, the netting set an
-exposure is priced on. The market a run reads is what stands, and `load_json` merges each load over
-a context, so the hub's close runs the job a desk runs on its own box
+exposure is priced on. The market a run reads is what stands, and a job loads the same on any
+context, so the hub's close runs the job a desk runs on its own box
 ([Architecture](architecture.md#market-data-context-job)). Seats, the portfolio tree, tiers and
 close times are a bank's declarations, never code. What is unbuilt is under [Open](#open).
 
