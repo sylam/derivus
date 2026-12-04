@@ -826,7 +826,8 @@ head reads on from the cursor and appends, and another question starts from noth
 `test_spine_engine.py::test_a_status_poll_is_answered_anew_once_the_record_moves_and_the_paper_has_its_own_stamp`.
 The fold reads envelopes alone; the service opens the
 bodies of the page it answers (`told`), so each row's `summary` names the trade and client, the
-agreement or the entity it is about, `by` says who did it - the seat a denial refused, the tier
+agreement or the entity it is about (a filing of the credit limits its act's declared words and
+how many entities it sets them for), `by` says who did it - the seat a denial refused, the tier
 an automatic signature came from - and `deal_path`, `agreement` and `entity` are what it opens, a
 restruck deal opening the terms the file holds now. The web banner (`web/src/spine.ts`) follows
 reconcile's lists, never the behind counts, because every write re-pins the file at the head, a
@@ -843,6 +844,7 @@ maker reads its own ticket waiting on a checker, never as its to sign. **Held by
 `test_spine_engine.py::test_a_page_walks_the_record_forward_one_event_at_a_time`,
 `::test_what_the_file_lost_is_drift_under_a_pin_that_has_seen_every_position`,
 `::test_a_strip_row_names_the_trade_who_did_it_and_what_it_opens`,
+`::test_the_strip_says_a_limits_filing_in_its_act_s_words`,
 `::test_a_client_s_history_holds_the_collateral_settled_under_its_agreement`,
 `::test_the_worklist_names_each_ticket_and_the_seat_it_waits_on`,
 `test_pnl.py::test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands`.

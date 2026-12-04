@@ -6910,6 +6910,26 @@ def test_a_limit_is_declared_on_a_legal_entity_the_record_holds_and_on_no_other(
     assert CLIENT.get('/book/limits').json()['lsn'] == started + 2
 
 
+def test_the_strip_says_a_limits_filing_in_its_act_s_words(recorded, desk):
+    """A FILING OF THE CREDIT LIMITS READS AS WHAT IT DID: its row on the strip says the limits act
+    in its declared words and how many entities it sets them for, one and then two, while a policy
+    of another name keeps the record's own sentence.
+
+    Killing mutation: the limits filing told as any policy declaration, which reads 'a policy
+    document was declared' for a limit set on two clients.
+    """
+    entity_declared('LEI-A'), entity_declared('LEI-B')
+    limit = {'amount': 5_000_000.0, 'currency': 'USD'}
+    for stated in ({'LEI-A': limit}, {'LEI-A': limit, 'LEI-B': limit}):
+        assert policy_posted('limits', stated).status_code == 200
+    assert policy_posted('calculations', {'CreditMonteCarlo': {'Simulation_Batches': 20}},
+                         actor=ACTOR).status_code == 200
+    told = sorted(strip()['rows'], key=lambda row: row['lsn'])
+    assert [row['summary'] for row in told if row['event_type'] == 'policy_declared'][-3:] == [
+        'set the credit limits for 1 entity', 'set the credit limits for 2 entities',
+        'a policy document was declared']
+
+
 #: The seat that keeps the bank's paper: its legal entities, their agreements and their limits.
 CREDIT = 'subject-credit'
 

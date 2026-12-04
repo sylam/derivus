@@ -3305,7 +3305,8 @@ UNTOLD = dict.fromkeys(('deal_path', 'agreement', 'entity', 'changed'))
 def telling(rows):
     """The strip's `rows`, each its `summary` naming the trade, agreement or client it is about -
     a refusal, a hold and a release with the reason it states, a write of the market the act and
-    what it moved - `by` who did it - the refused seat
+    what it moved, a filing of the credit limits its act and how many entities it sets them for -
+    `by` who did it - the refused seat
     on a denial, the tier on the hub's own approval - and the `deal_path`, `agreement` and
     `entity` it opens, null where it names none. A restrike's `changed` is the fields it moved
     (`restrike`), null on every other row and where this box's store lacks either set of terms. A
@@ -3352,6 +3353,7 @@ def telling(rows):
            if instrument}
     names = named_trades(document, set(now) | set(now.values()))
     writer, moved_under = spine.package().vocabulary.WRITER, spine.package().verbs.moved_under
+    capability, policy = spine.package().capability, spine.package().policy
 
     def said(row):
         kind, body, actor = row['event_type'], bodies.get(row['lsn']), row['actor']
@@ -3412,6 +3414,11 @@ def telling(rows):
         if kind == 'market_written':
             return dict(answer, summary='{}: moved {}'.format(
                 MARKET_MEANING[body['act']][0], ', '.join(body['touched'])))
+        if capability.act_of(kind, body) == policy.LIMITS_POLICY:
+            named = len(spine.stored(body['blob'])[policy.LIMITS_SECTION])
+            return dict(answer, summary='{} for {} {}'.format(
+                capability.ACT_MEANING[policy.LIMITS_POLICY][0], named,
+                'entity' if named == 1 else 'entities'))
         return answer
 
     def money(body):
