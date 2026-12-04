@@ -345,6 +345,17 @@ export const STANDS: Record<Standing['stands'], string> = {
   refused: "not acceptable while the desk's quote policy will not read",
 };
 
+/** The desk's quotes under the filter over where each stands: each of `states`, the declared ones
+ * in the order the answer declares them, the open first, with how many of `rows` stand there, and
+ * the rows standing at `shown` - every row where it is null. Nothing is dropped from the list. */
+export function standingIn<T>(rows: T[], stands: (row: T) => string | null, states: string[],
+                              shown: string | null): { counts: [string, number][]; rows: T[] } {
+  return {
+    counts: states.map((state) => [state, rows.filter((row) => stands(row) === state).length]),
+    rows: shown === null ? rows : rows.filter((row) => stands(row) === shown),
+  };
+}
+
 /** Whether a quote's booking is the trade at `path` under `reference`: by the reference its trade
  * books under (`named`), which a node deleted ahead of the trade does not move - the trade now at
  * its path under another reference being none of its - and by the path only where it names none. */

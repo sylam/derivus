@@ -490,7 +490,9 @@ A client renders them and flips a firm quote to lapsed between reads once the ti
 on the served book until the file's stamp moves (`quote_row`), so a read with nothing moved opens
 nothing, and a file that will not read is its id and the sentence why on its own row, the read of it
 refusing in the same words. A client reads a pending trade again only where its row on the list
-moves (`pendingKey`), an acceptance being the one act that writes the file. **Held by**
+moves (`pendingKey`), an acceptance being the one act that writes the file. The Quote tab filters
+the list by where each quote stands (`standingIn`), offering each declared state that holds a quote
+in the order `stands` declares them, the open first, and every quote where none is picked. **Held by**
 `test_service.py::test_a_quote_read_says_where_each_quote_stands_by_the_window_the_acceptance_refuses_by`,
 `::test_a_quote_file_that_will_not_read_is_named_on_its_row_and_a_moved_one_is_read_again`,
 `web/scripts/quote_check.mjs`.

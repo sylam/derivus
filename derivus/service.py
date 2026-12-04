@@ -8915,11 +8915,11 @@ QUOTE_READ = [
 #: Where a quote stands at the read that carried it (`quote_stands`).
 STANDS = [
     F('stands', 'Text',
-      values=['booked', 'accepted', 'refused', 'firm', 'lapsed', 'quoted'],
-      description='Where the quote stands: booked, its trade is in the book; accepted, the client '
-                  "took it and no tier admitted the fill; refused, the book's quote policy will "
-                  'not read; firm, inside its window; lapsed, past it; quoted, no window is '
-                  'declared'),
+      values=['firm', 'quoted', 'accepted', 'refused', 'lapsed', 'booked'],
+      description='Where the quote stands, the open first: firm, inside its window; quoted, no '
+                  'window is declared; accepted, the client took it and no tier admitted the '
+                  "fill; refused, the book's quote policy will not read; lapsed, past its "
+                  'window; booked, its trade is in the book'),
     F('firm_until', 'Text',
       description='When the firm window closes, blank where the quote is held, no window is '
                   'declared or the time it was given does not read as a time')]

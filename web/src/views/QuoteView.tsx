@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { acceptQuote, failure, getQuoteSheet, quoteStructure, saveBlob } from '../api';
 import { Gated, Money, Term, TicketSize, Waiting } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
@@ -8,8 +8,8 @@ import { offBook, stampText } from '../desk';
 import { NO_PAPER, nodeAt } from '../positions';
 import {
   bookingNodes, clients, clientText, directions, type Draft, draftOf, firmText, ticketFields, keep,
-  type Kept, landedAt, pathWords, requestOf, salesName, salesNames, solving, STANDS, type Verdict,
-  verdictOf,
+  type Kept, landedAt, pathWords, requestOf, salesName, salesNames, solving, STANDS, standingIn,
+  type Verdict, verdictOf,
 } from '../quote';
 import {
   acceptHeld, actingSeat, openTrade, runHeld, useApp, useQueued, useQuoteList, useQuotes,
@@ -146,22 +146,35 @@ function Stands({ row, word }: { row: QuoteGiven; word: QuoteGiven['stands'] }) 
 
 /** The desk's quotes, newest first: when and by whom, what it is and for whom, what the client pays
  * in its currency and the term the desk's charge is carried on, and where it stands - a row opening
- * its ticket. */
+ * its ticket - filtered by where each stands, its declared states the open first (`standingIn`). */
 function QuoteList({ listed, stands }: {
   listed: { data: (QuoteRead & { quotes: QuoteGiven[] }) | null; error: string | null };
   stands: (row: QuoteGiven) => QuoteGiven['stands'];
 }) {
   const { state, dispatch } = useApp();
   const paper = state.paper.data ?? NO_PAPER;
-  const rows = listed.data?.quotes ?? [];
+  const [shown, setShown] = useState<string | null>(null);
+  const { counts, rows } = standingIn(
+    listed.data?.quotes ?? [], (row) => (row.unreadable ? null : stands(row)),
+    state.schema?.Answer?.types.QuoteGiven?.stands?.values ?? [], shown);
+  const pick = (at: string | null, label: ReactNode, count: number) => (
+    <button key={at ?? ''} className={`ghost${shown === at ? ' on' : ''}`}
+            onClick={() => setShown(at)}>{label} · {count}</button>);
   return (
     <section className="card">
       <h3><Term of={{ answer: 'QuotesView', name: 'quotes' }}>The desk's quotes</Term></h3>
       <div className="nested">
         {listed.error && <div className="error-box">{listed.error}</div>}
         {!listed.data && !listed.error && <div className="hint">reading the desk's quotes…</div>}
-        {listed.data && !rows.length && (
+        {listed.data && !listed.data.quotes.length && (
           <div className="hint">This desk has given no quote yet.</div>
+        )}
+        {!!listed.data?.quotes.length && (
+          <div className="blotterbar">
+            {pick(null, 'every quote', listed.data.quotes.length)}
+            {counts.filter(([at, count]) => count || at === shown).map(([at, count]) => pick(
+              at, <Term of={ofGiven('stands')}>{STANDS[at as QuoteGiven['stands']]}</Term>, count))}
+          </div>
         )}
         {rows.length > 0 && (
           <div className="tablewrap">

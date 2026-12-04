@@ -657,8 +657,8 @@ export type PendingQuote = {
   firm_seconds: number | null;
   /** Why the book's quote policy will not read, blank where it reads */
   policy_refused: string | null;
-  /** Where the quote stands: booked, its trade is in the book; accepted, the client took it and no tier admitted the fill; refused, the book's quote policy will not read; firm, inside its window; lapsed, past it; quoted, no window is declared */
-  stands: "booked" | "accepted" | "refused" | "firm" | "lapsed" | "quoted" | null;
+  /** Where the quote stands, the open first: firm, inside its window; quoted, no window is declared; accepted, the client took it and no tier admitted the fill; refused, the book's quote policy will not read; lapsed, past its window; booked, its trade is in the book */
+  stands: "firm" | "quoted" | "accepted" | "refused" | "lapsed" | "booked" | null;
   /** When the firm window closes, blank where the quote is held, no window is declared or the time it was given does not read as a time */
   firm_until: string | null;
 };
@@ -945,8 +945,8 @@ export type QuoteGiven = {
   quoted_at?: string | null;
   /** The seat that asked for the quote, blank where none was named */
   quoted_by?: string | null;
-  /** Where the quote stands: booked, its trade is in the book; accepted, the client took it and no tier admitted the fill; refused, the book's quote policy will not read; firm, inside its window; lapsed, past it; quoted, no window is declared */
-  stands?: "booked" | "accepted" | "refused" | "firm" | "lapsed" | "quoted" | null;
+  /** Where the quote stands, the open first: firm, inside its window; quoted, no window is declared; accepted, the client took it and no tier admitted the fill; refused, the book's quote policy will not read; lapsed, past its window; booked, its trade is in the book */
+  stands?: "firm" | "quoted" | "accepted" | "refused" | "lapsed" | "booked" | null;
   /** When the firm window closes, blank where the quote is held, no window is declared or the time it was given does not read as a time */
   firm_until?: string | null;
 };

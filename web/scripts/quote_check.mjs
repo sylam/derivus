@@ -465,4 +465,18 @@ check('a ticket asks its credit charge of the quote until it books - an acceptan
       [{ quote_id: 'q1' }, { quote_id: 'q1' }, { deal_path: '1', reference: 'COLLAR-B' },
        undefined, undefined, { deal_path: '1', reference: 'COLLAR-B' }, { quote_id: 'q1' }]);
 
+// --- the desk's quotes filtered by where each stands
+const STATES = ['firm', 'quoted', 'accepted', 'refused', 'lapsed', 'booked'];
+const DAY = [{ id: 'a', stands: 'booked' }, { id: 'b', stands: 'firm' }, { id: 'c', stands: 'lapsed' },
+             { id: 'd', stands: 'firm' }, { id: 'e', stands: null }];
+const at = (shown) => quote.standingIn(DAY, (row) => row.stands, STATES, shown);
+check("the desk's quotes filter by where each stands, each declared state counted in the order the "
+      + 'answer declares them, the open first, and the whole list where no state is picked',
+      'the pick left unread, which keeps every booked and lapsed quote of the day under the open '
+      + 'ones; or a state counted off another; or a row nothing reads dropped from the whole list',
+      [at(null).counts, at('firm').rows.map((row) => row.id), at(null).rows.length,
+       at('booked').rows.map((row) => row.id)],
+      [[['firm', 2], ['quoted', 0], ['accepted', 0], ['refused', 0], ['lapsed', 1], ['booked', 1]],
+       ['b', 'd'], 5, ['a']]);
+
 done();
