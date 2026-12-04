@@ -1496,8 +1496,9 @@ def test_a_row_says_whose_it_is_where_it_stands_and_which_restrike_it_is_one_end
                                                                                       desk):
     """A P&L ROW SAYS WHOSE IT IS, WHERE IT STANDS AND WHAT RESTRUCK IT, none of which moves a
     figure: the name the record declares for its client, where its tickets stood at the end's
-    marks - a rejected trade standing all the same - and on each end of a restrike in the window
-    the reference of the other.
+    marks - a rejected trade standing all the same, and the terms a restrike replaced unticketed,
+    their clips' ticket now the restrike's - and on each end of a restrike in the window the
+    reference of the other.
 
     Killing mutation: the restrike's two ends swapped, which says the terms replaced were restruck
     from the terms that replaced them.
@@ -1523,7 +1524,7 @@ def test_a_row_says_whose_it_is_where_it_stands_and_which_restrike_it_is_one_end
     assert [tuple(rows[(address, BOOK + '/Rates')].get(key) for key in (
         'reference', 'client', 'status', 'restruck_to', 'restruck_from'))
         for address in (old, instrument_of('CF-G2'), instrument_of('CF-A'))] == [
-        ('CF-G', 'Acme Ltd', 'pending', 'CF-G2', None),
+        ('CF-G', 'Acme Ltd', 'unticketed', 'CF-G2', None),
         ('CF-G2', 'Acme Ltd', 'pending', None, 'CF-G'),
         ('CF-A', 'Acme Ltd', 'rejected', None, None)]
 
