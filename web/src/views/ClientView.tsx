@@ -109,6 +109,8 @@ function ClientPage({ id, lines, own, reads, rows, market, schema }: {
   const [form, setForm] = useState<{ agreement?: Partial<Agreement>; curve?: boolean } | null>(null);
   const curveCard = useRef<HTMLDivElement>(null);
   useEffect(() => { if (form?.curve) curveCard.current?.scrollIntoView({ block: 'start' }); }, [form]);
+  // a form opened holds the page on this client, whichever folder its filing moves it to
+  useEffect(() => { if (form) dispatch({ type: 'PICK', screen: CLIENT, id }); }, [form]);
   const { entities } = reads;
   // its history asked for by its entity and by each of its agreements, where the desk records
   const asked: About[] = [{ entity: id }, ...own.map((row) => ({ agreement: row.agreement }))];
