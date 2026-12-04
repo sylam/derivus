@@ -439,7 +439,7 @@ export function EditableScalar({ name, descriptor, value, onAmend, ask, onRaw, l
       ? formatNumber(Number(raw), descriptor.sized ? 'money' : 'plain') : raw;
     input = (
       <input
-        type={inputType(descriptor, incoming)}
+        type={inputType(descriptor, incoming, editing)}
         list={offered.length ? list : undefined}
         inputMode={numeric ? 'decimal' : undefined} value={shown} disabled={saving}
         aria-label={named}

@@ -50,15 +50,17 @@ check('an edit holds the exact value, whatever the display rounds it to',
                           tokens.editRaw(0.000299999999999999)),
       0.000299999999999999);
 
-check('a declared date is edited in a day picker where it holds a day or nothing, and a stamp with '
-        + 'a time as the text it holds',
+check('a declared date is edited in a day picker where it holds a day, or nothing once it is '
+        + 'being edited, a stamp with a time as the text it holds, and an unset one as nothing',
       'every declared date put in a day picker, which shows a quote stamped 2026-11-30 16:30 '
-        + 'blank; or none, which takes the picker from a bare day',
+        + 'blank; none, which takes the picker from a bare day; or an unset one in a picker '
+        + 'before anyone edits it, which shows a quote stamped nothing as yyyy/mm/dd',
       [{ '.Timestamp': '2026-11-30' }, '2026-11-30 16:30:00+00:00', { '.Timestamp': '' }, null]
-        .map((held) => tokens.inputType(
-          { widget: 'DatePicker', description: '', value: null }, tokens.editRaw(held)))
-        .concat(tokens.inputType({ widget: 'Text', description: '', value: null }, '2026-11-30')),
-      ['date', 'text', 'date', 'date', 'text']);
+        .flatMap((held) => [false, true].map((editing) => tokens.inputType(
+          { widget: 'DatePicker', description: '', value: null }, tokens.editRaw(held), editing)))
+        .concat(tokens.inputType({ widget: 'Text', description: '', value: null }, '2026-11-30',
+                                 true)),
+      ['date', 'date', 'text', 'text', 'text', 'date', 'text', 'date', 'text']);
 
 check('a number typed with the grouping the screens show is that number, any other comma left alone',
       'every comma stripped, which files 2,5 as 25; or none stripped, which refuses the 61,000,000 '
