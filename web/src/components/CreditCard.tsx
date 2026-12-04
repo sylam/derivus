@@ -48,7 +48,16 @@ export function HeldCurve({ id }: { id: string }) {
         a <QuotesField name="Recovery_Rate">recovery</QuotesField> of{' '}
         {formatNumber(100 * held.recovery, 'percent')}:</div>
       <table className="data">
-        <thead><tr><th>Tenor</th><th className="n">Quote</th><th>As</th></tr></thead>
+        <thead>
+          <tr>
+            <th><Term of={{ store: 'MarketPrices', type: SURVIVAL_QUOTES, name: 'Points.Tenor' }}>
+              Tenor</Term></th>
+            <th className="n"><Term of={{ store: 'MarketPrices', type: SURVIVAL_QUOTES,
+                                          name: 'Points.Quoted_Market_Value' }}>Quote</Term></th>
+            <th><Term of={{ store: 'MarketPrices', type: SURVIVAL_QUOTES,
+                            name: 'Points.Quote_Type' }}>As</Term></th>
+          </tr>
+        </thead>
         <tbody>
           {held.rows.map((row) => (
             <tr key={row.tenor}>

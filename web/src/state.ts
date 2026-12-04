@@ -521,11 +521,14 @@ export function declared(schema: Schema | null, of: TermOf): { says: string | nu
     return { says: found?.description ?? null,
              href: found ? docs && `${docs.answers}#${owner}.${path.join('.')}` : null };
   }
-  // a container's field is documented under the container
+  // a container's field and a table's column are documented under the field holding them
   const [first, ...rest] = of.name.split('.');
-  let found: Descriptor | undefined = declaredIn(schema, of.store, of.type)
-    .map((section) => section?.[first]).find(Boolean);
-  for (const part of rest) found = found?.sub_fields?.[part];
+  let found: { description: string; sub_fields?: Section; columns?: Descriptor['columns'] }
+    | undefined = declaredIn(schema, of.store, of.type).map((section) => section?.[first])
+    .find(Boolean);
+  for (const part of rest) {
+    found = found?.sub_fields?.[part] ?? found?.columns?.find((column) => column.name === part);
+  }
   const page = docs?.types[of.store];
   return { says: found?.description ?? null,
            href: found && page ? `${page}${of.type.toLowerCase()}/#${first.toLowerCase()}` : null };

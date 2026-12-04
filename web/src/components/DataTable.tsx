@@ -26,10 +26,12 @@ function Cell({ value, column }: { value: unknown; column: unknown }) {
 /** Any frame the wire carries: `columns` may be plain labels or same-length tuples (a MultiIndex
  * renders as a two-row header), `index` labels the leading column when present, and a row may be
  * a plain scalar (a serialised vector). `cell` replaces one cell's content by (row, column) -
- * which is what makes a quote ladder's value columns editable without a second table renderer. */
-export function DataTable({ columns, index, data, cell }: {
+ * which is what makes a quote ladder's value columns editable without a second table renderer -
+ * and `head` a one-level header's, where a column is a declared one a reader names in words. */
+export function DataTable({ columns, index, data, cell, head }: {
   columns: unknown[]; index: unknown[]; data: unknown[];
   cell?: (row: number, column: number) => ReactNode | undefined;
+  head?: (column: number) => ReactNode;
 }) {
   const twoLevel = columns.length > 0 &&
     columns.every((c) => Array.isArray(c) && c.length >= 2);
@@ -62,7 +64,8 @@ export function DataTable({ columns, index, data, cell }: {
           ) : (
             <tr>
               {hasIndex && <th />}
-              {columns.map((c, i) => <th key={i} className={side(i)}>{label(c)}</th>)}
+              {columns.map((c, i) => (
+                <th key={i} className={side(i)}>{head ? head(i) : label(c)}</th>))}
             </tr>
           )}
         </thead>

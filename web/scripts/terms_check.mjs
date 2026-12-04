@@ -41,7 +41,7 @@ const files = sources(SRC.replace(/[\\/]$/, ''));
  * expiry, each cell's hover its own field's sentence - or one the client works out (what a trade
  * is on, its terms, its next date); each is struck off here once it goes through `Term`. */
 const UNDECLARED = {
-  'components/CreditCard.tsx': ['Tenor', 'Tenor', 'Spread, bp', 'Quote', 'As'],
+  'components/CreditCard.tsx': ['Tenor', 'Spread, bp'],
   'components/TicketCard.tsx': ['Terms', 'Strike', 'On', 'Ccy', 'Barrier', 'Amount'],
   'views/BlotterView.tsx': ['Desk side', 'On', 'Amount', 'Ccy', 'Strike', 'Barrier', 'Terms',
                             'Expiry', 'Next date', 'Days'],
@@ -198,6 +198,20 @@ check("the blotter reads a row's side and size off the fields its type declares 
       files.filter(([path, text]) => path === 'blotter.ts'
         && /SIDE_FIELDS|AMOUNT_FIELDS/.test(text))
         .map(([path]) => path), []);
+
+// --- a quote table heads each declared column with its name in words, its sentence behind Term
+check("a term through a table's field names its column, read off the column's own declaration",
+      "the walk reading a container's sub-fields alone, which finds no sentence for a column",
+      declared(schema, { store: 'MarketPrices', type: 'InterestRatePrices',
+                         name: 'Points.Quoted_Market_Value' }).says,
+      schema.MarketPrices.types.InterestRatePrices.Points.columns
+        .find((column) => column.name === 'Quoted_Market_Value').description);
+check('the market price and curve tables head every quote column with its name in plain words '
+      + 'through Term, never its raw key',
+      'a ladder headed Quoted_Market_Value: a key no reader names, its declared sentence nowhere',
+      files.filter(([path, text]) => ['views/MarketPricesView.tsx', 'views/CurvesView.tsx']
+        .includes(path) && (text.match(/<DataTable\b/g) ?? []).length
+          !== (text.match(/\bhead=\{\(c\)/g) ?? []).length).map(([path]) => path), []);
 
 // --- every act a tab shows, or holds a control back on, is declared
 const registry = files.find(([path]) => path === 'registry.ts')[1];

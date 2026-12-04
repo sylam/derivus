@@ -9,7 +9,7 @@ import { factorFamily, quoteColumn, quoteColumns } from '../desk';
 import {
   blockHint, heldBack, marketOf, runHeld, useApp, useQueued, written,
 } from '../state';
-import { isObject } from '../tokens';
+import { fieldName, isObject } from '../tokens';
 import type { Schema, Section } from '../types';
 
 /** The block's own quote ladder: the declared field whose ROW declares every value column. That
@@ -63,6 +63,9 @@ function MarketPriceBlock({ schema, name, block, live }: {
         <DataTable
           columns={columns} index={[]}
           data={rows.map((row) => columns.map((column) => row[column]))}
+          head={(c) => (
+            <Term of={{ store: 'MarketPrices', type: factorFamily(name),
+                        name: `${quotes![0]}.${columns[c]}` }}>{fieldName(columns[c])}</Term>)}
           cell={(r, c) => (editable.has(columns[c]) ? (
             <EditableScalar
               key={`${r}.${columns[c]}`} name={columns[c]}

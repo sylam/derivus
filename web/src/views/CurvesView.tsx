@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { configureCurve, failure, getCurves } from '../api';
 import { DataTable } from '../components/DataTable';
-import { Gated } from '../components/Desk';
+import { Gated, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import { DescriptorPanel, EditableScalar, type AmendField } from '../components/FieldView';
 import { Navigator } from '../components/Navigator';
@@ -14,7 +14,7 @@ import {
   SURVIVAL, creditCounterparties, entityText, factorFamily, offBook, quoteColumn, quoteColumns,
 } from '../desk';
 import { blockHint, heldBack, marketOf, useApp, useRead, written } from '../state';
-import { curveOf } from '../tokens';
+import { curveOf, fieldName } from '../tokens';
 import type {
   CurveBlock, CurveOutcome, CurveRow, Descriptor, Schema, SeededCurve, Section,
 } from '../types';
@@ -162,6 +162,9 @@ function CurveCard({ schema, title, block, seeded, fields, panel, declared, fact
         </div>
         <DataTable
           columns={[...ROW_FIELDS.map(([key]) => key), '']} index={[]}
+          head={(c) => c < ROW_FIELDS.length && (
+            <Term of={{ store: 'MarketPrices', type: FAMILY, name: `Points.${ROW_FIELDS[c][1]}` }}>
+              {fieldName(ROW_FIELDS[c][1])}</Term>)}
           data={form.rows.map((entry) => [...rowCells(entry), null])}
           cell={(r, c) => (c === ROW_FIELDS.length ? (
             <button className="ghost" onClick={() => fold({ row: r, patch: null })}>✕</button>
