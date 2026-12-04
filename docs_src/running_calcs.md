@@ -42,9 +42,12 @@ otherwise ([Price Factors](json/price_factors_overview.md)).
 ## Simulating through time
 
 A base valuation prices the book at the base date. A Monte Carlo through time also needs a
-stochastic process for each simulated factor, assigned on the Settings tab under
-`Model Configuration`, for example routing both the FX rates and the equity prices to
-`GBMAssetPriceModel`. A factor type is offered only the processes that can simulate it.
+stochastic process for each simulated factor, assigned in the market data's
+[`Model Configuration`](json/model_configuration.md) section, for example routing both the FX rates
+and the equity prices to `GBMAssetPriceModel`. This Workbench edits that section on its Settings
+tab, where a factor type is offered only the processes that can simulate it; the web client's
+Settings screen shows it and does not edit it, so a desk on the web assigns it in the market data
+file or the book's own market block.
 
 The calculation's fields are in the [Calculations](json/calculations.md) reference and its methods
 in [API & Usage](api_usage/calculations.md). A process's parameters and the `Correlations` between

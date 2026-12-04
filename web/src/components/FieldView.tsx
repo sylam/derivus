@@ -20,10 +20,11 @@ import { VolSurface } from './VolSurface';
  * such a key is a viewer nobody can trust. The descriptor refines - table columns, dropdown
  * hints, formatting - and its absence only ever downgrades to the JSON fallback, never to
  * nothing. A `.Curve` branches on ROW ARITY, because the widget token folds Surface and Space;
- * `normal` is a surface of absolute normal vols. */
-export function FieldView({ value, descriptor, normal }: {
-  value: unknown; descriptor?: Descriptor; normal?: boolean;
+ * `normal` is a surface of absolute normal vols; `term` is a table's declaration, heading it. */
+export function FieldView({ value, descriptor, normal, term }: {
+  value: unknown; descriptor?: Descriptor; normal?: boolean; term?: TermOf;
 }) {
+  const head = headsOf(descriptor?.col_names ?? [], term);
   // --- wire tokens ---
   const curve = curveOf(value);
   if (curve) {
@@ -59,21 +60,21 @@ export function FieldView({ value, descriptor, normal }: {
   for (const list of ['.DateList', '.DateEqualList'] as const) {
     const rows = token(value, list);
     if (Array.isArray(rows)) {
-      return <DataTable columns={descriptor?.col_names ?? []} index={[]} data={rows} />;
+      return <DataTable columns={descriptor?.col_names ?? []} index={[]} data={rows} head={head} />;
     }
   }
   const support = token(value, '.CreditSupportList');
   if (Array.isArray(support)) {
     return (
       <>
-        <DataTable columns={descriptor?.col_names ?? []} index={[]} data={support} />
+        <DataTable columns={descriptor?.col_names ?? []} index={[]} data={support} head={head} />
         <div className="hint">{SUPPORT_ROW}</div>
       </>
     );
   }
   // 'null' is the wire blank of every table, what a table widget writes for an empty one
   if (value === 'null' && descriptor?.widget === 'Table') {
-    return <DataTable columns={descriptor.col_names ?? []} index={[]} data={[]} />;
+    return <DataTable columns={descriptor.col_names ?? []} index={[]} data={[]} head={head} />;
   }
   // the process each factor type is simulated with, as the legacy notebook's table read it
   const routes = modelRoutes(value);
@@ -99,7 +100,7 @@ export function FieldView({ value, descriptor, normal }: {
       const rows = names.length > 0 && value.every(isObject)
         ? value.map((row) => names.map((name) => (row as Record<string, unknown>)[name]))
         : value;
-      return <DataTable columns={names} index={[]} data={rows} />;
+      return <DataTable columns={names} index={[]} data={rows} head={head} />;
     }
     return <JsonView value={value} />;
   }
@@ -161,7 +162,10 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
 }) {
   const termOf = (key: string): TermOf | undefined => of && { ...of, name: under + key };
   const declared = Object.entries(fields ?? {});
-  const undeclared = Object.keys(values).filter((key) => !(fields ?? {})[key]);
+  // a key nothing declares holding nothing states nothing, as a routing that routes nothing is not
+  // drawn (`sectionAs`): a bootstrapped vol block's empty legacy `Property_Aliases` among them
+  const undeclared = Object.keys(values)
+    .filter((key) => !(fields ?? {})[key] && values[key] !== null);
   const rows = [
     ...declared.map(([key, descriptor]) => ({ key, descriptor: descriptor as Descriptor | undefined })),
     ...undeclared.map((key) => ({ key, descriptor: undefined })),
@@ -288,21 +292,31 @@ function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, b
       </div>
       <div className={atDefault ? 'v atdefault' : 'v'}>
         {tables && onAmend && descriptor?.widget === 'Table'
-          ? <TableEdit name={name} declared={descriptor} value={value} onAmend={onAmend} />
+          ? <TableEdit name={name} declared={descriptor} value={value} onAmend={onAmend}
+                       term={term} />
           : editable
             ? <EditableScalar name={name} descriptor={descriptor!} value={value} onAmend={onAmend!}
                               ask={ask} onRaw={setTyped} />
-            : <FieldView value={value} descriptor={descriptor} normal={normal} />}
+            : <FieldView value={value} descriptor={descriptor} normal={normal} term={term} />}
         {beside}
       </div>
     </>
   );
 }
 
+/** A table's column heads where `term` names its declaration in a store: each column's name in
+ * plain words, its declared sentence behind `Term`, as a market table heads its quotes. */
+function headsOf(columns: string[], term?: TermOf): ((c: number) => ReactNode) | undefined {
+  return term && 'store' in term ? (c) => (
+    <Term of={{ ...term, name: `${term.name}.${columns[c]}` }}>{fieldName(columns[c])}</Term>)
+    : undefined;
+}
+
 /** One table edited a cell at a time - a credit support list or a list of collateral - its
- * columns and their forms the declaration's own, a row added blank and the last one dropped. */
-function TableEdit({ name, declared, value, onAmend }: {
-  name: string; declared: Descriptor; value: unknown; onAmend: AmendField;
+ * columns and their forms the declaration's own, headed by `term`'s (`headsOf`), a row added blank
+ * and the last one dropped. */
+function TableEdit({ name, declared, value, onAmend, term }: {
+  name: string; declared: Descriptor; value: unknown; onAmend: AmendField; term?: TermOf;
 }) {
   const columns = declared.col_names ?? [];
   const support = declared.obj === 'CreditSupportList';
@@ -321,7 +335,8 @@ function TableEdit({ name, declared, value, onAmend }: {
   });
   return (
     <div>
-      <DataTable columns={columns} index={[]} data={rows} cell={(r, c) => (
+      <DataTable columns={columns} index={[]} data={rows} head={headsOf(columns, term)}
+                 cell={(r, c) => (
         <EditableScalar name={columns[c]} descriptor={cell(forms[c], columns[c])} value={rows[r][c]}
                         label={`${fieldName(name.split('.').pop()!)}, ${fieldName(columns[c])}, `
                           + `row ${r + 1}`}

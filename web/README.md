@@ -158,3 +158,8 @@ SHAPE (date-indexed frame → chart, frame → table, scalar → stat), never by
 speaks to a reader at a desk, so no string or markup text names a command-line flag, an
 environment variable, a route or an install: `scripts/words_check.mjs` reads them off the parsed
 source, comments apart.
+
+A declared table, such as a netting set's collateral, heads each column with its name in words, its
+declared sentence behind it (`headsOf` in `src/components/FieldView.tsx`), and a key nothing
+declares that holds nothing is not drawn, as a routing that routes nothing is not. **Held by**
+`scripts/tokens_check.mjs`.

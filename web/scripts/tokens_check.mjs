@@ -164,4 +164,39 @@ check('a section nothing declares is drawn as what it is: a model routing as the
        ['FxRate.GBMAssetPriceModel', '', '', 'InterestRate.HullWhite2FactorModel', 'id', 'ZAR'],
        false]);
 
+const VOL = { Surface_Type: { widget: 'Text', value: '', description: '' } };
+check('a key nothing declares that holds nothing is not drawn, as a routing that routes nothing '
+        + 'is not, while one holding a value still reads as a field the engine lacks',
+      "every null key drawn, which shows a bootstrapped vol block's empty legacy Property_Aliases "
+        + 'as "Property Aliases (the engine has no such field)"; or every undeclared key dropped, '
+        + 'which hides what a document says that the engine does not read',
+      [/Property/.test(words(panel('DescriptorPanel', { title: 'T', fields: VOL,
+         values: { Surface_Type: 'Explicit', Property_Aliases: null } }))),
+       /Legacy[^(]*\(the engine has no such field\)/.test(words(panel('DescriptorPanel', {
+         title: 'T', fields: VOL, values: { Surface_Type: 'Explicit', Legacy: 'kept' } })))],
+      [false, true]);
+
+const CASH = { widget: 'Table', value: 'null', col_names: ['Currency', 'Haircut_Posted'],
+               obj: ['Text', 'Percent'], description: 'Cash held as collateral',
+               columns: [{ name: 'Currency', type: 'Text', description: 'Where the cash is held' },
+                         { name: 'Haircut_Posted', type: 'Percent',
+                           description: 'The haircut where the bank posts it' }] };
+const ASSETS = { Collateral_Assets: { widget: 'Container', value: null, description: 'Assets',
+                                      sub_fields: { Cash_Collateral: CASH } } };
+const PAPER = { Instrument: { types: { NettingCollateralSet: ['Paper'] },
+                              sections: { Paper: ASSETS } }, docs: null };
+const papered = await drawer('FieldView', { state: { schema: PAPER }, dispatch: () => {} });
+const heads = (edits) => (papered('DescriptorPanel', {
+  title: 'T', fields: ASSETS, of: { store: 'Instrument', type: 'NettingCollateralSet' },
+  values: { Collateral_Assets: { Cash_Collateral: [{ Currency: 'USD', Haircut_Posted: 2 }] } },
+  tables: edits, onAmend: edits ? async () => null : undefined,
+}).match(/<th[^>]*>.*?<\/th>/g) ?? []).map(words);
+check("a collateral table's columns are headed by their names in words, each its declared "
+        + 'sentence behind it, on the paper form and read back alike',
+      'the raw keys as heads, "Haircut_Posted" with nothing behind it; or the table\'s own '
+        + 'sentence under every column, its declaration named without the column',
+      [heads(true), heads(false)],
+      [['CurrencyWhere the cash is held', 'Haircut PostedThe haircut where the bank posts it'],
+       ['CurrencyWhere the cash is held', 'Haircut PostedThe haircut where the bank posts it']]);
+
 done();
