@@ -65,7 +65,7 @@ from derivus.schema import deal_at, splice_deal, walk_job_deals
 from derivus import schema
 from derivus_spine import SpineLog, canonical_bytes, init_home, verify_home
 from derivus_spine import log, oracle, policy, projections
-from derivus_spine.capability import CAPABILITIES_POLICY, canonical_document
+from derivus_spine.capability import CAPABILITIES_POLICY, UNGOVERNED, canonical_document
 from derivus_spine.verbs import money
 from derivus_spine.vocabulary import VERBS
 
@@ -6212,9 +6212,10 @@ def test_a_read_naming_a_seat_its_token_does_not_prove_is_refused(desk, tmp_path
 
 def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
     """WHAT A SEAT MAY DO, read before it acts. With no capabilities document every seat holds every
-    verb everywhere, null throughout, and a request naming none acts as the deployment's seat.
-    Under one, a seat granted `validate` over the book and `book` at its FX node reads exactly
-    those two and nowhere for the other seven, a second seat `approve` everywhere - and the acts
+    verb at `*`, the answer saying no seat is held to a policy, and a request naming none acts as
+    the deployment's seat. Under one, that sentence is blank, and a seat granted `validate` over
+    the book and `book` at its FX node reads exactly those two and nowhere for the other seven, a
+    second seat `approve` at `*`, over the firm - and the acts
     agree: the FX seat's booking at its node lands, and at the book's root is refused. A request
     naming no seat is refused as each of its acts would be.
 
@@ -6228,7 +6229,8 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
     asking, which hands the FX seat the deployment's `admin` and `validate` everywhere;
     `demands` read off the vocabulary rather than the document in force, which tells a screen
     `approve` signs where the record asks `mark`; and `firm` served empty, which sends a book's
-    `mark` to declare the firm's close.
+    `mark` to declare the firm's close; a verb held over the firm answered null, which reads as
+    holding nothing.
     """
     with_client(desk)
     verbs = ('validate', 'book', 'approve', 'mark', 'document', 'settle', 'confirm', 'collateral',
@@ -6244,21 +6246,24 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
 
     def read(actor=None):
         answer = seat(actor).json()
-        assert sorted(answer) == ['demands', 'firm', 'may', 'seat', 'sees', 'verbs'], answer
+        assert sorted(answer) == ['capabilities', 'demands', 'firm', 'may', 'seat', 'sees',
+                                  'verbs'], answer
         # the firm's own facts, judged at the firm whatever node performs them
         assert [act for act in answer['firm'] if act in asked] == [
             'agreement_declared', 'entity_declared', 'official_close_declared'], answer['firm']
-        return answer['seat'], answer['verbs'], {act: answer['demands'][act] for act in asked}
+        return (answer['seat'], answer['verbs'], {act: answer['demands'][act] for act in asked},
+                answer['capabilities'])
 
-    assert read(DESK_FX) == (DESK_FX, dict.fromkeys(verbs), asked)
-    assert read() == (ACTOR, dict.fromkeys(verbs), asked)
+    firm = dict.fromkeys(verbs, ['*'])
+    assert read(DESK_FX) == (DESK_FX, firm, asked, UNGOVERNED)
+    assert read() == (ACTOR, firm, asked, UNGOVERNED)
     grants = [(ACTOR, 'admin', '*'), (ACTOR, 'validate', '*'), (DESK_TWO, 'approve', '*'),
               (DESK_FX, 'validate', 'spine-desk'), (DESK_FX, 'book', 'spine-desk/FX'),
               (RISK_SEAT, 'mark', 'spine-desk/FX')]
     entitle(recorded, grants)
     assert read(DESK_FX) == (DESK_FX, dict(
-        dict.fromkeys(verbs, []), validate=['spine-desk'], book=['spine-desk/FX']), asked)
-    assert read(DESK_TWO) == (DESK_TWO, dict(dict.fromkeys(verbs, []), approve=None), asked)
+        dict.fromkeys(verbs, []), validate=['spine-desk'], book=['spine-desk/FX']), asked, None)
+    assert read(DESK_TWO) == (DESK_TWO, dict(dict.fromkeys(verbs, []), approve=['*']), asked, None)
     unnamed = seat()
     assert (unnamed.status_code, unnamed.json()['detail']) == (
         422, spine.UNNAMED.format(spine.SPINE_ACTOR))
@@ -6269,8 +6274,8 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
     assert root.status_code == 422 and 'holds no book scope' in root.json()['detail'], root.text
 
     entitle(recorded, grants, verbs={'approval': 'mark'})
-    assert read(DESK_TWO) == (DESK_TWO, dict(dict.fromkeys(verbs, []), approve=None),
-                              dict(asked, approval='mark'))
+    assert read(DESK_TWO) == (DESK_TWO, dict(dict.fromkeys(verbs, []), approve=['*']),
+                              dict(asked, approval='mark'), None)
 
     def sign(actor):
         return CLIENT.post('/book/approve', json={'ticket': booked['ticket'], 'actor': actor})
@@ -6279,6 +6284,29 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
     assert refused.status_code == 422 and refused.json()['detail'].startswith(
         'this seat does not sign a ticket: a seat holding mark over spine-desk does')
     assert sign(RISK_SEAT).status_code == 200
+
+
+def test_a_mint_and_the_seat_view_say_the_same_of_a_home_no_policy_holds(tmp_path, monkeypatch,
+                                                                          capsys, desk):
+    """WHAT A MINT SAYS OF ITS SEATS, THE SEAT VIEW SAYS. `DV_Spine init` reports that no
+    capabilities policy is in force, and the seat view of the seat it named, and of any other,
+    answers every verb held at `*` with that same sentence - never null, which reads as holding
+    nothing.
+
+    Killing mutations: the seat view's sentence left blank, which reads as a policy in force; and
+    a verb nothing narrows answered null.
+    """
+    from derivus_spine import cli
+
+    home = tmp_path / 'minted'
+    assert cli.main(['init', '--home', str(home), '--actor', 'subject-founder']) == 0
+    minted = json.loads(capsys.readouterr().out)
+    monkeypatch.setenv('DV_SPINE_HOME', str(home))
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
+    for seat in (minted['actor'], 'subject-sales'):
+        answer = CLIENT.get('/book/seat', params={'actor': seat}).json()
+        assert (answer['seat'], answer['capabilities']) == (seat, minted['capabilities']), answer
+        assert answer['verbs'] == dict.fromkeys(VERBS, ['*']), answer['verbs']
 
 
 def test_a_seat_reads_at_each_node_whether_it_may_act_and_who_does(recorded, desk):

@@ -2071,8 +2071,10 @@ def describe_seat(actor: str | None = None) -> dict:
     """What the seat asking may do on this desk, before it tries: `seat`, the seat its acts are
     filed under, and `verbs` - for each verb a grant names (`book`, `approve`, `mark`, `settle`,
     `confirm`, `collateral`, `document`, `validate`, `admin`) the nodes of the book's tree it
-    holds it at, a node reaching every path under it; null where it holds it everywhere, empty
-    where nowhere - and `demands`, the verb each act the record files asks under the map in force
+    holds it at, a node reaching every path under it; `*` where it holds it over the firm, every
+    node, and empty where nowhere; while no capabilities policy is in force every verb at `*`,
+    which `capabilities` says in a sentence (null once one is) - and `demands`, the verb each act
+    the record files asks under the map in force
     (a `fill` `book`, an `approval` `approve`, a `confirmed` transition `confirm`, unless the
     desk's capabilities document moves one). A request naming no seat where grants are in force is
     refused, as its acts would be. 404 on a box that records nothing. What each key means is

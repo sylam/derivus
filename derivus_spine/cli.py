@@ -51,7 +51,7 @@ import sys
 
 from derivus_spine import SpineLog, SpineRefusal, init_home, verify_home, write_checkpoint
 from derivus_spine import policy as policies
-from derivus_spine.capability import CAPABILITIES_POLICY, canonical_document
+from derivus_spine.capability import CAPABILITIES_POLICY, UNGOVERNED, canonical_document
 from derivus_spine.errors import CapabilityDenied, CustodyRefusal, MalformedEvent
 
 HOME_HELP = ('the spine home to work on; defaults to DV_SPINE_HOME, else ~/.derivus_spine')
@@ -84,8 +84,10 @@ def report(payload):
 
 
 def do_init(args):
-    """Mint a home and report what genesis wrote. A second run raises `HomeExists`."""
-    return report(init_home(spine_home(args.home), args.actor or local_actor()))
+    """Mint a home and report what genesis wrote, and that no seat is held to a capabilities
+    policy until one is declared (`UNGOVERNED`). A second run raises `HomeExists`."""
+    return report(dict(init_home(spine_home(args.home), args.actor or local_actor()),
+                       capabilities=UNGOVERNED))
 
 
 def do_verify(args):

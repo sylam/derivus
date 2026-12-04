@@ -86,16 +86,18 @@ keeps it at:
 DV_Spine init --actor admin
 ```
 
-`init` writes the record's keys and its first facts and signs them: the seat it names holds `admin`
-over every node and the break-glass handle. It answers the head it wrote:
+`init` writes the record's keys and its first facts and signs them: the seat it names keeps the
+break-glass handle. It answers the head it wrote, and that no seat is held to a policy yet:
 
 ```json
 {"actor": "admin", "events": 4, "head_lsn": 4, "home": "...", "head_hash": "...",
- "checkpoint_verifying_key": "..."}
+ "checkpoint_verifying_key": "...",
+ "capabilities": "no capabilities policy is in force, so no seat is held to one: ..."}
 ```
 
-Until a capabilities document is declared every act is admitted; from the moment one is, every act
-asks it.
+Until a capabilities document is declared every act is admitted, and a seat's view says so in the
+same words, every verb held at `*`; from the moment one is, every act asks it, and the seat `init`
+named holds what the document grants it.
 
 ## 3. Who may do what
 

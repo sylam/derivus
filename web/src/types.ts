@@ -624,12 +624,14 @@ export type RefusalCode = 'no_actor' | 'not_granted' | 'unpriced' | 'recorded' |
   | 'counterparty' | 'spread' | 'recovery' | 'currency' | 'discount_rate' | 'error';
 
 /** `GET /book/seat` - the seat a request's acts are filed under, per verb the nodes it holds it
- * at, each reaching every path under it and null where nothing narrows it, `demands`, the verb
+ * at, each reaching every path under it and `*` the firm, `demands`, the verb
  * each act the record files demands under the map in force, `firm`, the acts it judges at the
  * firm whatever node performs them, and `may`, per act and per node the service gates it at, null
  * where the seat may and else, in the act's own words, that it does not and who does. */
 export type SeatGrants = {
-  seat: string; verbs: Record<string, string[] | null>; demands: Record<string, string>;
+  seat: string; verbs: Record<string, string[]>; demands: Record<string, string>;
+  /** The service's sentence that no capabilities policy is in force, null once one is. */
+  capabilities: string | null;
   firm: string[];
   may: Record<string, Record<string, string | null>>;
   /** The nodes the seat is shown, sorted - none where it holds nothing - null for the whole book. */

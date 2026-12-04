@@ -358,10 +358,14 @@ next declaration; a document stored without a map reads the vocabulary's. Its on
 hook asks it under the document in force at the head, the oracle's seat invariant under the one in
 force at each frame, so an old frame is judged by the map of its day, and the worklist narrows
 each list by the verb its clearing act demands (`spine.demands`). `GET /book/seat` answers that
-map as `demands` beside the nodes the seat holds each verb at, and as `firm` the acts of it judged
+map as `demands` beside the nodes the seat holds each verb at - `*` over the firm, and an empty
+list where it holds it nowhere - and as `firm` the acts of it judged
 at the firm whatever node performs them (`capability.FIRM_TYPES`), a narrower act by the type it
-narrows (`capability.NARROWS`). **Held by**
-`tests/test_spine_engine.py::test_a_seat_reads_what_it_may_do_and_where`. A screen holds a control by the
+narrows (`capability.NARROWS`). While no capabilities document is in force every verb reads `*`
+and `capabilities` says that no seat is held to one, in the sentence `DV_Spine init` reports
+(`capability.UNGOVERNED`); a seat never reads a verb as null. **Held by**
+`tests/test_spine_engine.py::test_a_seat_reads_what_it_may_do_and_where`,
+`::test_a_mint_and_the_seat_view_say_the_same_of_a_home_no_policy_holds`. A screen holds a control by the
 service's verdict on the act it performs (`may`, read by `heldBack` in `web/src/state.ts`) at its
 node, computing none of its own: a node the answer does not name is offered, the act judged when
 it is sent. An

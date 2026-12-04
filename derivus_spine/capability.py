@@ -59,6 +59,10 @@ CAPABILITY_EVENTS = ('policy_declared', 'break_glass_used')
 #: A grant's book wildcard. `*` matches every book AND the firm-level facts that carry no book at
 #: all, which is the only scope that reaches policy, checkpoints and official market declarations.
 ANY_BOOK = '*'
+#: What a home with no capabilities document in force holds every seat to, as a mint reports it
+#: and a seat's view answers it.
+UNGOVERNED = ('no capabilities policy is in force, so no seat is held to one: every seat may '
+              'perform every act at every node until one is declared')
 
 #: The types whose body names the portfolio they are about - the node they are judged at.
 PORTFOLIO_TYPES = ('fill', 'amendment', 'election', 'quote_filed', 'approval', 'rejection')

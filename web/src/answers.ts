@@ -1065,8 +1065,10 @@ export type RiskView = {
 export type SeatView = {
   /** The seat this request's acts are filed under */
   seat: string | null;
-  /** For each grant a capabilities document names, the nodes of the book the seat holds it at, each reaching every node under it, blank where nothing narrows it and empty where it holds it nowhere */
+  /** For each grant a capabilities document names, the nodes of the book the seat holds it at, each reaching every node under it, `*` where it holds it over the firm - every node and the firm's own facts - and empty where it holds it nowhere; every grant at `*` while no capabilities policy is in force */
   verbs: Record<string, unknown> | null;
+  /** That no capabilities policy is in force, so no seat is held to one and every seat may perform every act at every node, blank once one is declared */
+  capabilities: string | null;
   /** Each act the record files and the grant it demands under the capabilities document in force */
   demands: Record<string, unknown> | null;
   /** The acts the record judges at the firm whatever node performs them */

@@ -4981,8 +4981,14 @@ class SeatView(Answer):
           description="The seat this request's acts are filed under"),
         F('verbs', 'Container',
           description='For each grant a capabilities document names, the nodes of the book the '
-                      'seat holds it at, each reaching every node under it, blank where nothing '
-                      'narrows it and empty where it holds it nowhere'),
+                      'seat holds it at, each reaching every node under it, `*` where it holds it '
+                      'over the firm - every node and the firm\'s own facts - and empty where it '
+                      'holds it nowhere; every grant at `*` while no capabilities policy is in '
+                      'force'),
+        F('capabilities', 'Text',
+          description='That no capabilities policy is in force, so no seat is held to one and '
+                      'every seat may perform every act at every node, blank once one is '
+                      'declared'),
         F('demands', 'Container',
           description='Each act the record files and the grant it demands under the capabilities '
                       'document in force'),
@@ -5034,7 +5040,9 @@ def seated(act, actor):
 @app.get('/book/seat', summary='What the seat asking may do, and at which nodes')
 def book_seat(actor: str = None):
     """`SeatView` - the seat this request's acts are filed under, the nodes it holds each verb at
-    (`spine.sight`), the map in force (`spine.demands`), the acts judged at the firm whatever node
+    (`spine.sight`), `*` over the firm and for every verb while no capabilities document is in
+    force, which `capabilities` says (`capability.UNGOVERNED`, as a mint reports it), the map in
+    force (`spine.demands`), the acts judged at the firm whatever node
     performs them (`capability.FIRM_TYPES`, a narrower act by the type it narrows), what it is
     shown (`spine.reaches`), and `may`: act -> node -> null where the seat may perform it there
     (`spine.may`), else why not in the act's own words (`who_does`), for every act the map has a
@@ -5059,8 +5067,12 @@ def book_seat(actor: str = None):
         return who_does(spine.may(seat, sorted(nodes), asks),
                         dict(demands, **{name: ask[0] for name, ask in asks.items()}))
 
-    return {'seat': seat, 'verbs': {verb: None if sight is None else sight[verb]
-                                    for verb in spine.package().vocabulary.VERBS},
+    capability = spine.package().capability
+    # a verb nothing narrows - held over the firm, or no document in force - is held at `*`
+    verbs = {verb: [capability.ANY_BOOK] if sight is None or sight[verb] is None else sight[verb]
+             for verb in spine.package().vocabulary.VERBS}
+    return {'seat': seat, 'verbs': verbs,
+            'capabilities': capability.UNGOVERNED if sight is None else None,
             'demands': demands,
             'firm': sorted(act for act in demands if at_firm(act)),
             'may': may({}, None) if BOOK is None else polled(BOOK, ('seat', seat), may),
