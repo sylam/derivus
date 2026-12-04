@@ -362,7 +362,7 @@ export async function readBook(dispatch: Dispatch<Action>) {
     : { type: 'BEAT', etag: status.etag, live, spine: status.spine, page: null });
 }
 
-/** The screens showing the record's paper - the entities legal declares and their agreements -
+/** The screens showing the record's paper - the legal entities declared and their agreements -
  * and, of those, the ones showing the holdings under it: the positions and the portfolio nodes. */
 export const PAPER_TABS = ['portfolio', 'blotter', 'quote', 'trade', 'risk', 'xva', 'curves',
                            'backoffice', 'client', 'paper', 'pnl'];

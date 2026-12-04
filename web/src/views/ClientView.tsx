@@ -4,7 +4,8 @@ import {
   MARKED, baseDateOf, quoted, rowsByPath, sizeOf, toRows, type BlotterRow,
 } from '../blotter';
 import {
-  CLIENT, RUNS, agreementsOf, fundedAt, heldUnder, readiness, ready, termsReading, touching,
+  CLIENT, RUNS, agreementsOf, fundedAt, heldUnder, noEntity, readiness, ready, termsReading,
+  touching,
   type Held, type Line, type Term as TermRead,
 } from '../client';
 import { EmptyState } from '../components/EmptyState';
@@ -37,7 +38,7 @@ type Reads = {
 
 /** One page per client: whether it is ready to trade, its agreements in a credit officer's words,
  * its credit curve as stated, what the desk has on with it, its XVA and what happened to it. On a
- * desk that records, a client is an entity legal declares; on one that does not, a counterparty its
+ * desk that records, a client is a declared legal entity; on one that does not, a counterparty its
  * netting sets name. Everything here is a read; the two forms it opens are Paper's and the Curves
  * tab's own, each refusing in the service's words. */
 export function ClientView() {
@@ -57,7 +58,7 @@ export function ClientView() {
     : !xva.data && (xva.error ?? 'Reading the projection…');
   if (unanswered) {
     return <EmptyState title={unanswered} hint={recording
-      ? 'The entities legal declares, their agreements and the positions under them.'
+      ? 'The legal entities declared, their agreements and the positions under them.'
       : 'The netting sets each counterparty is named by, and the last run of each.'} />;
   }
   const held = recording ? paper.data : null;
@@ -68,7 +69,7 @@ export function ClientView() {
   const market = marketOf(state);
   const rows = rowsByPath(toRows(doc.Calc.Deals.Deals.Children, schema.Instrument.containers,
                                  baseDateOf(doc, market)));
-  // every entity legal declares, every counterparty a netting set names, and the one opened
+  // every legal entity declared, every counterparty a netting set names, and the one opened
   const ids = new Set([...creditCounterparties(reads.entities, doc, {}),
                        ...creditCounterparties(null, doc, {}), state.selection.picks[CLIENT] ?? '']);
   const pages = [...ids].filter(Boolean).sort().map((id) => {
@@ -80,7 +81,8 @@ export function ClientView() {
   }).sort((a, b) => Number(ready(a.lines)) - Number(ready(b.lines)));
 
   return (
-    <Navigator screen={CLIENT} empty={recording ? 'Legal declares no entity yet: declare one on Paper.'
+    <Navigator screen={CLIENT} empty={recording
+      ? noEntity(schema.Act?.entity_declared?.label, clearsNone(state, 'entity_declared'))
       : 'No netting set in the book names a counterparty.'}
                pages={pages.map(({ id, lines, own }) => ({
                  id, folder: ready(lines) ? 'ready to trade' : 'not ready to trade',

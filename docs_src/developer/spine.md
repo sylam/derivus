@@ -883,7 +883,11 @@ for what no screen shows, and
 the web's type check; the rest of the rendering is **Not gated**. The declare form names the
 settlement state its terms leave out (`AgreementsView.settlement_state`) each through `Term`, a
 collateral column under the first of the set's tables declaring it (`heldAt` in
-`web/src/tokens.ts`). **Held by** `web/scripts/terms_check.mjs`.
+`web/src/tokens.ts`). **Held by** `web/scripts/terms_check.mjs`. A client's page says whether it
+is a declared legal entity, naming no seat as the one that declares it, and the Clients screen of a
+desk with none yet says so and that one is declared on Paper, by the act's declared label, beside
+the service's sentence where the seat may not (`noEntity` in `web/src/client.ts`). **Held by**
+`web/scripts/client_check.mjs`.
 
 ## Policies {#policies}
 

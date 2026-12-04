@@ -98,7 +98,7 @@ const PAPER = [
   { agreement: 'ISDA-NEW', entity: 'ALD', kind: 'ISDA 2002 with CSA', terms: { Object: SET } },
   { agreement: 'ISDA-OFF', entity: 'OFF', kind: 'ISDA 2002', terms: { Object: SET } },
 ];
-check("a client's agreements are those legal declares with it, and on a desk keeping no record the "
+check("a client's agreements are those declared with it, and on a desk keeping no record the "
       + 'netting sets its XVA rows say name it, wherever they sit in the book, with their terms, '
       + 'collateralised and lacking as the row says',
       "another entity's agreement taken; a set read off the book's own credit support rather than "
@@ -144,6 +144,30 @@ check('a client is ready where nothing is wanting: an agreement not yet in the b
        [['todo', 'entity'], ['todo', 'agreement'], ['ok', null]],
        [['note', null], ['ok', null]],
        [true, false, false]]);
+
+const NO_ENTITY = [client.noEntity('declare a legal entity'),
+  client.noEntity('declare a legal entity', 'desk-booker does not declare a legal entity'),
+  client.noEntity()];
+const ENTITY_LINES = ['KES', 'ALD', 'NOBODY'].map((id) => client.readiness(
+  id, ENTITIES, client.agreementsOf(id, PAPER, ROWS, []), DOC, null, {})[0].text);
+const UNPAPERED = client.wrongWith([{ reference: 'S', paper: null, run: null, trades: 1,
+                                      pending: 0 }]).find((wrong) => wrong.kind === 'unpapered');
+check('a client says whether it is a declared legal entity; on a desk with none yet the screen says '
+        + 'none is and that one is declared on Paper, by the act its declared label names, with '
+        + "the service's sentence where the seat may not",
+      'a seat called Legal said to declare it, which no bank need have; the act left out, which '
+        + 'leaves a first user nowhere to go; or why the seat may not said only on Paper',
+      [ENTITY_LINES, NO_ENTITY,
+       [...ENTITY_LINES, ...NO_ENTITY, UNPAPERED?.who].some((text) => /\bLegal\b|legal declares/
+         .test(text ?? ''))],
+      [['Kestrel (KES) is declared as a legal entity.',
+        'Alderby (ALD) is declared as a legal entity, under Kestrel (KES).',
+        'No legal entity NOBODY is declared.'],
+       ['No legal entity is declared yet: one is declared on Paper (declare a legal entity).',
+        'No legal entity is declared yet: one is declared on Paper (declare a legal entity); '
+          + 'desk-booker does not declare a legal entity.',
+        'No legal entity is declared yet: one is declared on Paper.'],
+       false]);
 
 // ---- its paper against the market ----------------------------------------------------------------
 

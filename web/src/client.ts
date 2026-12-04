@@ -80,10 +80,10 @@ export function readiness(id: string, entities: Entity[] | null, agreements: Agr
 function paperLines(id: string, entities: Entity[], agreements: Agreement[], doc: JobDoc | null,
                     reconcile: Reconcile | null): Line[] {
   const entity = entities.find((row) => row.entity === id);
-  const named = entity ? { tone: 'ok' as const, text: `Legal declares ${entityText(entities, id)}${
-    entity.parent ? `, under ${entityText(entities, entity.parent)}` : ''}.` }
+  const named = entity ? { tone: 'ok' as const, text: `${entityText(entities, id)} is declared as `
+    + `a legal entity${entity.parent ? `, under ${entityText(entities, entity.parent)}` : ''}.` }
     : { tone: 'todo' as const, fix: 'entity' as const,
-        text: `Legal declares no entity ${id}.` };
+        text: `No legal entity ${id} is declared.` };
   if (!agreements.length) {
     return [named, { tone: 'todo', fix: 'agreement', text: 'No agreement is in force.' }];
   }
@@ -96,6 +96,13 @@ function paperLines(id: string, entities: Entity[], agreements: Agreement[], doc
         : { tone: 'ok', text: `${force}, and the book holds its netting set at ${path} as declared.` };
   })];
 }
+
+/** What the Clients screen says on a desk that records before any legal entity is declared: that
+ * none is, and that one is declared on Paper, by the act its declared `label` names - with the
+ * service's sentence (`held`) where the seat may not. */
+export const noEntity = (label?: string, held?: string | null): string =>
+  `No legal entity is declared yet: one is declared on Paper${label ? ` (${label})` : ''}${
+    held ? `; ${held}` : ''}.`;
 
 /** Ready where nothing is wanting. */
 export const ready = (lines: Line[]): boolean => !lines.some((line) => line.tone === 'todo');
@@ -466,7 +473,7 @@ export function wrongWith(lines: CreditLine[]): Wrong[] {
     run?.status === 'failed' && { kind: 'failed' as const, reference,
       text: run.error ?? 'its last run failed', who: fixedBy(run.missing) },
     trades > 0 && paper === null && { kind: 'unpapered' as const, reference,
-      who: 'legal declares the agreement on Paper',
+      who: 'its agreement is declared on Paper',
       text: `${plural(trades, 'trade')} under ${reference}, which no agreement in force covers` },
     pending > 0 && { kind: 'pending' as const, reference, who: 'another seat signs on the Back Office',
       text: `${plural(pending, 'trade')} under it waiting on a second seat` },
