@@ -115,6 +115,7 @@ function EntityForm({ entities }: { entities: Entity[] }) {
       setSaid({ lsn: (await declareEntity({
         entity: entity.entity, name: entity.name, ...(entity.parent ? { parent: entity.parent } : {}),
       })).recorded.lsn });
+      setEntity({ entity: '', name: '', parent: '' });
     } catch (error) {
       setSaid({ refused: failure(error).error });
     }

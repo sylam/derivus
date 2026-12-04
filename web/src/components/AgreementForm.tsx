@@ -66,6 +66,9 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
   async function declare() {
     try {
       setSaid({ lsn: (await declareAgreement({ ...named, terms })).recorded.lsn });
+      // filed, the form starts the next agreement from the declared defaults
+      setNamed({ agreement: '', entity: '', kind: '' });
+      setTerms({ Object: SET });
     } catch (error) {
       setSaid({ refused: failure(error).error });
     }
