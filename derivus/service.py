@@ -1760,14 +1760,19 @@ FITTED_VEGA = ('every {0} in the run, {1} of them, is priced under {2} and shows
                "volatility surface: a fitted spot model reads nothing off the surface's quotes")
 
 
+def held_deals(document):
+    """Each deal's terms `document` holds and does not ignore, however deep in what holds it."""
+    return [node['Instrument']['.Deal'] for _, node in walk_job_deals(
+        document, lambda node: not ignored(node)) if not ignored(node)]
+
+
 def spot_models(document):
-    """`{deal type: (spot model, count)}` - each deal type `document` holds and does not ignore,
-    the spot model its `Valuation Configuration` prices the type on, None where it pins none, and
-    how many trades of the type it holds."""
-    pins = market_of(document)['Valuation Configuration']
-    held = Counter(node['Instrument']['.Deal'].get('Object') for _, node in walk_job_deals(
-        document, lambda node: not ignored(node)) if not ignored(node))
-    return {kind: ((pins.get(kind) or {}).get('SpotModel'), count) for kind, count in held.items()}
+    """`{deal type: (spot model, count)}` - each deal type `document` holds and does not ignore
+    (`held_deals`), the spot model the book pins the type to, None where it pins none
+    (`structures.pinned_model`), and how many trades of the type it holds."""
+    market, held = market_of(document), Counter(
+        block.get('Object') for block in held_deals(document))
+    return {kind: (structures.pinned_model(market, kind), count) for kind, count in held.items()}
 
 
 def pin_notes(standing, pinned, document):
@@ -8832,9 +8837,8 @@ def spot_model_reach(document, pair, family):
     honouring the family the book holds trades of on the pair, pinned to it or left lognormal
     (`structures.priced_under`), and what a quote made now prices under and its acceptance pins."""
     market, legs = market_of(document), structures.split_pair(pair)
-    held = Counter(block['Object'] for block in (
-        node['Instrument']['.Deal'] for _, node in walk_job_deals(
-            priced(document), lambda node: not ignored(node)) if not ignored(node))
+    held = Counter(
+        block['Object'] for block in held_deals(priced(document))
         if family in getattr(deal_class(block.get('Object')), 'spot_models', ())
         and {block.get('Underlying_Currency'), block.get('Currency')} == set(legs))
     told = ['{}, {} trade{} {}'.format(

@@ -996,12 +996,18 @@ def priced_under(market, deal_type, underlying, settlement, model=None):
     in `settlement` on the book `market` is the market of: the type's own `SpotModel` where the
     book pins one (`pinned`), else `model`, a quote's, and the parameters it looks up by the
     engine's own key; `(None, None, False)`, the lognormal reading, where neither names one."""
-    standing = (market['Valuation Configuration'].get(deal_type) or {}).get('SpotModel')
+    standing = pinned_model(market, deal_type)
     family = standing or model
     if family is None:
         return None, None, False
     return family, utils.spot_model_factor(family, utils.spot_model_currency(
         underlying, settlement, base_currency(market))), bool(standing)
+
+
+def pinned_model(market, deal_type):
+    """The spot model the book `market` is the market of pins `deal_type` to in its `Valuation
+    Configuration`, None where it pins none."""
+    return (market['Valuation Configuration'].get(deal_type) or {}).get('SpotModel')
 
 
 def priced_by(market, deal):
