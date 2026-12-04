@@ -30,17 +30,22 @@ const NO_CHARTS = { name: 'no-charts', setup(run) {
 } };
 
 /** `web/src/components/<name>.tsx` as a function answering the markup one of its components
- * draws: the component's name, its props and its children. */
-export async function drawer(name) {
-  const { createElement, renderToStaticMarkup, ...parts } = await bundled({
+ * draws: the component's name, its props and its children - inside the app's context holding
+ * `app` where one is given. */
+export async function drawer(name, app) {
+  const { createElement, renderToStaticMarkup, AppContext, ...parts } = await bundled({
     stdin: { contents: `export * from './components/${name}';\n`
+      + "export { AppContext } from './state';\n"
       + "export { createElement } from 'react';\n"
       + "export { renderToStaticMarkup } from 'react-dom/server.browser';\n",
              resolveDir: SRC, loader: 'ts' },
     jsx: 'automatic', plugins: [NO_CHARTS],
   });
-  return (part, props, ...children) =>
-    renderToStaticMarkup(createElement(parts[part], props, ...children));
+  return (part, props, ...children) => {
+    const drawn = createElement(parts[part], props, ...children);
+    return renderToStaticMarkup(
+      app ? createElement(AppContext.Provider, { value: app }, drawn) : drawn);
+  };
 }
 
 let ran = 0;

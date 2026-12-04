@@ -870,6 +870,9 @@ or nothing, and a stamp with a time as the text it holds (`inputType` in `web/sr
 A curve or surface field the market leaves at its declared blank (the shape's `blank` in
 `schema.TYPES`) reads `default blank`, its value a dash, as any blank field does, rather than the
 blank's text (`blankShape` in `web/src/tokens.ts`). **Held by** `web/scripts/tokens_check.mjs`.
+A required field says `must be stated` only while its input holds nothing, or, read only, while the
+document states nothing for it (`owed`), so a field typed in stops saying it before it is saved,
+and a label reads apart from each word beside it. **Held by** `web/scripts/tokens_check.mjs`.
 
 The Settings screen draws a section nothing declares as what it is (`sectionAs` in
 `web/src/tokens.ts`): `Model Configuration` as the process each factor type, then each named

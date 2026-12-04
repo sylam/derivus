@@ -120,6 +120,11 @@ export function defaultText(descriptor: Descriptor): string {
   return said === undefined || Array.isArray(value) ? 'default' : `default ${label(value)}`;
 }
 
+/** Whether a required field says it must be stated: while its input holds nothing (`typed`), and
+ * where it has no input, while the document states nothing for it. */
+export const owed = (descriptor: Descriptor | undefined, stated: boolean, typed: string | null):
+  boolean => !!descriptor?.required && (typed === null ? !stated : typed.trim() === '');
+
 /** An excel day number as the ISO date it names. */
 const excelDate = (serial: number): string =>
   new Date(Date.UTC(1899, 11, 30) + Math.round(serial) * 86_400_000).toISOString().slice(0, 10);

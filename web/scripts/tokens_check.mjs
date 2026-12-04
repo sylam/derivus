@@ -133,6 +133,21 @@ check("a menu's blank choice reads blank, among its choices and as an option to 
       [field('FieldView', { value: 'Linear', descriptor: NEAR }), tokens.choiceText('Linear')],
       ['<span>Linear<span class="hint">(blank | HermiteRT | Linear)</span></span>', 'Linear']);
 
+const OWED = { widget: 'Text', required: true, value: null, description: '' };
+const words = (markup) => markup.replace(/<[^>]+>/g, '');
+const panel = await drawer('FieldView', { state: { schema: null }, dispatch: () => {} });
+check('a required field says it must be stated only while its input holds nothing - typed in, it '
+        + 'stops before it is saved - and its label and every word beside it read apart',
+      'the hint read off the saved document alone, which keeps "must be stated" beside a field '
+        + 'filled in until it is left; or the label run into its hint, "expirymust be stated"',
+      [[[false, null], [false, '3M'], [true, ''], [true, null], [false, '  ']].map(
+        ([stated, typed]) => tokens.owed(OWED, stated, typed)),
+       tokens.owed({ ...OWED, required: false }, false, ''),
+       words(panel('DescriptorPanel', { title: 'T', values: {}, fields: {
+         expiry: OWED, notional_currency: { ...OWED, required: false, value: 'USD' } } }))],
+      [[true, false, true, false, true], false,
+       'Texpiry must be stated—notional currency default USDUSD']);
+
 const ROUTED = { '.ModelParams': { modeldefaults: { FxRate: 'GBMAssetPriceModel' },
   modelfilters: { InterestRate: [[['id', 'ZAR'], 'HullWhite2FactorModel']] } } };
 const ROUTED_DRAWN = field('FieldView', { value: ROUTED });

@@ -5,7 +5,7 @@ import { declared, marketOf, useApp, type TermOf } from '../state';
 import {
   SUPPORT_ROW, blankShape, choiceText, currencyOf, curveOf, defaultText, editRaw, encodeScalar,
   fieldName, formatNumber, inputType, isBlank, isEditableScalar, isObject, kindOf, label,
-  modelRoutes, offsetText, onScreen, sharedSections, token, ungrouped,
+  modelRoutes, offsetText, onScreen, owed, sharedSections, token, ungrouped,
 } from '../tokens';
 import type { Descriptor, Schema, Section } from '../types';
 import { quotesNormal } from '../vols';
@@ -239,7 +239,8 @@ function Labelled({ name, descriptor, term }: {
 
 /** `stated` is whether the DOCUMENT says this key, which is not whether the row has a value: a
  * field that must be stated and is not says so, in red, which is the difference between a term the
- * author wrote and a placeholder standing in for one. A `null` or a blank is what a form
+ * author wrote and a placeholder standing in for one - and only while its input holds nothing
+ * (`owed`), so a field typed in stops saying it before it is saved. A `null` or a blank is what a form
  * round-trips for nothing, so it is not a statement here either - which is what the engine's own
  * booking verdict says. A field not `required` left unstated reads as its declared default,
  * lighter, its hint saying so with the value (`defaultText`); `currency` is the amount's. Its label
@@ -253,14 +254,17 @@ function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, b
   const editable = onAmend !== undefined && descriptor !== undefined &&
     isEditableScalar(descriptor, value);
   const atDefault = descriptor !== undefined && !descriptor.required && !stated;
+  // what the field's input holds, null where it has none
+  const [typed, setTyped] = useState<string | null>(null);
   return (
     <>
       <div className="k">
         <Labelled name={name} descriptor={descriptor} term={term} />
-        {descriptor?.required && !stated && <span className="required">must be stated</span>}
-        {currency && <span className="chip">{currency}</span>}
-        {atDefault && <span className="hint">{defaultText(descriptor!)}</span>}
-        {!declared && <span className="hint">(the engine has no such field)</span>}
+        {owed(descriptor, !!stated, editable ? typed : null) && (
+          <> <span className="required">must be stated</span></>)}
+        {currency && <> <span className="chip">{currency}</span></>}
+        {atDefault && <> <span className="hint">{defaultText(descriptor!)}</span></>}
+        {!declared && <> <span className="hint">(the engine has no such field)</span></>}
         {aside}
       </div>
       <div className={atDefault ? 'v atdefault' : 'v'}>
@@ -268,7 +272,7 @@ function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, b
           ? <TableEdit name={name} declared={descriptor} value={value} onAmend={onAmend} />
           : editable
             ? <EditableScalar name={name} descriptor={descriptor!} value={value} onAmend={onAmend!}
-                              ask={ask} />
+                              ask={ask} onRaw={setTyped} />
             : <FieldView value={value} descriptor={descriptor} normal={normal} />}
         {beside}
       </div>
@@ -322,10 +326,11 @@ function TableEdit({ name, declared, value, onAmend }: {
  * `2000000` is no change - and with `ask` only on the confirm beside it, declining restoring the
  * value held. A save refreshes the book and the effect below re-syncs: the file is the truth. A
  * refusal renders verbatim over the value that stands, until the next edit. A field naming price
- * factors offers the market's of its types, and takes a name typed. Exported because a quote
- * ladder's value cells are the same input. */
-export function EditableScalar({ name, descriptor, value, onAmend, ask }: {
+ * factors offers the market's of its types, and takes a name typed; `onRaw` hears what it holds.
+ * Exported because a quote ladder's value cells are the same input. */
+export function EditableScalar({ name, descriptor, value, onAmend, ask, onRaw }: {
   name: string; descriptor: Descriptor; value: unknown; onAmend: AmendField; ask?: string;
+  onRaw?: (raw: string) => void;
 }) {
   const offered = factorNames(descriptor, marketOf(useApp().state));
   const list = useId();
@@ -338,6 +343,7 @@ export function EditableScalar({ name, descriptor, value, onAmend, ask }: {
   // a ref, not state: the blur a browser fires on an input disabled mid-save reads it current
   const filing = useRef(false);
   useEffect(() => { setRaw(incoming); setRefused(null); setAsking(false); }, [incoming]);
+  useEffect(() => onRaw?.(raw), [raw]);
 
   const numeric = ['Float', 'Integer'].includes(descriptor.widget)
     || descriptor.obj === 'Percent' || descriptor.obj === 'Basis';
