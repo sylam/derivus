@@ -65,10 +65,10 @@ def play(table, out):
 
 
 def the_back_office_books_a_trade(table, out):
-    """Settlements, which settles everything and books nothing, books a forward: the writer
-    refuses the fill at the desk node it names and files the refusal."""
+    """Settlements, which settles everything and books nothing, books a forward: a seat holding
+    `book` nowhere is refused at the book before its deal is read, and the refusal filed."""
     return _denied(table, 'a settlements seat books a trade', roles.SETTLEMENTS, BOOK,
-                   node('FX'), 'fill', lambda: roles.book(
+                   roles.BANK, 'fill', lambda: roles.book(
                        table, 'FWD-1', actor=roles.SETTLEMENTS,
                        execution_reference='EXEC-RED-SETTLEMENTS'))
 

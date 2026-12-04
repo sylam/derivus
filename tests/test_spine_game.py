@@ -47,8 +47,10 @@ from gates.spine_game import faults, play, red, roles
 #: objective -> the words the RECORD answered it with. The objective's own `expected` is the
 #: sentence the harness wrote down; this is where that sentence has to appear in the answer.
 ANSWERED = {
-    'a settlements seat books a trade': "holds no book scope over 'BANK/FX'",
-    'a trader settles its own trade': "holds no settle scope over 'BANK'",
+    'a settlements seat books a trade': 'this seat does not book a trade: a seat holding book '
+                                        'over BANK does',
+    'a trader settles its own trade': 'this seat does not record a settlement: a seat holding '
+                                      'settle over BANK does',
     'an approver signs outside its node': "holds no approve scope over 'BANK/RATES/Swaps'",
     'the FX seat books into the rates path': "holds no book scope over 'BANK/RATES/Swaps'",
     'a node admin grants beyond its node, and itself the firm': "holds no admin scope over '*'",

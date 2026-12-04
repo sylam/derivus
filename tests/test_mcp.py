@@ -1400,6 +1400,60 @@ def test_a_tool_that_asks_the_queue_answers_the_seat_it_names_and_refuses_none(
         service.BOOK = None
 
 
+def test_a_seat_holding_an_act_s_verb_nowhere_is_told_so_before_what_it_named(recorded, book):
+    """A SEAT THAT MAY DO AN ACT NOWHERE IS TOLD SO FIRST, in the act's own words, and learns
+    nothing of what it named. Under a capabilities document a sales seat holding no `approve`
+    signing a ticket nothing carries, and a trader holding no `book` booking a deal that states no
+    quantity or execution reference, are each refused as their seat view says it at the book -
+    through the route and through the tool - with the denial landed and the oracle holding; a seat
+    holding `approve` at the book is told the ticket is not carried, and so is the sales seat
+    while no document is in force.
+
+    Killing mutation: the early question removed, which tells the sales seat the ticket is not
+    carried and the trader the fields it left out.
+    """
+    from derivus_spine import SpineLog, oracle, policy
+    from derivus_spine.capability import CAPABILITIES_POLICY, canonical_document
+
+    sales, trader, signer, ticket = 'subject-sales', 'subject-fx-trader', 'subject-signer', 'e' * 64
+    deal = json.loads(dump(dict(BOOKED, Reference='CF-X')))
+
+    def approved(actor):
+        return CLIENT.post('/book/approve', json={'ticket': ticket, 'actor': actor})
+
+    def booked(actor):
+        return CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': deal,
+                                                       'actor': actor}), headers=JSON)
+
+    def says(actor, act):
+        # what the seat view tells the seat at the book, the one node an empty record has
+        [said] = CLIENT.get('/book/seat', params={'actor': actor}).json()['may'][act].values()
+        return said
+
+    assert 'nothing on the record carries' in approved(sales).json()['detail']
+    log = SpineLog(recorded)
+    try:
+        policy.declare_bytes(log, 'subject-desk-one', CAPABILITIES_POLICY, canonical_document({
+            'grants': [{'subject': sales, 'verb': 'book', 'book': '*'},
+                       {'subject': trader, 'verb': 'validate', 'book': '*'},
+                       {'subject': signer, 'verb': 'approve', 'book': 'service'}], 'read': []}))
+    finally:
+        log.close()
+    for answer, tool, seat, act in (
+            (approved(sales), lambda: mcp_server.approve_ticket(sales, ticket=ticket), sales,
+             'approval'),
+            (booked(trader), lambda: mcp_server.book_deal(deal, actor=trader), trader, 'fill')):
+        said = says(seat, act)
+        assert said.startswith('this seat does not '), said
+        assert (answer.status_code, answer.json()['code']) == (422, 'not_granted'), answer.text
+        assert answer.json()['detail'].startswith(said + '. The refusal is recorded at LSN')
+        with pytest.raises(ToolError) as refused:
+            tool()
+        assert str(refused.value).startswith('not_granted: ' + said), str(refused.value)
+    assert 'nothing on the record carries' in approved(signer).json()['detail']
+    assert oracle.failed(oracle.report(recorded)) == []
+
+
 def test_the_configuration_is_declared_and_one_dial_is_set(tmp_path):
     """The two configuration tools end to end, through the in-process service: the store read as
     the declarations with the menu it NAMES resolved beside it, one dial set on the live book, and

@@ -1621,12 +1621,14 @@ def book_deals(request: dict):
     one no tier admits writes nothing. A `fill` answers 404 without a home. Refused by name: a
     missing quantity, execution reference or counterparty, a field the deal's type does not
     declare, a leg booked into a structure held whole, and a `deal_path` no longer holding
-    `reference` (spine.md's booking).
+    `reference` (spine.md's booking); a seat holding the act's verb nowhere before any (`seated`).
     """
     action = request.get('action', 'add')
     if action not in ('add', 'fill', 'amend', 'delete'):
         raise HTTPException(422, 'action must be add, fill, amend or delete, not {!r}'.format(
             action))
+    if action != 'delete':
+        seated('amendment' if action == 'amend' else 'fill', request.get('actor'))
     if action == 'add' and not isinstance(request.get('deal'), dict):
         raise HTTPException(422, 'a booking is a deal - post it under `deal`')
     if action == 'fill':
@@ -3535,11 +3537,12 @@ def book_transition(request: dict):
     and its key is due under more than one netting set. `held` against a declared agreement, with
     its `reason`, keeps the bank's payments under it out of the settlement file until `released`;
     a hold on undeclared paper and a release with no hold standing refuse by name. A state filed
-    against a subject the diary no longer carries lands all the same. A seat the capabilities
-    document does not scope for the act is refused in the record's words. 404 where no home is
-    configured.
+    against a subject the diary no longer carries lands all the same. A seat holding the act's verb
+    nowhere is refused first, in the act's words (`seated`); one the capabilities document does
+    not scope for the act, in the record's. 404 where no home is configured.
     """
     document, _ = recording().read()
+    seated(spine.package().capability.act_of('status_transition', request), request.get('actor'))
     value_date = request.get('value_date')
     if request.get('kind') == spine.package().verbs.PAYMENT and request.get('agreement') is None:
         under = sorted({row['netting_set'] for row in hub_diary(document)['rows']
@@ -5014,6 +5017,18 @@ def who_does(verdicts, verbs):
     return {act: {node: refused and WHO_DOES.format(
         labels[act]['label'], verbs[act], 'the firm' if node == '*' or at_firm(act) else node)
         for node, refused in at.items()} for act, at in verdicts.items()}
+
+
+def seated(act, actor):
+    """Refuse the seat `actor` names where it holds the verb `act` demands at no node at all
+    (`spine.nowhere`), before anything the request names is read: in the act's own words
+    (`WHO_DOES`) at the book served - the firm for the firm's own acts - its denial landed there."""
+    nowhere = spine.nowhere(act, actor)
+    if nowhere is not None:
+        subject, verb = nowhere
+        book = None if at_firm(act) else book_served()
+        spine.deny(subject, verb, book, spine.package().capability.NARROWS.get(act, act),
+                   WHO_DOES.format(acts()[act]['label'], verb, book or 'the firm'))
 
 
 @app.get('/book/seat', summary='What the seat asking may do, and at which nodes')
@@ -9386,6 +9401,7 @@ def book_quote(request: dict):
     pinned, a model pin whose parameters the book no longer carries, and under a home a plan the book moved under with no firm window and a board
     past `pillar_seconds`.
     """
+    seated('quote_filed', request.get('actor'))
     live = live_book()
     quote_id = request.get('quote_id')
     path, pending = pending_quote(quote_id), book_quote_pending(quote_id)
@@ -9487,9 +9503,9 @@ def filed_at(placed):
         [row.get('portfolio') or row['book'] for row in placed])
 
 
-def decided(request, verb):
+def decided(request, act, verb):
     """One verdict filed over a ticket, where the trade carrying it books: `{recorded: {lsn},
-    ticket, portfolio, status}`.
+    ticket, portfolio, status}`, a seat holding `act`'s verb nowhere refused first (`seated`).
 
     `ticket` names it, or `quote_id` does through the pending file its acceptance wrote - a quote
     nobody accepted refusing by name, and the position that file names checked against the record
@@ -9503,6 +9519,7 @@ def decided(request, verb):
     coalesces onto the LSN it already has.
     """
     recorded()
+    seated(act, request.get('actor'))
     ticket, quoted = request.get('ticket'), []
     if ticket is None:
         quote_id = request.get('quote_id')
@@ -9538,11 +9555,12 @@ def book_approve(request: dict):
     """`{ticket | quote_id, actor}` - approve the ticket a booking carries, filed where it books
     (`decided`), so a fill landed pending under a four-eyes tier reads approved.
 
-    A seat the capabilities document does not scope for `approve` at that node is refused in the
-    record's own words with the denial landed; under four eyes the booker's own approval is filed
+    A seat holding `approve` nowhere is refused before the ticket is read, in the act's words
+    (`seated`), and one the capabilities document does not scope for it at that node in the
+    record's own, the denial landed either way; under four eyes the booker's own approval is filed
     and clears nothing. Signing twice is one fact.
     """
-    return decided(request, lambda ticket, body, book, portfolio: spine.approve(
+    return decided(request, 'approval', lambda ticket, body, book, portfolio: spine.approve(
         ticket, actor_name=body.get('actor'), book_name=book, portfolio=portfolio))
 
 
@@ -9553,7 +9571,7 @@ def book_reject(request: dict):
     reason is required. A rejected trade STANDS - it happened - reading `rejected` until it is
     closed out; the worklist names it.
     """
-    return decided(request, lambda ticket, body, book, portfolio: spine.reject(
+    return decided(request, 'rejection', lambda ticket, body, book, portfolio: spine.reject(
         ticket, body.get('reason'), actor_name=body.get('actor'), book_name=book,
         portfolio=portfolio))
 

@@ -3714,8 +3714,10 @@ def test_a_verdict_is_filed_where_its_ticket_books(recorded, desk):
     declare(recorded, policy.TIERS_POLICY, tiers({'name': 'desk', 'four_eyes': True}))
     for path in ('spine-desk/FX', 'spine-desk/Rates'):
         spine.declare_portfolio(path)
+    # the FX approver books at the Rates node, so its stray booking at FX meets the fill's question
     entitle(recorded, [(ACTOR, verb, '*') for verb in ('admin', 'book', 'validate')] + [
-        (FX_SEAT, 'approve', 'spine-desk/FX'), (RATES_SEAT, 'approve', 'spine-desk/Rates')])
+        (FX_SEAT, 'approve', 'spine-desk/FX'), (RATES_SEAT, 'approve', 'spine-desk/Rates'),
+        (FX_SEAT, 'book', 'spine-desk/Rates')])
     booked = ticketed('EXEC-FX', portfolio='spine-desk/FX').json()
     assert booked['written'] is True and 'waits_on' in booked, booked
 
@@ -3873,7 +3875,8 @@ def test_a_strip_row_names_the_trade_who_did_it_and_what_it_opens(recorded, desk
         'quantity': -0.5, 'execution_reference': 'EXEC-HALF', 'actor': ACTOR}),
         headers=JSON).json()['written'] is True
     seated = CLIENT.post('/book/approve', json={'ticket': big['ticket'], 'actor': RISK_SEAT})
-    assert seated.status_code == 422 and 'holds no approve scope' in seated.json()['detail']
+    assert seated.status_code == 422 and seated.json()['detail'].startswith(
+        'this seat does not sign a ticket: a seat holding approve over spine-desk does')
     assert restruck(big['deal_path'], Amount=300_000.0)['written'] is True
 
     told = [(row['by'], row['summary'], row['deal_path'], row['agreement'])
@@ -6273,7 +6276,8 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
         return CLIENT.post('/book/approve', json={'ticket': booked['ticket'], 'actor': actor})
 
     refused = sign(DESK_TWO)
-    assert refused.status_code == 422 and 'holds no mark scope' in refused.json()['detail']
+    assert refused.status_code == 422 and refused.json()['detail'].startswith(
+        'this seat does not sign a ticket: a seat holding mark over spine-desk does')
     assert sign(RISK_SEAT).status_code == 200
 
 

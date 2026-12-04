@@ -328,6 +328,17 @@ node) and, once it lands, the LSN its denial stands at (`log.RECORDED`). **Held 
 `test_spine_engine.py::test_under_a_document_the_queue_asks_before_the_executor_does`,
 `test_service.py::test_the_market_is_the_marking_seats_on_a_recorded_desk`.
 
+A seat that holds the verb an act demands at no node at all is told so before anything its
+request names is read - the ticket, the quote, the deal or the subject of a settlement - in the
+act's own words as the seat view says them at the book (`service.seated`, `spine.nowhere`,
+`WHO_DOES`), its denial landed at the book served: signing or refusing a ticket, booking, taking
+on a node, amending, accepting a quote, and recording a settlement, a confirmation, collateral or
+margin. A seat holding the verb somewhere is judged where the act lands; a request naming no
+seat, and one under no readable capabilities document, meet the act's own refusals. **Held by**
+`test_mcp.py::test_a_seat_holding_an_act_s_verb_nowhere_is_told_so_before_what_it_named`,
+`test_spine_engine.py::test_a_strip_row_names_the_trade_who_did_it_and_what_it_opens`,
+`test_spine_game.py::test_every_red_objective_fails_and_is_readable_in_the_record`.
+
 No sentence the service, the record or a quote's notes can say names a route, a query string, an
 install line or an MCP tool: it says what did not happen and who puts it right - a seat holding a
 verb, or whoever runs the desk. One naming a command line, a flag, a variable or a folder of the

@@ -2088,11 +2088,36 @@ def entitled(verb, actor_name, book, attempted, refused, anywhere=False):
         return subject, withheld(log, verb, subject, book, refused, anywhere)
 
     subject, said = folded(asked)
-    if said is None:
-        return
+    if said is not None:
+        deny(subject, verb, book, attempted, said)
+
+
+def deny(subject, verb, book, attempted, said):
+    """Land the denial of `attempted` by `subject` under `verb` over `book`, then refuse it saying
+    `said` before where the denial stands."""
     with writing() as log:
         denial = log.refuse(subject, verb, book, attempted)
     raise SpineRefused(said + package().log.RECORDED.format(denial['lsn']), NOT_GRANTED)
+
+
+def nowhere(act, actor_name):
+    """`(seat, verb)` - the seat a request names (`reader`) and the verb `act` demands under the
+    capabilities document in force, where the seat holds it at no node at all, its genesis seats
+    included; None where it holds it somewhere, and where no readable document is in force or no
+    seat is named, which the act's own append judges."""
+    if not configured() or not reader(actor_name):
+        return None
+
+    def read(log):
+        capability = package().capability
+        document, genesis = log.capabilities()
+        if document is None or document is capability.UNREADABLE:
+            return None
+        subject, verb = actor(actor_name, log), capability.demanded(act, document)
+        return None if capability.nodes(document, subject, verb) or capability.evaluate(
+            document, genesis, subject, verb, None) else (subject, verb)
+
+    return folded(read)
 
 
 def withheld(log, verb, subject, book, refused, anywhere=False):
