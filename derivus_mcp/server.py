@@ -1300,9 +1300,9 @@ async def calibrate_spot_model(pair: str, family: str = '', actor: str | None = 
 
     `pair` is the surface's own name (`"USD.ZAR"`). The answer is the run's outcome: the family
     and parameters fitted, the block installed, the factor written, the quotes' provenance and the
-    fit's wall time. THIS IS THE EXPENSIVE ONE - measured in the
-    tens of minutes, at the same cost class as an XVA recalculation, so quotes and valuations keep
-    jumping the queue while it runs. `poll_result` follows it if the wait runs out; the fit carries
+    fit's wall time. THIS IS THE EXPENSIVE ONE - a least squares over a simulated walk, queued at
+    the same cost class as an XVA recalculation, so quotes and valuations keep jumping the queue
+    while it runs; the wall time says what this fit took. `poll_result` follows it if the wait runs out; the fit carries
     on service-side either way.
 
     There is nothing further to read: the written `<family>ModelParameters.<currency>` factor in
