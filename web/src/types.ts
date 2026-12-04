@@ -186,11 +186,12 @@ export type CreditLimit = {
 export type ChargeAsk = { quote_id: string } | { deal_path: string; reference?: string };
 
 /** One row of `GET /book/quotes`, newest first: what was quoted, for whom, the `reference` its
- * trade books under, its net, who quoted it and when, where it stands at the read, and - once the
- * acceptance wrote them - `accepted` and where it was `booked`. A file that will not read is its
- * id and why, `unreadable`, alone. */
-export type QuoteGiven = Pick<Quote, 'quote_id' | 'structure' | 'variation' | 'netting_set' | 'net'
-  | 'currency'> & Pick<PendingQuote, 'quoted_at' | 'quoted_by' | 'portfolio' | 'accepted'>
+ * trade books under, what the client pays and the term carrying the desk's charge, who quoted it
+ * and when, where it stands at the read, and - once the acceptance wrote them - `accepted` and
+ * where it was `booked`. A file that will not read is its id and why, `unreadable`, alone. */
+export type QuoteGiven = Pick<Quote, 'quote_id' | 'structure' | 'variation' | 'netting_set'
+  | 'charged_on' | 'premium'> & Pick<PendingQuote, 'quoted_at' | 'quoted_by' | 'portfolio'
+  | 'accepted'>
   & Standing & {
   reference?: string | null;
   booked?: Booked | null;

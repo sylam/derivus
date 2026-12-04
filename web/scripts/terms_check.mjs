@@ -149,6 +149,14 @@ check('no panel rendering declared fields calls a default a convention',
         && /\bconventions?\b/.test(text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')))
         .map(([path]) => path), []);
 
+// --- the desk's quotes say what the client pays and what carries the charge, not the quote's net
+check("the quotes list reads each quote by what its client pays and the term carrying the desk's "
+      + 'charge, never by its net',
+      "a net column back on the list, a figure no cash equals on a solved structure, beside the "
+      + 'premium the client pays',
+      files.filter(([path, text]) => path === 'views/QuoteView.tsx'
+        && /ofGiven\('net'\)|row\.net\b/.test(text)).map(([path]) => path), []);
+
 // --- every act a tab shows, or holds a control back on, is declared
 const registry = files.find(([path]) => path === 'registry.ts')[1];
 const acts = new Set([...registry.matchAll(/acts:\s*\[([^\]]*)\]/g)]

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { acceptQuote, failure, getQuoteSheet, quoteStructure, saveBlob } from '../api';
-import { Gated, Term, Waiting } from '../components/Desk';
+import { Gated, Money, Term, Waiting } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import { DescriptorPanel } from '../components/FieldView';
 import { Navigator } from '../components/Navigator';
@@ -8,7 +8,8 @@ import { offBook, stampText } from '../desk';
 import { NO_PAPER, nodeAt } from '../positions';
 import {
   bookingNodes, clients, clientText, directions, type Draft, draftOf, firmText, ticketFields, keep,
-  type Kept, landedAt, requestOf, salesName, salesNames, solving, STANDS, type Verdict, verdictOf,
+  type Kept, landedAt, pathWords, requestOf, salesName, salesNames, solving, STANDS, type Verdict,
+  verdictOf,
 } from '../quote';
 import {
   acceptHeld, actingSeat, openTrade, runHeld, useApp, useQueued, useQuoteList, useQuotes,
@@ -143,8 +144,9 @@ function Stands({ row, word }: { row: QuoteGiven; word: QuoteGiven['stands'] }) 
   );
 }
 
-/** The desk's quotes, newest first: when and by whom, what it is and for whom, its net with its
- * currency, and where it stands - a row opening its ticket. */
+/** The desk's quotes, newest first: when and by whom, what it is and for whom, what the client pays
+ * in its currency and the term the desk's charge is carried on, and where it stands - a row opening
+ * its ticket. */
 function QuoteList({ listed, stands }: {
   listed: { data: (QuoteRead & { quotes: QuoteGiven[] }) | null; error: string | null };
   stands: (row: QuoteGiven) => QuoteGiven['stands'];
@@ -170,8 +172,8 @@ function QuoteList({ listed, stands }: {
                   <th><Term of={ofGiven('quoted_by')}>By</Term></th>
                   <th><Term of={ofGiven('structure')}>What</Term></th>
                   <th><Term of={ofGiven('netting_set')}>For</Term></th>
-                  <th className="n"><Term of={ofGiven('net')}>Net</Term></th>
-                  <th><Term of={ofGiven('currency')}>Ccy</Term></th>
+                  <th className="n"><Term of={ofGiven('premium')}>Client pays</Term></th>
+                  <th><Term of={ofGiven('charged_on')}>Charge on</Term></th>
                   <th><Term of={ofGiven('stands')}>Where it stands</Term></th>
                 </tr>
               </thead>
@@ -188,8 +190,9 @@ function QuoteList({ listed, stands }: {
                     <td title={row.structure}>{salesName(state.schema, row.structure)}
                       {row.variation && ` · ${row.variation}`}</td>
                     <td>{clientText(row.netting_set, paper.entities, paper.agreements)}</td>
-                    <td className="n">{formatNumber(row.net, 'money')}</td>
-                    <td>{row.currency}</td>
+                    <td className="n">
+                      <Money value={row.premium.amount} currency={row.premium.currency} /></td>
+                    <td>{pathWords(row.charged_on)}</td>
                     <td><Stands row={row} word={stands(row)} /></td>
                   </tr>
                 ))}
