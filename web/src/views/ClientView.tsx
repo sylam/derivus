@@ -215,7 +215,7 @@ function ClientPage({ id, lines, own, reads, rows, market, schema }: {
 }
 
 /** An agreement as a credit officer says a CSA, every term off the netting set's declaration: the
- * collateral - whether it is held, never which way it moves, which no term read here says - then
+ * collateral - whether it is held and which way it moves, both as the service reads them - then
  * each term with the currency or unit its description names, a term at its default marked so
  * and the rest of those folded away; `amend` held where the seat may not restate it (`hold`),
  * which the list of agreements says once. */
@@ -248,6 +248,8 @@ function AgreementCard({ agreement, schema, amend, hold }: {
       <div className="csa">
         <Term of={{ answer: 'Agreement', name: 'collateralized' }}>
           {agreement.collateralized ? 'Collateralised' : 'Not collateralised'}</Term>
+        {agreement.moves && <>,{' '}
+          <Term of={{ answer: 'Agreement', name: 'moves' }}>{agreement.moves}</Term></>}
         {agreement.collateralized && read.currency && <>,{' '}
           <Term of={{ answer: 'Agreement', name: 'balance_currency' }}>every collateral amount
             in</Term> {read.currency}</>}.

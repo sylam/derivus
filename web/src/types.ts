@@ -405,6 +405,9 @@ export type XvaSet = {
   /** A real JSON boolean - the book stores the CSA field as the text "True"/"False" and the
    * service reads it, so a browser never treats "False" as truthy. */
   collateralized: boolean;
+  /** Which way collateral moves under the set's terms, in the service's words; null where they
+   * collateralise nothing. */
+  moves: string | null;
   /** Null except on an ORPHAN row - a row whose set has left the book, which keeps its last
    * numbers and says so here. */
   note: string | null;

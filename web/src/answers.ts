@@ -58,6 +58,8 @@ export type Agreement = {
   collateralized: boolean | null;
   /** The currency the terms keep the collateral balance in, blank where they collateralise nothing */
   balance_currency: string | null;
+  /** Which way collateral moves under the terms, a threshold at a level no value reaches closing its side - a one-way annex - blank where they collateralise nothing */
+  moves: "both ways" | "only the client posts" | "only the bank posts" | "neither party posts" | null;
   /** The price factors the terms name that the served book's market holds no block for, blank where no book is served or the book's calculation would not work them out */
   lacks: unknown[] | null;
 };
@@ -1289,6 +1291,8 @@ export type XvaRow = {
   counterparty: string | null;
   /** True where the set's terms collateralise it, so a run nets its exposure against the collateral it holds */
   collateralized: boolean | null;
+  /** Which way collateral moves under the set's terms, a threshold at a level no value reaches closing its side - a one-way annex - blank where they collateralise nothing */
+  moves: "both ways" | "only the client posts" | "only the bank posts" | "neither party posts" | null;
   /** Why the row stands with no set in the book - the set has left it and the row keeps its last run's numbers - blank on every other row */
   note: string | null;
   /** What the set's terms in the book file say the bank holds as collateral, blank where they collateralise nothing or the set has left the book */

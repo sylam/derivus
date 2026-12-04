@@ -1216,6 +1216,36 @@ def test_the_agreements_read_says_whether_a_run_collateralises_each(recorded):
                                                       'ISDA-A': (False, None)}
 
 
+def test_the_agreements_read_says_which_way_each_s_collateral_moves(recorded):
+    """WHICH WAY COLLATERAL MOVES is said once, by the service: a collateralised agreement whose
+    thresholds both stand at zero moves it both ways, one whose posted threshold stands at a level
+    no value reaches - a one-way annex - has only the client post, one whose received threshold
+    does has only the bank post, each read off the first row a calculation reads, and one
+    collateralising nothing says none.
+
+    Killing mutations: the two thresholds read the other way round, which says a one-way annex
+    under which the bank never posts is the client's never posting; or the last row of a credit
+    support list read, which calls an annex one-way off a row no run reads.
+    """
+    terms = netting_set(CLIENT_SET, 'LEI-A')['Instrument']['.Deal']
+    far = {'.CreditSupportList': [[1, 1e13], [2, 0.0]]}
+    assert CLIENT.post('/book/entities', content=dump({'entity': 'LEI-A', 'name': 'Client A'}),
+                       headers=JSON).status_code == 200
+    for agreement, collateralised, support in (
+            ('CSA-TWO', 'True', {}), ('CSA-CLIENT', 'True', {'Posted_Threshold': {
+                '.CreditSupportList': [[1, -1e13], [2, 0.0]]}}),
+            ('CSA-BANK', 'True', {'Received_Threshold': far}), ('ISDA', 'False', {})):
+        stated = dict(terms, Reference=agreement, Collateralized=collateralised,
+                      Credit_Support_Amounts=dict(terms['Credit_Support_Amounts'], **support))
+        assert CLIENT.post('/book/agreements', content=dump({
+            'agreement': agreement, 'entity': 'LEI-A', 'kind': 'ISDA 2002', 'terms': stated}),
+            headers=JSON).status_code == 200
+    assert {row['agreement']: row['moves'] for row in CLIENT.get(
+        '/book/agreements').json()['agreements']} == {
+        'CSA-TWO': 'both ways', 'CSA-CLIENT': 'only the client posts',
+        'CSA-BANK': 'only the bank posts', 'ISDA': None}
+
+
 def test_the_agreements_read_names_the_factors_each_names_that_the_market_lacks(recorded, desk):
     """WHAT PAPER NAMES THAT THE MARKET LACKS, by the engine's walk of each agreement's terms alone
     against the served book's market: one funding at dollars and holding them names only its

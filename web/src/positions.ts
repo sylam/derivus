@@ -53,6 +53,9 @@ export type Entity = { entity: string; name: string; parent: string | null };
 export type Agreement = {
   agreement: string; entity: string; kind: string; terms: Record<string, unknown>;
   collateralized: boolean;
+  /** Which way collateral moves under the terms, in the service's words; null where they
+   * collateralise nothing. */
+  moves: string | null;
   /** The currency the terms keep their collateral balance in, as the service reads them. */
   balance_currency: string | null;
   /** The price factors the terms name that the served book's market lacks, by the engine's walk;

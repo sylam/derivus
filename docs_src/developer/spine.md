@@ -884,7 +884,11 @@ set's terms
 mean outside a calculation is the record's reading (`CSA.collateralised`, `CSA.balance_currency`):
 `Collateralized` stated `'True'` alone collateralises a set, and its balance is kept in its stated
 `Balance_Currency` where it does and in none where it does not, the agreement's currency no
-fallback. The service serves it and reads it through `spine.package()`, never the web's reading of
+fallback. Which way a collateralised set's collateral moves is the service's one reading of its
+thresholds (`service.collateral_moves`, `moves`): a threshold at a level no value reaches closes its
+side, so a one-way annex reads only the client posts or only the bank posts, on the client's page
+and in `describe_agreements` alike.
+The service serves it and reads it through `spine.package()`, never the web's reading of
 the flag: `collateralized` and `balance_currency` on each agreement `GET /book/agreements` answers,
 and on each row of `GET /book/xva` `collateralized` beside `held`, the set's stated holding and the
 currency it is kept in (nothing where its terms collateralise nothing), which a client's page reads
@@ -904,6 +908,7 @@ acting seat and shows a refusal in the service's own words. **Held by** what the
 `test_diary.py::test_a_close_is_declared_only_on_a_day_the_check_calls_legal` and
 `test_spine_engine.py::test_the_paper_is_declared_and_a_booking_names_the_agreement_it_sits_under`,
 `::test_the_agreements_read_says_whether_a_run_collateralises_each`,
+`::test_the_agreements_read_says_which_way_each_s_collateral_moves`,
 `::test_the_agreements_read_names_the_factors_each_names_that_the_market_lacks`,
 `::test_the_agreements_read_names_the_terms_the_service_fills`,
 `test_service.py::test_a_set_reads_collateralised_exactly_as_a_run_prices_it`,

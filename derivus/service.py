@@ -4207,6 +4207,15 @@ def collateral_calls(document, marks, day, closes, sight, verb=None, positions=N
     return {'date': day, 'marks': marks[day]['lsn'], 'lsn': head, 'calls': calls}
 
 
+#: How far from zero a threshold stands where no value of a set reaches it, so the side it guards
+#: never moves collateral: how a one-way annex is written.
+UNREACHED = 1e12
+
+#: Which way a set's collateral moves, by whether the bank receives it and whether it posts it.
+MOVES = {(True, True): 'both ways', (True, False): 'only the client posts',
+         (False, True): 'only the bank posts', (False, False): 'neither party posts'}
+
+
 #: The terms an agreement's declaration fills, each by its path through the set to the key of the
 #: declaration it is filled from, so its paper need not state them.
 AGREEMENT_FILLED = {'Reference': 'agreement', 'Credit_Support_Amounts.Counterparty': 'entity'}
@@ -4328,6 +4337,10 @@ class Agreement(Answer):
         F('balance_currency', 'Text',
           description='The currency the terms keep the collateral balance in, blank where they '
                       'collateralise nothing'),
+        F('moves', 'Text', values=list(MOVES.values()),
+          description='Which way collateral moves under the terms, a threshold at a level no value '
+                      'reaches closing its side - a one-way annex - blank where they collateralise '
+                      'nothing'),
         F('lacks', 'Table',
           description="The price factors the terms name that the served book's market holds no "
                       "block for, blank where no book is served or the book's calculation would "
@@ -4400,6 +4413,7 @@ def book_agreements():
 
     lacks, refused = ({}, None) if BOOK is None else polled(BOOK, 'agreements', walked)
     return {'agreements': [dict(row, collateralized=set_terms(row['terms'])[1],
+                                moves=collateral_moves(row['terms']),
                                 balance_currency=spine.package().projections.CSA.balance_currency(
                                     row['terms']), lacks=lacks.get(row['agreement']))
                            for row in rows],
@@ -5381,6 +5395,18 @@ def set_terms(deal):
     return support.get('Counterparty') or '', spine.package().projections.CSA.collateralised(deal)
 
 
+def collateral_moves(deal):
+    """Which way the collateral of the netting set `deal` states moves (`MOVES`), off the first row
+    of each threshold a calculation reads, one `UNREACHED` never crossed; None where the set is not
+    collateralised (`set_terms`)."""
+    if not set_terms(deal)[1]:
+        return None
+    support = deal.get('Credit_Support_Amounts') or {}
+    received, posted = ((support.get(key) or instruments.ZERO_SUPPORT)['.CreditSupportList'][0][1]
+                        for key in ('Received_Threshold', 'Posted_Threshold'))
+    return MOVES[received < UNREACHED, posted > -UNREACHED]
+
+
 def xva_document(document, node, counterparty, adjustment='Credit_Valuation_Adjustment'):
     """A `CreditMonteCarlo` job over the book carrying ONE netting set's subtree (`around`), with
     the one `adjustment` block switched on and the other off against the counterparty the SET names;
@@ -5721,8 +5747,8 @@ def projection_entry(row, **book):
     if row and not set(XVA_COLUMNS + ('profile', 'missing')) <= set(row):
         row = {'status': 'failed', 'error': FOREIGN_ROW}
     entry = dict({'reference': None, 'deal_path': None, 'counterparty': row.get('counterparty'),
-                  'collateralized': row.get('collateralized'), 'note': None, 'held': None,
-                  'lacks': None}, **book)
+                  'collateralized': row.get('collateralized'), 'moves': None, 'note': None,
+                  'held': None, 'lacks': None}, **book)
     entry.update({key: row.get(key) for key in XVA_COLUMNS + ('error', 'missing')},
                  status=row.get('status', 'never run'))
     return entry
@@ -6055,6 +6081,10 @@ class XvaRow(Answer):
         F('collateralized', 'Bool',
           description="True where the set's terms collateralise it, so a run nets its exposure "
                       'against the collateral it holds'),
+        F('moves', 'Text', values=list(MOVES.values()),
+          description="Which way collateral moves under the set's terms, a threshold at a level no "
+                      'value reaches closing its side - a one-way annex - blank where they '
+                      'collateralise nothing'),
         F('note', 'Text',
           description='Why the row stands with no set in the book - the set has left it and the '
                       "row keeps its last run's numbers - blank on every other row"),
@@ -6256,7 +6286,8 @@ def xva_entries(document, rows=None):
         seen.add(reference)
         entries.append(projection_entry(
             rows.get(reference), reference=reference, deal_path=deal_path,
-            counterparty=counterparty, collateralized=collateralized))
+            counterparty=counterparty, collateralized=collateralized,
+            moves=collateral_moves(deal)))
     for reference in sorted(set(rows) - seen):
         entries.append(projection_entry(rows[reference], reference=reference, note=(
             'no NettingCollateralSet called {!r} is in the book any more - this row is the last '

@@ -565,7 +565,9 @@ its Paper workspace `/book/entities` and `/book/agreements` - which names under
 `settlement_state` the balance and the holdings no agreement's terms state, under `filled` the
 terms the service fills from the declaration, and on each agreement
 whether its terms collateralise it and the currency its balance is kept in, the record's reading
-(`collateralized`, `balance_currency`, none where it is not collateralised), and the price factors
+(`collateralized`, `balance_currency`, none where it is not collateralised), which way its
+collateral moves under its thresholds (`moves`, the same on each `/book/xva` row), and the price
+factors
 its terms name that the served book's market lacks (`lacks`, the engine's walk of the terms alone,
 null where no book is served or the book's calculation refuses the walk, that refusal stated once
 under `lacks_refused`; each `/book/xva` row says the same of its set) - an agreement's terms
