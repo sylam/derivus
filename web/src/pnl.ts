@@ -58,7 +58,7 @@ export type Break = {
 
 /** A total is null where any row's figure is - a sum over what nobody knows is no sum. */
 export type Pnl = {
-  currency: string | null; start: Marks; end: Marks; rows: PnlRow[];
+  note?: string | null; currency: string | null; start: Marks; end: Marks; rows: PnlRow[];
   total: Record<string, number | null>; complete: boolean; unknown: Unknown[];
   breaks: Break[]; realised_method: string; explain?: Explain;
 };

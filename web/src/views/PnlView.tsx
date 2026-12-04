@@ -148,6 +148,8 @@ export function PnlView() {
         </div>
         {error && <div className="error-box">{error}</div>}
 
+        {answer.note && <div className="note">
+          <Term of={{ answer: 'PnlView', name: 'note' }}>{answer.note}</Term></div>}
         <div className="stats">
           {(['pnl', 'realised', 'unrealised', 'existing', 'trading'] as const).map((figure) => (
             <Stat key={figure} value={answer.total[figure] ?? null} currency={currency}

@@ -689,7 +689,7 @@ export type PnlMarks = {
   job?: string | null;
   /** The address of the marks' result on the record, absent at a live end and at the book's beginning */
   result?: string | null;
-  /** True where the end is the book as it stands now, valued now and recorded nowhere */
+  /** True where the end is the book as it stands now, on the live market, valued now and recorded nowhere, no close of its day declared or marked under it */
   live?: true | null;
   /** True where the window starts since the book began, no marks standing before its end: before its first fill the book held nothing and was worth nothing, so every fill, premium, payment and fee since is in the window */
   beginning?: true | null;
@@ -749,6 +749,8 @@ export type PnlRow = {
 };
 
 export type PnlView = {
+  /** What the window ends on where the read names no end, which the answer leads with, blank where it ends on marks */
+  note?: string | null;
   /** The reporting currency of the start's marks, which every figure is stated in */
   currency: string | null;
   /** The marks the window starts on, or the book's beginning where none stand before its end */

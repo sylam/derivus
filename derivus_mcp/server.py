@@ -2024,7 +2024,9 @@ def book_pnl(start: str | None = None, end: str | None = None, portfolio: str | 
              agreement: str | None = None, client: str | None = None,
              explain: bool = False, actor: str | None = None) -> dict:
     """The desk's P&L between the marks of two days (`YYYY-MM-DD`), or from the last marks to now
-    where `end` is not named, and since the book began - holding nothing, worth nothing, every
+    where `end` is not named - the answer then leading with `note`, that its end is the book as it
+    stands now, on the live market, valued now and recorded nowhere, no close of its day declared
+    or marked under it - and since the book began - holding nothing, worth nothing, every
     fill since in the window, the answer's `start` saying `beginning` - where `start` is not named
     and no marks stand before the end: per position and in total, the values at both ends - each
     close being the end of its day, so less what the day paid - the premiums the fills paid, the

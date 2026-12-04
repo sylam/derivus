@@ -3939,6 +3939,11 @@ NO_MARKS = 'no marks stand for {} on {!r} - the days marked are {}; '
 #: three times more.
 PNL_RUNS = ('pnl_to_now', 'pnl_explain')
 
+#: What the end of a P&L read naming none is, which its `live` flag declares and its answer leads
+#: with.
+LIVE_END = ('the book as it stands now, on the live market, valued now and recorded nowhere, no '
+            'close of its day declared or marked under it')
+
 
 class PnlMarks(Answer):
     """One end of a P&L's window: the marks it reads, or the book as it stands."""
@@ -3959,8 +3964,7 @@ class PnlMarks(Answer):
           description="The address of the marks' result on the record, absent at a live end and "
                       "at the book's beginning"),
         F('live', 'Text', default=None, values=[True],
-          description='True where the end is the book as it stands now, valued now and recorded '
-                      'nowhere'),
+          description='True where the end is {}'.format(LIVE_END)),
         F('beginning', 'Text', default=None, values=[True],
           description='True where the window starts since the book began, no marks standing '
                       'before its end: before its first fill the book held nothing and was worth '
@@ -3970,6 +3974,9 @@ class PnlMarks(Answer):
 class PnlView(Answer):
     """`GET /book/pnl`: what the book made between two marks, per position and in total."""
     fields = [
+        F('note', 'Text', default=None,
+          description="What the window ends on where the read names no end, which the answer "
+                      'leads with, blank where it ends on marks'),
         F('currency', 'Text',
           description="The reporting currency of the start's marks, which every figure is "
                       'stated in'),
@@ -4084,7 +4091,9 @@ def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreemen
     if explain:
         answer['explain'] = PnL.explain(answer['rows'], last_days, first['day'], last['day'],
                                         explaining(first, last, document))
-    return dict(answer, currency=currency,
+    # a read to now says first what its end is
+    return dict({'note': 'The end is {}.'.format(LIVE_END)} if last.get('live') else {},
+                **answer, currency=currency,
                 scope=dict(scope, clients=None if client is None else sorted(scope['clients'])),
                 **{side: {field: marks_of[field] for field in (
                     ('lsn', 'beginning') if marks_of.get('beginning') else

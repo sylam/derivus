@@ -1473,6 +1473,25 @@ def test_an_amendment_restrikes_the_position_from_the_start_of_its_day(recorded,
     summed(whole, [first, second], *keyed(whole))
 
 
+def test_a_read_to_now_leads_with_what_its_end_is_and_a_struck_window_says_nothing(recorded, desk):
+    """A READ TO NOW SAYS FIRST WHAT ITS END IS - the book as it stands, valued now on the live
+    market and recorded nowhere - and a window between two marked days, whose ends are marks,
+    says no such thing.
+
+    Killing mutation: the sentence left off a read to now, which reads its end as a close.
+    """
+    designated(recorded, fixings=False)
+    booked(PAYING, 1.0, 'EXEC-G', BOOK + '/Rates', 1_850_000.0)
+    closed_and_marked()
+    rolled(desk, END, 18.0)
+    closed_and_marked()
+    now = CLIENT.get('/book/pnl').json()
+    assert (list(now)[0], now['note'], now['end']['live']) == (
+        'note', 'The end is the book as it stands now, on the live market, valued now and recorded '
+        'nowhere, no close of its day declared or marked under it.', True)
+    assert 'note' not in between('2024-06-28', '2024-07-01')
+
+
 def test_a_row_says_whose_it_is_where_it_stands_and_which_restrike_it_is_one_end_of(recorded,
                                                                                       desk):
     """A P&L ROW SAYS WHOSE IT IS, WHERE IT STANDS AND WHAT RESTRUCK IT, none of which moves a
