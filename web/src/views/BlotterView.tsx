@@ -233,7 +233,7 @@ function Row(props: {
   const { row, schema, selected, emphasised, collapsed, opened } = props;
   const size = sizeOf(row.deal, row.object, schema, props.market, row.units);
   const read = quoted(row, props.market, schema);
-  const shut = closed(row.units);
+  const shut = !!row.closed;
 
   return (
     <>
@@ -300,7 +300,7 @@ function Held({ held, entities }: { held: Position[]; entities: Paper['entities'
       <td className="clip" title={portfolios}>{portfolios}</td>
       <td className="clip" title={clients}>{clients}</td>
       <td className={held.some((row) => row.status === 'rejected') ? 'rejected' : ''}>
-        {status && <Term of={closed(quantity) ? HEAD_TERMS.Qty : HEAD_TERMS.Status}>
+        {status && <Term of={closed(held) ? HEAD_TERMS.Qty : HEAD_TERMS.Status}>
           {status}</Term>}
       </td>
       <td className={`clip${held.some((row) => row.confirmation?.status === 'disputed')

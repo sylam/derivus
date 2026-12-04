@@ -456,6 +456,9 @@ export type BlotterRow = {
   /** The units the record holds of the position the row sits under - its own, or the structure's
    * it is a leg of - where the desk keeps a record holding one. */
   units?: number;
+  /** Whether the record holds nothing of the row - its positions, or its structure's, every one
+   * reading `closed` (`closed`). */
+  closed?: boolean;
   /** The deal's own term end, where it declares one. */
   expiry?: string;
   /** The first date on or after Base_Date the deal carries anywhere - the next fixing, payment or
@@ -541,12 +544,15 @@ export function rowsByPath(rows: BlotterRow[],
 }
 
 /** The file's tree holding what the record does: a node carrying positions at their net, as the
- * book prices it, every leg under it the same, and a node carrying none as written. */
+ * book prices it, and closed where every one of them reads so, every leg under it the same, and a
+ * node carrying none as written. */
 export function heldRows(rows: BlotterRow[], held: Map<string, Position[]>,
-                         units?: number): BlotterRow[] {
+                         units?: number, shut?: boolean): BlotterRow[] {
   return rows.map((row) => {
-    const at = netOf(held.get(row.path) ?? []) ?? units;
-    return { ...row, units: at, children: heldRows(row.children, held, at) };
+    const here = held.get(row.path);
+    const at = netOf(here ?? []) ?? units;
+    const none = here ? closed(here) : shut;
+    return { ...row, units: at, closed: none, children: heldRows(row.children, held, at, none) };
   });
 }
 
@@ -581,7 +587,8 @@ export function groupedRows(nodes: TreeNode[], rows: Map<string, BlotterRow>,
     }
     const keyed = (row: BlotterRow, at: number): BlotterRow => ({
       ...row, path: node.id + row.path.slice(held.path.length), target: node.id, depth: at,
-      units: position?.quantity, children: row.children.map((child) => keyed(child, at + 1)),
+      units: position?.quantity, closed: closed(position && [position]),
+      children: row.children.map((child) => keyed(child, at + 1)),
     });
     return { ...keyed(held, depth), position };
   });
@@ -641,7 +648,7 @@ const rollsWithin = (row: BlotterRow, horizon: number | null): boolean =>
 /** How many trades roll inside the window: a trade anything in which rolls is one - a structure is
  * one trade and its legs its parts - and a closed one none. */
 export const rollingCount = (rows: BlotterRow[], horizon: number | null): number =>
-  tradesOf(rows).filter((row) => !closed(row.units) && rollsWithin(row, horizon)).length;
+  tradesOf(rows).filter((row) => !row.closed && rollsWithin(row, horizon)).length;
 
 /** Sorted WITHIN the tree, never across it: siblings order by days-to-roll (undated last), and a
  * container keeps its own children. The blotter is a tree read as a list, and a sort that broke

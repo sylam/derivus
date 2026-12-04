@@ -221,10 +221,10 @@ export function heldUnder(path: string | null, rows: Map<string, BlotterRow>,
   const filed = new Set(children.map((row) => row.path));
   return [
     ...children.flatMap((row): Held[] => (at.has(row.path) ? at.get(row.path)!.map((position) => ({
-      row: { ...row, units: position.quantity }, position, closed: closed(position.quantity) }))
+      row: { ...row, units: position.quantity }, position, closed: closed([position]) }))
       : [{ row, closed: true }])),
     ...positions.filter((position) => !filed.has(position.deal_paths[0]))
-      .map((position) => ({ position, closed: closed(position.quantity) })),
+      .map((position) => ({ position, closed: closed([position]) })),
   ];
 }
 

@@ -870,8 +870,8 @@ export type Position = {
   } | null;
   /** One entry per clip, under the ticket that last booked it */
   tickets: Ticket[] | null;
-  /** Where the position's tickets stand, the first of rejected, pending, approved and unticketed any of them reads, which is workflow and moves no number: a pending trade prices all the same */
-  status: "unticketed" | "approved" | "rejected" | "pending" | null;
+  /** closed where the position holds nothing, its fills netted to none; else where its tickets stand, the first of rejected, pending, approved and unticketed any of them reads, which is workflow and moves no number: a pending trade prices all the same */
+  status: "closed" | "unticketed" | "approved" | "rejected" | "pending" | null;
   /** The quantity of the clips whose tickets are pending, in units of the terms as written */
   pending: number | null;
   /** Where the position's confirmations stand, the first of disputed, unconfirmed and confirmed its clips read */

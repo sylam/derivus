@@ -1445,7 +1445,11 @@ declared terms, and every compile writes the terms standing at its LSN over it
 
 `portfolio_declared` is judged at its parent. Once any node of a book stands, a fill books into the
 book or a declared node. `GET /book/positions` answers each standing position beside the file's
-nodes, an expired one until it settles and one netted to nothing at a quantity of nothing. Each
+nodes, an expired one until it settles and one netted to nothing at a quantity of nothing, its
+`status` `closed` whatever its tickets read (`spine.CLOSED`, set in `spine.standing`). That status
+is the one owner of a closed trade: a screen calls a trade closed where every position of it reads
+so (`closed` in `web/src/positions.ts`), never by netting positions itself, and `read_book` marks
+each node of the file every position under which holds nothing (`closed`). Each
 names the fill that opened it (`first_fill`, which a restrike carries onto the new terms), the
 one owner of who booked a trade: the Blotter's "Booked by" and its own-trades filter
 (`bookedBy` in `web/src/positions.ts`), the trade's page and a position's first fill read it, and

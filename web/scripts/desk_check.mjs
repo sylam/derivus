@@ -270,9 +270,11 @@ check('a file a desk that records will not open is a read-only copy said in the 
       [`${RECORDED} Press "back to book" at the top to leave it.`, null]);
 
 // --- pending approval inside the marks, off `GET /book/positions`
+// a position holding nothing reads `closed` whatever its tickets read, what waits in `pending`
 const position = (reference, paths, pending, quantity = 1, status = pending ? 'pending' : 'approved',
                   tickets = [{ status, does: 'books' }]) => ({
-  reference, deal_paths: paths, pending, quantity, instrument: reference, status, tickets });
+  reference, deal_paths: paths, pending, quantity, instrument: reference,
+  status: quantity ? status : 'closed', tickets });
 const MARKS = [{ reference: 'ISDA-KESTREL', deal_path: '0', value: 1 },
                { reference: 'NDF-TOP', deal_path: '1', value: 1 },
                { reference: 'SPARE', deal_path: '10', value: 1 }];

@@ -1627,6 +1627,8 @@ STATUSES = ('rejected', 'pending', 'approved', 'unticketed')
 #: What a ticket does to its position: opens it, adds to it, reduces it, closes it out to nothing,
 #: or restrikes it onto other terms.
 DOES = ('books', 'adds to', 'reduces', 'closes out', 'restrikes')
+#: What a position holding nothing reads, its fills netted to none, whatever its tickets read.
+CLOSED = 'closed'
 #: Where a fill's confirmation stands, the first a position reads among its clips: one disputed,
 #: one nobody has confirmed since its ticket, every one matched.
 CONFIRMATIONS = ('disputed', 'unconfirmed', 'confirmed')
@@ -1667,8 +1669,9 @@ def standing(lsn=None, folds=None):
     """Every position the record holds at `lsn` with what its tickets read: each ticket its own
     `status` (`status_of`), what it `does` to the position (`DOES`, off the clips filled before
     its own), where its confirmation stands (`confirmation`) and, where pending, `waits_on` - its
-    tier's own sentence for the seat it wants - the position the first of `STATUSES` among the
-    tickets that decide it (`decides`) and of `CONFIRMATIONS` among them all,
+    tier's own sentence for the seat it wants - the position `CLOSED` where it holds nothing, else
+    the first of `STATUSES` among the tickets that decide it (`decides`), and the first of
+    `CONFIRMATIONS` among them all,
     `pending` the quantity awaiting a second seat and `judged_at` the node an act on its
     instrument is judged at (`capability.judged_at`), null where nothing of it is held. The
     positions fold beside the decisions and lifecycle folds, each ADVANCED in `folds` in one open
@@ -1702,7 +1705,8 @@ def standing(lsn=None, folds=None):
                               for entry, status in zip(row['tickets'],
                                                        status_of(row['tickets'], decisions))]
             said = {entry['status'] for entry in row['tickets'] if decides(entry)}
-            row.update(status=next((word for word in STATUSES if word in said), STATUSES[-1]),
+            row.update(status=CLOSED if not row['quantity']
+                       else next((word for word in STATUSES if word in said), STATUSES[-1]),
                        pending=sum((entry['quantity'] for entry in row['tickets']
                                     if entry['status'] == 'pending'), 0.0),
                        judged_at=spine.capability.judged_at(held, row['instrument'], row['book']),

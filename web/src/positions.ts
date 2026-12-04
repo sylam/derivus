@@ -31,8 +31,9 @@ export type Position = {
   /** The day the deal expired, and the day it settles - an expired position stands until then. */
   expired: string | null;
   settles: string | null;
-  /** What its tickets read - `rejected`, `pending`, `approved` or `unticketed` - and the quantity
-   * awaiting a second seat. Workflow, not economics: a pending trade prices all the same. */
+  /** `closed` where it holds nothing, else what its tickets read - `rejected`, `pending`,
+   * `approved` or `unticketed` - and the quantity awaiting a second seat. Workflow, not economics:
+   * a pending trade prices all the same. */
   status: string;
   pending: number;
   tickets: Ticket[];
@@ -124,10 +125,11 @@ export const positionId = (position: Position): string =>
 export const positionName = (position: { reference: string | null; instrument: string }): string =>
   position.reference ?? `${position.instrument.slice(0, 12)}…`;
 
-/** Whether the record holds nothing of a trade - a position netted to nothing, which stands only to
- * say it closed, or a row of the file the record holds at a net of none. Closed counts as live
- * nowhere. */
-export const closed = (units: number | null | undefined): boolean => units === 0;
+/** Whether the record holds nothing of a trade: every position `held` of it reads `closed`, as the
+ * positions' answer says a position netted to nothing does - none held is not closed. Closed counts
+ * as live nowhere. */
+export const closed = (held: Position[] | undefined): boolean =>
+  !!held?.length && held.every((position) => position.status === 'closed');
 
 /** What the record holds of a node at the net of its positions, and none where it holds none. */
 export const netOf = (held: Position[]): number | undefined =>
@@ -171,8 +173,9 @@ export function clientName(entities: Entity[] | null, id: string | null): string
   return entities?.find((entity) => entity.entity === id)?.name ?? id ?? '';
 }
 
-/** What the tickets of `held` read, and the quantity awaiting a second seat where that is not the
- * whole of what is held - a trade pending whole reads `pending` once. */
+/** What the positions `held` read - `closed` where one holds nothing, else what its tickets read -
+ * and the quantity awaiting a second seat where that is not the whole of what is held - a trade
+ * pending whole reads `pending` once. */
 export function statusText(held: Position[]): string {
   const pending = held.reduce((sum, row) => sum + row.pending, 0);
   const quantity = held.reduce((sum, row) => sum + row.quantity, 0);
@@ -194,15 +197,15 @@ export function confirmationText(held: Position[]): string {
 }
 
 /** What the record holds of a row as the blotter's six record columns: the net quantity - none
- * where nothing is held - the portfolios and the clients it sits under, what its tickets read, or
- * that it closed, where its confirmations stand, and who booked it. */
+ * where nothing is held - the portfolios and the clients it sits under, what its positions read
+ * (`statusText`), where its confirmations stand, and who booked it. */
 export function heldColumns(held: Position[], entities: Entity[]):
   [number | undefined, string, string, string, string, string] {
   const distinct = (values: string[]) => [...new Set(values)].join(', ');
   const net = netOf(held);
   return [net, distinct(held.map((row) => row.portfolio)),
     distinct(held.map((row) => clientName(entities, row.counterparty))),
-    closed(net) ? 'closed' : statusText(held), confirmationText(held),
+    statusText(held), confirmationText(held),
     bookedBy(held).join(', ')];
 }
 
@@ -215,7 +218,7 @@ function leaf(position: Position, other: string): TreeNode {
   return {
     id: positionId(position),
     label: positionName(position),
-    hint: `${closed(position.quantity) ? 'closed' : `×${formatNumber(position.quantity)}`} · ${
+    hint: `${closed([position]) ? 'closed' : `×${formatNumber(position.quantity)}`} · ${
       position.deal_paths.length ? other : 'not in the file'}${
       position.expired ? ` · expired ${position.expired}, settles ${position.settles}` : ''}`,
   };

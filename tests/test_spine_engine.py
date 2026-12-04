@@ -1874,14 +1874,15 @@ def test_a_position_is_read_where_it_sits_and_where_the_file_holds_it(recorded, 
 
 def test_a_position_netted_to_nothing_reads_closed_where_it_sat(recorded, desk):
     """A cashflow booked at one and closed by a fill of minus one at its own node stands at
-    1 + (-1) = 0 beside that node, the file still holding the deal and both clips behind it, so a
-    screen can say it closed. Terms another seat restrikes onto others are not a close: the new
-    terms carry the one unit and the old terms stand no more, the clip read under the restriker's
-    ticket and the position booked by the fill that opened it. Two rows, whole.
+    1 + (-1) = 0 beside that node, the file still holding the deal and both clips behind it, its
+    status `closed` whatever its tickets read. Terms another seat restrikes onto others are not a
+    close: the new terms carry the one unit and the old terms stand no more, the clip read under
+    the restriker's ticket and the position booked by the fill that opened it. Two rows, whole.
 
     Killing mutations: the standing filter read on quantity alone, which drops the closed row; the
-    fold read whole, which adds the restruck terms' row at nothing with no node; and a row an
-    amendment opens booked by the amendment, which names the restriker as who booked the trade.
+    fold read whole, which adds the restruck terms' row at nothing with no node; a row an
+    amendment opens booked by the amendment, which names the restriker as who booked the trade;
+    and the status read off the tickets alone, which reads a trade holding nothing as live.
     """
     document = json.loads(desk.read_text())
     document['Calc']['Deals']['Deals']['Children'].append(netting_set(CLIENT_SET, 'CPTY_A'))
@@ -1917,9 +1918,10 @@ def test_a_position_netted_to_nothing_reads_closed_where_it_sat(recorded, desk):
             if key not in ('instrument', 'first_lsn', 'last_lsn', 'tickets', 'first_fill')} == {
         'agreement': CLIENT_SET, 'portfolio': 'spine-desk', 'book': 'spine-desk',
         'counterparty': 'CPTY_A', 'quantity': 0.0, 'clips': 2, 'amended_to': None,
-        'status': 'unticketed', 'pending': 0.0, 'expired': None, 'settles': None,
+        'status': 'closed', 'pending': 0.0, 'expired': None, 'settles': None,
         'judged_at': None, 'deal_paths': [shut['deal_path']], 'reference': 'CF-SHUT',
-        'object': 'FixedCashflowDeal'}
+        'object': 'FixedCashflowDeal', 'confirmation': {
+            'status': 'unconfirmed', 'lsn': None, 'reason': None, 'overtaken': None}}
     assert [(clip['quantity'], clip['execution_reference']) for clip in closed['tickets']] == [
         (1.0, 'EXEC-1'), (-1.0, 'EXEC-2')]
 

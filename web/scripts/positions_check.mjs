@@ -222,16 +222,24 @@ check('a position says where its confirmation stands as its answer does: matched
 
 // --- a position netted to nothing
 const SHUT = { ...row('e', 'ISDA-1', 'desk/FX', 'LEI-A', 0, ['1/1'], 'CALL1', 'FXOptionDeal'),
-               status: 'approved', pending: 0 };
-check('nothing held is closed; a short and a row the record holds no position of are not',
-      'an unheld row read as closed, which shuts every trade on a desk keeping no record; or a short '
-        + 'read as closed',
-      [positions.closed(0), positions.closed(-0.5), positions.closed(undefined)], [true, false, false]);
-check('a position netted to nothing reads closed in its leaf and in the blotter\'s status',
+               status: 'closed', pending: 0 };
+const HELD = { ...SHUT, quantity: -0.5, status: 'approved' };
+check('a trade is closed where every position of it reads closed, as the positions\' answer says '
+      + 'one holding nothing does; a short, one held long in one portfolio and short in another, '
+      + 'and a row the record holds no position of are not',
+      'the web netting the positions itself, which closes a trade held in two portfolios; an '
+        + 'unheld row read as closed, which shuts every trade on a desk keeping no record; or a '
+        + 'short read as closed',
+      [positions.closed([SHUT]), positions.closed([HELD]),
+       positions.closed([{ ...HELD, quantity: 1 }, { ...HELD, quantity: -1 }]),
+       positions.closed([]), positions.closed(undefined)], [true, false, false, false, false]);
+check('a position netted to nothing reads closed in its leaf and in the blotter\'s status, a '
+      + 'trade held in two portfolios what each reads',
       'the leaf saying ×0 and the status the tickets\' approved, which reads a closed trade as live',
       [seen(positions.portfolioTree([SHUT])), positions.heldColumns([SHUT], PAPER.entities)[3],
-       positions.heldColumns([{ ...SHUT, quantity: 1 }, { ...SHUT, quantity: -1 }], PAPER.entities)[3]],
-      [[['desk', [['FX', [['CALL1', 'closed · ISDA-1']]]]]], 'closed', 'closed']);
+       positions.heldColumns([{ ...HELD, quantity: 1 }, { ...HELD, quantity: -1 }],
+                             PAPER.entities)[3]],
+      [[['desk', [['FX', [['CALL1', 'closed · ISDA-1']]]]]], 'closed', 'approved']);
 const ROLLING = blotter.heldRows(blotter.toRows([{ ...deal('NettingCollateralSet', 'ISDA-1'),
   Children: [deal('FXOptionDeal', 'CALL1', { Expiry_Date: { '.Timestamp': '2026-02-01' } }),
              deal('FXOptionDeal', 'CALL2', { Expiry_Date: { '.Timestamp': '2026-02-01' } })] }],

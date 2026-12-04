@@ -116,7 +116,7 @@ const SETTLING: Record<string, Descriptor> = { expired: line('Text'), settles: l
 function Held({ position, paper }: { position: Position; paper: Paper }) {
   return (
     <DescriptorPanel title={`Position in ${position.portfolio || 'no portfolio'}${
-                       closed(position.quantity) ? ', closed: the record holds none of it' : ''}`}
+                       closed([position]) ? ', closed: the record holds none of it' : ''}`}
                      fields={position.expired ? { ...HELD, ...SETTLING } : HELD}
                      of={{ answer: 'Position' }}
                      values={{

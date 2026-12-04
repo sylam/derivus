@@ -277,8 +277,8 @@ export function markHolds(held: Position[], entities: Entity[]):
   return {
     clients: [...new Set(held.flatMap((position) => position.counterparty ?? []))]
       .map((id) => entityText(entities, id)),
-    pending: held.filter((position) => position.status === 'pending'),
-    rejected: held.filter((position) => position.status === 'rejected' && !closed(position.quantity)),
+    pending: held.filter((position) => position.pending !== 0),
+    rejected: held.filter((position) => position.status === 'rejected'),
   };
 }
 
@@ -295,8 +295,8 @@ export function positionsUnder(marks: DealMark[], positions: Position[]): Map<st
   for (const mark of marks) {
     if (mark.deal_path === null) continue;
     const path = mark.deal_path;
-    const held = positions.filter((position) => (!closed(position.quantity)
-      || position.status === 'pending') && position.deal_paths.some((at) => under(at, path)));
+    const held = positions.filter((position) => (!closed([position])
+      || position.pending !== 0) && position.deal_paths.some((at) => under(at, path)));
     if (held.length) inside.set(path, held);
   }
   return inside;

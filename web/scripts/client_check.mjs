@@ -282,7 +282,8 @@ check("an agreement's trades are its set's rows, each at the units the record ho
 check('a position the record holds netted to nothing is a closed trade, beside one still on',
       'the position read as live because the record still lists it, or an unfiled zero position '
         + 'hardcoded open',
-      held([position('0/0', 0), position('0/2', 1), position(null, 0)]),
+      held([position('0/0', 0, { status: 'closed' }), position('0/2', 1),
+            position(null, 0, { status: 'closed' })]),
       [['F1', 0, 0, true], ['F2', null, null, true], ['F3', 1, 1, false], [null, null, 0, true]]);
 
 // ---- what happened -----------------------------------------------------------------------------

@@ -1223,7 +1223,9 @@ def test_a_quote_answers_the_pillars_a_vega_reaches_and_its_resource_every_one(
 def test_a_recorded_desk_books_and_accepts_through_the_binding(recorded, tmp_path, monkeypatch):
     """THE WARNING CLOSES: a desk that keeps a record books through these tools. `book_deal` carries
     the signed quantity, the execution reference and the seat the service demands under a home, and
-    without them it refuses in the SERVICE's own words rather than in a paraphrase here.
+    without them it refuses in the SERVICE's own words rather than in a paraphrase here. Booked
+    back to nothing, `read_book` says each node of the deal holds nothing on the record, its set
+    carrying no position of its own.
 
     And the desk tier under four eyes runs through the binding exactly as it does through the
     service: the acceptance books the trade PENDING into the node the quote named, `approve_ticket`
@@ -1235,7 +1237,8 @@ def test_a_recorded_desk_books_and_accepts_through_the_binding(recorded, tmp_pat
 
     Killing mutations: `solve_structure` not sending the `portfolio` it takes, which books the trade
     at the book and leaves the node the desk named empty; `list_quotes` not forwarding its `actor`,
-    an unsigned read listing the quote for the seat beside its node.
+    an unsigned read listing the quote for the seat beside its node; `read_book` saying no node's
+    `closed`, which lists a deal the record holds nothing of as one it holds.
     """
     from derivus_spine import SpineLog, policy
     from derivus_spine.capability import CAPABILITIES_POLICY, canonical_document
@@ -1269,6 +1272,13 @@ def test_a_recorded_desk_books_and_accepts_through_the_binding(recorded, tmp_pat
         booked = mcp_server.book_deal(deal, parent_reference='CLIENT_A', quantity=-250_000.0,
                                       execution_reference='EXEC-11', actor='subject-desk-one')
         assert booked['written'] is True and booked['recorded']['lsn']
+        assert [row['closed'] for row in mcp_server.read_book()['deals']
+                if row['reference'] in ('CLIENT_A', 'CF-RECORDED')] == [None, False]
+        assert mcp_server.book_deal(deal, parent_reference='CLIENT_A', quantity=250_000.0,
+                                    execution_reference='EXEC-12', actor='subject-desk-one')[
+            'written'] is True
+        assert [row['closed'] for row in mcp_server.read_book()['deals']
+                if row['reference'] in ('CLIENT_A', 'CF-RECORDED')] == [None, True, True]
 
         log = SpineLog(home)
         try:

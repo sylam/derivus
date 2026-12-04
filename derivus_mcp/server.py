@@ -641,9 +641,17 @@ def desk_status() -> dict:
 def read_book() -> dict:
     """The live book, summarised one row per deal: `deal_path` (the positional identity every
     verb uses - references are NOT unique), type, reference, currency, whether it is ignored, and
-    how many children it holds. Also the calculation the book runs and what market data it
-    carries. `read_deal` fetches any one deal in full."""
+    how many children it holds, and `closed`: true where every position the record carries the deal
+    under holds nothing (`status` `closed` in `book_positions`) though the file still lists it,
+    false where one holds some, null where none carries it or no record is kept. Also the
+    calculation the book runs and what market data it carries. `read_deal` fetches any one deal in
+    full."""
     live = service().call('GET', '/book')
+    shut = {}
+    if service().call('GET', '/book/status')['spine'] is not None:
+        for position in service().call('GET', '/book/positions')['positions']:
+            for path in position['deal_paths']:
+                shut[path] = shut.get(path, True) and position['status'] == 'closed'
     calc = live['document']['Calc']
     calculation = calc['Calculation']
     market = calc.get('MergeMarketData', {})
@@ -654,7 +662,7 @@ def read_book() -> dict:
               'reference': node['Instrument']['.Deal'].get('Reference'),
               'currency': node['Instrument']['.Deal'].get('Currency'),
               'ignored': node.get('Ignore') == 'True',
-              'children': len(node.get('Children', []))}
+              'children': len(node.get('Children', [])), 'closed': shut.get(deal_path)}
              for deal_path, node in _walk(calc['Deals']['Deals']['Children'])]
     # Field names and capped factor names: the vocabulary the model books against, never a payload.
     return {'path': live['path'], 'etag': live['etag'],
@@ -2099,9 +2107,9 @@ def book_positions(actor: str | None = None) -> dict:
     path `read_deal` and `amend_deal` take. The portfolio is a path whose top node is the book; the
     client is the counterparty, whose name and parent `describe_agreements` gives. A position closed
     to zero stands at a quantity of 0 where it sat, and one whose deal has expired stands until the
-    day it settles - `expired` and `settles` say when - and rolls off on that day. `status` is what
-    its tickets read - `rejected`, `pending`, `approved` or `unticketed`, a rejected ticket holding
-    no quantity deciding nothing - and `pending` the
+    day it settles - `expired` and `settles` say when - and rolls off on that day. `status` is
+    `closed` where it holds nothing, else what its tickets read - `rejected`, `pending`, `approved`
+    or `unticketed`, a rejected ticket holding no quantity deciding nothing - and `pending` the
     quantity awaiting a second seat; a pending trade prices and settles all the same. Each of its
     `tickets` names the `tier` it fell in, `fell_past` why it fell there - the sentence of each
     check an earlier tier failed on - `size` what its caps read, its largest amount crossed at the

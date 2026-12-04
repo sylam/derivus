@@ -77,11 +77,11 @@ export function TradeView() {
         <h2 className="tradetitle">{row.reference || '(no reference)'}
           <span className="hint" title="where the book file holds it">{row.object} at{' '}
             <span className="mono">{trade.path}</span></span></h2>
-        <Terms row={row} set={trade.set} units={recording ? units ?? null : undefined}
+        <Terms row={row} set={trade.set} units={recording ? units ?? null : undefined} held={held}
                quote={quote ?? undefined} />
         <Origin recording={recording} held={held} quote={quote} />
         <Worth path={trade.path} reference={row.reference} legs={row.children.length}
-               shut={closed(units)} />
+               shut={closed(held)} />
         <History recording={recording} history={history} row={row} rows={rows} />
         <Actions key={`act ${trade.path}`} row={row} held={held} recording={recording} />
       </div>
@@ -91,14 +91,15 @@ export function TradeView() {
 
 /** What the trade is, as the market says it: the client, what it is and on what, how much of it
  * the record holds, its dates, and each leg's side, size and levels on the market's axis. */
-function Terms({ row, set, units, quote }: {
-  row: BlotterRow; set: string | null; units?: number | null; quote?: QuoteGiven;
+function Terms({ row, set, units, held, quote }: {
+  row: BlotterRow; set: string | null; units?: number | null; held: Position[];
+  quote?: QuoteGiven;
 }) {
   const { state } = useApp();
   const { schema } = state;
   const paper = state.paper.data ?? NO_PAPER;
   const market = marketOf(state);
-  const shut = closed(units);
+  const shut = closed(held);
   // a trade the record closed reads at its sizes as written
   const scale = shut ? undefined : units ?? undefined;
   const read = quoted(row, market, schema);
@@ -419,7 +420,7 @@ function Actions({ row, held, recording }: {
   const hold = heldBack(state, 'fill');
   // a seat unwinding nowhere is told once, each position's control holding its own sentence
   const none = clearsNone(state, 'fill');
-  const open = held.filter((position) => !closed(position.quantity));
+  const open = held.filter((position) => !closed([position]));
   return (
     <section className="card">
       <h3>What can be done</h3>

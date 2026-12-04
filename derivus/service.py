@@ -3255,10 +3255,11 @@ class Position(Answer):
                           'it')]),
         F('tickets', 'Table', parts=Ticket,
           description='One entry per clip, under the ticket that last booked it'),
-        F('status', 'Text', values=TICKET_STATES,
-          description="Where the position's tickets stand, the first of rejected, pending, "
-                      'approved and unticketed any of them reads, which is workflow and moves no '
-                      'number: a pending trade prices all the same'),
+        F('status', 'Text', values=[spine.CLOSED] + TICKET_STATES,
+          description='closed where the position holds nothing, its fills netted to none; else '
+                      "where its tickets stand, the first of rejected, pending, approved and "
+                      'unticketed any of them reads, which is workflow and moves no number: a '
+                      'pending trade prices all the same'),
         F('pending', 'Float',
           description='The quantity of the clips whose tickets are pending, in units of the terms '
                       'as written'),
@@ -3320,8 +3321,9 @@ def book_positions(actor: str = None):
     sentence of each check an earlier tier failed on - empty where it fell in the first tier read,
     null where it was routed before they were filed - `size`, `{currency: amount}`, the notional
     the last cap on its route read, null where none did, and, while pending, `waits_on`, that tier's
-    sentence for the seat it wants - a restrike's in place of the clips it restruck - `status` the
-    first of `spine.STATUSES` among them, a rejected ticket holding no quantity deciding nothing
+    sentence for the seat it wants - a restrike's in place of the clips it restruck - `status`
+    `spine.CLOSED` where the position holds nothing, else the first of `spine.STATUSES` among them,
+    a rejected ticket holding no quantity deciding nothing
     (`spine.decides`), and `pending` the quantity awaiting a second seat: a pending trade prices,
     settles and exports all the same - the status is workflow, not economics. Each ticket's
     `confirmation` and the position's say where its match with the counterparty stands, off the
