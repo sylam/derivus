@@ -5,8 +5,9 @@
 //
 // The column choices are VALUE-FIRST, the same discipline `FieldView` holds: a candidate field
 // wins because the deal carries it, and the schema's declaration supplies the label, the details
-// block and what an amount is a size of (`sizeOf`). A type nobody anticipated therefore still
-// fills what columns it can and renders the rest in its expander, rather than raising.
+// block, which field holds the side and which the size (`side`, `sized`) and what an amount is a
+// size of (`sizeOf`). A type nobody declared fills what columns it can and renders the rest in its
+// expander, rather than raising.
 
 import { saveBlob } from './api';
 import { closed, netOf, type Position } from './positions';
@@ -17,9 +18,8 @@ import type { DealNode, Descriptor, JobDoc, Market, Schema } from './types';
 
 // ---- the candidate lists: one per column, most specific first ----------------------------------
 // Read against the deal's own keys. Every name below is declared by at least one instrument in
-// `mapping['Instrument']`; the order is the desk's reading order, not the schema's.
-
-const SIDE_FIELDS = ['Buy_Sell', 'Payer_Receiver', 'Borrower_Lender', 'MtM_Side'];
+// `mapping['Instrument']`; the order is the desk's reading order, not the schema's. The side and
+// the size are the declarations' own (`side`, `sized`), read off the type.
 
 /** The other of a word a side, a sense or a barrier's direction is written in. */
 const OTHER: Record<string, string> = {
@@ -28,12 +28,6 @@ const OTHER: Record<string, string> = {
 
 /** Amounts counting the underlying in its own units: no currency is ever beside them. */
 const UNIT_FIELDS = ['Units', 'Volume'];
-
-const AMOUNT_FIELDS = [
-  'Principal', 'Underlying_Amount', 'Amount', 'Buy_Amount', 'Near_Buy_Amount', 'Sell_Amount',
-  'Units', 'Volume', 'Settlement_Amount', 'Cash_Payoff', 'Payoff', 'LeverageNotional',
-  'Opening_Balance',
-];
 
 const STRIKE_FIELDS = [
   'Strike_Price', 'Strike', 'Fixed_Price', 'Forward_Price', 'Swap_Rate', 'FRA_Rate', 'Cap_Rate',
@@ -153,8 +147,10 @@ const other = (value: string, values?: string[]): string => (values?.length === 
   ? values[Number(values[0] === value)]
   : value.replace(/^[A-Za-z]+/, (word) => OTHER[word] ?? word));
 
-/** The amount is the first candidate the type declares `sized` - any the deal carries where the
- * type is undeclared - so a netting set's balance is no trade size. It is OF the first currency
+/** The side is the first field the type declares `side` that the deal states. The amount is the
+ * first it declares `sized` - one it must state ahead of one it may leave out, so a barrier's
+ * rebate is no trade size, and a netting set's balance, declared no size, none; a type nobody
+ * declared states neither. It is OF the first currency
  * the deal states among: the one a `settles` declaration pays that amount in, `<Word>_Currency`
  * for a word of its name, the deal's own `Currency`; `Units` and `Volume` are of none. A type
  * marking no side holds it in its sizes: a `Buy_` or `Sell_` amount, the other way if negative,
@@ -163,8 +159,11 @@ const other = (value: string, values?: string[]): string => (values?.length === 
 export function sizeOf(deal: Record<string, unknown>, object: string, schema: Schema | null,
                        units?: number): Size {
   const fields = fieldsOf(schema, object);
-  const stated = pick(deal, SIDE_FIELDS);
-  let amount = pick(deal, AMOUNT_FIELDS.filter((key) => !fields || fields[key]?.sized));
+  const declared = Object.entries(fields ?? {});
+  const sized = declared.filter(([, field]) => field.sized);
+  const stated = pick(deal, declared.filter(([, field]) => field.side).map(([key]) => key));
+  let amount = pick(deal, [...sized.filter(([, field]) => field.required),
+                           ...sized.filter(([, field]) => !field.required)].map(([key]) => key));
   const word = amount && /(Buy|Sell)_Amount$/.exec(amount.key)?.[1];
   let side: Picked | undefined = stated ?? (amount && word
     ? { key: amount.key, value: Number(amount.value) < 0 ? OTHER[word] : word } : undefined);
@@ -640,6 +639,7 @@ export const RECORD_HEADS = ['Qty', 'Portfolio', 'Client', 'Status', 'Booked by'
  * file's own rows, which no answer declares. */
 export const HEAD_TERMS: Record<string, TermOf> = {
   Reference: { answer: 'DealMark', name: 'reference' },
+  Type: { answer: 'Position', name: 'object' },
   Path: { answer: 'DealMark', name: 'deal_path' },
   [MARKED]: { answer: 'DealMark', name: 'value' },
   Qty: { answer: 'Position', name: 'quantity' },

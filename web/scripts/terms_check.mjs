@@ -35,16 +35,17 @@ function sources(dir, under = '') {
 }
 const files = sources(SRC.replace(/[\\/]$/, ''));
 
-/** Headers a table states in words no declaration covers yet, by file: each waits on the answer
- * its columns come from being declared (the book file's rows, the record's markets, a market
- * quote's points), and is struck off here once it goes through `Term`. */
+/** Headers a table states in words no declaration covers, by file: a column of the book file's
+ * rows showing a different field per type - the side, the amount, its currency, a level, the
+ * expiry, each cell's hover its own field's sentence - or one the client works out (what a trade
+ * is on, its terms, its next date); each is struck off here once it goes through `Term`. */
 const UNDECLARED = {
   'components/CreditCard.tsx': ['Tenor', 'Tenor', 'Spread, bp', 'Quote', 'As'],
   'components/TicketCard.tsx': ['Terms', 'Strike', 'On', 'Ccy', 'Barrier', 'Amount'],
-  'views/BlotterView.tsx': ['Type', 'Desk side', 'On', 'Amount', 'Ccy', 'Strike', 'Barrier',
-                            'Terms', 'Expiry', 'Next date', 'Days'],
-  'views/ClientView.tsx': ['Type', 'Terms', 'Strike', 'On', 'Expiry', 'Desk side', 'Ccy',
-                           'Barrier', 'Amount'],
+  'views/BlotterView.tsx': ['Desk side', 'On', 'Amount', 'Ccy', 'Strike', 'Barrier', 'Terms',
+                            'Expiry', 'Next date', 'Days'],
+  'views/ClientView.tsx': ['Terms', 'Strike', 'On', 'Expiry', 'Desk side', 'Ccy', 'Barrier',
+                           'Amount'],
   'views/MarketDataView.tsx': ['Values', 'Stands over', 'Official close', 'Market', 'LSN'],
   'views/PnlView.tsx': ['Quantity'],
   'views/RiskView.tsx': ['nodes'],
@@ -173,6 +174,15 @@ check("the XVA view reads no shape of a row an older service filed, and a set's 
       + "service's reading",
       files.filter(([path, text]) => ['views/XvaView.tsx', 'client.ts'].includes(path)
         && /Credit_Support_Amounts, 'Counterparty'|not kept|currency unknown|countedFva/.test(text))
+        .map(([path]) => path), []);
+
+// --- a row's side and size are the declarations' own, never a list of names kept here
+check("the blotter reads a row's side and size off the fields its type declares `side` and "
+      + '`sized`, keeping no list of names',
+      'a list of side or amount names standing in for the flags, which goes out of date as types '
+      + "are declared - a side it lists no type has, sides and amounts it does not list",
+      files.filter(([path, text]) => path === 'blotter.ts'
+        && /SIDE_FIELDS|AMOUNT_FIELDS/.test(text))
         .map(([path]) => path), []);
 
 // --- every act a tab shows, or holds a control back on, is declared

@@ -15,7 +15,8 @@ const blotter = await load('blotter');
 
 const text = (description) => ({ widget: 'Text', description, value: '' });
 const side = (description) => ({ ...text(description), side: true });
-const sized = (description) => ({ widget: 'Float', description, value: 0, sized: true });
+const sized = (description, required = true) => (
+  { widget: 'Float', description, value: 0, sized: true, required });
 const date = (description, ...settles) => (
   { widget: 'DatePicker', description, value: '', settles });
 const cash = (currency, amount = null, sign = 1.0, otherwise = null) => (
@@ -106,16 +107,17 @@ check('a payout is of the payoff currency the deal states, and of its own Curren
        read('FXOneTouchOption', { ...TOUCH, Payoff_Currency: '' })],
       [['Buy', 'USD', 1e6], ['Buy', 'ZAR', 1e6]]);
 
-check('a forward\'s direction is a word: a buy amount buys, and a negative one sells',
-      'the side left to the sign, which shows a GBP sale as `-5 000 000` and nothing else; the '
-      + 'word read off the field name alone, which calls a negative buy amount a Buy; or the sign '
-      + 'kept beside the word, which reads as the sale of a negative',
+check('a forward\'s direction is a word, read off the first amount its type declares: a sell '
+        + 'amount sells, and a negative one buys',
+      'the side left to the sign, which shows a ZAR purchase as `-113 800 000` and nothing else; '
+      + 'the word read off the field name alone, which calls a negative sell amount a Sell; or the '
+      + 'sign kept beside the word, which reads as the purchase of a negative',
       [read('FXNonDeliverableForward', { Buy_Currency: 'GBP', Buy_Amount: -5e6,
                                          Sell_Currency: 'ZAR', Sell_Amount: -1.138e8,
                                          Settlement_Currency: 'ZAR' }),
        read('FXForwardDeal', { Buy_Currency: 'ZAR', Buy_Amount: 20091300, Sell_Currency: 'EUR',
                                Sell_Amount: 1e6 })],
-      [['Sell', 'GBP', 5e6], ['Buy', 'ZAR', 20091300]]);
+      [['Buy', 'ZAR', 1.138e8], ['Sell', 'EUR', 1e6]]);
 
 check('a count of shares is of no currency, and says it counts units',
       'the unit test dropped, which prints 25 000 shares as ZAR 25 000',
@@ -130,12 +132,22 @@ check('a netting set\'s balance is no trade size, nor a key a declared type does
        read('StructuredDeal', { Currency: 'ZAR', Underlying_Amount: 4e6 })],
       [[null, null, null], [null, 'ZAR', null]]);
 
-check('a type the schema does not declare still shows the amount it carries',
-      'the `sized` test asked of a type nobody declared, which blanks the size of every type the '
-      + 'schema does not know - the blotter renders value-first',
+check('a type no declaration states shows no size: nothing says which of its numbers is one',
+      'a list of field names kept in the client standing in for the declarations, which reads a '
+      + 'stray Principal as the size of a type the service does not know',
       [read('NewDeal', { Currency: 'USD', Principal: 1e6 }),
        read('NewDeal', { Currency: 'USD', Principal: 1e6 }, null)],
-      [[null, 'USD', 1e6], [null, 'USD', 1e6]]);
+      [[null, 'USD', null], [null, 'USD', null]]);
+
+check("a side and a size are the type's declared ones, a size it must state ahead of one it may "
+        + 'leave out, whatever their names',
+      'a list of names standing in for the flags, which misses a side the type declares under '
+        + "another name and reads a barrier's rebate as its size",
+      read('Barrier', { Currency: 'ZAR', Cash_Rebate: 5e4, Units: 2000, Exercised_By: 'Bank' },
+           { Instrument: { types: { Barrier: ['Barrier.Fields'] }, sections: { 'Barrier.Fields': {
+             Currency: text('Currency'), Cash_Rebate: sized('Cash Rebate', false),
+             Exercised_By: side('Exercised By'), Units: sized('Units') } } } }),
+      ['Bank', 'units', 2000]);
 
 check('a cell\'s hover is the field\'s declared description, the key where none is declared',
       'the sections not merged, which shows the raw key on every cell whose field is not in the '
@@ -304,7 +316,7 @@ check('a short position holds the other side, its amount unsigned, a word side a
       + 'Sell -2,000,000 for a bought option unwound past flat',
       [held(ON_USD, -1), held(FORWARD, -1)],
       [['Buy', 2e6, '2,000,000 written, -1 held'],
-       ['Sell', 20091300, '20,091,300 written, -1 held']]);
+       ['Buy', 1e6, '1,000,000 written, -1 held']]);
 
 const BOOK = blotter.toRows([node({ Object: 'NettingCollateralSet', Reference: 'ISDA-1' }, [
   node({ Object: 'StructuredDeal', Reference: 'FE' }, [node(ON_USD), node(TARF)]),

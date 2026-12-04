@@ -336,7 +336,8 @@ function OnBook({ own, reads, rows, market, schema }: {
                   <thead>
                     <tr>
                       <th><Term of={{ answer: 'DealMark', name: 'reference' }}>Reference</Term></th>
-                      <th>Type</th><th>Desk side</th><th>On</th>
+                      <th><Term of={{ answer: 'Position', name: 'object' }}>Type</Term></th>
+                      <th>Desk side</th><th>On</th>
                       <th className="n">Amount</th><th>Ccy</th><th className="n">Strike</th>
                       <th className="n">Barrier</th><th>Terms</th><th>Expiry</th>
                       {reads.positions && <>

@@ -171,7 +171,11 @@ const ZARUSD = {
 };
 const DEAL = { Object: 'StructuredDeal', Children: [leg('protection', 'Put', 'Buy', 0.0555),
   leg('financing', 'Call', 'Sell', 0.058461939594854774)] };
-const legs = quote.ticketLegs(ZARUSD, DEAL, null);
+// the option's side as its type declares one, as `F.descriptor` publishes it
+const SIDED = { Instrument: { types: { FXOptionDeal: ['option'] }, sections: { option: {
+  Buy_Sell: { widget: 'Dropdown', description: 'Buy Sell', value: 'Buy', values: ['Buy', 'Sell'],
+              side: true } } } } };
+const legs = quote.ticketLegs(ZARUSD, DEAL, SIDED);
 check('a leg reads on the pair the market quotes, by the blotter\'s rule: a ZARUSD put is a USDZAR '
       + 'call, struck at the reciprocal, and the level the recipe solved is marked',
       'the quote\'s own strike_market read, which prints 0.0555 on a desk that quotes 18.02; or '

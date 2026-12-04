@@ -12,6 +12,9 @@ export type Descriptor = {
   required?: boolean;
   /** Instrument only: an amount of the instrument, which a position of q units scales q times. */
   sized?: boolean | string;
+  /** Instrument only: a two-valued field saying which side of the trade is held, a short flipping
+   * it. */
+  side?: boolean;
   /** Instrument only: what a date settles, each payment naming the field stating its currency and
    * the one stating its amount; a table's keyed by its column. */
   settles?: { currency: string; amount: string | null }[] | Record<string, unknown>;

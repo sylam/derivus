@@ -35,6 +35,15 @@ const BOOK = [
 
 const BOOK_DOC = { Calc: { Deals: { Deals: { Children: BOOK } } } };
 
+// the side and the sizes each type declares, as `F.descriptor` publishes them, in its own order
+const amount = { widget: 'Float', value: 0, sized: true, required: true };
+const SIZED = { Instrument: {
+  types: { FXOptionDeal: ['option'], FXForwardDeal: ['forward'],
+           FXNonDeliverableForward: ['forward'] },
+  sections: { option: { Buy_Sell: { widget: 'Dropdown', values: ['Buy', 'Sell'], side: true },
+                        Underlying_Amount: amount },
+              forward: { Sell_Amount: amount, Buy_Amount: amount } } } };
+
 // --- which node is the trade
 check('a leg names its structure, the trade, beside the set it sits in',
       'the walk returning the deepest node, so a leg opens a page of its own and not its trade\'s',
@@ -154,7 +163,7 @@ check('a moved field reads by its name in plain words, in the currency an amount
 // --- size and dates
 const rows = blotter.rowsByPath(blotter.toRows(BOOK, ['NettingCollateralSet', 'StructuredDeal'],
                                                '2026-11-16'));
-const sizeOf = (row) => { const size = trade.tradeSize(row, null);
+const sizeOf = (row) => { const size = trade.tradeSize(row, SIZED);
                           return [size.amount?.value, size.of?.value]; };
 const uneven = blotter.toRows([node({ Object: 'StructuredDeal', Reference: 'X' }, [
   leg('a', 'Put', 'Sell', 17.5), leg('b', 'Call', 'Buy', 18, 2000000)])], [], undefined)[0];
@@ -313,11 +322,11 @@ check('a ticket reads aloud as what it is, the desk\'s side and size, on what, i
         + 'pair - a structure\'s leg by leg with the desk\'s side of each - and when it ends',
       'the legs\' levels said without the desk\'s side of each, a collar that cannot tell the put '
         + 'it sells from the call it buys; or a forward\'s outright said as a strike',
-      [trade.ticketWords(OPTION, 'FXOptionDeal', null, null),
-       trade.ticketWords(NDF, 'FXNonDeliverableForward', CROSSES, null),
-       trade.ticketWords(collar, 'zero-cost collar · floor', null, null)],
+      [trade.ticketWords(OPTION, 'FXOptionDeal', null, SIZED),
+       trade.ticketWords(NDF, 'FXNonDeliverableForward', CROSSES, SIZED),
+       trade.ticketWords(collar, 'zero-cost collar · floor', null, SIZED)],
       ['FXOptionDeal · desk buys 2,000,000 USD · on USDZAR call · strike 18.25 · expires 2027-05-16',
-       'FXNonDeliverableForward · desk sells 5,000,000 GBP · on GBPZAR · at 22.76 · expires '
+       'FXNonDeliverableForward · desk buys 113,800,000 ZAR · on GBPZAR · at 22.76 · expires '
          + '2027-02-16',
        'zero-cost collar · floor · 1,000,000 USD · on USDZAR · desk sells put 17.5, desk buys call '
          + '17.76 · expires 2027-05-14']);
