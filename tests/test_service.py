@@ -7413,9 +7413,12 @@ def test_the_xva_projection_is_a_mosaic_a_partial_recalc_moves_one_row_of(desk_x
     assert {reference: entry['status'] for reference, entry in xva_rows().items()} == {
         'NS_A': 'never run', 'NS_B': 'never run'}
 
+    # a run is filed under what it priced, so one this process ran before on the same inputs stands
+    known = {result_id: result['status'] for result_id, result in service.EXECUTOR.results.items()}
     queued = recalc()['queued']
     assert [entry['reference'] for entry in queued] == ['NS_A', 'NS_B']
-    assert {entry['run'] for entry in queued} == {service.RECALC_SAID['queued']}
+    assert [entry['run'] for entry in queued] == [
+        service.RECALC_SAID[known.get(entry['result_id'], 'queued')] for entry in queued]
     before = xva_rows()
     for entry in queued:
         row = before[entry['reference']]
@@ -8552,7 +8555,7 @@ def test_an_xva_row_keeps_its_peaks_and_one_set_s_profile_is_read_by_itself(desk
                 filed[reference]['profile']) == (peaks, peaks, profile), reference
         assert profile_of(reference).json() == {
             'reference': reference, 'result_id': entry['result_id'],
-            'as_of': rows[reference]['as_of'], 'profile': profile}
+            'as_of': rows[reference]['as_of'], 'moved': None, 'profile': profile}
 
     # a row lacking the exposure every run files, for a set the book no longer holds
     projection = json.loads((tmp_path / 'xva.json').read_text())
