@@ -11,7 +11,9 @@ import { JobHeader } from './components/JobHeader';
 import { ActivityStrip, ReconcileBanner, SeatControl, WorklistBanner } from './components/Record';
 import { OPEN_FILE } from './desk';
 import { WORKSPACES } from './registry';
-import { bookOwed, polled, ringsAhead, single, stripFrom, worklistAt } from './spine';
+import {
+  bookOwed, polled, ringsAhead, single, stripFrom, untilAnswered, worklistAt,
+} from './spine';
 import {
   AppContext, INITIAL, PAPER_TABS, clockOf, paperAt, paperOwed, readBook, reducer, runHeld,
   seatClock, spineOf,
@@ -29,12 +31,10 @@ export function App() {
       ? location.hash.slice(1) : initial.tab,
   }));
 
-  // the schema, once - everything renders from it
-  useEffect(() => {
-    getSchema()
-      .then((schema) => dispatch({ type: 'SCHEMA_LOADED', schema }))
-      .catch((error) => dispatch({ type: 'SCHEMA_FAILED', error: failure(error).error }));
-  }, []);
+  // the schema, read until it answers - everything renders from it
+  useEffect(() => untilAnswered(
+    getSchema, (schema) => dispatch({ type: 'SCHEMA_LOADED', schema }),
+    (error) => dispatch({ type: 'SCHEMA_FAILED', error: failure(error).error }), BOOK_POLL_MS), []);
 
   // the live book, if the service serves one - silence (a 404) just means "open a file instead"
   useEffect(() => {

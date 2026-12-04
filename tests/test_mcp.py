@@ -350,6 +350,21 @@ class Down:
         raise self.error or __import__('requests').exceptions.ConnectionError('refused')
 
 
+class Dropped:
+    """A transport to the in-process service whose first send meets a connection the service
+    closed under it, as a kept-alive one dropped while a request went out does; it counts sends."""
+
+    def __init__(self):
+        self.session, self.sent = TestClient(service.app), []
+
+    def request(self, method, url, **kwargs):
+        self.sent.append(method)
+        if len(self.sent) == 1:
+            raise __import__('requests').exceptions.ConnectionError(
+                'Remote end closed connection without response')
+        return self.session.request(method, url, **kwargs)
+
+
 def test_a_host_is_shown_the_orientation_of_the_mode_its_service_is_in(
         book, request, tmp_path, monkeypatch):
     """`orient` reads the mode off the service's status and installs that mode's orientation for
@@ -1778,6 +1793,37 @@ def test_the_service_being_down_names_dv_service(book):
     with pytest.raises(ToolError, match='may still land') as unanswered:
         mcp_server.book_deal(json.loads(dump(BOOKED)))
     assert 'Start it' not in str(unanswered.value)
+
+
+def test_a_read_whose_connection_drops_is_sent_again_and_a_write_never(book):
+    """A read meeting a dropped connection is sent once more and answers, in the MCP binding and
+    in the add-in's client alike. A write meeting it is refused at once and never sent again,
+    since the first may have landed; the book holds nothing it did not.
+
+    Killing mutations: the second send removed, which tells a model the service is down while it
+    answers; the second send let through for a POST, which can book a deal twice.
+    """
+    from excel_integration.service_client import ServiceClient
+
+    def clients(transports):
+        return (mcp_server.configure('http://testserver', transports[0]),
+                ServiceClient('http://testserver', session=transports[1]))
+
+    reads = [Dropped(), Dropped()]
+    for client in clients(reads):
+        assert 'Calc' in client.call('GET', '/book')['document']
+    assert [read.sent for read in reads] == [['GET', 'GET']] * 2
+
+    writes = [Dropped(), Dropped()]
+    binding, add_in = clients(writes)
+    asked = {'action': 'add', 'deal': json.loads(dump(BOOKED))}
+    with pytest.raises(ToolError, match='not reachable'):
+        binding.call('POST', '/book/deals', json=asked)
+    with pytest.raises(__import__('requests').exceptions.ConnectionError):
+        add_in.call('POST', '/book/deals', json=asked)
+    assert [write.sent for write in writes] == [['POST']] * 2
+    held = TestClient(service.app).get('/book').json()['document']['Calc']['Deals']['Deals']
+    assert [node['Instrument']['.Deal']['Reference'] for node in held['Children']] == ['CF1']
 
 
 def test_execute_hands_back_the_id_when_it_will_not_wait(book):

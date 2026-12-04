@@ -41,8 +41,16 @@ class ServiceClient:
         self.transport = {} if session is not None else {'timeout': timeout}
 
     def call(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
-        response = self.session.request(
-            method, self.base_url + path, **dict(self.transport, **kwargs))
+        """The service's answer. A read whose connection drops is sent once more on a fresh one;
+        a write never is, since the first may have landed."""
+        try:
+            response = self.session.request(
+                method, self.base_url + path, **dict(self.transport, **kwargs))
+        except requests.ConnectionError:
+            if method.upper() != 'GET':
+                raise
+            response = self.session.request(
+                method, self.base_url + path, **dict(self.transport, **kwargs))
         response.raise_for_status()
         return response.json()
 

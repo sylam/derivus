@@ -9825,7 +9825,9 @@ def main():
                          'not import here')
         Metronome(args.tick).start()
 
-    uvicorn.run(app, host=args.bind, port=args.port)
+    # an idle connection outlives a pause of the event loop while a pricing thread holds the
+    # interpreter, so the close never comes due inside the pause ahead of a request waiting in it
+    uvicorn.run(app, host=args.bind, port=args.port, timeout_keep_alive=75)
     return 0
 
 

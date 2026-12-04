@@ -136,11 +136,20 @@ names; a tool error means the call cannot proceed (the service down, a parent th
 children, a quote id with nothing filed). A tool error relays the service's refusal whole, its
 `code` and then its sentence, never the method or the route - a failure the service has no
 refusal for arrives as `error: ` and the exception's type and message - and a request the service
-took and never answered is told that what it asked may still land. `price_candidate` and
-`solve_deal` run the same check before they queue. **Held by**
+took and never answered is told that what it asked may still land. A read (`GET`) whose
+connection drops before it is answered is sent once more on a fresh connection before the service
+is called unreachable; a write never is, since the first may have landed - and `excel_integration`'s
+client does the same. `DV_Service` keeps an idle connection open 75 seconds: while a pricing
+thread holds the interpreter the event loop pauses, and a shorter keep-alive comes due inside the
+pause and closes the connection ahead of a request waiting in it. The web reads `GET /schema`
+until it answers, its "not answering" line
+clearing with the read that does (`untilAnswered` in `web/src/spine.ts`, **Held by**
+`web/scripts/spine_check.mjs`). `price_candidate` and `solve_deal` run the same check before they
+queue. **Held by**
 `test_a_rejected_booking_is_an_answer_that_wrote_nothing`,
 `test_a_parent_that_takes_no_children_is_refused`,
 `test_the_service_being_down_names_dv_service`,
+`test_a_read_whose_connection_drops_is_sent_again_and_a_write_never`,
 `test_a_failure_the_service_has_no_refusal_for_reaches_a_model_as_its_type_and_message`,
 `test_a_refusal_reaches_a_model_whole_after_its_kind`,
 `test_service.py::test_a_failure_no_verb_refuses_answers_its_type_and_message`,

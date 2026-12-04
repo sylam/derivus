@@ -39,6 +39,22 @@ export function single<T>(read: () => Promise<T>): () => Promise<T> {
   return () => pending ?? (pending = read().finally(() => { pending = null; }));
 }
 
+/** `read` until it answers: each miss told to `missed` and read again `wait` ms on, so a service
+ * busy or restarting at the first read is told as gone only until it answers. Answers the stop. */
+export function untilAnswered<T>(read: () => Promise<T>, answered: (value: T) => void,
+                                 missed: (error: unknown) => void, wait: number): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const once = (): Promise<void> => read().then((value) => { if (!stopped) answered(value); },
+    (error) => {
+      if (stopped) return;
+      missed(error);
+      timer = setTimeout(once, wait);
+    });
+  once();
+  return () => { stopped = true; clearTimeout(timer); };
+}
+
 /** Where the file stands, as one comparable value - so a beat of the poll that moved nothing is
  * the same state and repaints nothing, and one where only the service's sentence for days nobody
  * carried moved, which an edit of the file moves and no record's head does, repaints. Null

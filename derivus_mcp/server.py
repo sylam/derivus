@@ -257,19 +257,25 @@ class Service:
 
     def request(self, method, path, **kwargs):
         """The service's answer, or `ToolError` carrying its refusal whole - its `code`, then its
-        sentence - and, where it took the request and never answered, that a write may still land."""
-        try:
-            response = self.session.request(method, self.base_url + path,
-                                            **dict(self.transport, **kwargs))
-        except requests.ReadTimeout as error:
-            raise ToolError('DV_Service took the request and did not answer in time ({}): what it '
-                            'asked may still land, so read what it changes before sending it '
-                            'again.'.format(error))
-        except requests.RequestException as error:
-            raise ToolError(
-                'DV_Service is not reachable at {}: {}. Start it with `DV_Service --book '
-                '<job file>`, or point RF_SERVICE_URL at a running one.'.format(
-                    self.base_url, error))
+        sentence - and, where it took the request and never answered, that a write may still land.
+        A read whose connection drops is sent once more on a fresh one; a write never is."""
+        for last in ((False, True) if method.upper() == 'GET' else (True,)):
+            try:
+                response = self.session.request(method, self.base_url + path,
+                                                **dict(self.transport, **kwargs))
+                break
+            except requests.ReadTimeout as error:
+                raise ToolError('DV_Service took the request and did not answer in time ({}): what '
+                                'it asked may still land, so read what it changes before sending '
+                                'it again.'.format(error))
+            except requests.RequestException as error:
+                # the pool drops a failed connection, so a read sent again opens a fresh one
+                if not last and isinstance(error, requests.ConnectionError):
+                    continue
+                raise ToolError(
+                    'DV_Service is not reachable at {}: {}. Start it with `DV_Service --book '
+                    '<job file>`, or point RF_SERVICE_URL at a running one.'.format(
+                        self.base_url, error))
         if response.status_code >= 400:
             try:
                 said = '{code}: {detail}'.format(**response.json())

@@ -456,6 +456,22 @@ check('a beat asked while one is in flight answers that one, and the next is rea
       + 'stalled service; or never released, after which the desk stops beating at the first read',
       [both, await next, answers.length], [['read', 'read'], 'again', 2]);
 
+// --- untilAnswered: the schema read behind the "not answering" banner
+const told = [];
+let asked = 0;
+spine.untilAnswered(
+  () => (++asked < 3 ? Promise.reject(new Error('busy')) : Promise.resolve({ Answer: {} })),
+  (schema) => told.push({ type: 'SCHEMA_LOADED', schema }),
+  (error) => told.push({ type: 'SCHEMA_FAILED', error: error.message }), 0);
+await new Promise((waited) => setTimeout(waited, 100));
+const banner = told.map((action, at) => told.slice(0, at + 1)
+  .reduce(state.reducer, state.INITIAL).schemaError);
+check('a service that does not answer the first read is read again until it answers, and its '
+      + '"not answering" clears with the read that does',
+      'the read made once, which leaves "the service is not answering" over a desk that answers '
+      + 'every beat; or a miss left uncleared by the answer',
+      [asked, banner], [3, ['busy', 'busy', null]]);
+
 // --- the store's BEAT: the book and the record in one step
 const DOC = (n) => ({ Calc: { Deals: { Deals: { Children: [] } }, n } });
 const LIVE = (etag) => ({ document: DOC(etag), etag, path: 'book.json' });
