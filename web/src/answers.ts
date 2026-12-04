@@ -1206,6 +1206,8 @@ export type SeatView = {
   may: Record<string, unknown> | null;
   /** The nodes whose positions the seat is shown, blank where it is shown the whole book */
   sees: unknown[] | null;
+  /** To a seat that may declare who may do what, each act clearing a list of the worklist that no seat holds the grant for at any node under the capabilities policy in force, so nobody clears it; empty to any other seat and while no capabilities policy is in force */
+  ungranted: unknown[] | null;
 };
 
 export type SettlementFile = {

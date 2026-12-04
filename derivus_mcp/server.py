@@ -2172,7 +2172,10 @@ def describe_seat(actor: str | None = None) -> dict:
     which `capabilities` says in a sentence (null once one is) - and `demands`, the verb each act
     the record files asks under the map in force
     (a `fill` `book`, an `approval` `approve`, a `confirmed` transition `confirm`, unless the
-    desk's capabilities document moves one). A request naming no seat where grants are in force is
+    desk's capabilities document moves one). `ungranted`, to a seat that may declare the
+    capabilities, names each act clearing a `worklist` list that no seat holds the verb for
+    anywhere - what nobody can clear - empty to any other seat and while no capabilities policy is
+    in force. A request naming no seat where grants are in force is
     refused, as its acts would be. 404 on a box that records nothing. What each key means is
     declared under `SeatView`, and what each act does under its own name, both of which
     `describe_answer` reads."""

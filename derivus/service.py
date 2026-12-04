@@ -5647,7 +5647,12 @@ class SeatView(Answer):
                       'perform it there and else what it may not do there and who may'),
         F('sees', 'Table',
           description="The nodes whose positions the seat is shown, blank where it is shown the "
-                      'whole book')]
+                      'whole book'),
+        F('ungranted', 'Table',
+          description='To a seat that may declare who may do what, each act clearing a list of '
+                      'the worklist that no seat holds the grant for at any node under the '
+                      'capabilities policy in force, so nobody clears it; empty to any other seat '
+                      'and while no capabilities policy is in force')]
 
 
 #: Why the seat asking may not perform an act at a node, in the act's own few words (`acts`): the
@@ -5714,7 +5719,10 @@ def book_seat(actor: str = None):
     seat's verb do and every run in `RUNS` at the book, each node declared or holding a position
     and each node above one, every write of `MARKET_WRITES` where it is judged (`written`) and the
     settlement file's strike (`EXPORT`) at the book served, the firm keyed `*` - kept on the served
-    book under the poll's key. A request naming no seat
+    book under the poll's key. `ungranted`, to a seat holding over the firm the verb declaring a
+    policy demands, names each act clearing a list of the worklist (`WORKLIST`) whose verb no seat
+    holds at any node under the capabilities document in force - what nobody can clear - and is
+    empty to every other seat and while none is in force. A request naming no seat
     is refused as each of its acts would be. 404 where no home is configured.
     """
     recorded()
@@ -5733,7 +5741,16 @@ def book_seat(actor: str = None):
     # a verb nothing narrows - held over the firm, or no document in force - is held at `*`
     verbs = {verb: [capability.ANY_BOOK] if sight is None or sight[verb] is None else sight[verb]
              for verb in spine.package().vocabulary.VERBS}
+    # the acts clearing the worklist's lists whose verb no seat holds anywhere, told to the seat
+    # that declares who holds what: what nobody clears, before anything waits on it
+    document = None if sight is None else spine.folded(lambda log: log.capabilities()[0])
+    held = set() if document is None or document is capability.UNREADABLE else {
+        grant['verb'] for grant in document['grants']}
+    demanded = dict(demands, **{name: ask[0] for name, ask in asked().items()})
+    declares = sight is not None and sight[demands['policy_declared']] is None
     return {'seat': seat, 'verbs': verbs,
+            'ungranted': sorted({act for acts, *_ in WORKLIST.values() for act in acts
+                                 if demanded[act] not in held}) if declares else [],
             'capabilities': capability.UNGOVERNED if sight is None else None,
             'demands': demands,
             'firm': sorted(act for act in demands if at_firm(act)),

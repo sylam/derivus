@@ -366,7 +366,12 @@ list where it holds it nowhere - and as `firm` the acts of it judged
 at the firm whatever node performs them (`capability.FIRM_TYPES`), a narrower act by the type it
 narrows (`capability.NARROWS`). While no capabilities document is in force every verb reads `*`
 and `capabilities` says that no seat is held to one, in the sentence `DV_Spine init` reports
-(`capability.UNGOVERNED`); a seat never reads a verb as null. **Held by**
+(`capability.UNGOVERNED`); a seat never reads a verb as null. To a seat holding over the firm the
+verb declaring a policy demands, `ungranted` names each act clearing a list of the worklist
+(`service.WORKLIST`) whose verb no seat holds at any node under the document in force - nobody
+settles, nobody confirms - so what no seat can clear is a line on the admin's screen beside its
+grants (`MayHere` in `web/src/components/Desk.tsx`) before anything waits on it; it is empty to
+every other seat and while no document is in force. **Held by**
 `tests/test_spine_engine.py::test_a_seat_reads_what_it_may_do_and_where`,
 `::test_a_mint_and_the_seat_view_say_the_same_of_a_home_no_policy_holds`. A screen holds a control by the
 service's verdict on the act it performs (`may`, read by `heldBack` in `web/src/state.ts`) at its

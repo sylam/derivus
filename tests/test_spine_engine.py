@@ -6465,7 +6465,14 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
     seat holding `mark` where the ticket books signs it. `firm` names the acts the record judges
     at the firm, its own facts, which a screen says a seat declares over the firm.
 
-    Killing mutations: the verbs read for the seat the deployment runs as rather than the one
+    `ungranted` tells the seat declaring who may do what which acts clearing a list of the
+    worklist no seat holds the grant for anywhere: under these grants nobody settles, confirms or
+    records collateral, though a node seat marks and books, and every other seat is told nothing,
+    as every seat is while no policy is in force.
+
+    Killing mutations: the verbs held read off the asking seat's own grants rather than every
+    seat's, which tells the seat declaring the policy that nobody signs, books or marks; the
+    verbs read for the seat the deployment runs as rather than the one
     asking, which hands the FX seat the deployment's `admin` and `validate` everywhere;
     `demands` read off the vocabulary rather than the document in force, which tells a screen
     `approve` signs where the record asks `mark`; and `firm` served empty, which sends a book's
@@ -6487,7 +6494,7 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
     def read(actor=None):
         answer = seat(actor).json()
         assert sorted(answer) == ['capabilities', 'demands', 'firm', 'may', 'seat', 'sees',
-                                  'verbs'], answer
+                                  'ungranted', 'verbs'], answer
         # the firm's own facts, judged at the firm whatever node performs them
         assert [act for act in answer['firm'] if act in asked] == [
             'agreement_declared', 'entity_declared', 'official_close_declared'], answer['firm']
@@ -6497,6 +6504,7 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
     firm = dict.fromkeys(verbs, ['*'])
     assert read(DESK_FX) == (DESK_FX, firm, asked, UNGOVERNED)
     assert read() == (ACTOR, firm, asked, UNGOVERNED)
+    assert seat().json()['ungranted'] == [], 'an act read as nobody\'s while no policy is in force'
     grants = [(ACTOR, 'admin', '*'), (ACTOR, 'validate', '*'), (DESK_TWO, 'approve', '*'),
               (DESK_FX, 'validate', 'spine-desk'), (DESK_FX, 'book', 'spine-desk/FX'),
               (RISK_SEAT, 'mark', 'spine-desk/FX')]
@@ -6504,6 +6512,9 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
     assert read(DESK_FX) == (DESK_FX, dict(
         dict.fromkeys(verbs, []), validate=['spine-desk'], book=['spine-desk/FX']), asked, None)
     assert read(DESK_TWO) == (DESK_TWO, dict(dict.fromkeys(verbs, []), approve=['*']), asked, None)
+    assert [seat(name).json()['ungranted'] for name in (ACTOR, DESK_FX)] == [
+        ['collateral', 'confirmed', 'status_transition'], []], \
+        'the seat declaring who may do what is not told what nobody clears'
     unnamed = seat()
     assert (unnamed.status_code, unnamed.json()['detail']) == (
         422, spine.UNNAMED.format(spine.SPINE_ACTOR))

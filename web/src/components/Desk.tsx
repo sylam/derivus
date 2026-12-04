@@ -314,12 +314,14 @@ function place(event: SyntheticEvent<HTMLElement>) {
 
 /** What the open tab does, for the seat on screen at this book, as a sentence: the acts it files
  * and runs it asks that the seat may perform, then those it may not, each by its declared label -
- * its meaning on hover and focus, and where held the record's own sentence under it (`heldBack`).
- * Nothing off a desk that records, or until the grants are read. */
+ * its meaning on hover and focus, and where held the record's own sentence under it (`heldBack`) -
+ * and, to the seat declaring who may do what, each act clearing a worklist list that no seat holds
+ * the grant for (`ungranted`). Nothing off a desk that records, or until the grants are read. */
 export function MayHere({ acts }: { acts: Act[] }) {
   const { state } = useApp();
   if (!spineOf(state) || !grantsRead(state) || !acts.length) return null;
   const held = acts.filter((act) => heldBack(state, act));
+  const ungranted = (grantsRead(state)?.read?.ungranted ?? []) as Act[];
   const named = (some: Act[]) => some.map((act, at) => (
     <span key={act}>{at ? ', ' : ''}<Term of={{ act }} held={heldBack(state, act)} /></span>));
   return (
@@ -328,6 +330,9 @@ export function MayHere({ acts }: { acts: Act[] }) {
       {held.length < acts.length && (
         <span>you may: {named(acts.filter((act) => !held.includes(act)))}</span>)}
       {held.length > 0 && <span className="held">not for this seat: {named(held)}</span>}
+      {ungranted.length > 0 && (
+        <span className="held"><Term of={{ answer: 'SeatView', name: 'ungranted' }}>
+          no seat holds the grant to</Term> {named(ungranted)}</span>)}
     </div>
   );
 }

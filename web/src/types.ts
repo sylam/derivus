@@ -662,6 +662,9 @@ export type SeatGrants = {
   may: Record<string, Record<string, string | null>>;
   /** The nodes the seat is shown, sorted - none where it holds nothing - null for the whole book. */
   sees: string[] | null;
+  /** To a seat that may declare the capabilities, each act clearing a worklist list that no seat
+   * holds the grant for anywhere; empty to any other seat and while no policy is in force. */
+  ungranted: string[];
 };
 
 /** `GET /book/close/check` - whether a close on `date` is legal, the diary rows it waits on, and
