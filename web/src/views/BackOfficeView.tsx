@@ -374,7 +374,7 @@ function Clearing({ list, act, hold, row, day, trade }: {
         {list === 'disputed' && <span className="chip error">
           <Term of={{ answer: 'WorkRow', name: 'reason' }}>disputed</Term></span>} {row.what}
         {typeof row.amount === 'number' && row.age !== undefined && (
-          <div className="hint">{formatNumber(row.amount, 'money')} {row.currency ?? ''}{' '}
+          <div className="hint">{formatNumber(Math.abs(row.amount), 'money')} {row.currency ?? ''}{' '}
             <Term of={{ answer: 'WorkRow', name: 'amount' }}>outstanding</Term>,{' '}
             <Term of={{ answer: 'WorkRow', name: 'age' }}>{pastDue(row.age)}</Term></div>)}
         {(list === 'unconfirmed' || list === 'disputed') && (

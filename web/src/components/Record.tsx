@@ -7,6 +7,7 @@ import {
   worklistLine,
 } from '../spine';
 import { grantsRead, noneShown, opened, spineOf, unread, useApp } from '../state';
+import { isScalarToken } from '../tokens';
 import { movedTerms } from '../trade';
 import type { ActivityRow, Moved, Reconcile } from '../types';
 import { Term } from './Desk';
@@ -255,7 +256,7 @@ export function MovedTerms({ changed, deal, leg, level }: {
         const read = (value: unknown) => level?.(change, value)
           ?? <FieldView value={value} descriptor={moved.declared} />;
         const whole = [change.was, change.became].some((value) => typeof value === 'object'
-          && value !== null && !('.Timestamp' in value));
+          && value !== null && !isScalarToken(value));
         return (
           <Fragment key={`${change.leg ?? ''} ${change.field}`}>
             <dt><Term of={{ store: 'Instrument', type: String(terms.Object ?? ''),

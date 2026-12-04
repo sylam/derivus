@@ -3979,8 +3979,8 @@ def test_a_strip_row_names_the_trade_who_did_it_and_what_it_opens(recorded, desk
 
 def test_a_restruck_leg_says_the_field_it_moved_under_its_place_in_the_structure():
     """A COLLAR'S CAP MOVED READS AS ONE LINE. Restriking the second option of an EURZAR collar
-    from 1/20.7 to 1/20.8 moves the structure's legs, which the row keeps whole, and the cap's own
-    `Strike_Price` under leg `1`, which its sentence says beside them.
+    from 1/20.7 to 1/20.8 moves the cap's own `Strike_Price` under leg `1` and nothing else: the
+    legs whole are no second change beside the field they name.
 
     Killing mutation: the legs not walked, which leaves two whole leg documents the only change.
     """
@@ -3992,9 +3992,9 @@ def test_a_restruck_leg_says_the_field_it_moved_under_its_place_in_the_structure
             for name, strike in (('FLOOR', 1 / 19.5), ('CAP', cap))]}
 
     changed, words = service.restrike(collar(1 / 20.7), collar(1 / 20.8))
-    assert changed[1:] == [{'field': 'Strike_Price', 'was': 1 / 20.7, 'became': 1 / 20.8,
-                            'leg': '1'}] and changed[0]['field'] == 'Children', changed
-    assert words == ': Children, Strike_Price {} to {} on leg 1'.format(1 / 20.7, 1 / 20.8)
+    assert changed == [{'field': 'Strike_Price', 'was': 1 / 20.7, 'became': 1 / 20.8,
+                        'leg': '1'}], changed
+    assert words == ': Strike_Price {} to {} on leg 1'.format(1 / 20.7, 1 / 20.8)
 
 
 def test_a_restrike_row_says_what_it_moved(recorded, desk):

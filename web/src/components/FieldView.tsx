@@ -4,7 +4,8 @@ import { factorNames } from '../desk';
 import { declared, marketOf, useApp, type TermOf } from '../state';
 import {
   SUPPORT_ROW, blankShape, choiceText, currencyOf, curveOf, defaultText, editRaw, encodeScalar,
-  fieldName, formatNumber, inputType, isBlank, isEditableScalar, isObject, kindOf, label,
+  fieldName, formatNumber, inputType, isBlank, isEditableScalar, isObject, isScalarToken, kindOf,
+  label,
   modelRoutes, offsetText, onScreen, owed, sharedSections, shownValue, token, ungrouped,
 } from '../tokens';
 import type { Descriptor, Schema, Section } from '../types';
@@ -50,9 +51,7 @@ export function FieldView({ value, descriptor, normal, term }: {
     }
     return <JsonView value={value} />;
   }
-  for (const name of ['.Timestamp', '.DateOffset', '.Percent', '.Basis'] as const) {
-    if (token(value, name) !== undefined) return <span className="num">{label(value)}</span>;
-  }
+  if (isScalarToken(value)) return <span className="num">{label(value)}</span>;
   const grid = token(value, '.Grid');
   if (Array.isArray(grid)) {
     return <span className="num">{grid.map(offsetText).join(' ')}</span>;

@@ -186,12 +186,16 @@ const SCALAR_WIDGETS = new Set([
 
 const SCALAR_TOKENS = ['.Timestamp', '.Percent', '.Basis', '.DateOffset'];
 
+/** Whether `value` is one scalar in its wire token: a day, a percent, basis points or a period. */
+export const isScalarToken = (value: unknown): boolean =>
+  SCALAR_TOKENS.some((name) => token(value, name) !== undefined);
+
 /** A field the edit slice can offer an input for: a declared scalar whose current value is a
  * scalar or a scalar wire token. Shapes, tables and containers stay read-only in this slice. */
 export function isEditableScalar(descriptor: Descriptor | undefined, value: unknown): boolean {
   if (!descriptor || !SCALAR_WIDGETS.has(descriptor.widget)) return false;
   if (value === null || value === undefined || typeof value !== 'object') return true;
-  return SCALAR_TOKENS.some((name) => token(value, name) !== undefined);
+  return isScalarToken(value);
 }
 
 /** The current wire value as the string an input starts from. */

@@ -1076,16 +1076,17 @@ def test_a_premium_settled_in_part_is_due_for_the_rest_and_money_compares_in_min
         return row['state'], row.get('settled'), row.get('outstanding')
 
     assert sorted(entry['what'] for entry in CLIENT.get('/book/worklist').json()['payments']) == [
-        "{}'s premium EXEC-{} on {} pays {} ZAR and no settlement is filed against it".format(
-            name, name, day, said) for name, said in (('CENTS', '57,050.38'), ('OWED', '100,000'))]
+        "{}'s premium EXEC-{} on {}: the client pays the bank {} ZAR and no settlement is filed "
+        'against it'.format(name, name, day, said)
+        for name, said in (('CENTS', '57,050.38'), ('OWED', '100,000'))]
     filed('CENTS', amount=57_050.38, reference='CENTS-1')
     filed('OWED', amount=60_000.0, reference='OWED-1')
     assert (read('CENTS'), read('OWED')) == ((spine.SETTLED, None, None),
                                              (Diary.DUE, 60_000.0, 40_000.0))
     assert [(entry['key'], entry['amount'], entry['what']) for entry in
             CLIENT.get('/book/worklist').json()['payments']] == [(owed, 40_000.0, (
-                "OWED's premium EXEC-OWED on {} pays 100,000 ZAR, 60,000 ZAR of it settled and "
-                '40,000 ZAR outstanding'.format(day)))]
+                "OWED's premium EXEC-OWED on {}: the client pays the bank 100,000 ZAR, 60,000 ZAR "
+                'of it settled and 40,000 ZAR outstanding'.format(day)))]
     verdict = CLIENT.get('/book/close/check', params={'date': day}).json()
     assert [(row['key'], row['outstanding']) for row in verdict['unsettled']] == [
         (owed, 40_000.0)]
@@ -1099,6 +1100,24 @@ def test_a_premium_settled_in_part_is_due_for_the_rest_and_money_compares_in_min
     assert instructed(day) == ([(owed, 10_000.0)], {'ZAR': 10_000.0})
     filed('OWED')
     assert read('OWED') == (spine.SETTLED, None, None) and instructed(day) == ([], {})
+
+
+def test_a_payment_the_bank_owes_is_said_in_the_bank_s_words_with_no_sign():
+    """WHO PAYS IS SAID, NOT SIGNED. A premium of 40,000 dollars the bank owes, 15,000 of it paid,
+    waits as the bank paying the client 40,000 with 15,000 settled and 25,000 outstanding - the
+    row's amounts, signed from the bank's side, never reaching the sentence as negatives.
+
+    Killing mutation: the settled and outstanding money stated as the row signs it, which reads
+    -15,000 settled and -25,000 outstanding.
+    """
+    row = {'kind': spine.PREMIUM, 'reference': 'PAID', 'leg': 'EXEC-PAID', 'currency': 'USD',
+           'due_date': '2026-12-02', 'amount': -40_000.0}
+    assert service.waiting_on(row) == (
+        "PAID's premium EXEC-PAID on 2026-12-02: the bank pays the client 40,000 USD and no "
+        'settlement is filed against it')
+    assert service.waiting_on(dict(row, settled=-15_000.0, outstanding=-25_000.0)) == (
+        "PAID's premium EXEC-PAID on 2026-12-02: the bank pays the client 40,000 USD, 15,000 USD "
+        'of it settled and 25,000 USD outstanding')
 
 
 def test_the_close_check_and_reconcile_are_a_404_on_a_box_that_records_nothing(unrecorded,

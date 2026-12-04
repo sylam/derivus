@@ -2691,13 +2691,13 @@ def restrike(was, became, passed=()):
     `passed` never a change): `[{field, was, became}]` in wire form, and what the strip's sentence
     says of them - each field with its two values where few, one holding legs by its name alone,
     else how many, and that no term moved where the two read alike. None and nothing where either
-    is not held. A structure's legs say each field they moved too, under the `leg` it sits at
-    (`moved_legs`)."""
+    is not held. A structure's legs say each field they moved under the `leg` it sits at
+    (`moved_legs`), and stand whole as one change only where they say none."""
     if was is None or became is None:
         return None, ''
-    changed = [{'field': field, 'was': before, 'became': after}
-               for field, before, after in moved_fields(was, became, passed=passed)] + list(
-        moved_legs(was.get('Children') or [], became.get('Children') or []))
+    legs = list(moved_legs(was.get('Children') or [], became.get('Children') or []))
+    changed = [{'field': field, 'was': before, 'became': after} for field, before, after in
+               moved_fields(was, became, passed=[*passed, *(['Children'] if legs else [])])] + legs
     if not changed:
         return changed, ': no term moved'
     if len(changed) > FEW_FIELDS:
@@ -5719,13 +5719,15 @@ def waiting_on(row):
         return '{} of {} has no print from a declared source'.format(trade, row['index'])
     if row['kind'] == Diary.EXPIRY:
         return '{} vests a choice nobody has elected'.format(trade)
-    money, currency = spine.package().verbs.money, row['currency']
-    if row.get('settled') is not None:
-        return '{} pays {}, {} of it settled and {} outstanding'.format(trade, *(
-            money(row[key], currency) for key in ('amount', 'settled', 'outstanding')))
-    return '{} pays {} and no settlement is filed against it'.format(trade, (
-        'an undetermined amount of {}'.format(currency) if row['amount'] is None
-        else money(row['amount'], currency)))
+    verbs, currency, amount = spine.package().verbs, row['currency'], row['amount']
+    if amount is None:
+        return '{} moves an undetermined amount of {} and no settlement is filed against it'.format(
+            trade, currency)
+    owed, way = '{}: {}'.format(trade, verbs.who_pays(amount, currency)), -1 if amount < 0 else 1
+    if row.get('settled') is None:
+        return owed + ' and no settlement is filed against it'
+    return '{}, {} of it settled and {} outstanding'.format(owed, *(
+        verbs.money(way * row[key], currency) for key in ('settled', 'outstanding')))
 
 
 class CloseVerdict(Answer):
