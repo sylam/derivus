@@ -18,7 +18,7 @@ import {
 import { markOf } from './trade';
 import type {
   ActivityRow, CollateralCall, CreditLimit, DealMark, Descriptor, Funding, JobDoc,
-  Reconcile, Schema, SpineBlock, Worklist, XvaSet,
+  Reconcile, Schema, SpineBlock, WorkRow, Worklist, XvaSet,
 } from './types';
 
 /** The screen a client's page is, and the store's pick of which client it shows. */
@@ -432,9 +432,10 @@ export const WRONG = {
 } as const;
 
 /** One thing to act on under a set, in business words, who puts it right, and whether that is the
- * seat reading (`acts`): a ticket only a seat that may sign it acts on. */
+ * seat reading (`acts`): a ticket only a seat that may sign it acts on. `who` is null where the
+ * worklist shows this seat no row saying who. */
 export type Wrong = {
-  kind: keyof typeof WRONG; reference: string; text: string; who: string; acts: boolean;
+  kind: keyof typeof WRONG; reference: string; text: string; who: string | null; acts: boolean;
 };
 
 const RECALC = 'a recalc asked through the chat or on the XVA tab';
@@ -533,13 +534,16 @@ export function fixedBy(missing: XvaSet['missing']): string {
  * run and asks for nothing, and a set the service says never ran asks for its run whatever is on
  * it; an agreement with no set asks only where the record holds trades under it. Trades waiting
  * are the seat's to act on where its `worklist` lists one under the set waiting on it to sign
- * (`may` null), and trades rejected and still standing where one waits on it to close. */
+ * (`may` null), and trades rejected and still standing where one waits on it to close; where none
+ * waits on it, who does is the `may` of a row it is shown, and nothing where it is shown none. */
 export function wrongWith(lines: CreditLine[], worklist: Worklist | null = null): Wrong[] {
   const order = Object.keys(WRONG);
-  const signs = (reference: string) =>
-    !!worklist?.pending.some((row) => row.agreement === reference && row.may === null);
-  const closes = (reference: string) =>
-    !!worklist?.rejected.some((row) => row.agreement === reference && row.may === null);
+  // the row of a list under the set that says who acts: this seat's own first, else another's
+  const under = (rows: WorkRow[] | undefined, reference: string) => (rows ?? [])
+    .filter((row) => row.agreement === reference)
+    .sort((a, b) => Number(a.may !== null) - Number(b.may !== null))[0];
+  const acting = (row: WorkRow | undefined, own: string) => ({
+    acts: row !== undefined && row.may === null, who: row === undefined ? null : row.may ?? own });
   return lines.filter((line) => !line.run?.note).flatMap(({
     reference, paper, run, trades, pending, rejected }) => [
     run?.status === 'failed' && { kind: 'failed' as const, reference, acts: true,
@@ -547,11 +551,11 @@ export function wrongWith(lines: CreditLine[], worklist: Worklist | null = null)
     trades > 0 && paper === null && { kind: 'unpapered' as const, reference, acts: true,
       who: 'its agreement is declared on Paper',
       text: `${plural(trades, 'trade')} under ${reference}, which no agreement in force covers` },
-    rejected > 0 && { kind: 'rejected' as const, reference, acts: closes(reference),
-      who: `${closes(reference) ? 'this seat' : 'a seat that books'} closes it out on its trade`,
+    rejected > 0 && { kind: 'rejected' as const, reference,
+      ...acting(under(worklist?.rejected, reference), 'this seat closes it out on its trade'),
       text: `${plural(rejected, 'trade')} under it refused by a second seat, priced all the same` },
-    pending > 0 && { kind: 'pending' as const, reference, acts: signs(reference),
-      who: `${signs(reference) ? 'this' : 'another'} seat signs on the Back Office`,
+    pending > 0 && { kind: 'pending' as const, reference,
+      ...acting(under(worklist?.pending, reference), 'this seat signs on the Back Office'),
       text: `${plural(pending, 'trade')} under it waiting on a second seat` },
     (run ? run.status === 'never run' : trades > 0) && {
       kind: 'unrun' as const, reference, acts: true, text: 'no XVA run yet', who: RECALC },

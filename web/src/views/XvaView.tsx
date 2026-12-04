@@ -371,7 +371,7 @@ function ClientRows({ client, reads, opened, onOpen }: {
                     ? <Term of={WRONG_OF[wrong.kind]!}>{WRONG[wrong.kind]}</Term>
                     : WRONG[wrong.kind]}</b>
                   {!one && <> under <span className="mono">{wrong.reference}</span></>}:
-                  {' '}{wrong.text} <span className="hint">— {wrong.who}</span>
+                  {' '}{wrong.text}{wrong.who && <span className="hint"> — {wrong.who}</span>}
                 </li>
               ))}
             </ul>

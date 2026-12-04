@@ -11,7 +11,9 @@ import { EmptyState } from '../components/EmptyState';
 import { pastDue, stampText } from '../desk';
 import { NO_PAPER } from '../positions';
 import { clientText, pricingNotes, quoteAt, spreadText } from '../quote';
-import { closeMarks, coming, noWork, openItems, weekAhead } from '../spine';
+import {
+  closeMarks, coming, heldOnce, listHead, noWork, openItems, weekAhead,
+} from '../spine';
 import {
   type Act, clearsNone, heldBack, marketOf, opened, useApp, useQueued, useQuoteList, useQuotes,
   useRead,
@@ -75,31 +77,37 @@ export function BackOfficeView() {
             return <Tickets key={`${list}/${worklist.seat ?? ''}`} worklist={worklist}
                             declared={declared} />;
           }
-          // the list says once that the seat clears none of it, each row's control on its hover;
-          // a count of what waits on a seat that clears none would read as nothing due
+          // a list held for one reason - a refused read, the one act clearing it performed nowhere,
+          // or every row's own `may` alike - says it once, each row's control on its hover; a list
+          // of other seats' rows says so rather than counting them as this seat's
           const act = acts[0] as Act;
-          const hold = clearsNone(state, act);
+          const rows = worklist[list];
+          const hold = acts.length > 1 && rows.length ? null : clearsNone(state, act);
+          const once = hold ?? heldOnce(rows);
+          const head = listHead(worklist, list);
           return (
             <section className="card" key={list}>
               <h3><Term of={{ answer: 'WorklistView', name: list }}>{title}</Term>
-                {!hold && ` (${worklist.counts[list]})`}<Clears acts={acts} /></h3>
+                {head.others ? <> · <Term of={{ answer: 'WorkRow', name: 'may' }}>
+                  waiting on another seat</Term></>
+                  : !hold && ` (${head.count})`}<Clears acts={acts} /></h3>
               {list === 'payments' && <Coming worklist={worklist} />}
               {list === 'calls' && <Agreements worklist={worklist} />}
-              {worklist[list].length > 0 && (
+              {rows.length > 0 && (
                 <div className="tablewrap">
                   <table className="data">
                     <tbody>
-                      {worklist[list].map((row, position) => (
+                      {rows.map((row, position) => (
                         <Clearing key={`${row.key}/${row.agreement ?? ''}/${position}`}
-                                  act={act} hold={hold ?? row.may} row={row} day={worklist.date}
-                                  trade={trades(row.deal_path)} />
+                                  act={act} hold={once ?? row.may} repeated={once !== null}
+                                  row={row} day={worklist.date} trade={trades(row.deal_path)} />
                       ))}
                     </tbody>
                   </table>
                 </div>
               )}
-              {(hold || !worklist[list].length) && (
-                <div className="nested">{nothing(hold, 'nothing waits on this seat')}</div>)}
+              {(once || !rows.length) && (
+                <div className="nested">{nothing(once, 'nothing waits on this seat')}</div>)}
               {list === 'payments' && <Strike day={worklist.date} />}
             </section>
           );
@@ -114,8 +122,7 @@ const Clears = ({ acts }: { acts: string[] }) => (
   <>{acts.map((act) => <span key={act} className="chip clears"><Term of={{ act }} /></span>)}</>
 );
 
-/** An empty list: that this seat clears none of it where it does not (`clearsNone`), else that
- * none waits - the worklist lists only the rows a seat clears. */
+/** A list held for one reason says it once (`hold`); an empty one that none waits. */
 const nothing = (hold: string | null, none: string) =>
   <div className={hold ? 'note' : 'hint signing'}>{hold ?? none}</div>;
 
@@ -333,9 +340,11 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
  * settles as, its agreement the subject; a row whose act has no control here - a close to mark, a
  * trade to close out - read as it stands, a trade's opening its page. The amount and the value
  * date start at the row's own, the reference is the settlement system's to state, and the whole
- * key is offered to copy. Held where its list is (`hold`), which says why once. */
-function Clearing({ act, hold, row, day, trade }: {
-  act: Act; hold: string | null; row: WorkRow; day: string; trade?: BlotterRow;
+ * key is offered to copy. A row this seat does not clear (`hold`, its `may` or its list's) is read
+ * only beside why, its controls held and asking nothing - the sentence on their hover alone
+ * where its list says it once (`repeated`). */
+function Clearing({ act, hold, repeated, row, day, trade }: {
+  act: Act; hold: string | null; repeated: boolean; row: WorkRow; day: string; trade?: BlotterRow;
 }) {
   const { state, dispatch } = useApp();
   const { schema } = state;
@@ -401,7 +410,7 @@ function Clearing({ act, hold, row, day, trade }: {
         <button className="ghost" title={`copy the whole key, ${row.key}`}
                 onClick={() => navigator.clipboard?.writeText(row.key)}>copy</button></td>
       <td>{row.agreement ?? ''}</td>
-      {moves ? (
+      {moves && !hold ? (
         <>
           <td>
             <input type="text" inputMode="decimal" placeholder="amount" value={amount}
@@ -425,8 +434,9 @@ function Clearing({ act, hold, row, day, trade }: {
         </>
       ) : <td colSpan={4} />}
       <td>
+        {!control && hold && !repeated && <span className="held">{hold}</span>}
         {control && <span className="editcell">
-          <Gated hold={hold} repeated>
+          <Gated hold={hold} repeated={repeated}>
             <button className="ghost" disabled={filing} onClick={() => file()}>
               <Term of={{ act }}>{moves ? 'settled' : 'confirmed'}</Term>
             </button>

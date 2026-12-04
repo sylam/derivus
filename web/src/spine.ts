@@ -13,7 +13,7 @@ import type { Source } from './state';
 import { formatNumber } from './tokens';
 import type {
   ActivityPage, ActivityRow, BookMarkets, Doorbell, MarketClose, Reconcile, SpineBlock, Worklist,
-  CloseVerdict, DiaryRow, WorkRow,
+  CloseVerdict, DiaryRow, ListName, WorkRow,
 } from './types';
 
 /** How many strip rows a client holds. The service caps a page at 200 and this caps what has been
@@ -282,6 +282,23 @@ export function worklistLine(worklist: Worklist | null): string {
     .map(({ name, noun, words }) => `${plural(worklist.counts[name], noun)} ${words}`).join(' · ');
   return line && worklist?.seat === null
     ? `no seat is named, so this is what waits on anyone: ${line}` : line;
+}
+
+/** A list's head on the Back Office, off the worklist alone: its declared title, how many of its
+ * rows wait on this seat (`counts`), and whether it holds rows of which none waits on this seat -
+ * which the head says rather than counting them as this seat's. */
+export function listHead(worklist: Worklist, name: ListName):
+  { title: string; count: number; others: boolean } {
+  const count = worklist.counts[name];
+  return { title: worklist.lists.find((list) => list.name === name)?.title ?? name, count,
+           others: !count && worklist[name].length > 0 };
+}
+
+/** The one sentence every row of a list is held by, said once where every row says it (`may`);
+ * null where any row waits on this seat or the rows say different things, each row then its own. */
+export function heldOnce(rows: WorkRow[]): string | null {
+  const said = [...new Set(rows.map((row) => row.may))];
+  return said.length === 1 ? said[0] : null;
 }
 
 /** What the close of the book's day waits on as its check names it (`outstanding`), each row beside

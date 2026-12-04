@@ -833,8 +833,10 @@ the table says nothing is to act on only where every set's run is done. Each row
 and what stands on a rejected ticket, counted off the positions' own tickets for every seat alike
 (`service.tickets_under`), never the positions a seat is shown; a waiting or rejected trade is
 flagged to every seat on its set's trades and among what is wrong, the waiting one a seat's to act
-on only where its worklist lists one under the set for it to sign and the rejected one where it
-lists one for it to close, and where nothing is to act on the table counts
+on only where its worklist lists one under the set waiting on it to sign (`may` null) and the
+rejected one where one waits on it to close, who does said where none waits on it by the `may` of
+a row it is shown and nothing where it is shown none (`wrongWith`), and where nothing is to act
+on the table counts
 the sets booked, those with a run that is done and the trades waiting (`nothingWrong`). **Held by**
 `web/scripts/paper_check.mjs`, `web/scripts/client_check.mjs`, `web/scripts/terms_check.mjs`,
 `test_spine_engine.py::test_the_xva_read_counts_each_set_s_trades_and_those_waiting_for_every_seat`,
@@ -966,15 +968,18 @@ posts, and draws every list the worklist declares (`lists`), in its order, under
 `pending` tickets whose `may` is null with approve and refuse-with-a-reason, the rest read only
 beside the row's `may`, why this seat does not sign them, then each other list - the acts that
 clear it each a chip of its declared label apart from the title (`Clears`) - every row beside the
-control of the act that clears it where the Back Office files that act (`Clearing`), held by the
-row's `may` where the seat does not clear it, a
+control of the act that clears it where the Back Office files that act (`Clearing`), a row the
+seat does not clear read only beside its `may` - said once where every row of the list says it
+(`heldOnce` in `web/src/spine.ts`) - and a list holding only other seats' rows saying so in its
+head rather than counting them as this seat's (`listHead`), a
 fill to confirm offering `disputed` with its reason beside `confirmed`, a trade's row reading its
 trade's ticket line as the Tickets list does (`ticketWords` in
 `web/src/trade.ts`) and its reference opening the trade's page, and every row its whole key to
-copy, with the day's close check and the close behind its verdict; the banner counts each list in
-the words `lists` declares, disputes apart (`worklistLine` in `web/src/spine.ts`). A list the seat
-clears at no node (every `may` of its act refused) counts nothing, its worklist holding none of it whatever
-is due, and says so in the service's sentence at the book (`clearsNone`), and so do the close card
+copy, with the day's close check and the close behind its verdict; the banner counts and lists
+only what waits on this seat, each list in the words `lists` declares, disputes apart
+(`worklistLine` in `web/src/spine.ts`). A list the seat clears at no node (every `may` of its one
+act refused) counts nothing, every row of it read beside why, and says so once in the service's
+sentence at the book (`clearsNone`), and so do the close card
 and the Paper workspace's entity and agreement forms, a seat that may not declare them told which
 verb does over the firm; the client builds no sentence of its own. A list of rows held for one
 reason says it once, each row's control keeping the sentence on its hover alone (`Gated`'s

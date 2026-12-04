@@ -402,6 +402,26 @@ check('a close standing for the day is said where it stands and how it stands wi
        { lsn: 41, name: 'owes', said: 'waits on marks' },
        { lsn: 43, name: 'marked', said: 'marked' }]);
 
+// --- listHead and heldOnce: a list's head counts what waits on this seat, never another seat's
+const SETTLES = 'this seat does not record a settlement: a seat holding settle over HARBOUR does';
+const PAY = (key, may) => ({ ...ROW('payment', key), may });
+check("a list's head counts the rows waiting on this seat, and one holding only another seat's "
+        + 'rows says so rather than counting them; rows held for one reason say it once, rows '
+        + 'held for several or waiting on this seat each their own',
+      "the rows a seat is shown counted as its own, which tells a seat that only reads that three "
+        + 'payments wait on it; a list of other seats\' rows read as empty; or one reason read off '
+        + "the first row, which holds this seat's own payment beside another seat's",
+      [spine.listHead({ ...NOTHING, payments: [PAY('p1', SETTLES), PAY('p2', SETTLES)] },
+                      'payments'),
+       spine.listHead({ ...NOTHING, payments: [PAY('p1', SETTLES), PAY('p2', null)],
+                        counts: { ...NOTHING.counts, payments: 1 } }, 'payments'),
+       spine.listHead(NOTHING, 'payments'),
+       [[PAY('p1', SETTLES), PAY('p2', SETTLES)], [PAY('p1', SETTLES), PAY('p2', null)],
+        [PAY('p1', null)], []].map(spine.heldOnce)],
+      [{ title: 'Payments due', count: 0, others: true },
+       { title: 'Payments due', count: 1, others: false },
+       { title: 'Payments due', count: 0, others: false }, [SETTLES, null, null, null]]);
+
 // --- openItems: what the close waits on, as its check names it and as the worklist lists it - one
 // fixture of the service's two answers off one diary, so the two are held to the same rows
 const OPEN = [

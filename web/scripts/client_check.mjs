@@ -611,23 +611,31 @@ const signing = (pending) => client.wrongWith(KES_LINES, { pending });
 // the service's sentence on a ticket the seat reads and another seat signs (`service.who_does`)
 const SIGNS = 'this seat does not sign a ticket: a seat holding approve over HARBOURLINE/fx does';
 check("trades waiting on a second seat are said whoever reads them, and are the seat's to act on "
-        + 'only where its worklist lists one under the set waiting on it to sign',
+        + 'only where its worklist lists one under the set waiting on it to sign; where none waits '
+        + "on it, who signs is the service's sentence on a row it is shown, and nothing where it "
+        + 'is shown none',
       "every waiting trade counted as the reading seat's to act on, which tells a seat that "
-        + 'cannot sign that a client waits on it, or tells it that it signs; or a row the seat '
-        + "is shown and another seat signs read as the seat's own",
+        + 'cannot sign that a client waits on it, or tells it that it signs; a row the seat is '
+        + "shown and another seat signs read as the seat's own; or who signs worked out here - "
+        + "'another seat' - beside the sentence the service serves",
       [signing([{ agreement: 'ISDA-KES', may: null }]).filter((wrong) => wrong.kind === 'pending')
         .map((wrong) => [wrong.acts, wrong.who]),
        signing([{ agreement: 'CSA-KES', may: null }]).filter((wrong) => wrong.kind === 'pending')
         .map((wrong) => [wrong.acts, wrong.who]),
+       signing([{ agreement: 'ISDA-KES', may: SIGNS }]).filter((wrong) => wrong.kind === 'pending')
+        .map((wrong) => [wrong.acts, wrong.who]),
+       signing([{ agreement: 'ISDA-KES', may: SIGNS }, { agreement: 'ISDA-KES', may: null }])
+         .filter((wrong) => wrong.kind === 'pending').map((wrong) => [wrong.acts, wrong.who]),
        client.actsOf({ wrong: signing([]) }),
        client.actsOf({ wrong: signing([{ agreement: 'ISDA-KES', may: null }]) }),
        client.actsOf({ wrong: signing([{ agreement: 'ISDA-KES', may: SIGNS }]) })],
-      [[[true, 'this seat signs on the Back Office']],
-       [[false, 'another seat signs on the Back Office']],
+      [[[true, 'this seat signs on the Back Office']], [[false, null]], [[false, SIGNS]],
+       [[true, 'this seat signs on the Back Office']],
        ['failed', 'unpapered', 'unrun'], ['failed', 'unpapered', 'pending', 'unrun'],
        ['failed', 'unpapered', 'unrun']]);
 
 const REFUSED = RUNS.map((set) => (set.reference === 'ISDA-KES' ? { ...set, rejected: 1 } : set));
+const CLOSES = 'this seat does not book a trade: a seat holding book over HARBOURLINE/fx does';
 const closing = (rejected) => client.wrongWith([{ ...KES_LINES[0], rejected: 1 }],
                                                { pending: [], rejected });
 check("trades rejected and still standing are a set's XVA row's, flagged ahead of those waiting "
@@ -639,12 +647,13 @@ check("trades rejected and still standing are a set's XVA row's, flagged ahead o
        closing([{ agreement: 'ISDA-KES', may: null }]).map((wrong) => [wrong.kind, wrong.acts,
                                                                        wrong.who]),
        closing([{ agreement: 'CSA-KES', may: null }]).filter((wrong) => wrong.kind === 'rejected')
-         .map((wrong) => [wrong.acts, wrong.who, wrong.text])],
+         .map((wrong) => [wrong.acts, wrong.who, wrong.text]),
+       closing([{ agreement: 'ISDA-KES', may: CLOSES }])
+         .filter((wrong) => wrong.kind === 'rejected').map((wrong) => [wrong.acts, wrong.who])],
       [[1, 0, 0, 0, 0],
-       [['rejected', true, 'this seat closes it out on its trade'],
-        ['pending', false, 'another seat signs on the Back Office']],
-       [[false, 'a seat that books closes it out on its trade',
-         '1 trade under it refused by a second seat, priced all the same']]]);
+       [['rejected', true, 'this seat closes it out on its trade'], ['pending', false, null]],
+       [[false, null, '1 trade under it refused by a second seat, priced all the same']],
+       [[false, CLOSES]]]);
 
 const OVER = client.limitOf('OVER', LIMITS);
 check('clients with something to act on - a client over its credit limit among them - come first, '
