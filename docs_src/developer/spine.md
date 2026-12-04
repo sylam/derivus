@@ -595,7 +595,11 @@ cash-settled option waits for its expiry fixing and its payoff; a cashflow list 
 on its `Settlement` leg at a null amount the market decides; an unreadable deal is an
 `unreadable` row. A deal settling in its children's place (`Deal.settles_children`, a price swap)
 announces its own settlement at the amount the market decides, and its children only the fixings
-they need to its last day, no payment and nothing after. A row carries its deal's `reference`,
+they need to its last day, no payment and nothing after. A deal asks one fixing per named index
+per day: where two of its reset schedules observe the same rate on the same day - a TARF's or an
+accumulator's pricer grid over its fixing and settlement days beside its fixings alone - the
+schedule observing fewer days lists it (`Diary._deal_rows`), every row the fixings' own; a cross
+still asks each of its two legs. A row carries its deal's `reference`,
 its `deal_path` and the `netting_set` it
 sits in, and takes the instrument booked at that path (`service.booked_instruments`), references
 not being unique in a book: two live deals under one reference are two instruments, each row keyed
@@ -613,7 +617,8 @@ the key names any.
 `::test_a_barrier_its_history_knocked_in_is_read_as_the_vanilla_it_became`,
 `test_pnl.py::test_a_payment_is_shared_within_the_agreement_it_names`,
 `test_bond_holding_json.py::test_the_diary_of_a_holding_pays_to_its_horizon_and_settles_there_and_nothing_after`,
-`test_price_swap_json.py::test_the_diary_announces_one_settlement_on_the_maturity_and_of_the_children_their_fixings_to_it`.
+`test_price_swap_json.py::test_the_diary_announces_one_settlement_on_the_maturity_and_of_the_children_their_fixings_to_it`,
+`test_diary.py::test_a_rate_observed_once_on_a_day_is_one_fixing`.
 
 The service compiles the book's diary on what it reads of the `Calculation` (`Diary.READS`: the base
 date and the reporting currency, `service.diary_document`), at the record's nets and prints, on the

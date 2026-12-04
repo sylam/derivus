@@ -2834,7 +2834,7 @@ class Diary(BaseValuation):
         table = fields.get(terms.table) if terms is not None and terms.table else None
         days = {pd.Timestamp(row[0] if isinstance(row, (list, tuple)) else row).date().isoformat()
                 for row in table} if table else None
-        rows = []
+        rows, resets = [], []
         for leg, schedule in walk_schedules(compiled):
             currency = cls._currency(fields, settlement)
             if isinstance(schedule, TensorCashFlows):
@@ -2844,9 +2844,14 @@ class Diary(BaseValuation):
                     rows.extend(cls._fixing_rows(schedule.Resets, leg + '.Resets', base_date,
                                                  indices, reference))
             elif isinstance(schedule, TensorResets):
-                rows.extend(row for row in cls._fixing_rows(schedule, leg, base_date, indices,
-                                                            reference)
-                            if days is None or row['due_date'] in days)
+                resets.append(cls._fixing_rows(schedule, leg, base_date, indices, reference))
+        # one rate on one day is one fixing: where two reset schedules observe it - a pricer's grid
+        # over its fixing and settlement days beside its fixings alone - the fewer days lists it
+        listed = set()
+        for observed in sorted(resets, key=len):
+            rows.extend(row for row in observed if (days is None or row['due_date'] in days)
+                        and (row['index'], row['due_date']) not in listed)
+            listed.update((row['index'], row['due_date']) for row in observed if row['index'])
         rows.extend(cls._barrier_rows(fields, terms, indices, reference))
         rows.extend(cls._expiry_fixing(fields, terms, indices, reference, rows))
         rows.extend(cls._settled_rows(fields, type(deal), reference, since=base_date))

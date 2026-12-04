@@ -1396,7 +1396,7 @@ def test_a_cross_is_the_ratio_of_its_legs_prints_and_waits_for_both(recorded):
         log.close()
     rows = asked(job)
     assert {row['index'] for row in rows} == set(CROSS) and len(
-        {row['key'] for row in rows}) == len(rows) == 4, rows
+        {row['key'] for row in rows}) == len(rows) == 2, rows
     assert filed('FxRate.GBP')[1] is None
     assert {row['index'] for row in asked(job) if row['source'] is None} == {'FxRate.EUR'}
     filled, cell = filed('FxRate.EUR')
@@ -1486,6 +1486,29 @@ def test_a_declared_column_is_a_payment_on_every_day_it_holds(fixture, table, co
         assert sorted(row['due_date'] for row in seasoned) == days, 'the paid day announced'
         expired = declared(fixture, base=pd.Timestamp(days[-1]) + pd.DateOffset(days=17))[1]
         assert [row['due_date'] for row in expired] == days[-1:], 'past its last day'
+
+
+@pytest.mark.parametrize('fixture,table', [('fx_tarf_job.json', 'TARF_ExpiryDates'),
+                                           ('fx_accumulator_job.json', 'Accumulator_ExpiryDates')])
+def test_a_rate_observed_once_on_a_day_is_one_fixing(fixture, table):
+    """ONE RATE ON ONE DAY IS ONE THING TO DO. A TARF's and an accumulator's pricers carry a grid
+    over their fixing and settlement days beside the fixings alone, both reset schedules observing
+    the pair on each fixing day; the diary asks once per fixing still to settle, every row the
+    fixings' own and counted as they count, where it once asked twice, the grid's rows stepping by
+    two.
+
+    Killing mutation: a day the fixings list not taken off the grid, which lists each fixing twice.
+    """
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', fixture)) as f:
+        context = service.load(json.load(f))
+    (deal,) = [node['Instrument'] for node in context.current_cfg.deals['Deals']['Children']]
+    base = pd.Timestamp('2024-06-28')
+    days = [str(row[0].date()) for row in sorted(deal.field[table], key=lambda row: row[0])
+            if row[1] >= base]
+    rows = [row for row in spine.diary(context, {'0': 'f' * 64}) if row['kind'] == Diary.FIXING]
+    assert [(row['due_date'], row['schedule_index']) for row in sorted(
+        rows, key=lambda row: row['due_date'])] == list(zip(days, range(len(days)))), rows
+    assert len({(row['index'], row['leg']) for row in rows}) == 1, rows
 
 
 def test_a_close_is_asked_for_a_day_and_nothing_else(recorded, tmp_path):
