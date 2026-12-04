@@ -397,6 +397,15 @@ export function quoted(row: BlotterRow, market: Market | null, schema: Schema | 
   };
 }
 
+/** `value` of `deal`'s field `key` as its level columns read it: a strike, barrier or range edge on
+ * the pair's axis, anything else as written. */
+export function levelOf(deal: Record<string, unknown>, key: string, value: unknown,
+                        market: Market | null, schema: Schema | null = null): Picked {
+  const level = [...STRIKE_FIELDS, ...BARRIER_FIELDS, 'Lower_Barrier', 'Upper_Barrier'].includes(key);
+  return onAxis(deal, { key, value }, level ? pairOf(deal, market,
+    fieldsOf(schema, String(deal.Object ?? ''))) : undefined) ?? { key, value };
+}
+
 /** A level stated in `currency` per 1 `underlying`, on its pair as the market quotes it, using
  * `surface` where named else the market's vol surfaces. */
 export function levelOnAxis(underlying: string, currency: string, level: number,

@@ -4351,6 +4351,45 @@ def test_a_signer_reads_the_rejected_trade_it_may_not_close_and_a_close_out_says
     assert off['ticket'] not in {row['key'] for row in booker['elsewhere']}
 
 
+def test_a_pending_ticket_says_what_it_does_and_a_restrike_the_terms_it_moves(recorded, desk):
+    """A SIGNER READS WHAT A TICKET DOES. Under four eyes the desk's seat books CF-NEW, which waits;
+    books CF-OUT, which the second seat signs, then closes it out; and books CF-RE, which the second
+    seat signs, then restrikes its amount. The second seat's worklist reads the three as a new
+    trade, a close-out leaving nothing held, and a restrike moving `Amount` from what it stated to
+    what it states.
+
+    Killing mutation: a restrike's two terms read the other way round, which reads the amount it
+    moves to as the one it stated.
+    """
+    with_client(desk)
+    declare(recorded, policy.TIERS_POLICY, tiers({'name': 'desk', 'four_eyes': True}))
+    entitle(recorded, [(ACTOR, 'admin', '*'), (ACTOR, 'validate', '*'), (ACTOR, 'book', '*'),
+                       (DESK_TWO, 'approve', '*')])
+
+    def signed(answer):
+        assert answer['written'] is True, answer
+        assert CLIENT.post('/book/approve', json={'ticket': answer['ticket'], 'actor': DESK_TWO}
+                           ).status_code == 200
+        return answer
+
+    def filed(**body):
+        return CLIENT.post('/book/deals', content=dump(dict(body, actor=ACTOR)), headers=JSON).json()
+
+    new = booked(dict(CASHFLOW, Reference='CF-NEW'), 'EXEC-NEW')
+    out = signed(booked(dict(CASHFLOW, Reference='CF-OUT'), 'EXEC-OUT'))
+    shut = filed(action='fill', deal_path=out['deal_path'], reference='CF-OUT', quantity=-1.0,
+                 execution_reference='EXEC-SHUT')
+    struck = signed(booked(dict(CASHFLOW, Reference='CF-RE'), 'EXEC-RE'))
+    amended = filed(action='amend', deal_path=struck['deal_path'], fields={'Amount': 300_000.0})
+    read = {row['key']: (row['does'], row.get('changed'))
+            for row in CLIENT.get('/book/worklist', params={'actor': DESK_TWO}).json()['pending']}
+    assert read == {
+        new['ticket']: ('books a new trade', None),
+        shut['ticket']: ('closes out the trade, nothing then held', None),
+        amended['ticket']: ('restrikes the trade',
+                            [{'field': 'Amount', 'was': AMOUNT, 'became': 300_000.0}])}, read
+
+
 def test_a_booking_s_own_answer_says_what_its_ticket_fell_past(recorded, quoting):
     """A BOOKER READS WHY ON THE ANSWER. Under an automatic tier capped at 100,000 dollars and a
     four-eyes tier past it, a direct booking of 250,000 rand - 4,625,000 dollars at 18.5 on this

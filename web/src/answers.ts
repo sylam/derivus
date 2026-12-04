@@ -1267,6 +1267,10 @@ export type WorkRow = {
   size?: Record<string, unknown> | null;
   /** Who a pending ticket waits on, in the words of its tier */
   waits_on?: string | null;
+  /** What a pending ticket does, off its own fact: books a new trade, adds to, reduces or closes out the trade and what is then held, or restrikes it */
+  does?: string | null;
+  /** On a pending restrike, each field it moves with its value as written before and after, blank where this box's store lacks either terms */
+  changed?: Moved[] | null;
   /** On a pending ticket, blank where the asking seat may sign it, else why it may not; on a rejected trade shown a seat that signs where it stands, why that seat may not close it */
   may?: string | null;
   /** On a call, what the call cannot know */

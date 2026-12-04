@@ -333,6 +333,27 @@ check('a ticket reads aloud as what it is, the desk\'s side and size, on what, i
        'zero-cost collar · floor · 1,000,000 USD · on USDZAR · desk sells put 17.5, desk buys call '
          + '17.76 · expires 2027-05-14']);
 
+const BANDED = { Structure: { types: { RangeAccrual: { fields: {
+  pair: {}, expiry: {}, notional: {}, notional_currency: {}, buy_currency: { selector: true },
+  tiers: { columns: [{ name: 'floor' }, { name: 'cap' }, { name: 'coupon' }] } } } } } };
+check('a structure\'s ticket reads the terms its quote states, each by the name its structure '
+        + 'declares and in its order, a table\'s row each cell by its declared column',
+      'the quote\'s terms read in the order the ticket was sent, its selector among them; a tier '
+        + 'read by its cells\' places; or the legs\' words said for it, a range accrual read as '
+        + 'the options the engine books',
+      trade.structureWords('range accrual', { structure: 'RangeAccrual', variation: null, params: {
+        tiers: [[17.5, 19.5, 6], [18, 19, 10]], buy_currency: 'USD', notional: 1000000,
+        pair: 'USDZAR', expiry: '1Y', notional_currency: 'USD', note: '' } }, BANDED),
+      'range accrual · pair USDZAR · expiry 1Y · notional 1,000,000 · notional currency USD · '
+        + 'tiers floor 17.5 cap 19.5 coupon 6; floor 18 cap 19 coupon 10');
+check('a restrike reads each field it moves from what it stated to what it states, a level on the '
+        + 'pair\'s axis',
+      'a level said as written, a strike on rand per dollar read as 0.05 on USDZAR',
+      trade.restruckWords([{ field: 'Strike_Price', was: 0.05, became: 0.04 },
+                           { field: 'Underlying_Amount', was: 1000, became: 2000 }],
+                          { ...OPTION.deal, Currency: 'USD', Underlying_Currency: 'ZAR' }, null, null),
+      'Strike Price 20 → 25, Underlying Amount 1,000 → 2,000');
+
 const local = (day, hour, minute) => new Date(2026, 10, day, hour, minute).getTime();
 const stamp = (ms) => new Date(ms).toISOString();
 const waited = (since, now) => trade.waitedText(since, now);

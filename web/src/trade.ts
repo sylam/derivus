@@ -3,18 +3,18 @@
 // on the record, and what an unwind of it files and leaves.
 
 import {
-  SET, cellText, currencyFor, dateOf, fieldsOf, quoted, sizeOf, type BlotterRow, type Picked,
-  type Size,
+  SET, cellText, currencyFor, dateOf, fieldsOf, levelOf, quoted, sizeOf, type BlotterRow,
+  type Picked, type Size,
 } from './blotter';
 import { instantMs, plural } from './desk';
 import { type Position } from './positions';
-import { salesNames } from './quote';
+import { salesNames, ticketFields } from './quote';
 import {
-  currencyOf, fieldName, formatNumber,
+  currencyOf, fieldName, formatNumber, isBlank,
 } from './tokens';
 import type {
   ActivityPage, ActivityRow, BookRisk, DealMark, DealNode, Descriptor, Market, Moved, PositionMark,
-  QuoteGiven, Schema,
+  Quote, QuoteGiven, Schema,
 } from './types';
 
 /** The trade a deal path names: the outermost node on the path that is no netting set - a leg
@@ -251,6 +251,32 @@ export function ticketWords(row: BlotterRow, name: string, market: Market | null
       : levels(row, false),
     read.terms?.parts.join(', '), end && `expires ${end}`].filter(Boolean).join(' · ');
 }
+
+/** A structure's ticket in one line: its sales name and the terms the quote states, each under the
+ * parameter name its structure declares, in the order declared - a table a row each. */
+export function structureWords(name: string, quote: Pick<Quote, 'structure' | 'variation' | 'params'>,
+                               schema: Schema | null): string {
+  const declared = schema?.Structure?.types[quote.structure];
+  const fields = declared && ticketFields(declared, quote.variation);
+  const said = (key: string): string => {
+    const value = quote.params[key];
+    const columns = fields?.[key]?.columns?.map((column) => column.name) ?? [];
+    return Array.isArray(value) ? value.map((row) => (Array.isArray(row)
+      ? row.map((cell, at) => [columns[at] ?? '', cell]) : Object.entries(row ?? {}))
+      .map(([cell, stated]) => `${fieldName(String(cell))} ${cellText(stated) ?? ''}`).join(' '))
+      .join('; ') : cellText(value) ?? '';
+  };
+  return [name, ...Object.keys(fields ?? quote.params).filter((key) => !isBlank(quote.params[key]))
+    .map((key) => `${fieldName(key)} ${said(key)}`)].join(' · ');
+}
+
+/** A restrike's moved fields in one line: each by its name, from what it stated to what it states,
+ * a level on the pair's axis as the trade's level columns read it (`levelOf`). */
+export const restruckWords = (changed: Moved[], deal: Record<string, unknown>,
+                              market: Market | null, schema: Schema | null): string =>
+  movedTerms(changed, deal, schema).map((moved) => `${moved.words} ${[moved.was, moved.became]
+    .map((value) => cellText(levelOf(deal, moved.field, value, market, schema).value))
+    .join(' → ')}`).join(', ');
 
 /** How long a ticket has waited for its signature at `now`, in words: minutes within the hour, then
  * hours on the day it was booked, then since yesterday, then days - every count floored, and the

@@ -4959,6 +4959,12 @@ class WorkRow(Answer):
                       'notional'),
         F('waits_on', 'Text', default=None,
           description='Who a pending ticket waits on, in the words of its tier'),
+        F('does', 'Text', default=None,
+          description='What a pending ticket does, off its own fact: books a new trade, adds to, '
+                      'reduces or closes out the trade and what is then held, or restrikes it'),
+        F('changed', 'Table', parts=Moved, default=None,
+          description="On a pending restrike, each field it moves with its value as written "
+                      "before and after, blank where this box's store lacks either terms"),
         F('may', 'Text', default=None,
           description='On a pending ticket, blank where the asking seat may sign it, else why it '
                       'may not; on a rejected trade shown a seat that signs where it stands, why '
@@ -5105,7 +5111,25 @@ def book_worklist(actor: str = None):
         nodes = {row['key']: filed_at(placed[row['key']]) for row in found}
         granted = {} if sight is None else who_does({'approval': spine.may(
             actor, sorted(set(nodes.values())), {})['approval']}, demands)['approval']
-        return [dict(row, price=booked[row['lsn']].get('price'),
+        # a restrike's terms as written before and after it, where this box's store holds them
+        moved = {address for row in found if entries[row['lsn']]['does'] == spine.DOES[4]
+                 for address in (entries[row['lsn']]['instrument'],
+                                 placed[row['key']][0]['instrument'])}
+        terms = spine.folded(lambda log: {address: spine.stored(address, log) for address in moved
+                                          if log.store.has(address)}) if moved else {}
+
+        def does(entry, positions):
+            # what the ticket does, off its own fact: what it leaves held, or the terms it moves
+            word, held = entry['does'], sum(position['quantity'] for position in positions)
+            if word == spine.DOES[4]:
+                changed = restrike(terms.get(entry['instrument']),
+                                   terms.get(positions[0]['instrument']))[0]
+                return {'does': 'restrikes the trade', 'changed': changed}
+            return {'does': 'books a new trade' if word == spine.DOES[0] else '{} the trade, {} '
+                    'then held'.format(word, '{:g}'.format(held) if held else 'nothing')}
+
+        return [dict(row, **does(entries[row['lsn']], placed[row['key']]),
+                     price=booked[row['lsn']].get('price'),
                      currency=booked[row['lsn']].get('currency'),
                      tier=entries[row['lsn']]['tier'], fell_past=entries[row['lsn']]['fell_past'],
                      size=entries[row['lsn']]['size'], waits_on=entries[row['lsn']]['waits_on'],

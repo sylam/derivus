@@ -16,7 +16,9 @@ import {
   useRead,
 } from '../state';
 import { formatNumber, ungrouped } from '../tokens';
-import { ticketWords, tradeAt, tradeName, waitedText } from '../trade';
+import {
+  restruckWords, structureWords, ticketWords, tradeAt, tradeName, waitedText,
+} from '../trade';
 import type { CloseVerdict, Decided, PendingQuote, WorkRow, Worklist } from '../types';
 import { TicketCard } from '../components/TicketCard';
 
@@ -179,7 +181,8 @@ function Tickets({ worklist }: { worklist: Worklist }) {
   );
 }
 
-/** One pending ticket as its signer reads it: the client and the trade in one line, its reference
+/** One pending ticket as its signer reads it: the client, what the ticket does and the trade in one
+ * line - a structure by the terms its quote states, a restrike with the terms it moves - its reference
  * opening its page; who booked it, when and how long it has waited; why it waits, in the tier's own
  * words, and each check that sent it past an earlier tier, a line each; what it was quoted at, its
  * ticket a click away; the paper it books under - then its two verdicts, held where `hold` or the
@@ -239,9 +242,12 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
     <div className="signing">
       <div className="ticketline">
         <b>{client}</b>
-        <span>{trade ? ticketWords(trade, tradeName(trade, quote?.quote, schema),
-                                   marketOf(state), schema)
-          : `the book file holds no trade at ${row.deal_path ?? 'any path'}`}</span>
+        {row.does && <Term of={{ answer: 'WorkRow', name: 'does' }}>{row.does}</Term>}
+        <span>{!trade ? `the book file holds no trade at ${row.deal_path ?? 'any path'}`
+          : quote?.quote ? structureWords(tradeName(trade, quote.quote, schema), quote.quote, schema)
+            : ticketWords(trade, tradeName(trade, undefined, schema), marketOf(state), schema)}</span>
+        {trade && row.changed && <span>{restruckWords(row.changed, trade.deal, marketOf(state),
+                                                      schema)}</span>}
         <button className="tradelink ref" title="open the trade's page"
                 onClick={() => opened(dispatch, state.doc, row.deal_path)}>{reference} ›</button>
       </div>
