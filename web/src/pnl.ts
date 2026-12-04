@@ -64,6 +64,15 @@ export type Pnl = {
 /** The marked days a window can run between, on the market the desk designated for P&L. */
 export type MarkedDays = { market: string; days: { day: string; lsn: number }[] };
 
+/** A break's columns: the key of the declared `Break` each shows, and its head. */
+export const BREAK_HEADS: [keyof Break, string][] = [['reference', 'Settlement'],
+  ['instrument', 'Position'], ['value_date', 'Value date'], ['determined', 'Determined'],
+  ['settled', 'Settled'], ['difference', 'Difference']];
+
+/** An explained factor's columns: the key of the declared `FactorMove` each shows, and its head. */
+export const FACTOR_HEADS: [keyof FactorMove, string][] = [['factor', 'Risk factor'],
+  ['delta', 'Sensitivity'], ['start', 'Start'], ['end', 'End'], ['move', 'Move'], ['pnl', 'P&L']];
+
 /** The figures a position row shows, in the order a reader reads them. */
 export const FIGURES: { key: keyof PnlRow; label: string }[] = [
   { key: 'value_start', label: 'Value start' },

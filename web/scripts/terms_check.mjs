@@ -25,6 +25,7 @@ const schema = JSON.parse(execFileSync('python', ['-X', 'dvjob', '-c', [
 const { declared } = await load('state', SRC);
 const { HEADS, RECORD_HEADS, HEAD_TERMS } = await load('blotter', SRC);
 const { marksHeads } = await load('desk', SRC);
+const { BREAK_HEADS, FACTOR_HEADS, FIGURES } = await load('pnl', SRC);
 
 /** Every `.tsx`/`.ts` file under `src`, by its path under it, with its text. */
 function sources(dir, under = '') {
@@ -47,7 +48,6 @@ const UNDECLARED = {
   'views/ClientView.tsx': ['Terms', 'Strike', 'On', 'Expiry', 'Desk side', 'Ccy', 'Barrier',
                            'Amount'],
   'views/MarketDataView.tsx': ['Values', 'Stands over', 'Official close', 'Market', 'LSN'],
-  'views/PnlView.tsx': ['Quantity'],
   'views/RiskView.tsx': ['nodes'],
   'views/TradeView.tsx': ['Terms', 'Strike', 'On', 'Leg', 'Expiry', 'Desk side', 'Ccy',
                           'Barrier', 'Amount'],
@@ -60,6 +60,19 @@ const LISTED = {
   'views/BlotterView.tsx': [...HEADS, ...RECORD_HEADS],
   'views/RiskView.tsx': marksHeads(true),
 };
+/** The heads a table draws through `Term` from a module's own list of the keys its columns show,
+ * by file: the P&L's breaks, explained factors and figures, and the risk's two-way heads. */
+const KEYED = {
+  'views/PnlView.tsx': [...BREAK_HEADS.map(([name]) => ({ answer: 'Break', name })),
+                        ...FACTOR_HEADS.map(([name]) => ({ answer: 'FactorMove', name })),
+                        ...FIGURES.map(({ key }) => ({ answer: 'PnlRow', name: key }))],
+};
+for (const [path, text] of files) {
+  for (const match of text.matchAll(/<Either\b[^>]*\bquote="(\w+)"[^>]*\bfactor="(\w+)"/g)) {
+    (KEYED[path] ??= []).push({ answer: 'QuoteRisk', name: match[1] },
+                              { answer: 'FactorRisk', name: match[2] });
+  }
+}
 /** Where a table heads a frame the service sends with the frame's own columns, not a view's. */
 const FRAMES = ['components/DataTable.tsx'];
 
@@ -72,7 +85,8 @@ const named = files.flatMap(([path, text]) => [...text.matchAll(/<Term\s+of=\{\{
       || ('store' in said && 'type' in said && 'name' in said);
     return whole ? [path, said] : null;
   }).filter(Boolean)).concat(Object.entries(LISTED).flatMap(([path, heads]) => heads
-    .filter((head) => HEAD_TERMS[head]).map((head) => [path, HEAD_TERMS[head]])));
+    .filter((head) => HEAD_TERMS[head]).map((head) => [path, HEAD_TERMS[head]])))
+  .concat(Object.entries(KEYED).flatMap(([path, terms]) => terms.map((of) => [path, of])));
 check('every term a view names in literal words is a key of an answer, an act or a field the '
       + 'service declares',
       'a term naming a key no answer declares (a misspelt or retired key), which shows no sentence '

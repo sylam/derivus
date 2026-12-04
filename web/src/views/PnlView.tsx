@@ -4,8 +4,8 @@ import { declaredOn, unmarked } from '../client';
 import { Amount, Gated, Money, Stat, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import {
-  behind, breakPosition, explained, factorLabel, FIGURES, noPnl, noWindow, opensOn, pnlQuery,
-  pnlRead, residualShare, type Pnl,
+  BREAK_HEADS, FACTOR_HEADS, behind, breakPosition, explained, factorLabel, FIGURES, noPnl,
+  noWindow, opensOn, pnlQuery, pnlRead, residualShare, type Pnl,
 } from '../pnl';
 import {
   grantsRead, noPositions, pnlHeld, readAs, runHeld, spineOf, useApp, useRead,
@@ -16,15 +16,6 @@ import { NO_PAPER, positionName } from '../positions';
 
 /** What a figure nobody can know says on its dash. */
 const UNKNOWN = 'not known: the lines above name what is missing';
-
-/** A break's columns: the key of the answer each shows, and its head. */
-const BREAK_HEADS = [['reference', 'Settlement'], ['instrument', 'Position'],
-  ['value_date', 'Value date'], ['determined', 'Determined'], ['settled', 'Settled'],
-  ['difference', 'Difference']];
-
-/** An explained factor's columns, as `BREAK_HEADS`. */
-const FACTOR_HEADS = [['factor', 'Risk factor'], ['delta', 'Sensitivity'], ['start', 'Start'],
-  ['end', 'End'], ['move', 'Move'], ['pnl', 'P&L']];
 
 /** The desk's P&L between two marked days, or from the last marks to the book as it stands - per
  * position and in total, narrowed by portfolio, agreement or client - and, asked for, the explain
@@ -186,7 +177,7 @@ export function PnlView() {
                 <th><Term of={{ answer: 'PnlRow', name: 'reference' }}>Position</Term></th>
                 <th><Term of={{ answer: 'PnlRow', name: 'portfolio' }}>Portfolio</Term></th>
                 <th><Term of={{ answer: 'PnlRow', name: 'agreement' }}>Agreement</Term></th>
-                <th>Quantity <Term of={{ answer: 'PnlRow', name: 'quantity_start' }}>start</Term>
+                <th><Term of={{ answer: 'PnlRow', name: 'quantity_start' }}>Quantity start</Term>
                   {' → '}<Term of={{ answer: 'PnlRow', name: 'quantity_end' }}>end</Term></th>
                 {FIGURES.map((figure) => (
                   <th key={figure.key}>
