@@ -368,8 +368,11 @@ narrows (`capability.NARROWS`). While no capabilities document is in force every
 and `capabilities` says that no seat is held to one, in the sentence `DV_Spine init` reports
 (`capability.UNGOVERNED`); a seat never reads a verb as null. To a seat holding over the firm the
 verb declaring a policy demands, `ungranted` names each act clearing a list of the worklist
-(`service.WORKLIST`) whose verb no seat holds at any node under the document in force - nobody
-settles, nobody confirms - so what no seat can clear is a line on the admin's screen beside its
+(`service.WORKLIST`) that no grant of the document in force reaches where the record judges it
+(`capability.scope_of`): an act on a trade at the grant's own node, a settlement, confirmation,
+call or official run at the book, the firm's own facts at the firm. A `mark` granted over a node
+marks no book and records no fixing, so both are named; what no seat can clear is a line on the
+admin's screen beside its
 grants (`MayHere` in `web/src/components/Desk.tsx`) before anything waits on it; it is empty to
 every other seat and while no document is in force. **Held by**
 `tests/test_spine_engine.py::test_a_seat_reads_what_it_may_do_and_where`,

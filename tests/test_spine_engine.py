@@ -6466,12 +6466,14 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
     at the firm, its own facts, which a screen says a seat declares over the firm.
 
     `ungranted` tells the seat declaring who may do what which acts clearing a list of the
-    worklist no seat holds the grant for anywhere: under these grants nobody settles, confirms or
-    records collateral, though a node seat marks and books, and every other seat is told nothing,
-    as every seat is while no policy is in force.
+    worklist no grant reaches where the record judges them: under these grants nobody settles,
+    confirms or records collateral, and the node seat's `mark` reaches neither the book's marks
+    nor the firm's fixings, though the node seat's `book` reaches a trade's acts; every other
+    seat is told nothing, as every seat is while no policy is in force.
 
     Killing mutations: the verbs held read off the asking seat's own grants rather than every
-    seat's, which tells the seat declaring the policy that nobody signs, books or marks; the
+    seat's, which tells the seat declaring the policy that nobody signs, books or marks; a
+    verb held at any node read as reaching its act, which hides that nobody marks the book; the
     verbs read for the seat the deployment runs as rather than the one
     asking, which hands the FX seat the deployment's `admin` and `validate` everywhere;
     `demands` read off the vocabulary rather than the document in force, which tells a screen
@@ -6513,7 +6515,7 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
         dict.fromkeys(verbs, []), validate=['spine-desk'], book=['spine-desk/FX']), asked, None)
     assert read(DESK_TWO) == (DESK_TWO, dict(dict.fromkeys(verbs, []), approve=['*']), asked, None)
     assert [seat(name).json()['ungranted'] for name in (ACTOR, DESK_FX)] == [
-        ['collateral', 'confirmed', 'status_transition'], []], \
+        ['collateral', 'confirmed', 'fixing_observed', 'standing', 'status_transition'], []], \
         'the seat declaring who may do what is not told what nobody clears'
     unnamed = seat()
     assert (unnamed.status_code, unnamed.json()['detail']) == (
