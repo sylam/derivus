@@ -1643,11 +1643,20 @@ nothing to call that day. The engine's own call and its simulated recursion stri
 Beside the engine's figures (`CSA.WORKED`) a call states its `shortfall` - what the terms ask
 beyond the balance once the call moves, struck the same way, positive where the client owes it -
 and, where something stands short and nothing moves, `uncalled`: what the terms ask, what is held,
-who is short by how much and the minimum transfer of the side it falls on, which it is below
-(`spine.SHORT`, `spine.uncalled`); the XVA view says so beside a nil call. The worklist lists only
-calls that move or nobody can work out, so a shortfall below the minimum waits on no seat.
+who is short or holds more by how much and the minimum transfer of the side it falls on, which it
+is below (`spine.SHORT`, `spine.uncalled`); the XVA view says so beside a nil call. `moves` says in
+a word what a call does - the bank `calls`, `is returned` what it posted, `returns` what it holds
+or `posts` - a move toward the side the terms ask nothing of being a return (`spine.moves`), and
+the worklist's call row reads it; `requires` says how the terms reach the required from the
+exposure, each threshold and the independent amount, or none (`spine.requires`). The worklist lists
+only calls that move or nobody can work out, so a shortfall below the minimum waits on no seat; the
+Back Office's collateral card lists every agreement under its calls, its exposure, required, held,
+minimum transfer, the word and the call, and what stands short or over, with those sentences.
+`GET /book/cash` names on each movement the agreement it moved under (`verbs.moved_under`).
 **Held by**
 `test_collateral.py::test_a_difference_below_the_minimum_transfer_says_who_is_short_and_why_nothing_moves`,
+`::test_a_call_says_in_a_word_what_moves_and_how_the_terms_reach_what_they_require`,
+`test_spine_engine.py::test_the_money_a_settlement_moved_reads_back_as_balances`,
 `test_pnl.py::test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement`,
 `test_collateral.py::test_the_call_the_record_states_is_struck_in_minor_units_and_recording_it_leaves_nothing`,
 `::test_the_support_required_is_the_engine_s_own_at`,

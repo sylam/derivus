@@ -1606,14 +1606,15 @@ def test_the_money_a_settlement_moved_reads_back_as_balances(recorded, desk):
     """The back office's half through the service: a settlement that moved money states the amount,
     the asset, its kind, the settlement system's reference and the value date, and `/book/cash`
     reads the movements back with the balances they sum to - the collateral held under an agreement
-    one row, a movement restated under its reference standing in place of the one it corrects, and
-    `date` reading only what had settled by that day. A movement the record could not read back -
-    held under an agreement nobody declared, on a day that is not a day, or described with no
-    amount - refuses by name with nothing recorded.
+    one row, each movement under that agreement, a movement restated under its reference standing
+    in place of the one it corrects, and `date` reading only what had settled by that day. A
+    movement the record could not read back - held under an agreement nobody declared, on a day
+    that is not a day, or described with no amount - refuses by name with nothing recorded.
 
     Killing mutations: the value date dropped on the way to the verb, which the record refuses as
     money moved on no day; the `date` filter dropped, which reads a return posted after that day
-    into its balance.
+    into its balance; a collateral movement's agreement left as its filing names none
+    (`book_cash`), which reads collateral as held under no agreement.
     """
     def moved(**body):
         return CLIENT.post('/book/transition', content=dump(dict({'status': 'settled'}, **body)),
@@ -1644,8 +1645,9 @@ def test_the_money_a_settlement_moved_reads_back_as_balances(recorded, desk):
         assert filed.status_code == 200, filed.text
         assert filed.json()['value_date'] == day and filed.json()['amount'] == amount
     cash = CLIENT.get('/book/cash').json()
-    assert [(row['reference'], row['amount']) for row in cash['movements']] == [
-        ('COL-1', 5_000_000.0), ('COL-2', 4_000_000.0), ('COL-3', -1_000_000.0)]
+    assert [(row['reference'], row['amount'], row['agreement']) for row in cash['movements']] == [
+        ('COL-1', 5_000_000.0, CLIENT_SET), ('COL-2', 4_000_000.0, CLIENT_SET),
+        ('COL-3', -1_000_000.0, CLIENT_SET)]
     assert cash['balances'] == [{'kind': 'collateral', 'subject': CLIENT_SET, 'asset': 'USD',
                                  'amount': 8_000_000.0, 'movements': 3}]
     that_day = CLIENT.get('/book/cash', params={'date': '2024-06-28'}).json()

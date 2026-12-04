@@ -295,8 +295,12 @@ export type CollateralCall = {
   minimum_transfer: number | null;
   /** What the terms ask beyond what the collateral held is worth once the call moves, to the smallest unit the currency moves in, positive where the client owes it and negative where the bank does, nought where nothing stands short */
   shortfall: number | null;
-  /** Where a shortfall stands and nothing moves, why, in words: what the terms ask, what is held, who is short by how much, and the minimum transfer of the side it falls on that it is below; blank otherwise */
+  /** Where a shortfall stands and nothing moves, why, in words: what the terms ask, what is held, who is short or holds more by how much, and the minimum transfer of the side it falls on that it is below; blank otherwise */
   uncalled: string | null;
+  /** What the call does in a word: the bank calls collateral in, is returned what it posted, returns what it holds or posts its own, blank where nothing moves or the call is not known */
+  moves: "calls" | "is returned" | "returns" | "posts" | null;
+  /** How the terms reach what they require from the exposure, in words: each threshold and the independent amount they state, or that they state none */
+  requires: string | null;
   /** What the call cannot know - a mark, a spot, the currency - beside which the worked figures read blank */
   unknown: Unknown[] | null;
 };
@@ -623,7 +627,7 @@ export type Movement = {
   asset: string | null;
   /** The amount moved in the asset, positive where the bank received it and negative where it paid or posted it */
   amount: number | null;
-  /** The agreement the filing names the money paid under, blank where it names none */
+  /** The agreement the money moved under: the one a payment names, the one collateral or margin is held under, blank where none is named */
   agreement: string | null;
   /** The seat that filed the movement */
   actor: string | null;

@@ -3406,27 +3406,61 @@ class PnL:
 
 
 #: What a call answers beside the engine's worked figures (`CSA.WORKED`): what stands short once it
-#: moves, and why nothing moves where something does (`uncalled`).
-SHORT = ('shortfall', 'uncalled')
+#: moves, why nothing moves where something does (`uncalled`), in a word what moves (`moves`) and
+#: how the terms reach what they require (`requires`).
+SHORT = ('shortfall', 'uncalled', 'moves', 'requires')
+
+#: In a word what collateral moving does: the bank calls it in, is returned what it posted,
+#: returns what it holds, or posts its own.
+CALLS, RETURNED, RETURNS, POSTS = 'calls', 'is returned', 'returns', 'posts'
+
+
+def moves(amount, required):
+    """What moving `amount` of collateral, received positive, does where the terms require
+    `required`, in a word: a move toward the side the terms ask nothing of gives back what is
+    held."""
+    if not amount:
+        return None
+    if amount > 0:
+        return RETURNED if required <= 0 else CALLS
+    return RETURNS if required >= 0 else POSTS
+
+
+def requires(netting_set, currency):
+    """How the terms of `netting_set` reach the support they require from the exposure, in words
+    and in `currency`: each threshold and the independent amount they state, or none."""
+    money, support = package().verbs.money, netting_set.field['Credit_Support_Amounts']
+    threshold = 'a threshold of {} on collateral the bank {}'
+    beyond = [threshold.format(money(abs(level), currency), side)
+              for level, side in ((support['Received_Threshold'].value(), 'holds'),
+                                  (support['Posted_Threshold'].value(), 'posts')) if level]
+    independent = support['Independent_Amount'].value()
+    if not beyond and not independent:
+        return 'the exposure itself: the terms state no threshold and no independent amount'
+    return 'the exposure{}{}'.format(beyond and ' beyond ' + ' and '.join(beyond) or '', (
+        ', plus an independent amount of {}'.format(money(independent, currency))
+        if independent else ''))
 
 
 def uncalled(worked, short, currency):
     """Why nothing moves where the `worked` call (`NettingCollateralSet.call`) leaves `short` of
-    `currency` standing: what the terms ask and what is held, who is short by how much, and the
-    minimum transfer of the side it falls on, which it is below."""
-    money = package().verbs.money
+    `currency` standing: what the terms ask and what is held, who is short by how much or holds
+    how much more, and the minimum transfer of the side it falls on, which it is below."""
+    money, word = package().verbs.money, moves(short, worked['required'])
 
     def stated(amount, held, posted):
         return '{} {}'.format(held if amount >= 0 else posted,
                               money(abs(amount), currency) if amount else 'nothing')
 
-    return ('the terms ask the bank to {} and it {}, so {} is {} short: below the {} minimum '
-            'transfer for collateral the bank {}, nothing is {}'.format(
+    # a difference a return would move is what one side holds beyond what the terms ask
+    gap = ('{} holds {} more' if word in (RETURNS, RETURNED) else '{} is {} short').format(
+        'the client' if word in (CALLS, RETURNED) else 'the bank', money(abs(short), currency))
+    return ('the terms ask the bank to {} and it {}, so {}: below the {} minimum transfer for '
+            'collateral the bank {}, the bank {} nothing'.format(
                 stated(worked['required'], 'hold', 'post'),
-                stated(worked['balance'], 'holds', 'has posted'),
-                'the client' if short > 0 else 'the bank', money(abs(short), currency),
+                stated(worked['balance'], 'holds', 'has posted'), gap,
                 money(worked['minimum_transfer'], currency),
-                'receives' if short > 0 else 'posts', 'called' if short > 0 else 'posted'))
+                'receives' if short > 0 else 'posts', word))
 
 
 class CollateralCall(Answer):
@@ -3476,8 +3510,15 @@ class CollateralCall(Answer):
                       'stands short'),
         F('uncalled', 'Text',
           description='Where a shortfall stands and nothing moves, why, in words: what the terms '
-                      'ask, what is held, who is short by how much, and the minimum transfer of '
-                      'the side it falls on that it is below; blank otherwise'),
+                      'ask, what is held, who is short or holds more by how much, and the minimum '
+                      'transfer of the side it falls on that it is below; blank otherwise'),
+        F('moves', 'Text', values=[CALLS, RETURNED, RETURNS, POSTS],
+          description='What the call does in a word: the bank calls collateral in, is returned '
+                      'what it posted, returns what it holds or posts its own, blank where nothing '
+                      'moves or the call is not known'),
+        F('requires', 'Text',
+          description='How the terms reach what they require from the exposure, in words: each '
+                      'threshold and the independent amount they state, or that they state none'),
         F('unknown', 'Table', parts=Unknown,
           description='What the call cannot know - a mark, a spot, the currency - beside which '
                       'the worked figures read blank')]
@@ -3589,7 +3630,9 @@ class Collateral:
                                                currency)
                 worked = dict(worked, call=call, direction=worked['direction'] if call else None,
                               shortfall=short, uncalled=None if call or not short
-                              else uncalled(worked, short, currency))
+                              else uncalled(worked, short, currency),
+                              moves=moves(call, worked['required']),
+                              requires=requires(netting_set, currency))
             answer.append(dict(
                 worked, agreement=agreement, entity=declared['entity'], currency=currency,
                 exposure=value, fx=fx, held=held['collateral'], margin=held['margin'],

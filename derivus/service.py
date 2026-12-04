@@ -3811,8 +3811,8 @@ class Movement(Answer):
           description='The amount moved in the asset, positive where the bank received it and '
                       'negative where it paid or posted it'),
         F('agreement', 'Text',
-          description='The agreement the filing names the money paid under, blank where it names '
-                      'none'),
+          description='The agreement the money moved under: the one a payment names, the one '
+                      'collateral or margin is held under, blank where none is named'),
         F('actor', 'Text', description='The seat that filed the movement'),
         F('book', 'Text', description='The book the movement is filed under'),
         F('supersedes_lsn', 'Integer',
@@ -3848,13 +3848,15 @@ class CashView(Answer):
 @app.get('/book/cash', summary='The money the record\'s settlements moved')
 def book_cash(date: str = None, actor: str = None):
     """`{movements, balances, date}` - every movement of money a settlement filed, a restatement in
-    place of the one it corrects, and what they sum to per kind, subject and asset (`CashView`).
+    place of the one it corrects, each under the agreement it moved under (`verbs.moved_under`),
+    and what they sum to per kind, subject and asset (`CashView`).
     `date` (`YYYY-MM-DD`) reads those value dated on or before it, none all of them; `actor` is the
     seat reading, shown the money of the books it holds a grant at. 404 where no home is
     configured."""
     recorded()
-    day = None if date is None else read_day(date)
-    movements = [row for row in spine.visible(spine.cash(), spine.sight(actor), 'book')
+    day, moved_under = None if date is None else read_day(date), spine.package().verbs.moved_under
+    movements = [dict(row, agreement=moved_under(row))
+                 for row in spine.visible(spine.cash(), spine.sight(actor), 'book')
                  if day is None or row['effective_time'][:10] <= day]
     balances = {}
     for row in movements:
@@ -5278,9 +5280,9 @@ def book_worklist(actor: str = None):
 
     def called(call):
         # a call nobody can work out is listed with what is not known, never dropped
-        return dict(row('call', '{} {}s {}'.format(call['agreement'], call['direction'],
-                                                   spine.package().verbs.money(
-                                                       abs(call['call']), call['currency']))
+        return dict(row('call', '{}: the bank {} {}'.format(call['agreement'], call['moves'],
+                                                  spine.package().verbs.money(
+                                                      abs(call['call']), call['currency']))
             if call['direction'] else '{}: the call is not known - {}'.format(
                 call['agreement'], '; '.join(entry['what'] for entry in call['unknown'])),
             call['agreement'], marks[day]['lsn'], day), amount=call['call'],

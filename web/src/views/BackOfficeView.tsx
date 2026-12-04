@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
-  approveTicket, failure, getCloseCheck, getDiary, postClose, postTransition, rejectTicket,
-  saveBlob, strikeSettlements,
+  approveTicket, failure, getBookCollateral, getCloseCheck, getDiary, postClose, postTransition,
+  rejectTicket, saveBlob, strikeSettlements,
 } from '../api';
 import { baseDateOf, rowsByPath, toRows, type BlotterRow } from '../blotter';
 import { amountsText, paperLine } from '../client';
@@ -32,7 +32,7 @@ const LISTS: { list: List; title: string; act: Act }[] = [
   { list: 'payments', title: 'Payments due', act: 'status_transition' },
   { list: 'unconfirmed', title: 'Trades to confirm', act: 'confirmed' },
   { list: 'disputed', title: 'Disputed confirmations', act: 'confirmed' },
-  { list: 'calls', title: 'Collateral called', act: 'collateral' },
+  { list: 'calls', title: 'Collateral calls waiting on this seat', act: 'collateral' },
 ];
 
 /** What waits on this seat: the tickets it signs, the payments due, the trades unconfirmed and the
@@ -71,6 +71,7 @@ export function BackOfficeView() {
               <h3><Term of={{ answer: 'WorklistView', name: list }}>{title}</Term>
                 {!hold && ` (${worklist.counts[list]})`}<Clears acts={[act]} /></h3>
               {list === 'payments' && <Coming worklist={worklist} />}
+              {list === 'calls' && <Agreements worklist={worklist} />}
               {worklist[list].length > 0 && (
                 <div className="tablewrap">
                   <table className="data">
@@ -460,6 +461,56 @@ function Coming({ worklist }: { worklist: Worklist }) {
                   </tr>
                 );
               })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Every agreement whose terms collateralise, as the collateral read answers it on the book's day's
+ * marks, to every seat that reads the book: its exposure, what the terms require and how they reach
+ * it from the exposure, what is held, the minimum transfer, the call, nil or not, in a word which
+ * way it moves, and what stands short or over, each in the agreement's currency as the service
+ * signs it, with why nothing moves where something stands and what nobody can know. A day with no
+ * marks says so in the service's sentence. */
+function Agreements({ worklist }: { worklist: Worklist }) {
+  const read = useRead(() => getBookCollateral(), [worklist]);
+  const amount = (value: number | null | undefined, currency: string | null) => (
+    <td className="num">{value === null || value === undefined ? ''
+      : `${formatNumber(value, 'money')} ${currency ?? ''}`}</td>);
+  return (
+    <div className="nested">
+      {read.error && <div className="hint">{read.error}</div>}
+      {!!read.data?.calls.length && (
+        <div className="tablewrap">
+          <table className="data">
+            <thead><tr>{heads('CollateralCall', [['agreement', 'agreement'],
+              ['exposure', 'exposure'], ['required', 'required'], ['balance', 'held'],
+              ['minimum_transfer', 'minimum transfer'], ['moves', 'the bank'], ['call', 'call'],
+              ['shortfall', 'short or over']])}</tr></thead>
+            <tbody>
+              {read.data.calls.map((call) => (
+                <Fragment key={call.agreement}>
+                  <tr>
+                    <td>{call.agreement}</td>
+                    {amount(call.exposure, call.currency)}
+                    {amount(call.required, call.currency)}
+                    {amount(call.balance, call.currency)}
+                    {amount(call.minimum_transfer, call.currency)}
+                    <td>{call.moves ?? ''}</td>
+                    {amount(call.call, call.currency)}
+                    {amount(call.shortfall, call.currency)}
+                  </tr>
+                  {[call.requires && <>
+                    <Term of={{ answer: 'CollateralCall', name: 'requires' }}>required</Term>:{' '}
+                    {call.requires}</>, call.uncalled,
+                    call.unknown?.map((named) => named.what).join('; ')].filter(Boolean)
+                    .map((said, line) => (
+                      <tr key={line}><td colSpan={8} className="hint">{said}</td></tr>))}
+                </Fragment>
+              ))}
             </tbody>
           </table>
         </div>

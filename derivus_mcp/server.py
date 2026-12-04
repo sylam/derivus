@@ -2006,10 +2006,12 @@ def book_cash(date: str | None = None, actor: str | None = None) -> dict:
 def collateral_calls(date: str | None = None, actor: str | None = None) -> dict:
     """What each agreement's CSA calls on a marked close (`date`, `YYYY-MM-DD`, the book's own day
     where none is named), in the agreement's currency: the exposure - the positions under it at
-    that close as the netting set's own recursion reads them - the support its terms require, the
-    collateral and the margin held per asset as of that day, kept apart, and the `call`, signed
-    from the bank's side (received positive), its `direction` `call` where the bank receives and
-    `post` where it posts, none where the difference clears neither minimum transfer - the
+    that close as the netting set's own recursion reads them - the support its terms require and,
+    in `requires`, how they reach it from the exposure, the collateral and the margin held per
+    asset as of that day, kept apart, and the `call`, signed from the bank's side (received
+    positive), its `direction` `call` where the bank receives and `post` where it posts, in
+    `moves` whether the bank calls, is returned, returns or posts, none where the difference
+    clears neither minimum transfer - the
     `shortfall` that leaves standing and, in `uncalled`, why, naming which side's minimum it is
     below; a call nobody can work out is null with `unknown` naming why. Settle one with
     `file_status` - kind

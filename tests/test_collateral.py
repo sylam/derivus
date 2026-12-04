@@ -347,14 +347,57 @@ def test_a_difference_below_the_minimum_transfer_says_who_is_short_and_why_nothi
     owed = (-98_765.43, 0.0, 0.0, -98_765.43, (
         'the terms ask the bank to post 98,765.43 USD and it holds nothing, so the bank is '
         '98,765.43 USD short: below the 120,000 USD minimum transfer for collateral the bank '
-        'posts, nothing is posted'))
+        'posts, the bank posts nothing'))
     assert calls() == {'CSA-SHORT': (147_500.18, 0.0, 147_500.18, 0.0, None), 'CSA-OWED': owed}
     spine.transition('CSA-SHORT', 'settled', amount=118_000.14, asset='USD', kind='collateral',
                      reference='COL-PART', effective_time=BASE + 'T00:00:00.000000Z')
     assert calls() == {'CSA-SHORT': (147_500.18, 118_000.14, 0.0, 29_500.04, (
         'the terms ask the bank to hold 147,500.18 USD and it holds 118,000.14 USD, so the client '
         'is 29,500.04 USD short: below the 50,000 USD minimum transfer for collateral the bank '
-        'receives, nothing is called')), 'CSA-OWED': owed}
+        'receives, the bank calls nothing')), 'CSA-OWED': owed}
+
+
+def test_a_call_says_in_a_word_what_moves_and_how_the_terms_reach_what_they_require(recorded):
+    """A CALL SAYS WHICH WAY COLLATERAL GOES. Under dollar terms with 50,000 minimums: the bank
+    holding 400,000 where a 100,000 threshold leaves 150,000 required returns 250,000; the bank
+    having posted 300,000 where 100,000 is required of it is returned 200,000; and the bank holding
+    200,000 against 153,485 required holds 46,515 more, below the minimum, so it returns nothing and
+    says so. Each says how its terms reach the required from the exposure.
+
+    Killing mutation: the word read off the call's sign alone, which says a return to the client is
+    the bank posting and the bank's own collateral coming back is a call on the client.
+    """
+    def terms(name, threshold):
+        support = {'Counterparty': 'LEI-1', 'Minimum_Received': listed((1, 50_000.0)),
+                   'Minimum_Posted': listed((1, 50_000.0))}
+        return dict(TERMS, Reference=name, Agreement_Currency='USD', Balance_Currency='USD',
+                    Credit_Support_Amounts=dict(support, **(
+                        {'Received_Threshold': listed((1, threshold))} if threshold else {})))
+
+    spine.declare_entity('LEI-1', 'Client One')
+    for name, threshold, held in (('CSA-RETURN', 100_000.0, 400_000.0),
+                                  ('CSA-BACK', 0.0, -300_000.0), ('CSA-EXCESS', 0.0, 200_000.0)):
+        spine.declare_agreement(name, 'LEI-1', 'ISDA 2002 with CSA', terms(name, threshold))
+        spine.transition(name, 'settled', amount=held, asset='USD', kind='collateral',
+                         reference='COL-' + name, effective_time=BASE + 'T00:00:00.000000Z')
+    close = {'day': BASE, 'rates': dict(FX), 'document': engine_job(TERMS), 'files': None}
+    valued = {'rows': [{'instrument': name, 'agreement': name, 'value_end': value,
+                        'quantity_end': 1.0, 'paid_end': 0.0} for name, value in (
+        ('CSA-RETURN', 250_000.0), ('CSA-BACK', -100_000.0), ('CSA-EXCESS', 153_485.0))],
+        'unknown': []}
+    whole = 'the exposure itself: the terms state no threshold and no independent amount'
+    assert {row['agreement']: (row['required'], row['call'], row['moves'], row['uncalled'],
+                               row['requires'])
+            for row in Collateral.calls(close, valued, Collateral.collateralised(
+                spine.agreements()), spine.cash(), BASE)} == {
+        'CSA-RETURN': (150_000.0, -250_000.0, 'returns', None,
+                       'the exposure beyond a threshold of 100,000 USD on collateral the bank '
+                       'holds'),
+        'CSA-BACK': (-100_000.0, 200_000.0, 'is returned', None, whole),
+        'CSA-EXCESS': (153_485.0, 0.0, None, (
+            'the terms ask the bank to hold 153,485 USD and it holds 200,000 USD, so the bank '
+            'holds 46,515 USD more: below the 50,000 USD minimum transfer for collateral the bank '
+            'posts, the bank returns nothing'), whole)}
 
 
 def engine_job(terms):
