@@ -971,7 +971,7 @@ def spot_model(book, deal_type, underlying, settlement, model):
     THE BOOK'S OWN SWITCH WINS. A book that already declares `SpotModel` for this deal type is
     marked under that family whatever the runner would have pinned, so the presence check and the
     note are taken on the family the ENGINE will look up - a leg priced under a book's own pin and
-    noted as GBM is a note disagreeing with the number beside it.
+    noted lognormal is a note disagreeing with the number beside it.
 
     Writes IN PLACE on the document the runner holds; every pricing deep-copies it through `alone`,
     so one write reaches every iterate of the solve.
@@ -986,8 +986,8 @@ def spot_model(book, deal_type, underlying, settlement, model):
             'so this leg looked up {}. Calibrating the {} spot model for {} fits it, and it prices '
             'the smile along the path'.format(
                 'SKIPPED, this book pinning {} itself'.format(model) if pinned
-                else "priced GBM, every fixing's vol the surface read at the strike at that "
-                     "fixing's tenor, not the at-the-money term structure",
+                else "priced lognormal, every fixing's vol the surface read at the strike at "
+                     "that fixing's tenor, not the at-the-money term structure",
                 model, pair, factor, model, pair))
 
 
@@ -1002,6 +1002,22 @@ def priced_under(market, deal_type, underlying, settlement, model=None):
         return None, None, False
     return family, utils.spot_model_factor(family, utils.spot_model_currency(
         underlying, settlement, base_currency(market))), bool(standing)
+
+
+def priced_by(market, deal):
+    """Which spot model prices the FX deal `deal` on the book `market` is the market of, in words
+    (`priced_under`): under the family the book pins where it carries its parameters, lognormal
+    where it pins none, at nothing where it carries none; None where the type takes no spot model."""
+    kind = deal.get('Object')
+    if set(getattr(schema.deal_class(kind), 'spot_models', ())) <= {'None'} or (
+            'Underlying_Currency' not in deal):
+        return None
+    family, factor, _ = priced_under(market, kind, deal['Underlying_Currency'], deal['Currency'])
+    if family in (None, 'None'):
+        return 'priced lognormal'
+    return 'priced under {}'.format(family) if factor in market_data(market) else (
+        'priced at nothing - this book pins {} on {} and carries no {}, so the deal is '
+        'skipped'.format(family, kind, factor))
 
 
 def valuation_entry(document, market, deal_type):
@@ -2063,6 +2079,8 @@ class QuotedLeg(Answer):
         F('note', 'Text',
           description='What the quoting decided about the leg, or why no spread reached it, blank '
                       'where nothing'),
+        F('model', 'Text',
+          description='Which spot model priced the leg, in words, blank where its type takes none'),
         F('spread_charge', 'Float',
           description="The two-way spread charged on the leg in the quote's currency, blank where "
                       'no vega could be read'),
@@ -2170,7 +2188,8 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
     under `defaulted`. The answer carries `quote_id`,
     `structure`, `params`, the `variation` selected and the `client` cashflows read off it, `netting_set`, a row per leg (reference, role,
     deal type, side, market-terms strike and barrier, premium, whatever was solved, the two-way
-    `spread_charge` levied on it with its `spread_source` and pillar rows, and any `note`), `net`,
+    `spread_charge` levied on it with its `spread_source` and pillar rows, any `note` and the
+    `model` that priced it, `priced_by`), `net`,
     `net_mid`, `edge`, `currency` - the one every other money here is in, the book's reporting
     currency (`reporting_currency`) - `charged_on`, `premium` - `{amount, currency}`, what the
     client pays for the structure in the currency it is paid in, which an acceptance books the
@@ -2312,6 +2331,8 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
     paid = ({'amount': float(params[target]), 'currency': str(params['notional_currency']).upper()}
             if moved and target else {'amount': 0.0 if moved else net,
                                       'currency': reporting_currency(document)})
+    # the market the legs priced on, the pins the passes wrote on the quote's copy in it
+    pinned = book.market()
 
     outcome = {
         'quote_id': quote_id, 'structure': structure_name, 'params': dict(priced_params),
@@ -2335,7 +2356,7 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
                        if 'Barrier_Price' in leg.deal else None,
                        'premium': premiums[leg.role], 'solved': solved.get(leg.role),
                        # what the runner decided about this leg that the parameters did not say
-                       'note': note}, **block)
+                       'note': note, 'model': priced_by(pinned, leg.deal)}, **block)
                  for leg, (_, _, note), block in zip(legs, vegas, blocks)],
         # the finished legs are AT MID, so what they are worth is what the trade marks at, and what
         # the client is quoted is that plus everything the desk charged on the coordinate below
@@ -2373,8 +2394,8 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
         # the MODEL these legs were priced under where it is not the book's own default - the pin
         # `spot_model` wrote on the quote's copy, which `/book/quote` merges into the book
         'valuation_configuration': {
-            deal_type: entry for deal_type, entry in book.market()[
-                'Valuation Configuration'].items() if entry != already.get(deal_type)} or None,
+            deal_type: entry for deal_type, entry in pinned['Valuation Configuration'].items()
+            if entry != already.get(deal_type)} or None,
         'deal': compose(reference, legs, margin)}
     if margin:
         # the charge as declared and as converted. `net` above reads it back NEGATIVE, that being

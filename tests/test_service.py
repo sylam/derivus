@@ -6519,6 +6519,35 @@ def test_a_leg_under_a_fitted_law_is_said_to_show_the_surface_no_vega(quoting_tw
     assert notes() is None
 
 
+def test_a_quote_and_a_solve_say_which_spot_model_priced_a_leg(quoting):
+    """On a book carrying the USDZAR LogVar2FJ parameters and pinning no model, a quoted
+    accumulator's leg says it priced under LogVar2FJ, the pin its quote writes on its own copy,
+    while a solve of the same leg's terms says it priced lognormal, the book's own pins naming no
+    model for the type.
+
+    Killing mutation: the quote's legs read off the market before its passes pinned, which says
+    the quoted leg priced lognormal.
+    """
+    document = json.loads(quoting.read_text())
+    document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
+        'LogVar2FJModelParameters.ZAR'] = json.loads(dump(CALIBRATED))
+    document['Calc']['Calculation']['MCMC_Simulations'] = structures.declared_paths()
+    quoting.write_text(json.dumps(document, indent=2), newline='\n')
+    service.BOOK = service.Book(str(quoting))
+
+    quote = quote_of('Accumulator', ACCUMULATOR)
+    leg = quote['deal']['Children'][0]['Instrument']['.Deal']
+    submitted = CLIENT.post('/book/solve', content=dump({
+        'deal': dict(leg, Reference='SLV-ACC'), 'field': 'Underlying_Amount'}),
+        headers=JSON).json()
+    service.EXECUTOR.queue.join()
+    result = CLIENT.get('/results/{}'.format(submitted['result_id'])).json()
+
+    assert [row['model'] for row in quote['legs']] == ['priced under LogVar2FJ']
+    assert result['stats']['Solved']['models'] == {'SLV-ACC': 'priced lognormal'}, result.get(
+        'error')
+
+
 def test_a_quote_with_no_map_prices_on_the_book_and_names_the_spot_it_used(quoting, tmp_path):
     """A quote prices on the LIVE spot when the terminal is up; the fallback when it is not IS the
     old path, said float for float.

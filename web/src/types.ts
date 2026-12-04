@@ -111,7 +111,8 @@ export type StructureType = {
 export type QuotedLeg = {
   reference: string; role: string; deal_type: string; buy_sell: string | null;
   strike_market: number | null; barrier_market: number | null; premium: number;
-  solved: Record<string, number> | null; note: string | null; spread_charge: number | null;
+  solved: Record<string, number> | null; note: string | null; model: string | null;
+  spread_charge: number | null;
   spread_source: 'surface' | 'lognormal reading' | null; spread: unknown[] | null;
 };
 

@@ -1012,6 +1012,8 @@ export type QuotedLeg = {
   solved: Record<string, unknown> | null;
   /** What the quoting decided about the leg, or why no spread reached it, blank where nothing */
   note: string | null;
+  /** Which spot model priced the leg, in words, blank where its type takes none */
+  model: string | null;
   /** The two-way spread charged on the leg in the quote's currency, blank where no vega could be read */
   spread_charge: number | null;
   /** Where the vega the charge is read off came from: surface, the leg's own run on the surface's quotes; lognormal reading, the same leg at the same terms priced lognormal, a leg under a fitted spot model reading nothing off the quotes and so showing no vega to them; blank where none was read */

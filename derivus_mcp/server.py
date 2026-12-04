@@ -1350,6 +1350,11 @@ async def solve_deal(deal: dict, field: str, target: float | dict = 0.0,
     exact in two pricings for an amount) and nothing large enters the conversation. The answer
     carries the field's `value`, the pricing count (`evaluations`), the `residual` and `deal` - the
     deal with the field set, which `book_deal` books as-is. `actor` is the seat reading.
+
+    `models` names, per leg whose type takes a spot model, the model it priced under: the family
+    the book's own `Valuation Configuration` pins where the book carries its parameters, else
+    lognormal. A solve prices on the book's pins alone, where `solve_structure` pins the family
+    on its quote wherever the book carries the pair's fit - so the two can price one deal apart.
     """
     request = dict({'deal': deal, 'field': field, 'target': target}, **_stated(
         bounds=bounds, calculation_overrides=calculation_overrides or None, actor=actor))
@@ -1392,7 +1397,8 @@ async def solve_structure(structure: str, params: dict, netting_set: str | None 
     The answer IS the quote - `quote_id`, the params as read with `defaulted` naming each the
     structure filled in at its declared default (a leverage nobody stated reads there), so say so
     to the client, one row per leg (role, deal type,
-    buy/sell, the strike in MARKET terms, the premium, what was solved) and the `net`: zero for a
+    buy/sell, the strike in MARKET terms, the premium, what was solved, the spot `model` that
+    priced it in words where its type takes one) and the `net`: zero for a
     zero-cost structure, MINUS the margin where one was charged, since every premium here is in
     the client's sign and the client's paper is worth minus what they paid for it. Every money in
     it is in `currency`, the book's reporting currency, but `premium`: what the client pays,

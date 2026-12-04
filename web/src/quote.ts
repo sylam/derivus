@@ -219,9 +219,9 @@ export function onMarketAxis(level: number, pair: unknown, surface: unknown):
 }
 
 /** What a quote says of how it was priced, as it says it: its spot's note, its own notes, and each
- * leg's by its role. */
+ * leg's model and note by its role. */
 export const pricingNotes = (quote: Quote): string[] => [quote.spot.note, ...(quote.notes ?? []),
-  ...quote.legs.map((leg) => leg.note && `${leg.role}: ${leg.note}`)]
+  ...quote.legs.flatMap((leg) => [leg.model, leg.note].map((said) => said && `${leg.role}: ${said}`))]
   .filter((note): note is string => !!note);
 
 /** What the market's two-way cost the client and where it was charged, in one sentence - or the

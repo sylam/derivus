@@ -9022,6 +9022,13 @@ class SolveJob:
         answer = dict(self.solve, value=solved, evaluations=evaluations, residual=residual,
                       deal=structures.margined(dict(self.deal, **{self.solve['field']: solved}),
                                                self.margin))
+        # which spot model priced each leg taking one, by the book's own pins and nothing a quote's
+        market = market_of(self.document)
+        models = {block.get('Reference'): words for block in (
+            node['Instrument']['.Deal'] for _, node in walk([deal_at(self.document, self.deal_path)])
+            if not node.get('Children')) for words in [structures.priced_by(market, block)] if words}
+        if models:
+            answer['models'] = models
         if self.margin:
             # the target as it was asked for, beside the number it was solved against
             answer['margin'] = self.margin
@@ -9037,7 +9044,8 @@ def book_solve(request: dict):
     `{'amount': 50000.0, 'currency': 'ZAR'}`, crossed at the book's spots, the deal the desk books
     marking at plus it - brentq inside `bounds`, else a secant; the file never moves. Answers
     `{result_id, status}`, the solved value, pricing count, residual and margin under
-    `stats.Solved` and the tables at the solved value.
+    `stats.Solved` - with `models`, the spot model each leg taking one priced under by the book's
+    own pins (`structures.priced_by`) - and the tables at the solved value.
 
     Refused 422 before it queues: a field the deal's type does not declare, bounds that are not a
     pair of numbers, a margin in a currency the book carries no rate for, and a deal the booking
