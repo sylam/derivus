@@ -903,8 +903,10 @@ beside the row's sentence for why this seat does not sign them, then the `paymen
 `unconfirmed`, `disputed` and `calls` lists - each the list of its own verb, the act that clears
 it a chip of its declared label apart from the title (`Clears`) - every row beside the fact that
 clears it, a
-fill to confirm offering `disputed` with its reason beside `confirmed` and every row its whole key
-to copy, with the day's close check and the close behind its verdict; the banner counts disputes
+fill to confirm offering `disputed` with its reason beside `confirmed`, a fill's row, confirmed or
+disputed, reading its trade's ticket line as the Tickets list does (`ticketWords` in
+`web/src/trade.ts`) and its reference opening the trade's page, and every row its whole key to
+copy, with the day's close check and the close behind its verdict; the banner counts disputes
 apart (`WAITING` in `web/src/spine.ts`). A list the seat clears at
 no node (every `may` of its act refused) counts nothing, its worklist holding none of it whatever
 is due, and says so in the service's sentence at the book (`clearsNone`), and so do the close card

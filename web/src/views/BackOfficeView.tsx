@@ -25,6 +25,22 @@ import type {
 } from '../types';
 import { TicketCard } from '../components/TicketCard';
 
+/** The trade a worklist row names by its path, as the book file holds it now and read on the
+ * market's pairs: what its ticket line reads (`ticketWords`). */
+function useTrades() {
+  const { state } = useApp();
+  const { doc, schema } = state;
+  const market = marketOf(state);
+  const children = doc?.Calc.Deals?.Deals?.Children ?? [];
+  const rows = useMemo(() => rowsByPath(toRows(children, schema?.Instrument.containers ?? [],
+                                               doc ? baseDateOf(doc, market) : undefined)),
+                       [children, schema, doc, market]);
+  return (path?: string | null): BlotterRow | undefined => {
+    const at = path ? tradeAt(children, path) : undefined;
+    return at && rows.get(at.path);
+  };
+}
+
 /** The lists this seat clears, each by the act that clears a row of it - a dispute by matching the
  * confirmation that clears it. */
 type List = 'payments' | 'unconfirmed' | 'disputed' | 'calls';
@@ -46,6 +62,7 @@ export function BackOfficeView() {
     ? state.record : { spine: null, worklist: null, worklistError: null };
   // the day's close is checked again at every read of what waits, which is every head move
   const read = useRead(worklist ? () => getCloseCheck(worklist.date) : null, [worklist]);
+  const trades = useTrades();
 
   const none = noWork(spine !== null, state.source?.kind === 'book');
   if (none) return <EmptyState {...none} />;
@@ -78,7 +95,8 @@ export function BackOfficeView() {
                     <tbody>
                       {worklist[list].map((row, position) => (
                         <Clearing key={`${row.key}/${row.agreement ?? ''}/${position}`}
-                                  list={list} act={act} hold={hold} row={row} day={worklist.date} />
+                                  list={list} act={act} hold={hold} row={row} day={worklist.date}
+                                  trade={trades(row.deal_path)} />
                       ))}
                     </tbody>
                   </table>
@@ -114,12 +132,7 @@ type Said = { status: string | null; text: string };
  * it does when the record's head moves past it. */
 function Tickets({ worklist }: { worklist: Worklist }) {
   const { state } = useApp();
-  const { doc, schema } = state;
-  const market = marketOf(state);
-  const children = doc?.Calc.Deals?.Deals?.Children ?? [];
-  const rows = useMemo(() => rowsByPath(toRows(children, schema?.Instrument.containers ?? [],
-                                               doc ? baseDateOf(doc, market) : undefined)),
-                       [children, schema, doc, market]);
+  const trades = useTrades();
   const [said, setSaid] = useState<Said | null>(null);
   // how long each has waited is read on the service's clock (`serviceNow`), again every half minute
   const [now, setNow] = useState(Date.now());
@@ -140,10 +153,9 @@ function Tickets({ worklist }: { worklist: Worklist }) {
     .flatMap((row) => given(row)?.quote_id ?? []))], desk.data?.quotes);
   // a row held where its whole list is says nothing beside its controls: the list says it once
   const signing = (row: WorkRow, hold: string | null, repeated: boolean) => {
-    const at = row.deal_path ? tradeAt(children, row.deal_path) : undefined;
     const quote = given(row);
     return (
-      <Signing key={row.key} row={row} trade={at && rows.get(at.path)}
+      <Signing key={row.key} row={row} trade={trades(row.deal_path)}
                now={serviceNow(worklist.as_of, read, now)} hold={hold}
                repeated={repeated} execution={executions.get(row.key)}
                quote={!desk.data ? undefined : quote ? quotes.data?.[quote.quote_id] : null}
@@ -315,14 +327,17 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
 }
 
 /** One row and the fact that clears it: a payment `settled` with its money, under the agreement
- * the row carries; a fill `confirmed`, or `disputed` with the reason the client's confirmation
+ * the row carries; a fill - its trade's ticket line (`ticketWords`) and its reference opening its
+ * page - `confirmed`, or `disputed` with the reason the client's confirmation
  * differs, and a disputed one `confirmed`; a call `settled` as a kind the row says it settles as,
  * its agreement the subject. The amount and the value date start at the row's own, the reference
  * is the settlement system's to state, and the whole key is offered to copy. Held where its list
  * is (`hold`), which says why once. */
-function Clearing({ list, act, hold, row, day }: {
-  list: List; act: Act; hold: string | null; row: WorkRow; day: string;
+function Clearing({ list, act, hold, row, day, trade }: {
+  list: List; act: Act; hold: string | null; row: WorkRow; day: string; trade?: BlotterRow;
 }) {
+  const { state, dispatch } = useApp();
+  const { schema } = state;
   const [amount, setAmount] = useState(row.amount === null || row.amount === undefined
     ? '' : String(row.amount));
   const [valueDate, setValueDate] = useState(list === 'payments' ? row.since ?? day : day);
@@ -362,6 +377,16 @@ function Clearing({ list, act, hold, row, day }: {
           <div className="hint">{formatNumber(row.amount, 'money')} {row.currency ?? ''}{' '}
             <Term of={{ answer: 'WorkRow', name: 'amount' }}>outstanding</Term>,{' '}
             <Term of={{ answer: 'WorkRow', name: 'age' }}>{pastDue(row.age)}</Term></div>)}
+        {(list === 'unconfirmed' || list === 'disputed') && (
+          <div className="ticketline">
+            <span>{trade ? ticketWords(trade, tradeName(trade, undefined, schema), marketOf(state),
+                                       schema)
+              : `the book file holds no trade at ${row.deal_path ?? 'any path'}`}</span>
+            {row.reference && (
+              <button className="tradelink ref" title="open the trade's page"
+                      onClick={() => opened(dispatch, state.doc, row.deal_path)}>
+                {row.reference} ›</button>)}
+          </div>)}
         {row.held && (
           <div className="hint">
             <Term of={{ answer: 'WorkRow', name: 'held.since' }}>held since</Term>{' '}
