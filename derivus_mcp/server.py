@@ -802,9 +802,9 @@ async def price_candidate(deal: dict | None = None, parent_reference: str | None
     """Price the book PLUS a candidate deal without booking anything - the what-if verb.
 
     The candidate is `deal` under `parent_reference`, or the `quote_id` `solve_structure` answered,
-    priced as accepting that quote would book it; with neither, the book's own calculation runs
-    as the book stands. It joins an in-memory copy only; the book file never moves.
-    `calculation_overrides` merges into the calculation block: `{"Greeks": "First"}`
+    priced as accepting that quote would book it - naming both refuses; with neither, the book's
+    own calculation runs as the book stands. It joins an in-memory copy only; the book file never
+    moves. `calculation_overrides` merges into the calculation block: `{"Greeks": "First"}`
     for the AAD delta vector, `{"Greeks": "All"}` for the full second-order block - `Greeks_Second` is the cross-gamma
     matrix a trading read of an options book needs (spot gamma on the diagonal, vanna against the
     surface's own nodes beside it), one backward pass however many factors. Waits up to
@@ -829,14 +829,14 @@ async def xva_increment(deal: dict | None = None, parent_reference: str | None =
 
     BEFORE IT BOOKS, name the trade as `price_candidate` takes one - `deal`, with
     `parent_reference` the client's netting set or a node inside it - or pass the `quote_id`
-    `solve_structure` answered, which prices what accepting that quote would book. ONCE IT IS
-    BOOKED, pass its `deal_path` from `read_book` and nothing else names it: the set is priced as
-    it stands and without the trade, so the answer is what that trade adds - a booked quote's id
-    refuses, naming that path. `reference` names the deal you read at the path, so a path the
-    book has moved under refuses. The set is run twice on the SAME simulated paths,
-    with the trade and with the trade beside its mirror, a pair worth nothing on every path, so
-    the difference is the trade's and not the set's Monte Carlo noise; asked of the projection's
-    last row instead, that noise can be as large as the trade. The paths remove the set's noise;
+    `solve_structure` answered, which prices what accepting that quote would book; naming both
+    refuses. ONCE IT IS BOOKED, pass its `deal_path` from `read_book` and nothing else names it: the
+    set is priced as it stands and without the trade, so the answer is what that trade adds - a
+    booked quote's id refuses, naming that path. `reference` names the deal you read at the path, so
+    a path the book has moved under refuses. The set is run twice on the SAME simulated paths, with
+    the trade and with the trade beside its mirror, a pair worth nothing on every path, so the
+    difference is the trade's and not the set's Monte Carlo noise; asked of the projection's last
+    row instead, that noise can be as large as the trade. The paths remove the set's noise;
     the trade's own Monte Carlo error falls only with more paths. `fva` is read off a second pair
     with the funding adjustment alone on, at both periods 0 where the set has a margin period of
     risk - 0.0 with no second pair where the calculation states no funding curve - and every other

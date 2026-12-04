@@ -9196,6 +9196,22 @@ def test_an_increment_of_a_held_trade_refuses_by_name(desk_xva):
     assert asked(deal_path='0', xva_increment=True) == (422, ROOTED.format('NS_A, NS_B'))
 
 
+def test_a_what_if_naming_a_deal_and_a_quote_refuses_by_name(desk_xva):
+    """A what-if prices ONE candidate, a `deal` or the trade a `quote_id` names: a request naming
+    both is refused by name, with and without an increment, before any quote is looked up.
+
+    Killing mutation: the deal let through beside the quote, which prices the quote's trade alone
+    and answers it as if the deal had been asked about.
+    """
+    stated = ('a what-if prices ONE candidate - a `deal`, or the `quote_id` whose pending trade it '
+              'prices - and this request names both')
+    for increment in (False, True):
+        answer = CLIENT.post('/book/price', content=dump(dict(
+            deal=SHORT_CALL, parent_reference='NS_A', quote_id='Q-NONE',
+            xva_increment=increment)), headers=JSON)
+        assert (answer.status_code, answer.json()['detail']) == (422, stated)
+
+
 def declared(entity, agreement, terms):
     """The client and its agreement on the record, under the seat the desk runs as."""
     for route, body in (('/book/entities', {'entity': entity, 'name': entity}),

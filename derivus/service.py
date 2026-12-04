@@ -1762,11 +1762,14 @@ def book_price(request: dict):
     netting set's CVA, FVA, peaks and credit limits (`xva_pair`, `IncrementJob`, `limits_against`).
 
     Refused 422: an override its calculation does not declare, a quote already booked, a candidate
-    the booking would refuse in the booking's own words, and a `deal_path` beside a candidate or
-    without `xva_increment`.
+    the booking would refuse in the booking's own words, a `deal` beside a `quote_id`, and a
+    `deal_path` beside a candidate or without `xva_increment`.
     """
     live = live_book()
     document, etag = live.read()
+    if request.get('deal') is not None and request.get('quote_id'):
+        raise HTTPException(422, 'a what-if prices ONE candidate - a `deal`, or the `quote_id` '
+                                 'whose pending trade it prices - and this request names both')
     pending = book_quote_pending(request['quote_id']) if request.get('quote_id') else None
     if pending and pending.get('booked'):
         raise HTTPException(422, 'quote {} is booked at {} - a what-if of it would price a second '
