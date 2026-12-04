@@ -6263,7 +6263,7 @@ class XvaRow(Answer):
           description="The hash of the digests of the files the run's job names, its market data, "
                       'calendar, mapping and parameters files, which a replay reads again - not '
                       "of the market's values, so a tick or a date written to the book moves "
-                      '`plan_hash` and leaves this as it was'),
+                      "the hash of the run's job and leaves this as it was"),
         F('seed', 'Integer',
           description="The random seed the run's calculation states, blank where it states none"),
         F('quasi_seed', 'Integer',
@@ -6306,8 +6306,8 @@ class XvaRow(Answer):
         F('moved', 'Text',
           description="Why the row's numbers may not be the book as it stands - run on another "
                       'day, or the book written since, the job a recalc would run now hashing '
-                      'other than `plan_hash` however small the write - blank where it is the job '
-                      'the run priced or the set never ran'),
+                      'other than the one this run priced however small the write - blank where '
+                      'it is the job the run priced or the set never ran'),
         F('recalc', 'Container',
           description='A recalculation of the set still queued or running, blank where none is',
           parts=[
