@@ -3056,9 +3056,13 @@ class PnL:
         rows = [row for row in rows if row['delta'] and row['move'] != 0.0]
         for row in rows:
             if row['pnl'] is None:
-                unknown.append({'instrument': None, 'what': 'no level at the end for {}'.format(
-                    ' '.join(str(part) for part in (row.get('block') or row['factor'],
-                                                    row.get('quote') or row['tenor']) if part))})
+                named = (row.get('block') or row['factor'], row.get('quote') or ' x '.join(
+                    '{:g}'.format(t) for t in row['tenor']))
+                unknown.append({'instrument': None, 'what': (
+                    "the start's positions are sensitive to {}, and the end's close holds no level "
+                    'at that point - its points moved between the two closes, or the end reads it '
+                    'nowhere - so what its move made is left in the residual').format(
+                        ' at '.join(part for part in named if part))})
         return sorted(rows, key=lambda row: (-abs(row['pnl'] or 0.0), json.dumps(row))), unknown
 
     @staticmethod
