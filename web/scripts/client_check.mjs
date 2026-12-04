@@ -328,6 +328,14 @@ check("trades booked under a set since its run are the tickets filed under its a
       [client.bookedSince(RAN, BOOKED), client.bookedSince({ ...RAN, as_of: null }, BOOKED),
        client.bookedText(2), client.bookedText(1)],
       [2, 0, '2 trades booked since', '1 trade booked since']);
+check("a run's age says it priced the book as it stands where nothing moved under it and no trade "
+        + 'was booked since; nothing where no run stands',
+      'a run the book moved under, or one a trade was booked into since, said to stand on the book',
+      [client.standsText(RAN, 0), client.standsText(RAN, null),
+       client.standsText({ ...RAN, moved: 'the book has moved since this run' }, 0),
+       client.standsText(RAN, 2), client.standsText({ ...RAN, as_of: null }, 0),
+       client.standsText(null, null)],
+      ['on the book as it stands', 'on the book as it stands', null, null, null, null]);
 
 // ---- every client as a credit officer reads it -------------------------------------------------
 

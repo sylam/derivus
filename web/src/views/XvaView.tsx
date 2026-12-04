@@ -4,7 +4,7 @@ import { EXPORTS, rowsByPath, saveCsv, toRows } from '../blotter';
 import {
   RUNS, WRONG, actionFirst, actsOf, actsText, agreementsOf, bookedText, closeRead,
   amountsText, creditExport, creditLines, fundedAt, limitOf, nothingWrong, openClient, paperText,
-  runSum, summed, unmarked, wrongWith, type CreditLine, type LimitRead, type Wrong,
+  runSum, standsText, summed, unmarked, wrongWith, type CreditLine, type LimitRead, type Wrong,
 } from '../client';
 import { EmptyState } from '../components/EmptyState';
 import { TimeSeriesChart } from '../components/TimeSeriesChart';
@@ -370,6 +370,7 @@ function ClientRows({ client, reads, opened, onOpen }: {
 function LineCells({ line, reads }: { line: CreditLine; reads: Reads }) {
   const { run, call } = line;
   const age = run && ageOf(run.as_of, reads.read);
+  const stands = standsText(run, line.booked);
   const top = peaks(run?.peaks ?? null);
   const why = !run || run.status === 'never run' ? 'never run' : run.status === 'failed'
     ? 'run failed' : 'no column';
@@ -428,7 +429,9 @@ function LineCells({ line, reads }: { line: CreditLine; reads: Reads }) {
         {!!line.booked && <div>{bookedText(line.booked)}</div>}
         {run?.moved && <div title={run.moved}>
           <Term of={{ answer: 'XvaRow', name: 'moved' }}>the book has moved since</Term></div>}
-        {run?.recalc && <span className="chip running">
+        {stands && <div className="hint">
+          <Term of={{ answer: 'XvaRow', name: 'moved' }}>{stands}</Term></div>}
+        {run?.recalc &&<span className="chip running">
           <Term of={{ answer: 'XvaRow', name: 'recalc.status' }}>{run.recalc.status}</Term></span>}
       </td>
     </>

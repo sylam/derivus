@@ -779,7 +779,11 @@ priced a book other than the one standing (`service.moved_since`): the plan a re
 run, composed over the book's official compile, is not the one the row names - the day it ran on
 beside the book's where its profile starts on another, and else that the book has moved since, or in
 the refusal's words that this is not known where the book refuses a credit run - and nothing runs
-for it; the XVA table and the chat say it beside the numbers. The web client says
+for it; the XVA table and the chat say it beside the numbers. A recalc says of each set in words
+whether it runs now or stands on an earlier run of the same inputs, off the status the queue answers
+for the set's content address (`service.RECALC_SAID`), and the XVA table says under a run's age
+that it priced the book as it stands where `moved` is blank and no trade was booked since
+(`standsText`). The web client says
 what the next run funds at beside every FVA it shows - the XVA table, a client's rows, a credit
 charge - off that answer alone (`fundedAt` in `web/src/client.ts`), and each credit limit on its
 entity's row and page and under a credit charge: the limit, the usage of the sets run, the headroom
@@ -811,6 +815,7 @@ the sets booked, those with a run that is done and the trades waiting (`nothingW
 `::test_an_xva_poll_with_nothing_moved_is_a_lookup_and_a_row_landing_is_read_at_once`,
 `::test_a_row_run_on_another_market_or_day_than_the_book_stands_on_says_so`,
 `::test_a_booking_into_one_set_leaves_another_set_s_xva_run_where_it_was`,
+`::test_the_xva_projection_is_a_mosaic_a_partial_recalc_moves_one_row_of`,
 `test_spine_engine.py::test_a_status_poll_is_answered_anew_once_the_record_moves_and_the_paper_has_its_own_stamp`,
 `::test_the_status_says_which_market_the_p_and_l_reads_and_whether_a_close_stands_on_it`,
 `test_pnl.py::test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_something`,

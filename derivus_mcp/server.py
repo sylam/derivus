@@ -1671,7 +1671,8 @@ async def recalc_xva(netting_sets: list | None = None, actor: str | None = None,
     set refuses BY NAME and queues nothing at all, so a typo never half-runs a book.
 
     Waits up to `wait_seconds` for the LAST set queued and answers pointers - the queued
-    `{reference, result_id}` pairs and where that last run got to. Read the numbers with `xva_view`
+    `{reference, result_id, run}`, `run` saying in words whether the set runs now or stands on an
+    earlier run of the same inputs, nothing under it having moved, and where that last run got to. Read the numbers with `xva_view`
     once it is done; `poll_result` follows any one set. `actor` is the seat the runs are queued
     under.
     """

@@ -5597,6 +5597,17 @@ class XvaJob:
         return None, out
 
 
+#: What a recalc says of each set off the status the queue answers for its content address: a run
+#: of those inputs still to finish, or one filed done or failed that this recalc stands on.
+RECALC_SAID = dict(
+    queued='runs now: no run of these same inputs has finished',
+    done='stands on an earlier run of these same inputs, nothing under it having moved: this '
+         'recalc does not run it again',
+    error='stands on an earlier run of these same inputs, which failed: this recalc does not run '
+          'it again')
+RECALC_SAID['running'] = RECALC_SAID['queued']
+
+
 @app.post('/book/xva', summary='Recalculate the XVA projection - every netting set, or the named ones')
 def book_xva(request: dict):
     """`{netting_sets: [Reference] | null}` - null is every `NettingCollateralSet` in the book.
@@ -5621,8 +5632,9 @@ def book_xva(request: dict):
     version and the two seeds; the worker loads them over the bytes those digests were taken of, so
     a file rewritten while the set waits moves nothing its id names.
 
-    Answers `{queued: [{reference, result_id}]}`. Content addressing applies: the same set over an
-    unmoved book and unmoved files is one run, and asking twice hands back the id of the first.
+    Answers `{queued: [{reference, result_id, run}]}`, `run` saying in words whether the set runs
+    now or stands on an earlier run (`RECALC_SAID`). Content addressing applies: the same set over
+    an unmoved book and unmoved files is one run, and asking twice hands back the id of the first.
     """
     document = priced(live_book().read()[0], 'CreditMonteCarlo')
     found = {node['Instrument']['.Deal'].get('Reference'): node
@@ -5660,7 +5672,8 @@ def book_xva(request: dict):
             standing = read_projection()['sets'].get(reference)
             if standing is None or standing.get('result_id') != result_id:
                 write_row(reference, run.landed(EXECUTOR.result(result_id)))
-        queued.append({'reference': reference, 'result_id': result_id})
+        queued.append({'reference': reference, 'result_id': result_id,
+                       'run': RECALC_SAID[status]})
     return {'queued': queued}
 
 

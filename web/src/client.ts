@@ -248,6 +248,11 @@ export function bookedSince(run: XvaSet, positions: Position[]): number {
 /** The count in a run's cell, in the warn tone where it is any. */
 export const bookedText = (count: number): string => `${plural(count, 'trade')} booked since`;
 
+/** Under a run's age, that it priced the book as it stands: nothing moved under it (`moved`) and
+ * no trade booked since; null where no run stands or it does not. */
+export const standsText = (run: XvaSet | null, booked: number | null): string | null =>
+  run?.as_of && !run.moved && !booked ? 'on the book as it stands' : null;
+
 // ---- every client as a credit officer reads it ------------------------------------------------
 
 /** One netting set a client trades under: where the book holds it, the paper it is under - its

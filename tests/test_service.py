@@ -7140,6 +7140,11 @@ def recalc(netting_sets=None):
     return answer
 
 
+def stood(answer):
+    """`answer` as a recalc of the same sets over unmoved inputs answers once they have run."""
+    return {'queued': [dict(entry, run=service.RECALC_SAID['done']) for entry in answer['queued']]}
+
+
 def xva_rows():
     return {entry['reference']: entry for entry in CLIENT.get('/book/xva').json()['sets']}
 
@@ -7271,13 +7276,17 @@ def test_the_xva_projection_is_a_mosaic_a_partial_recalc_moves_one_row_of(desk_x
     plan, new id, later stamp, bigger number - and leaves the other byte for byte, `as_of`
     included. Staleness is data, and a partial recalc is a partial WRITE.
 
-    Killing mutation: every submission queued anew, which runs one job twice under one name.
+    Each set says in words whether it runs now or stands on an earlier run of the same inputs.
+
+    Killing mutations: every submission queued anew, which runs one job twice under one name; a set
+    standing on its earlier run said to run now.
     """
     assert {reference: entry['status'] for reference, entry in xva_rows().items()} == {
         'NS_A': 'never run', 'NS_B': 'never run'}
 
     queued = recalc()['queued']
     assert [entry['reference'] for entry in queued] == ['NS_A', 'NS_B']
+    assert {entry['run'] for entry in queued} == {service.RECALC_SAID['queued']}
     before = xva_rows()
     for entry in queued:
         row = before[entry['reference']]
@@ -7300,6 +7309,7 @@ def test_the_xva_projection_is_a_mosaic_a_partial_recalc_moves_one_row_of(desk_x
     repeat = recalc(None)['queued']
     assert {entry['result_id'] for entry in repeat} == {
         row['result_id'] for row in before.values()}
+    assert {entry['run'] for entry in repeat} == {service.RECALC_SAID['done']}, repeat
     unmoved = xva_rows()
     assert unmoved == before, 'a no-op recalc re-aged the projection'
 
@@ -7489,12 +7499,12 @@ def test_a_recalc_of_sets_already_run_writes_no_row_and_writes_up_one_the_file_l
     path = tmp_path / service.XVA_FILE
     first = recalc()
     before, rows = path.read_bytes(), xva_rows()
-    assert recalc() == first and path.read_bytes() == before
+    assert recalc() == stood(first) and path.read_bytes() == before
 
     kept = json.loads(before)
     del kept['sets']['NS_B']
     path.write_text(json.dumps(kept, indent=2))
-    assert recalc() == first
+    assert recalc() == stood(first)
     again = xva_rows()
     assert again['NS_A'] == rows['NS_A']
     assert {key: again['NS_B'][key] for key in ('status', 'result_id', 'cva', 'fva')} == {
@@ -8786,13 +8796,13 @@ def test_a_margined_set_s_row_reads_its_fva_off_the_set_at_both_periods_0(tmp_pa
         document = service.BOOK.read()[0]
         first = recalc()
         rows, filed = xva_rows(), path.read_bytes()
-        assert recalc() == first and path.read_bytes() == filed, 'an unmoved set ran again'
+        assert recalc() == stood(first) and path.read_bytes() == filed, 'an unmoved set ran again'
         lost = json.loads(filed)
         for reference in ('NS_L', 'NS_S'):
             del lost['sets'][reference]
         path.write_text(json.dumps(lost, indent=2), newline='\n')
-        assert recalc() == first
-        landed = json.loads(path.read_text())['sets']
+        assert recalc() == stood(first)
+        landed =json.loads(path.read_text())['sets']
         stamps = {reference: CLIENT.get('/results/{}'.format(row['result_id'])).json()
                   for reference, row in rows.items()}
     finally:
@@ -9503,7 +9513,8 @@ def test_an_edit_to_either_named_file_is_a_new_run_and_the_request_parses_neithe
     book, market, calendar = named_book(tmp_path)
     try:
         first, rows, before = recalc()['queued'], xva_rows(), adjustments()
-        assert recalc()['queued'] == first and xva_rows() == rows, 'an unmoved book ran again'
+        assert recalc() == stood({'queued': first}) and xva_rows() == rows, \
+            'an unmoved book ran again'
 
         data = json.loads(market.read_text())
         data['MarketData']['Price Factors']['EquityPrice.EQ_3']['Spot'] = 125.0
