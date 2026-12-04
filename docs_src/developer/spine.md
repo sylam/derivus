@@ -825,8 +825,8 @@ and the banner, the Back Office and the approval queue count from that one answe
 Office workspace (`web/src/views/BackOfficeView.tsx`) is the seat that signs, pays, confirms and
 posts: the `pending` tickets with approve and refuse-with-a-reason, those `elsewhere` read only
 beside the row's sentence for why this seat does not sign them, then the `payments`,
-`unconfirmed` and `calls` lists - each the list of its own verb - every row beside the fact that
-clears it, with the day's close check and the close behind its verdict. A list the seat clears at
+`unconfirmed` and `calls` lists - each the list of its own verb, the act that clears it a chip of
+its declared label apart from the title (`Clears`) - every row beside the fact that clears it, with the day's close check and the close behind its verdict. A list the seat clears at
 no node (every `may` of its act refused) counts nothing, its worklist holding none of it whatever
 is due, and says so in the service's sentence at the book (`clearsNone`), and so do the close card
 and the Paper workspace's entity and agreement forms, a seat that may not declare them told which

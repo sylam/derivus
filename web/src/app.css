@@ -260,6 +260,13 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
+/* the act that clears a list, by its declared label, apart from the list's title */
+.card > h3 .chip.clears {
+  margin-left: 10px; padding: 1px 8px; font-size: 11px; font-weight: 500;
+  text-transform: none; letter-spacing: 0;
+  background: var(--surface); border: 1px solid var(--border);
+}
+
 .fields { display: grid; grid-template-columns: minmax(160px, 240px) 1fr; }
 
 

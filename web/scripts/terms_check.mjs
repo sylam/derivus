@@ -120,6 +120,12 @@ check("no view builds why a seat may not act: the reason is the service's own se
       files.filter(([path, text]) => path !== 'answers.ts'
         && /does not[^'`"\n]*: a seat holding/.test(text)).map(([path]) => path), []);
 
+// --- a list says the act that clears it by its declared label, never the verb the act demands
+check('no view prints the verb an act demands where the act that clears a list is said',
+      'a heading reading "Payments due (3) settle": a permission word against the title where '
+      + "the act's own label, through Term, says what clears the list",
+      files.filter(([, text]) => /\.demands\[/.test(text)).map(([path]) => path), []);
+
 // --- every act a tab shows, or holds a control back on, is declared
 const registry = files.find(([path]) => path === 'registry.ts')[1];
 const acts = new Set([...registry.matchAll(/acts:\s*\[([^\]]*)\]/g)]

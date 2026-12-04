@@ -11,7 +11,7 @@ import { NO_PAPER } from '../positions';
 import { clientText, quoteAt, spreadText } from '../quote';
 import { noWork } from '../spine';
 import {
-  type Act, clearsNone, grantsRead, heldBack, marketOf, opened, useApp, useQuoteList, useQuotes,
+  type Act, clearsNone, heldBack, marketOf, opened, useApp, useQuoteList, useQuotes,
   useRead,
 } from '../state';
 import { formatNumber, ungrouped } from '../tokens';
@@ -60,9 +60,8 @@ export function BackOfficeView() {
           const hold = clearsNone(state, act);
           return (
             <section className="card" key={list}>
-              <h3><Term of={{ answer: 'WorklistView', name: list }}>{title}</Term>{' '}
-                {!hold && `(${worklist.counts[list]}) `}
-                <span className="hint">{grantsRead(state)?.read?.demands[act]}</span></h3>
+              <h3><Term of={{ answer: 'WorklistView', name: list }}>{title}</Term>
+                {!hold && ` (${worklist.counts[list]})`}<Clears acts={[act]} /></h3>
               {worklist[list].length > 0 && (
                 <div className="tablewrap">
                   <table className="data">
@@ -84,6 +83,11 @@ export function BackOfficeView() {
     </div>
   );
 }
+
+/** The acts that clear a list, each by its declared label in a chip apart from the list's title. */
+const Clears = ({ acts }: { acts: Act[] }) => (
+  <>{acts.map((act) => <span key={act} className="chip clears"><Term of={{ act }} /></span>)}</>
+);
 
 /** An empty list: that this seat clears none of it where it does not (`clearsNone`), else that
  * none waits - the worklist lists only the rows a seat clears. */
@@ -139,9 +143,9 @@ function Tickets({ worklist }: { worklist: Worklist }) {
   return (
     <>
       <section className="card">
-        <h3><Term of={{ answer: 'WorklistView', name: 'pending' }}>Tickets to sign</Term>{' '}
-          {!signsNone && `(${worklist.counts.pending}) `}<span className="hint">approve, or refuse
-          with a reason</span></h3>
+        <h3><Term of={{ answer: 'WorklistView', name: 'pending' }}>Tickets to sign</Term>
+          {!signsNone && ` (${worklist.counts.pending})`}<Clears acts={['approval', 'rejection']} />
+        </h3>
         <div className="nested">
           {(desk.error ?? quotes.error) && (
             <div className="error-box">
