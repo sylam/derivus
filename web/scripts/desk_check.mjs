@@ -1022,7 +1022,7 @@ check("a trade's cells read its side, what it is on, its amount then the currenc
       + 'still drawn; or the solved level unmarked',
       [cells({ size: SIZED, read: LEVELS }), cells({ size: SIZED, read: LEVELS, closed: true }).slice(0, 3),
        cells({ size: SIZED, read: LEVELS, solved: 'strike' })[4]],
-      [['|<span class="side sell">Pay</span>', '|USDZAR Call', 'n|1,000,000', '|USD', 'n|18.25',
+      [['|<span class="side sell">desk pays</span>', '|USDZAR Call', 'n|1,000,000', '|USD', 'n|18.25',
         'n|', 'terms|'],
        ['|', '|USDZAR Call', 'n|'], 'n solved|18.25']);
 

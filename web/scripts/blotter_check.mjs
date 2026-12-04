@@ -440,7 +440,7 @@ check('a side names who holds it: the client on a quote\'s leg, the desk on the 
       'a bare Buy or Sell on both, where the quote speaks for the client and the book for the '
         + 'desk and a leg reads Buy on one and Sell on the other',
       [blotter.sideWords('Buy', 'client'), blotter.sideWords('Sell', 'desk'),
-       blotter.sideWords('Payer', 'desk')],
-      ['client buys', 'desk sells', 'desk is payer']);
+       blotter.sideWords('Pay', 'desk'), blotter.sideWords('Payer', 'desk')],
+      ['client buys', 'desk sells', 'desk pays', 'desk is payer']);
 
 done();
