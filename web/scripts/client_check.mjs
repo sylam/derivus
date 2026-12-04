@@ -691,7 +691,8 @@ check('an XVA table with nothing to act on says how many of the sets booked have
 // ---- the credit table's export: a row per set, every number as itself ---------------------------
 
 const RAN_AT = '2026-11-19T22:27:28.743+02:00';
-const PEAKED = { ...KES_LINES[0], run: { ...RUNS[0], cva: 1234567.891, fva: 0.1 + 0.2, peaks: {
+const PEAKED = { ...KES_LINES[0], rejected: 2, run: {
+  ...RUNS[0], cva: 1234567.891, fva: 0.1 + 0.2, peaks: {
   EE: { value: 2500000.5, day: '2027-02-16' }, PFE_95: { value: 9000000.25, day: '2027-05-16' } } } };
 const SHEET = client.creditExport([
   { name: 'Kestrel (KES)', spread: ['1Y', 150], lines: [PEAKED, KES_LINES[1], KES_LINES[3]],
@@ -699,32 +700,34 @@ const SHEET = client.creditExport([
   { name: 'Marrick (MAR)', lines: [], limit: client.limitOf('UNRUN', LIMITS) },
   { name: 'Ostrava (OST)', lines: [] }], 'USD');
 check("the credit table exports a row per set under its client, a client with none a row of its own: "
-      + "every amount the number itself, its currency and a peak's day in columns of their own, a "
+      + "the trades waiting and those rejected and still standing as its row counts them, every "
+      + "amount the number itself, its currency and a peak's day in columns of their own, a "
       + 'PFE column per percentile kept, the note of a set that left the book, and the client\'s '
       + 'credit limit with the usage and headroom it states, in its currency',
       'an amount written as displayed - `formatNumber` over a CVA - which exports 1,234,567.89 as '
       + "text a spreadsheet cannot add and rounds what it keeps; a currency left in its amount's "
       + 'cell; a column written for one row and not the next, every value after it under the '
-      + 'wrong head; the limit left out, which exports a breach as nothing; a headroom written '
-      + "where a set has no run; or the exposure after collateral worked out of the value to the "
-      + "desk and the collateral held, in place of its run's own figure",
+      + 'wrong head; the rejected count the table shows left out of the sheet; the limit left '
+      + 'out, which exports a breach as nothing; a headroom written where a set has no run; or the '
+      + 'exposure after collateral worked out of the value to the desk and the collateral held, in '
+      + "place of its run's own figure",
       [SHEET[0], SHEET.slice(1), SHEET.every((line) => line.length === SHEET[0].length)],
       [['Client', 'Netting set', 'Spread bp', 'Spread tenor', 'Paper', 'Trades',
-        'Waiting on a second seat', 'Value to the desk', 'Ccy', 'Collateral held', 'Call',
-        'Collateral ccy', 'After collateral', 'Peak EE', 'Peak EE day', 'Peak PFE 95',
-        'Peak PFE 95 day', 'CVA', 'FVA', 'Run ccy', 'Run', 'Note', 'Credit limit', 'Limit usage',
-        'Headroom', 'Limit ccy'],
-       [['Kestrel (KES)', 'ISDA-KES', 150, '1Y', 'uncollateralised', 2, 1, 1000, 'USD',
+        'Waiting on a second seat', 'Rejected and still standing', 'Value to the desk', 'Ccy',
+        'Collateral held', 'Call', 'Collateral ccy', 'After collateral', 'Peak EE', 'Peak EE day',
+        'Peak PFE 95', 'Peak PFE 95 day', 'CVA', 'FVA', 'Run ccy', 'Run', 'Note', 'Credit limit',
+        'Limit usage', 'Headroom', 'Limit ccy'],
+       [['Kestrel (KES)', 'ISDA-KES', 150, '1Y', 'uncollateralised', 2, 1, 2, 1000, 'USD',
          null, null, null, 900, 2500000.5, '2027-02-16', 9000000.25, '2027-05-16', 1234567.891,
          0.30000000000000004, 'USD', RAN_AT, null, 25000, 30000, -5000, 'USD'],
-        ['Kestrel (KES)', 'CSA-KES', 150, '1Y', 'collateralised', 1, 0, null, 'USD',
+        ['Kestrel (KES)', 'CSA-KES', 150, '1Y', 'collateralised', 1, 0, 0, null, 'USD',
          400, null, 'EUR', null, null, null, null, null, 10, 1, 'USD', null, null, 25000, 30000, -5000,
          'USD'],
-        ['Kestrel (KES)', 'KES-GONE', 150, '1Y', 'no agreement', 0, 0, null, 'USD',
+        ['Kestrel (KES)', 'KES-GONE', 150, '1Y', 'no agreement', 0, 0, 0, null, 'USD',
          null, null, null, 900, null, null, null, null, null, 1, 'USD', RAN_AT, 'left the book', 25000,
          30000, -5000, 'USD'],
-        ['Marrick (MAR)', ...Array(21).fill(null), 50000, 30000, null, 'USD'],
-        ['Ostrava (OST)', ...Array(25).fill(null)]],
+        ['Marrick (MAR)', ...Array(22).fill(null), 50000, 30000, null, 'USD'],
+        ['Ostrava (OST)', ...Array(26).fill(null)]],
        true]);
 
 // each agreement as the service answers it: whether a run collateralises it is its verdict

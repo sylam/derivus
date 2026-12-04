@@ -389,11 +389,12 @@ export function paperLine(set: string, agreements: Agreement[] | null): string {
 }
 
 /** The credit table as its export writes it, its heads first: a row per set under its client, a
- * client with none a row of its own; every amount the number itself, its currency in a column
- * beside it - a run's in its run currency - and a peak's day in the next; a PFE column per
- * percentile the runs kept; the
- * service's note on a set that has left the book; and the client's credit limit, with the usage
- * and the headroom it states (`limitRead`). A client's sums are left to the reader. */
+ * client with none a row of its own; the trades it holds, waiting on a second seat and rejected
+ * and still standing, as its XVA row counts them; every amount the number itself, its currency in
+ * a column beside it - a run's in its run currency - and a peak's day in the next; a PFE column
+ * per percentile the runs kept; the service's note on a set that has left the book; and the
+ * client's credit limit, with the usage and the headroom it states (`limitRead`). A client's sums
+ * are left to the reader. */
 export function creditExport(
   clients: { name: string; spread?: [string, number]; lines: CreditLine[]; limit?: LimitRead }[],
   currency: string): unknown[][] {
@@ -403,7 +404,8 @@ export function creditExport(
   const peak = (found?: Peak) => [found?.value, found?.day];
   return [
     ['Client', 'Netting set', 'Spread bp', 'Spread tenor', 'Paper', 'Trades',
-      'Waiting on a second seat', 'Value to the desk', 'Ccy', 'Collateral held', 'Call',
+      'Waiting on a second seat', 'Rejected and still standing', 'Value to the desk', 'Ccy',
+      'Collateral held', 'Call',
       'Collateral ccy', 'After collateral', 'Peak EE', 'Peak EE day',
       ...quantiles.flatMap((quantile) => [`Peak PFE ${quantile}`, `Peak PFE ${quantile} day`]),
       'CVA', 'FVA', 'Run ccy', 'Run', 'Note', 'Credit limit', 'Limit usage', 'Headroom',
@@ -411,7 +413,7 @@ export function creditExport(
     ...clients.flatMap(({ name, spread, lines, limit }) => (lines.length ? lines : [undefined]).map((line) => {
       const held = line?.collateralised && typeof line.call?.balance === 'number' ? line.call : null;
       return [name, line?.reference, spread && spread[1], spread && spread[0],
-        line && paperText(line), line?.trades, line?.pending, line?.value,
+        line && paperText(line), line?.trades, line?.pending, line?.rejected, line?.value,
         line && currency, held?.balance, held?.call, held?.currency, line?.run?.after_collateral,
         ...peak(kept(line).ee),
         ...quantiles.flatMap((quantile) => peak(kept(line).pfe.find((at) => at.quantile === quantile))),
