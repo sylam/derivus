@@ -925,6 +925,16 @@ reads differently from its paper (`spine.paper`) by the same reading. **Held by*
 `test_spine_engine.py::test_two_statements_of_terms_differ_on_what_they_read_differently`,
 `::test_a_restrike_row_says_what_it_moved`,
 `::test_the_first_booking_under_a_declared_agreement_brings_its_set`.
+A restatement of an agreement says what it changed by the same owner (`service.agreement_moved`),
+each set of terms read as paper says it (`spine.paper`) and the terms the service fills
+(`service.AGREEMENT_FILLED`) never a change: `POST /book/agreements` answers `changed`, each term
+the declaration moved of the terms in force, none on a first declaration (`AgreementDeclared`);
+its row on the strip carries the same, its sentence naming the terms with their two values where
+they are few; and each agreement `GET /book/agreements` answers carries what its declaration moved
+of the one it restated (`changed`, beside its `lsn` and `supersedes_lsn`), which the Paper
+workspace shows under the agreement (`MovedTerms` in `web/src/components/Record.tsx`, a trade's
+history showing a restrike's by it too). **Held by**
+`test_spine_engine.py::test_a_restated_agreement_says_what_it_moved_wherever_it_is_read`.
 
 The web client reads the worklist ONCE per head and seat into its store (`worklistAt` keys both),
 and the banner, the Back Office and the approval queue count from that one answer. The Back

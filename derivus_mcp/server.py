@@ -2087,8 +2087,8 @@ def describe_agreements() -> dict:
     """The paper the book trades under: every legal entity the record declares, with the parent it
     is grouped under, and every agreement with the entity it is with, the document's kind, the
     netting-set terms its positions compile into and whether a run collateralises them
-    (`collateralized`) and which way the collateral moves (`moves`) - what the `document` seat
-    declares with
+    (`collateralized`), which way the collateral moves (`moves`) and what its last restatement
+    moved (`changed`, at the record's position `lsn`) - what the `document` seat declares with
     `declare_legal_entity` and `declare_agreement` - and `settlement_state`, the netting set's
     fields and collateral columns no agreement's terms may state. 404 on a box that records
     nothing. What each key means is declared under `Entity` and `Agreement`, which
@@ -2217,7 +2217,10 @@ def declare_agreement(agreement: str, entity: str, kind: str, terms: dict,
     terms naming another are refused. The engine judges them before anything is recorded and a
     refusal names what to fix. A second declaration under one id restates the agreement, and an id
     belongs to one entity: one standing under another entity is refused, naming that entity.
-    Answers `{recorded: {lsn}, agreement, terms}`, `terms` the address they are stored at.
+    Answers `{recorded: {lsn}, agreement, terms, changed}`, `terms` the address they are stored at
+    and `changed` each term the declaration moved of the terms in force, `[{field, was, became}]`
+    with a term inside a container named by its path through it, empty on a first declaration.
+    What each key means is declared under `AgreementDeclared`, which `describe_answer` reads.
     """
     return service().call('POST', '/book/agreements', json=dict(
         {'agreement': agreement, 'entity': entity, 'kind': kind, 'terms': terms},

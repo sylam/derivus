@@ -109,15 +109,17 @@ export const recordKey = (questions: unknown[], seat: string, paths = ''): strin
 export const historyOf = (rows: ActivityRow[]): ActivityRow[] =>
   [...rows].sort((a, b) => b.lsn - a.lsn);
 
-/** A restrike's moved fields as the deal's terms read them: each by its name in plain words, as the
- * terms panel labels it, beside its declaration, and the currency it is in: an amount's by the
- * size's rule, else the one its description names. */
+/** A restrike's or a restatement's moved terms as the deal's terms read them: each by its name in
+ * plain words, as the terms panel labels it, beside its declaration - a term inside a container
+ * by its path through it - and the currency it is in: an amount's by the size's rule, else the
+ * one its description names. */
 export function movedTerms(changed: Moved[], deal: Record<string, unknown>,
                            schema: Schema | null):
   (Moved & { words: string; declared?: Descriptor; unit?: string })[] {
   const fields = fieldsOf(schema, String(deal.Object ?? '')) ?? {};
   return changed.map((moved) => {
-    const declared = fields[moved.field];
+    const declared = moved.field.split('.').reduce<Descriptor | undefined>(
+      (at, key, depth) => (depth ? at?.sub_fields?.[key] : fields[key]), undefined);
     const description = declared?.description ?? moved.field;
     const unit = declared?.sized ? currencyFor(deal, moved.field, fields)?.value
       : currencyOf(description, Object.keys(fields), (key) => deal[key]);

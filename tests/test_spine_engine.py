@@ -8365,6 +8365,71 @@ def test_every_booking_answer_carries_what_its_declaration_names(recorded, quoti
     assert wrong == [], '\n'.join(wrong)
 
 
+ANSWERED['test_a_restated_agreement_says_what_it_moved_wherever_it_is_read'] = (
+    'AgreementDeclared',)
+
+
+def test_a_restated_agreement_says_what_it_moved_wherever_it_is_read(recorded, desk):
+    """A RESTATEMENT SAYS WHAT IT CHANGED, off the one owner of what two statements of terms differ
+    on (`service.agreement_moved`). An agreement is declared, restated with its minimum posted
+    moved inside its container, its liquidation period moved and a convention stated at its
+    default, then restated moving five terms. The declaration's answer moves nothing; each
+    restatement's names what it moved with what it read and reads, and so does its row on the
+    strip, its sentence naming the two terms with their values and then counting five; the
+    agreements read carries what the last restatement moved at its position, beside the one it
+    stood over. Every declaration's answer carries what `AgreementDeclared` names.
+
+    Killing mutation: a restatement read against itself rather than the declaration it stood over
+    (`supersedes`), which says on the strip and the read that it moved nothing.
+    """
+    entity_declared('CPTY_A')
+    first = netting_set('ISDA-A', 'CPTY_A')['Instrument']['.Deal']
+    second = dict(first, Liquidation_Period=10.0, Apply_Closeout_When_Uncollateralized='No',
+                  Credit_Support_Amounts=dict(first['Credit_Support_Amounts'], Minimum_Posted={
+                      '.CreditSupportList': [[0.0, 250_000.0]]}))
+    third = dict(second, Agreement_Currency='EUR', Balance_Currency='EUR', Liquidation_Period=5.0,
+                 Settlement_Period=2.0, Credit_Support_Amounts=dict(
+                     second['Credit_Support_Amounts'], Received_Threshold={
+                         '.CreditSupportList': [[0.0, 1_000_000.0]]}))
+    answers = []
+    for terms in (first, second, third):
+        answer = CLIENT.post('/book/agreements', content=dump({
+            'agreement': 'ISDA-A', 'entity': 'CPTY_A', 'kind': 'ISDA 2002', 'terms': terms}),
+            headers=JSON)
+        assert answer.status_code == 200, answer.text
+        answers.append(answer.json())
+
+    moved = [[], [
+        {'field': 'Credit_Support_Amounts.Minimum_Posted', 'was': CSA,
+         'became': {'.CreditSupportList': [[0.0, 250_000.0]]}},
+        {'field': 'Liquidation_Period', 'was': 0.0, 'became': 10.0}], [
+        {'field': 'Agreement_Currency', 'was': 'USD', 'became': 'EUR'},
+        {'field': 'Balance_Currency', 'was': 'USD', 'became': 'EUR'},
+        {'field': 'Credit_Support_Amounts.Received_Threshold', 'was': CSA,
+         'became': {'.CreditSupportList': [[0.0, 1_000_000.0]]}},
+        {'field': 'Liquidation_Period', 'was': 10.0, 'became': 5.0},
+        {'field': 'Settlement_Period', 'was': 0.0, 'became': 2.0}]]
+    assert [answer['changed'] for answer in answers] == moved, answers
+    told = [(row['lsn'], row['changed'], row['summary']) for row in strip()['rows']
+            if row['event_type'] == 'agreement_declared']
+    said = 'agreement ISDA-A (ISDA 2002) with CPTY_A Ltd'
+    assert told == [
+        (answers[0]['recorded']['lsn'], None, 'declared ' + said),
+        (answers[1]['recorded']['lsn'], moved[1], 'restated {}: Credit_Support_Amounts.'
+         'Minimum_Posted [[0.0, 0.0]] to [[0.0, 250000.0]], Liquidation_Period 0.0 to '
+         '10.0'.format(said)),
+        (answers[2]['recorded']['lsn'], moved[2], 'restated {}: 5 fields'.format(said))], told
+    (read,) = CLIENT.get('/book/agreements').json()['agreements']
+    assert (read['changed'], read['lsn'], read['supersedes_lsn']) == (
+        moved[2], answers[2]['recorded']['lsn'], answers[1]['recorded']['lsn']), read
+
+    produced = {'AgreementDeclared': answers}
+    assert sorted(produced) == sorted(ANSWERED[
+        'test_a_restated_agreement_says_what_it_moved_wherever_it_is_read'])
+    wrong = unheld(produced)
+    assert wrong == [], '\n'.join(wrong)
+
+
 def test_every_act_the_seat_answers_for_says_what_it_does_in_one_sentence(recorded, desk):
     """`GET /book/seat` keys its `may` by every act a seat performs, run it puts on the queue and
     write of the market, and its `demands` by every act the record files. On a desk keeping a

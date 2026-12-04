@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { SEAT, TOKEN, failure, getBookReconcile, getWorklist, stored } from '../api';
 import { stampText } from '../desk';
 import { positionId } from '../positions';
@@ -7,8 +7,10 @@ import {
   worklistLine,
 } from '../spine';
 import { grantsRead, noneShown, opened, spineOf, unread, useApp } from '../state';
-import type { ActivityRow, Reconcile } from '../types';
+import { movedTerms } from '../trade';
+import type { ActivityRow, Moved, Reconcile } from '../types';
 import { Term } from './Desk';
+import { FieldView } from './FieldView';
 
 /** Where the book FILE stands against the record, in the app frame beside the book's own header.
  *
@@ -231,5 +233,44 @@ export function RecordRow({ row, under }: { row: ActivityRow; under?: ReactNode 
       <td>{row.by}</td>
       <td className="prose">{row.summary}{under}</td>
     </tr>
+  );
+}
+
+/** What a restrike or a restatement moved of `deal`'s terms, as the service read it: each term by
+ * its name as the terms panel labels it, its sentence behind `Term`, what it read and what it
+ * reads (`movedTerms`) - a structure's leg's term off that leg where `leg` names it, a value as
+ * `level` reads it where it reads one, and a document moved whole behind a disclosure. */
+export function MovedTerms({ changed, deal, leg, level }: {
+  changed: Moved[]; deal: Record<string, unknown>;
+  leg?: (change: Moved) => { deal: Record<string, unknown>; name: string } | undefined;
+  level?: (change: Moved, value: unknown) => ReactNode | undefined;
+}) {
+  const { schema } = useApp().state;
+  return (
+    <dl className="signfacts moved">
+      {changed.map((change) => {
+        const on = leg?.(change);
+        const terms = on?.deal ?? deal;
+        const [moved] = movedTerms([change], terms, schema);
+        const read = (value: unknown) => level?.(change, value)
+          ?? <FieldView value={value} descriptor={moved.declared} />;
+        const whole = [change.was, change.became].some((value) => typeof value === 'object'
+          && value !== null && !('.Timestamp' in value));
+        return (
+          <Fragment key={`${change.leg ?? ''} ${change.field}`}>
+            <dt><Term of={{ store: 'Instrument', type: String(terms.Object ?? ''),
+                            name: change.field }}>{moved.words}</Term>
+              {on && <span className="hint"> of {on.name}</span>}</dt>
+            <dd>{whole ? (
+              <details className="fold"><summary>the documents as written</summary>
+                <FieldView value={change.was} descriptor={moved.declared} />
+                {' → '}
+                <FieldView value={change.became} descriptor={moved.declared} />
+              </details>) : <>{read(change.was)}{' → '}{read(change.became)}
+                {moved.unit && <span className="hint"> {moved.unit}</span>}</>}</dd>
+          </Fragment>
+        );
+      })}
+    </dl>
   );
 }

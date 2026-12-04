@@ -31,7 +31,7 @@ export type ActivityRow = {
   agreement: string | null;
   /** The legal entity a declaration of an entity or an agreement is about, blank on every other event */
   entity: string | null;
-  /** On a restrike, each field the terms moved, blank on any other event */
+  /** On a restrike or a restatement of an agreement, each term it moved, blank on any other event */
   changed: Moved[] | null;
 };
 
@@ -48,6 +48,8 @@ export type Agreement = {
   terms_hash: string | null;
   /** The record's position of the declaration this one restated, blank on the first */
   supersedes_lsn: number | null;
+  /** Each term the declaration standing moved of the one it restated, blank on the first */
+  changed: Moved[] | null;
   /** The seat that filed the declaration standing */
   actor: string | null;
   /** When the declaration is true, as its filer stated it, blank where it states none and is true when recorded */
@@ -62,6 +64,20 @@ export type Agreement = {
   moves: "both ways" | "only the client posts" | "only the bank posts" | "neither party posts" | null;
   /** The price factors the terms name that the served book's market holds no block for, blank where no book is served or the book's calculation would not work them out */
   lacks: unknown[] | null;
+};
+
+export type AgreementDeclared = {
+  /** Where the record filed the declaration */
+  recorded: {
+    /** The declaration's position in the record */
+    lsn: number | null;
+  } | null;
+  /** The agreement's identifier */
+  agreement: string | null;
+  /** The address the terms are stored under in the record */
+  terms: string | null;
+  /** Each term the declaration moved of the terms in force, none on a first declaration */
+  changed: Moved[] | null;
 };
 
 export type AgreementsView = {
@@ -612,13 +628,13 @@ export type MarkedDays = {
 };
 
 export type Moved = {
-  /** The field of the terms */
+  /** The term that moved, one inside a container named by its path through it */
   field: string | null;
-  /** What the field stated before the restrike, as the book file writes it */
+  /** What the term read before, as the book file writes it, its declared default where it was not stated */
   was: string | null;
-  /** What the field states after it, as the book file writes it */
+  /** What the term reads after, as the book file writes it, its declared default where it is not stated */
   became: string | null;
-  /** The place of the structure's leg the field is on, as a deal path below the structure's own, blank for a field of the structure itself */
+  /** The place of the structure's leg the term is on, as a deal path below the structure's own, blank for a term of the structure itself */
   leg: string | null;
 };
 

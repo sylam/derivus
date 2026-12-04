@@ -4,6 +4,7 @@ import { entityText } from '../desk';
 import { openClient } from '../client';
 import { Gated, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
+import { MovedTerms } from '../components/Record';
 import { type Agreement, type Entity, NO_PAPER, noPaper } from '../positions';
 import { clearsNone, opened, spineOf, standing, useApp } from '../state';
 import {
@@ -90,6 +91,14 @@ export function PaperView() {
                     }}><Term of={{ act: 'agreement_declared' }}>amend</Term></button>
                   </Gated>
                 </summary>
+                {!!row.changed?.length && (
+                  <div className="note">
+                    <Term of={{ answer: 'Agreement', name: 'changed' }}>Restated</Term> at{' '}
+                    <Term of={{ answer: 'Agreement', name: 'lsn' }}>LSN</Term>{' '}
+                    <span className="mono">{row.lsn}</span>, moving:
+                    <MovedTerms changed={row.changed} deal={row.terms} />
+                  </div>
+                )}
                 <AgreementTerms schema={schema} terms={row.terms} unstated={paper.unstated}
                                 bare={!row.collateralized} />
               </details>

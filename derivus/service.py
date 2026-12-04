@@ -3410,16 +3410,20 @@ def expiries(rows, today):
 
 
 class Moved(Answer):
-    """One field a restrike moved, on a line of the record's strip (`ActivityRow`)."""
+    """One term a restrike or a restatement moved (`moved_fields`), on a line of the record's strip
+    (`ActivityRow`) or an agreement (`Agreement`)."""
     fields = [
-        F('field', 'Text', description='The field of the terms'),
+        F('field', 'Text',
+          description='The term that moved, one inside a container named by its path through it'),
         F('was', 'Text',
-          description='What the field stated before the restrike, as the book file writes it'),
+          description='What the term read before, as the book file writes it, its declared default '
+                      'where it was not stated'),
         F('became', 'Text',
-          description='What the field states after it, as the book file writes it'),
+          description='What the term reads after, as the book file writes it, its declared default '
+                      'where it is not stated'),
         F('leg', 'Text',
-          description="The place of the structure's leg the field is on, as a deal path below the "
-                      "structure's own, blank for a field of the structure itself")]
+          description="The place of the structure's leg the term is on, as a deal path below the "
+                      "structure's own, blank for a term of the structure itself")]
 
 
 class ActivityRow(Answer):
@@ -3455,7 +3459,8 @@ class ActivityRow(Answer):
           description='The legal entity a declaration of an entity or an agreement is about, blank '
                       'on every other event'),
         F('changed', 'Table', parts=Moved,
-          description='On a restrike, each field the terms moved, blank on any other event')]
+          description='On a restrike or a restatement of an agreement, each term it moved, blank '
+                      'on any other event')]
 
 
 class ActivityPage(Answer):
@@ -3536,9 +3541,11 @@ def telling(rows):
     what it moved, a filing of the credit limits its act and how many entities it sets them for -
     `by` who did it - the refused seat
     on a denial, the tier on the hub's own approval - and the `deal_path`, `agreement` and
-    `entity` it opens, null where it names none. A restrike's `changed` is the fields it moved
-    (`restrike`), null on every other row and where this box's store lacks either set of terms. A
-    box serving no book names a trade off the record's own copy of its terms, at no path."""
+    `entity` it opens, null where it names none. A restrike's `changed` is the terms it moved
+    (`restrike`) and a restatement's of an agreement those it moved of the declaration it stood
+    over (`agreement_moved`), each sentence naming them where few, null on every other row and
+    where this box's store lacks either set of terms. A box serving no book names a trade off the
+    record's own copy of its terms, at no path."""
     if not rows:
         return rows
     document = None if BOOK is None else BOOK.read()[0]
@@ -3575,6 +3582,11 @@ def telling(rows):
                 for key in ('instrument', 'amended_to')}
     terms = spine.folded(lambda log: {address: spine.stored(address, log) for address in restruck
                                       if log.store.has(address)}) if restruck else {}
+    # the terms each restatement of an agreement filed, and those of the declaration it stood over
+    restated = {row['lsn']: bodies[row['lsn']].get('supersedes') for row in rows
+                if row['event_type'] == 'agreement_declared'
+                and bodies[row['lsn']].get('supersedes')}
+    papers = declared_terms(list(restated) + list(restated.values()))
     # a row opens the terms the file holds now, a restruck deal's last
     moved = {row['instrument']: row['amended_to'] for row in standing if row['amended_to']}
     now = {instrument: amended_head(moved, instrument) for instrument, _ in held.values()
@@ -3643,11 +3655,12 @@ def telling(rows):
                                 'filed'.format(body['verb'], body['book'],
                                                body['attempted_type'].replace('_', ' ')))
         if kind == 'agreement_declared':
+            changed, words = agreement_moved(papers.get(body.get('supersedes')),
+                                             papers.get(row['lsn']))
             return dict(answer, agreement=body['agreement'], entity=body['entity'],
-                        summary='{} agreement {} ({}) with {}'.format(
+                        changed=changed, summary='{} agreement {} ({}) with {}{}'.format(
                             'restated' if body.get('supersedes') else 'declared',
-                            body['agreement'], body['kind'],
-                            clients(body['entity'])))
+                            body['agreement'], body['kind'], clients(body['entity']), words))
         if kind == 'entity_declared':
             return dict(answer, entity=body['entity'], summary='{} {} ({}) as a legal entity{}'
                         .format('restated' if body.get('supersedes') else 'declared',
@@ -4568,6 +4581,22 @@ def agreement_terms(terms, agreement, entity):
     return stated
 
 
+def agreement_moved(was, became):
+    """`(changed, words)` for an agreement's terms `was` restated as `became` (`restrike`), each
+    read as paper says it (`spine.paper`), the terms the service fills (`AGREEMENT_FILLED`) never a
+    change; None and nothing where either is not held."""
+    return restrike(was and paper(was), became and paper(became), passed=AGREEMENT_FILLED)
+
+
+def declared_terms(lsns):
+    """`{lsn: terms}` - the terms the agreement declaration at each of `lsns` filed, where this
+    box's store holds them, read in one open of the record."""
+    bodies = spine.bodies(sorted(set(lsns)))
+    return spine.folded(lambda log: {lsn: spine.stored(body['terms'], log)
+                                     for lsn, body in bodies.items()
+                                     if log.store.has(body['terms'])}) if bodies else {}
+
+
 @app.post('/book/entities', summary='Declare a legal entity the book trades with')
 def book_entity_declared(request: dict):
     """`{entity, name, parent?, actor}` - declare a legal entity: its id as the deployment's legal
@@ -4593,6 +4622,10 @@ DECLARED_BY = [
                   'none and is true when recorded'),
     F('lsn', 'Integer',
       description="The record's position of the declaration standing")]
+
+#: Where the record filed a declaration a verb answers for (`recorded_at`).
+RECORDED = F('recorded', 'Container', description='Where the record filed the declaration',
+             parts=[F('lsn', 'Integer', description="The declaration's position in the record")])
 
 
 class Entity(Answer):
@@ -4630,7 +4663,10 @@ class Agreement(Answer):
           description='The address the terms are stored under in the record'),
         F('supersedes_lsn', 'Integer',
           description="The record's position of the declaration this one restated, blank on the "
-                      'first')] + DECLARED_BY + [
+                      'first'),
+        F('changed', 'Table', parts=Moved,
+          description='Each term the declaration standing moved of the one it restated, blank on '
+                      'the first')] + DECLARED_BY + [
         F('collateralized', 'Bool',
           description='True where the terms collateralise the netting set, as a run reads them'),
         F('balance_currency', 'Text',
@@ -4669,6 +4705,17 @@ class AgreementsView(Answer):
                       'served')]
 
 
+class AgreementDeclared(Answer):
+    """`POST /book/agreements`: an agreement declared or restated, and what a restatement moved."""
+    fields = [
+        RECORDED,
+        F('agreement', 'Text', description="The agreement's identifier"),
+        F('terms', 'Text', description='The address the terms are stored under in the record'),
+        F('changed', 'Table', parts=Moved,
+          description='Each term the declaration moved of the terms in force, none on a first '
+                      'declaration')]
+
+
 @app.get('/book/entities', summary="The record's legal entities")
 def book_entities():
     """`{entities}` - every legal entity the record declares, with the parent each is grouped
@@ -4679,9 +4726,9 @@ def book_entities():
 
 @app.post('/book/agreements', summary='Declare an agreement with a legal entity')
 def book_agreement_declared(request: dict):
-    """`{agreement, entity, kind, terms, actor}` - declare an agreement: its id, the entity it is
-    with, the document's kind as its declarer labels it, and its TERMS - the netting set every
-    position under it is compiled into, whose counterparty is the entity.
+    """`AgreementDeclared` - `{agreement, entity, kind, terms, actor}` declares an agreement: its
+    id, the entity it is with, the document's kind as its declarer labels it, and its TERMS - the
+    netting set every position under it is compiled into, whose counterparty is the entity.
 
     The entity must already be declared, the terms are judged by the engine before anything
     appends (`agreement_terms`), and the act is `document`, enforced by the record. A second
@@ -4689,8 +4736,9 @@ def book_agreement_declared(request: dict):
     it answered; an id standing under another entity is refused in the record's words, a 422: an
     agreement's id belongs to one entity. The served file's set under the id is written the terms
     in the same act under the book lock, keeping its children, balance and holdings
-    (`spine.on_paper`), so a restatement leaves the file on the paper. 404 where no home is
-    configured.
+    (`spine.on_paper`), so a restatement leaves the file on the paper. `changed` is each term the
+    declaration moved of the terms in force (`agreement_moved`), none on a first declaration. 404
+    where no home is configured.
     """
     recorded()
     agreement, entity = request.get('agreement'), request.get('entity')
@@ -4698,6 +4746,7 @@ def book_agreement_declared(request: dict):
     terms = agreement_terms(request.get('terms'), agreement, entity)
 
     def declare(document, _):
+        standing = {row['agreement']: row['terms'] for row in spine.agreements()}.get(agreement)
         filed = spine.declare_agreement(agreement, entity, request.get('kind'), terms,
                                         actor_name=request.get('actor'))
         held = [] if document is None else [
@@ -4706,21 +4755,25 @@ def book_agreement_declared(request: dict):
         for node in held:
             node['Instrument']['.Deal'] = spine.on_paper(node['Instrument']['.Deal'],
                                                          spine.paper(terms))
-        return bool(held), recorded_at(filed, agreement=agreement, terms=filed['terms'])
+        changed = agreement_moved(standing, spine.stored(filed['terms']))[0]
+        return bool(held), recorded_at(filed, agreement=agreement, terms=filed['terms'],
+                                       changed=changed or [])
 
     if BOOK is None:
         return declare(None, None)[1]
     answer = BOOK.transact(declare)
-    return {key: answer[key] for key in ('recorded', 'agreement', 'terms')}
+    return {key: answer[key] for key in ('recorded', 'agreement', 'terms', 'changed')}
 
 
 @app.get('/book/agreements', summary="The record's agreements, each with its terms")
 def book_agreements():
     """`AgreementsView` - every agreement the record declares as its latest declaration states it,
-    with what a run reads of its terms (`set_terms`, `terms_read`, kept under the poll's key), and
-    what terms never state (`agreement_terms`). 404 where no home is configured."""
+    with what a run reads of its terms (`set_terms`, `terms_read`, kept under the poll's key), what
+    its declaration moved of the one it restated (`agreement_moved`), and what terms never state
+    (`agreement_terms`). 404 where no home is configured."""
     recorded()
     rows = spine.agreements()
+    earlier = declared_terms(row['supersedes_lsn'] for row in rows if row['supersedes_lsn'])
 
     def walked(document, _):
         reads, refused = terms_read(document, [row['terms'] for row in rows])
@@ -4730,7 +4783,9 @@ def book_agreements():
     return {'agreements': [dict(row, collateralized=set_terms(row['terms'])[1],
                                 moves=collateral_moves(row['terms']),
                                 balance_currency=spine.package().projections.CSA.balance_currency(
-                                    row['terms']), lacks=lacks.get(row['agreement']))
+                                    row['terms']), lacks=lacks.get(row['agreement']),
+                                changed=agreement_moved(earlier.get(row['supersedes_lsn']),
+                                                        row['terms'])[0])
                            for row in rows],
             'settlement_state': {'fields': list(AGREEMENT_STATE),
                                  'collateral_columns': list(HOLDING_AMOUNTS)},

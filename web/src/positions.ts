@@ -7,7 +7,7 @@
 import type { Confirmation } from './answers';
 import { formatNumber } from './tokens';
 import { GROUP, type TreeNode } from './tree';
-import type { DealNode, SettlementState } from './types';
+import type { DealNode, Moved, SettlementState } from './types';
 
 /** One row of `GET /book/positions`: the fold's own row, and where the book file holds it. */
 export type Position = {
@@ -68,6 +68,11 @@ export type Agreement = {
   /** The price factors the terms name that the served book's market lacks, by the engine's walk;
    * null where no book is served. */
   lacks: string[] | null;
+  /** The record's position of the declaration standing; none on a desk keeping no record. */
+  lsn?: number;
+  /** Each term the declaration standing moved of the one it restated, by the service's reading;
+   * null on a first declaration. */
+  changed?: Moved[] | null;
 };
 
 /** What the grouped views read: the positions standing, the paper they sit under with what that

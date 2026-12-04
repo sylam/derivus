@@ -4,7 +4,6 @@ import {
   baseDateOf, cellText, levelOn, nameOf, quoted, rowsByPath, sizeOf, toRows, type BlotterRow,
 } from '../blotter';
 import { EmptyState } from '../components/EmptyState';
-import { FieldView } from '../components/FieldView';
 import { reportCurrency, lagsBook, stampText } from '../desk';
 import {
   NO_PAPER, byPath, clientName, closed, heldLines, netOf, nodeAt, type Position, type Ticket,
@@ -16,14 +15,14 @@ import {
 } from '../state';
 import { formatNumber, ungrouped } from '../tokens';
 import {
-  datesOf, favour, historyOf, legsOf, markOf, movedTerms, noMark, positionMark, spotDay,
+  datesOf, favour, historyOf, legsOf, markOf, noMark, positionMark, spotDay,
   tradeAt, tradeName, tradeSize, unwindAgainst, unwindFill, unwindWords, type Price,
 } from '../trade';
 import type { Moved, QuoteGiven } from '../types';
 import {
   Back, DealEditor, Gated, OnStrip, SIDE, Stat, Term, TicketSize, TradeCells,
 } from '../components/Desk';
-import { RecordRow } from '../components/Record';
+import { MovedTerms, RecordRow } from '../components/Record';
 import { CreditCharge, TicketCard } from '../components/TicketCard';
 
 /** One trade's rows on the record, newest first, asked for by its path where the desk keeps one
@@ -357,16 +356,20 @@ function History({ recording, history, row, rows }: {
 }) {
   const { state } = useApp();
   const { schema } = state;
+  const { deal } = row;
   const market = marketOf(state);
-  const moved = (change: Moved) => {
-    const at = change.leg ? rows.get(`${row.path}/${change.leg}`) ?? row : row;
-    const [term] = movedTerms([change], at.deal, schema);
-    const on = levelOn(at, market, schema, change.field);
-    const level = (value: unknown) => (on && typeof value === 'number' ? (
+  // a leg's term reads off that leg, and a level on its pair's axis as the leg table reads it
+  const legOf = (change: Moved) => (change.leg ? rows.get(`${row.path}/${change.leg}`) ?? row
+    : undefined);
+  const level = (change: Moved, value: unknown) => {
+    const on = levelOn(legOf(change) ?? row, market, schema, change.field);
+    return on && typeof value === 'number' ? (
       <span className="num" title={on(value).title}>{formatNumber(on(value).value as number)}</span>
-    ) : <FieldView value={value} descriptor={term.declared} />);
-    return { at, term, level, whole: [change.was, change.became].some((value) => typeof value
-      === 'object' && value !== null && !('.Timestamp' in value)) };
+    ) : undefined;
+  };
+  const leg = (change: Moved) => {
+    const at = legOf(change);
+    return at && { deal: at.deal, name: nameOf(at) };
   };
   return (
     <section className="card">
@@ -381,24 +384,7 @@ function History({ recording, history, row, rows }: {
               <tbody>
                 {history.data.map((row) => (
                   <RecordRow key={row.lsn} row={row} under={row.changed && (
-                    <dl className="signfacts moved">
-                      {row.changed.map((change) => ({ change, ...moved(change) }))
-                        .map(({ change, at, term, level, whole }) => (
-                          <Fragment key={`${change.leg ?? ''} ${change.field}`}>
-                            <dt><Term of={{ store: 'Instrument', type: at.object,
-                                            name: change.field }}>{term.words}</Term>
-                              {change.leg && <span className="hint"> of {nameOf(at)}</span>}</dt>
-                            <dd>{whole ? (
-                              <details className="fold"><summary>the documents as written</summary>
-                                <FieldView value={change.was} descriptor={term.declared} />
-                                {' → '}
-                                <FieldView value={change.became} descriptor={term.declared} />
-                              </details>) : <>{level(change.was)}{' → '}{level(change.became)}
-                                {term.unit && <span className="hint"> {term.unit}</span>}</>}</dd>
-                          </Fragment>
-                        ))}
-                    </dl>
-                  )} />
+                    <MovedTerms changed={row.changed} deal={deal} leg={leg} level={level} />)} />
                 ))}
                 {!history.data.length && (
                   <tr><td className="hint">
