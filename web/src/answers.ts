@@ -1096,6 +1096,20 @@ export type QuotesView = {
   quotes: QuoteGiven[] | null;
 };
 
+export type Recalc = {
+  /** The netting set the recalc is of */
+  reference: string | null;
+  /** The identifier the set's run is filed under, the address of its inputs */
+  result_id: string | null;
+  /** Whether the set runs now or stands on an earlier run of the same inputs, in words */
+  run: "runs now: no run of these same inputs has finished" | "stands on an earlier run of these same inputs, nothing under it having moved: this recalc does not run it again" | "stands on an earlier run of these same inputs, which failed: this recalc does not run it again" | null;
+};
+
+export type RecalcQueued = {
+  /** Each netting set the recalc asked for, in the order named, or by reference where none is named */
+  queued: Recalc[] | null;
+};
+
 export type ReconcileView = {
   /** Each position the record holds that no node of the book file carries, which nothing prices */
   in_record_not_in_file: RecordOnly[] | null;

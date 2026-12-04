@@ -808,7 +808,10 @@ book states over them are in its `plan_hash`. A row is the set's last close-of-b
 seat that may a control asking for every set on a second press, and reads the view again when a run
 lands, the status carrying each set's last run (`xvaClock` in `web/src/state.ts`). A recalc says of
 each set in words whether it runs now or stands on an earlier run of the same inputs, off the status
-the queue answers for the set's content address (`service.RECALC_SAID`), and the XVA table says
+the queue answers for the set's content address (`service.RECALC_SAID`, each set's `run` in
+`RecalcQueued`, which
+`test_spine_engine.py::test_every_xva_answer_carries_what_its_declaration_names` holds the answer
+to), and the XVA table says
 under a run's age that it priced the book as it stands where `moved` is blank and no trade was
 booked since (`standsText`). The web client
 says what the next run funds at beside every FVA it shows - the XVA table, a client's rows, a credit

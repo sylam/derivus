@@ -8109,7 +8109,7 @@ def test_the_xva_view_answers_its_rows_while_the_policy_in_force_cannot_be_read(
 #: service declares that no gate produces is one nothing holds to its declaration.
 ANSWERED = {
     'test_every_xva_answer_carries_what_its_declaration_names': (
-        'XvaView', 'XvaProfile', 'Increment', 'DeclaredLimits'),
+        'XvaView', 'XvaProfile', 'Increment', 'DeclaredLimits', 'RecalcQueued'),
     'test_the_job_a_result_ran_is_handed_out_whole_and_prices_its_numbers_alone': ('ResultJob',)}
 
 #: Declared keys no gate's book carries, each with why: one a book comes to carry is struck off.
@@ -8199,13 +8199,15 @@ def test_every_xva_answer_carries_what_its_declaration_names(recorded, tmp_path)
     collateralised set run last. The view is read after the runs, after the desk's vocabulary
     names the missing curve, while that last recalc waits on the worker, after the failed set has
     left the book and the market has moved, and under a calculation policy the engine refuses; a
-    set's profile, the declared limits and a credit charge into the parent's set, at the 95th
-    percentile and at the 99th. Every answer carries no key its declaration does not name and
-    every key it declares always, and every key declared is carried by one of them.
+    set's profile, the declared limits, the two recalcs' answers and a credit charge into the
+    parent's set, at the 95th percentile and at the 99th. Every answer carries no key its
+    declaration does not name and every key it declares always, and every key declared is carried
+    by one of them.
 
     Killing mutations: an undeclared key added to an XVA row (`projection_entry`); a declared key
     the rows never carry (`XvaRow`); a charge's peaks spread at the top of its answer
-    (`IncrementJob`), which carries a `PFE_99` its declaration does not name.
+    (`IncrementJob`), which carries a `PFE_99` its declaration does not name; a recalc's `run`
+    answered under another name (`book_xva`), which `Recalc` does not declare.
     """
     from test_service import GATE_CURVE
 
@@ -8221,13 +8223,14 @@ def test_every_xva_answer_carries_what_its_declaration_names(recorded, tmp_path)
         entity_declared('CPTY_B', 'CPTY_A')
         assert policy_posted('limits', {'CPTY_A': usd(10_000_000.0), 'CPTY_B': {
             'amount': 1_000_000.0, 'currency': 'EUR'}}).status_code == 200
-        recalc(['NS_A', 'NS_B', 'NS_G'])
+        recalcs = [recalc(['NS_A', 'NS_B', 'NS_G'])]
         views = [CLIENT.get('/book/xva').json()]
         assert CLIENT.post('/book/securities', json={'block': 'rates', 'key': 'GATE',
                                                      'entry': GATE_CURVE}).json()['written']
         views.append(CLIENT.get('/book/xva').json())
         barrier = holding()
-        CLIENT.post('/book/xva', content=dump({'netting_sets': ['NS_H']}), headers=JSON)
+        recalcs.append(CLIENT.post('/book/xva', content=dump({'netting_sets': ['NS_H']}),
+                                   headers=JSON).json())
         views.append(CLIENT.get('/book/xva').json())
         barrier.released.set()
         service.EXECUTOR.queue.join()
@@ -8250,7 +8253,7 @@ def test_every_xva_answer_carries_what_its_declaration_names(recorded, tmp_path)
         service.BOOK = None
 
     produced = {'XvaView': views, 'XvaProfile': [profile], 'Increment': charges,
-                'DeclaredLimits': [declared]}
+                'DeclaredLimits': [declared], 'RecalcQueued': recalcs}
     assert sorted(produced) == sorted(ANSWERED[
         'test_every_xva_answer_carries_what_its_declaration_names'])
     wrong = unheld(produced)

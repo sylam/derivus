@@ -6133,9 +6133,28 @@ RECALC_SAID = dict(
 RECALC_SAID['running'] = RECALC_SAID['queued']
 
 
+class Recalc(Answer):
+    """One netting set a recalc asked for (`RecalcQueued`)."""
+    fields = [
+        F('reference', 'Text', description='The netting set the recalc is of'),
+        F('result_id', 'Text',
+          description="The identifier the set's run is filed under, the address of its inputs"),
+        F('run', 'Text', values=list(dict.fromkeys(RECALC_SAID.values())),
+          description='Whether the set runs now or stands on an earlier run of the same inputs, '
+                      'in words')]
+
+
+class RecalcQueued(Answer):
+    """`POST /book/xva`: the netting sets a recalc asked for."""
+    fields = [F('queued', 'Table', parts=Recalc,
+                description='Each netting set the recalc asked for, in the order named, or by '
+                            'reference where none is named')]
+
+
 @app.post('/book/xva', summary='Recalculate the XVA projection - every netting set, or the named ones')
 def book_xva(request: dict):
-    """`{netting_sets: [Reference] | null}` - null is every `NettingCollateralSet` in the book.
+    """`RecalcQueued` - `{netting_sets: [Reference] | null}`, null being every
+    `NettingCollateralSet` in the book.
 
     THE PROJECTION IS NOT REFRESHED ON THE TICK. A credit Monte Carlo is minutes of device time, so
     `xva.json` moves only when a desk asks, and this is the asking. One job per SET, at the CMC's
