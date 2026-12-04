@@ -192,6 +192,14 @@ check('a priced unwind settles on its day, and one at a price of nothing names n
       [trade.unwindFill(1, 0.5, SPOT), trade.unwindFill(-1, 1, { ...SPOT, amount: 0 })],
       [{ quantity: -0.5, price: 15000, price_currency: 'USD', value_date: '2026-11-20' },
        { quantity: 1, price: 0, price_currency: 'USD' }]);
+const PAIRS = [{ pair: 'EURUSD', spot_date: '2026-11-19' }, { pair: 'USDZAR', spot_date: '2026-11-20' },
+               { pair: null, spot_date: null }];
+check('an unwind typed no day settles on the spot date the service reads for the trade\'s pair, and '
+        + 'one on no pair the service reads on none',
+      'the day left blank, a close-out\'s cash due on no day; or another pair\'s spot date',
+      [trade.spotDay(PAIRS, 'USDZAR'), trade.spotDay(PAIRS, 'GBPUSD'), trade.spotDay(PAIRS, undefined),
+       trade.spotDay(undefined, 'USDZAR')],
+      ['2026-11-20', '', '', '']);
 check('the confirm says how much of what is held, who pays whom what on which day, and what is '
         + 'left, in the trade\'s size',
       'what is left said as what was unwound, a confirm that cannot tell half from all; the '

@@ -186,6 +186,12 @@ export function unwindAgainst(held: number, units: number, unit: number, currenc
           + 'its mark.'}`;
 }
 
+/** The day an unwind's cash settles where none is typed: the spot date the service reads for the
+ * pair the trade is `on` (`PairRisk.spot_date`), none where it reads none. */
+export const spotDay = (pairs: { pair: string | null; spot_date: string | null }[] | undefined,
+                        on: unknown): string =>
+  pairs?.find((row) => !!on && row.pair === on)?.spot_date || '';
+
 /** The fill an unwind posts: its signed quantity and its price a unit, settling on the price's day
  * - a price of nothing moves no cash and names no day. */
 export function unwindFill(held: number, units: number, price: Price): Record<string, unknown> {

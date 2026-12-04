@@ -2228,6 +2228,9 @@ def consolidated_risk(document):
     gradient = out['Results'].get('Greeks_First')
     answer['greeks'] = [] if gradient is None else greek_rows(gradient)
     answer['pairs'], answer['vegas'] = read_on_pairs(answer['greeks'], market_of(document))
+    calendars = answer['pairs'] and load(document)
+    for row in answer['pairs']:
+        row['spot_date'] = row['pair'] and spot_day(document, calendars, row['pair'])
     return answer
 
 
@@ -2328,7 +2331,11 @@ class PairRisk(Answer):
         F('risk', 'Float',
           description="The delta: the change in the book's value, in the report currency, for an "
                       'up move of the level by 1%'),
-        F('per', 'Text', values=['per 1%'], description='The step the delta is read per')]
+        F('per', 'Text', values=['per 1%'], description='The step the delta is read per'),
+        F('spot_date', 'Text',
+          description="The pair's spot date off the book's day, the day an accepted quote's "
+                      'premium on it settles and an unwind of a trade on it settles by default, '
+                      'blank where no pair is known')]
 
 
 class SurfaceVega(Answer):
@@ -5008,6 +5015,9 @@ class WorkRow(Answer):
         F('does', 'Text', default=None,
           description='What a pending ticket does, off its own fact: books a new trade, adds to, '
                       'reduces or closes out the trade and what is then held, or restrikes it'),
+        F('pays', 'Text', default=None,
+          description="On a pending ticket whose fill moves money, who pays whom how much and on "
+                      'which day, off its own quantity, price and value date'),
         F('changed', 'Table', parts=Moved, default=None,
           description="On a pending restrike, each field it moves with its value as written "
                       "before and after, blank where this box's store lacks either terms"),
@@ -5177,7 +5187,17 @@ def book_worklist(actor: str = None):
             return {'does': 'books a new trade' if word == spine.DOES[0] else '{} the trade, {} '
                     'then held'.format(word, '{:g}'.format(held) if held else 'nothing')}
 
+        def pays(fill, client):
+            # who pays whom the fill's consideration, from the desk's side as its premium is booked;
+            # a restrike's amendment moves none
+            moves = -float(fill.get('quantity') or 0.0) * float(fill.get('price') or 0.0)
+            cash = '{} on {}'.format(spine.package().verbs.money(abs(moves), fill.get('currency')),
+                                     fill.get('value_date') or 'a day the fill does not state')
+            return moves and ('{} pays the desk {}' if moves > 0 else 'the desk pays {} {}').format(
+                client, cash) or None
+
         return [dict(row, **does(entries[row['lsn']], placed[row['key']]),
+                     pays=pays(booked[row['lsn']], row['client']),
                      price=booked[row['lsn']].get('price'),
                      currency=booked[row['lsn']].get('currency'),
                      tier=entries[row['lsn']]['tier'], fell_past=entries[row['lsn']]['fell_past'],

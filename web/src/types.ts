@@ -625,6 +625,7 @@ export type WorkRow = {
   reference?: string | null; deal_path?: string | null; client?: string | null;
   booker?: string; tier?: string | null; fell_past?: string[] | null; price?: number | null;
   waits_on?: string | null; may?: string | null; does?: string | null; changed?: Moved[] | null;
+  pays?: string | null;
   /** On a pending ticket, the notional the last cap on its route read it at, by currency. */
   size?: Record<string, number> | null;
   /** A payment's days past its due date on the book's day, and the hold standing over one the

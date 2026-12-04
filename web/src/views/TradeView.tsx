@@ -16,7 +16,7 @@ import {
 } from '../state';
 import { formatNumber, ungrouped } from '../tokens';
 import {
-  datesOf, favour, historyOf, legsOf, markOf, movedTerms, noMark, positionMark,
+  datesOf, favour, historyOf, legsOf, markOf, movedTerms, noMark, positionMark, spotDay,
   tradeAt, tradeName, tradeSize, unwindAgainst, unwindFill, unwindWords, type Price,
 } from '../trade';
 import type { QuoteGiven } from '../types';
@@ -478,7 +478,10 @@ function Unwind({ row, position, onVerdict }: {
   const [filing, setFiling] = useState(false);
   const count = Number(ungrouped(units.trim()));
   const at = Number(ungrouped(price.trim()));
-  const cost: Price = { amount: at, currency: currency.trim(), day: day || undefined };
+  // the day the cash settles: as typed, else the spot date the service reads for the trade's pair
+  const settles = day || spotDay(riskNow(state).data?.pairs,
+                                 quoted(row, marketOf(state), state.schema).on?.value);
+  const cost: Price = { amount: at, currency: currency.trim(), day: settles || undefined };
   const typed = units.trim() !== '' && price.trim() !== '' && isFinite(count) && isFinite(at);
   const size = tradeSize(row, marketOf(state), state.schema);
   const client = clientName(state.paper.data?.entities ?? [], position.counterparty)
@@ -526,7 +529,7 @@ function Unwind({ row, position, onVerdict }: {
         {at !== 0 && isFinite(at) && (
           <>
             <span className="hint">settling on</span>
-            <input type="date" value={day}
+            <input type="date" value={settles}
                    onChange={(event) => { setDay(event.target.value); setAsking(null); }} />
           </>
         )}

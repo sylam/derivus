@@ -638,6 +638,8 @@ export type PairRisk = {
   risk: number | null;
   /** The step the delta is read per */
   per: "per 1%" | null;
+  /** The pair's spot date off the book's day, the day an accepted quote's premium on it settles and an unwind of a trade on it settles by default, blank where no pair is known */
+  spot_date: string | null;
 };
 
 export type PendingQuote = {
@@ -1281,6 +1283,8 @@ export type WorkRow = {
   waits_on?: string | null;
   /** What a pending ticket does, off its own fact: books a new trade, adds to, reduces or closes out the trade and what is then held, or restrikes it */
   does?: string | null;
+  /** On a pending ticket whose fill moves money, who pays whom how much and on which day, off its own quantity, price and value date */
+  pays?: string | null;
   /** On a pending restrike, each field it moves with its value as written before and after, blank where this box's store lacks either terms */
   changed?: Moved[] | null;
   /** On a pending ticket, blank where the asking seat may sign it, else why it may not; on a rejected trade shown a seat that signs where it stands, why that seat may not close it */

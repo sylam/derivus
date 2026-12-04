@@ -6790,10 +6790,11 @@ def test_the_consolidated_risk_is_the_book_priced_once_and_it_follows_a_booking(
 def test_the_risk_reads_the_rand_on_usdzar_and_the_surface_s_vega_by_expiry(quoting):
     """`/book/risk` reads the rand spot on USDZAR, the pair `FXVol.USD.ZAR` orders: its level the
     factor's reciprocal, its delta per 1% of the pair minus the factor's, its derivative per unit
-    of the pair the factor's times minus the level squared; the surface's vega at each expiry is
-    its nodes there summed.
+    of the pair the factor's times minus the level squared, its spot date two business days after
+    the book's Friday; the surface's vega at each expiry is its nodes there summed.
 
-    Killing mutation: the level left as the factor's own, the rand's price in dollars.
+    Killing mutations: the level left as the factor's own, the rand's price in dollars; the spot
+    date read as the book's own day.
     """
     for deal in (FX_OPTION, dict(FX_OPTION, Reference='OPT2', Strike_Price=SPOT * 1.05,
                                  Expiry_Date=BASE + pd.DateOffset(months=6),
@@ -6804,7 +6805,8 @@ def test_the_risk_reads_the_rand_on_usdzar_and_the_surface_s_vega_by_expiry(quot
     spot = next(row for row in risk['greeks'] if row['factor'] == 'FxRate.ZAR')
     assert risk['pairs'] == [{
         'pair': 'USDZAR', 'factor': 'FxRate.ZAR', 'level': 1.0 / spot['level'],
-        'value': -spot['value'] * spot['level'] ** 2, 'risk': -spot['risk'], 'per': 'per 1%'}]
+        'value': -spot['value'] * spot['level'] ** 2, 'risk': -spot['risk'], 'per': 'per 1%',
+        'spot_date': '2024-07-02'}]
     nodes = {}
     for row in risk['greeks']:
         if row['factor'] == 'FXVol.USD.ZAR':

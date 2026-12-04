@@ -251,6 +251,7 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
             : ticketWords(trade, tradeName(trade, undefined, schema), marketOf(state), schema)}</span>
         {trade && row.changed && <span>{restruckWords(row.changed, trade.deal, marketOf(state),
                                                       schema)}</span>}
+        {row.pays && <Term of={{ answer: 'WorkRow', name: 'pays' }}>{row.pays}</Term>}
         <button className="tradelink ref" title="open the trade's page"
                 onClick={() => opened(dispatch, state.doc, row.deal_path)}>{reference} ›</button>
       </div>

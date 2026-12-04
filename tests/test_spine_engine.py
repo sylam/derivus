@@ -4357,10 +4357,12 @@ def test_a_pending_ticket_says_what_it_does_and_a_restrike_the_terms_it_moves(re
     books CF-OUT, which the second seat signs, then closes it out; and books CF-RE, which the second
     seat signs, then restrikes its amount. The second seat's worklist reads the three as a new
     trade, a close-out leaving nothing held, and a restrike moving `Amount` from what it stated to
-    what it states.
+    what it states, and the close-out, done at 5,000 rand a unit settling on 2 July, that the
+    client pays the desk that cash on that day.
 
-    Killing mutation: a restrike's two terms read the other way round, which reads the amount it
-    moves to as the one it stated.
+    Killing mutations: a restrike's two terms read the other way round, which reads the amount it
+    moves to as the one it stated; the consideration read from the client's side, which says the
+    desk pays.
     """
     with_client(desk)
     declare(recorded, policy.TIERS_POLICY, tiers({'name': 'desk', 'four_eyes': True}))
@@ -4379,16 +4381,18 @@ def test_a_pending_ticket_says_what_it_does_and_a_restrike_the_terms_it_moves(re
     new = booked(dict(CASHFLOW, Reference='CF-NEW'), 'EXEC-NEW')
     out = signed(booked(dict(CASHFLOW, Reference='CF-OUT'), 'EXEC-OUT'))
     shut = filed(action='fill', deal_path=out['deal_path'], reference='CF-OUT', quantity=-1.0,
-                 execution_reference='EXEC-SHUT')
+                 execution_reference='EXEC-SHUT', price=5_000.0, price_currency='ZAR',
+                 value_date='2024-07-02')
     struck = signed(booked(dict(CASHFLOW, Reference='CF-RE'), 'EXEC-RE'))
     amended = filed(action='amend', deal_path=struck['deal_path'], fields={'Amount': 300_000.0})
-    read = {row['key']: (row['does'], row.get('changed'))
+    read = {row['key']: (row['does'], row.get('changed'), row.get('pays'))
             for row in CLIENT.get('/book/worklist', params={'actor': DESK_TWO}).json()['pending']}
     assert read == {
-        new['ticket']: ('books a new trade', None),
-        shut['ticket']: ('closes out the trade, nothing then held', None),
+        new['ticket']: ('books a new trade', None, None),
+        shut['ticket']: ('closes out the trade, nothing then held', None,
+                         'CPTY_A pays the desk 5,000 ZAR on 2024-07-02'),
         amended['ticket']: ('restrikes the trade',
-                            [{'field': 'Amount', 'was': AMOUNT, 'became': 300_000.0}])}, read
+                            [{'field': 'Amount', 'was': AMOUNT, 'became': 300_000.0}], None)}, read
 
 
 def test_a_booking_s_own_answer_says_what_its_ticket_fell_past(recorded, quoting):
