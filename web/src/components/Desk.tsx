@@ -5,7 +5,7 @@ import { amendDeal } from '../api';
 import {
   cellText, describe, quoted, toRows, type Picked, type Quoted, type Size,
 } from '../blotter';
-import { LIMIT_USAGE, type LimitRead } from '../client';
+import { LIMIT_USAGE, amountsText, type LimitRead } from '../client';
 import { marketSource, stampText, valuationDay } from '../desk';
 import { byPath } from '../positions';
 import { verdictOf } from '../quote';
@@ -106,6 +106,13 @@ export function LimitLine({ read, whose }: { read: LimitRead; whose?: string }) 
       {read.notes.map((note) => <span key={note} className="hint">{note}</span>)}
     </div>
   );
+}
+
+/** The notional the last cap on a ticket's route read it at, by currency, where a seat decides on
+ * the ticket - `of` the key of the answer it is read off; nothing where no tier caps a notional. */
+export function TicketSize({ size, of }: { size?: Record<string, number> | null; of: TermOf }) {
+  const said = size && amountsText(size);
+  return said ? <><Term of={of}>size</Term> {said}</> : null;
 }
 
 /** A figure's class (`value` on a stat tile, `n` in a table, none in a line), a negative one in the

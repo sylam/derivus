@@ -157,6 +157,14 @@ check("the quotes list reads each quote by what its client pays and the term car
       files.filter(([path, text]) => path === 'views/QuoteView.tsx'
         && /ofGiven\('net'\)|row\.net\b/.test(text)).map(([path]) => path), []);
 
+// --- where a seat decides on a ticket it reads the size the last cap read it at
+check('the size a cap read a ticket at is shown where a seat decides on it: the tickets to sign '
+      + "and a booking's result",
+      'the size the service states on the worklist row and the booking dropped from the screen, '
+      + 'which signs a ticket without the notional its tier was judged on',
+      ['views/BackOfficeView.tsx', 'views/QuoteView.tsx'].filter((path) =>
+        !/name: '(?:tier\.)?size'/.test(files.find(([at]) => at === path)?.[1] ?? '')), []);
+
 // --- every act a tab shows, or holds a control back on, is declared
 const registry = files.find(([path]) => path === 'registry.ts')[1];
 const acts = new Set([...registry.matchAll(/acts:\s*\[([^\]]*)\]/g)]

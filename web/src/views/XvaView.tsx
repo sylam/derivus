@@ -3,7 +3,7 @@ import { getBookCollateral, getXvaProfile } from '../api';
 import { EXPORTS, rowsByPath, saveCsv, toRows } from '../blotter';
 import {
   RUNS, WRONG, actionFirst, actsOf, actsText, agreementsOf, bookedText, closeRead,
-  creditExport, creditLines, fundedAt, limitOf, openClient, overdueText, paperText, runSum,
+  amountsText, creditExport, creditLines, fundedAt, limitOf, openClient, paperText, runSum,
   summed, unmarked, wrongWith, type CreditLine, type LimitRead, type Wrong,
 } from '../client';
 import { EmptyState } from '../components/EmptyState';
@@ -307,7 +307,7 @@ function ClientRows({ client, reads, opened, onOpen }: {
       {lines.map(({ reference, run }) => {
         // a dash until the book's diary has compiled, nothing where nothing is overdue
         const overdue = run?.overdue;
-        const owed = overdue && overdueText(overdue.amounts);
+        const owed = overdue && amountsText(overdue.amounts);
         return run && (owed || overdue === null) && (
           <tr key={`overdue ${reference}`} className="limit">
             <td colSpan={13} className={owed ? '' : 'hint'}>

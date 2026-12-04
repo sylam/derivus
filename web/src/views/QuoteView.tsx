@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { acceptQuote, failure, getQuoteSheet, quoteStructure, saveBlob } from '../api';
-import { Gated, Money, Term, Waiting } from '../components/Desk';
+import { Gated, Money, Term, TicketSize, Waiting } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import { DescriptorPanel } from '../components/FieldView';
 import { Navigator } from '../components/Navigator';
@@ -502,6 +502,10 @@ function Acceptance({ id, pending, verdict, quoting, onVerdict, onRequote }: {
         {verdict?.words.filter(Boolean).map((words) => (
           <div key={words} className={verdict.booked ? 'note' : 'error-box'}>{words}</div>
         ))}
+        {verdict?.size && (
+          <div className="hint">
+            <TicketSize size={verdict.size} of={{ answer: 'Booking', name: 'tier.size' }} /></div>
+        )}
         {verdict && !verdict.booked && verdict.requote && (
           <div className="statusrow">
             <Gated hold={runHeld(state)}>

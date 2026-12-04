@@ -603,7 +603,7 @@ check("a set's overdue money is said as its row states it: each amount in its cu
         + 'currencies in order; nothing where nothing is overdue',
       'the currencies run together into one sum, which the web may not work out; or a row '
         + 'nothing is overdue on given a line',
-      [client.overdueText({ ZAR: 100000, USD: 2500.5 }), client.overdueText({})],
+      [client.amountsText({ ZAR: 100000, USD: 2500.5 }), client.amountsText({})],
       ['2,500.50 USD, 100,000 ZAR', null]);
 
 done();

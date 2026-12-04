@@ -21,7 +21,7 @@ import {
 } from '../trade';
 import type { QuoteGiven } from '../types';
 import {
-  Back, DealEditor, Gated, OnStrip, SIDE, Stat, Term, TradeCells,
+  Back, DealEditor, Gated, OnStrip, SIDE, Stat, Term, TicketSize, TradeCells,
 } from '../components/Desk';
 import { RecordRow } from '../components/Record';
 import { CreditCharge, TicketCard } from '../components/TicketCard';
@@ -449,6 +449,11 @@ function Actions({ row, held, recording }: {
             {verdict.words.filter(Boolean).map((words) => (
               <div key={words} className="note">{words}</div>
             ))}
+            {verdict.size && (
+              <div className="hint">
+                <TicketSize size={verdict.size} of={{ answer: 'Booking', name: 'tier.size' }} />
+              </div>
+            )}
           </>
         ) : verdict.words.map((words) => <div key={words} className="error-box">{words}</div>))}
       </div>

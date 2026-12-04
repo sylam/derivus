@@ -304,10 +304,11 @@ export function firmText(read: QuoteRead, recording: boolean): string {
 }
 
 /** An acceptance as a desk reads it - a booking, a restrike or an unwind alike: where the trade
- * landed, the service's own words, and whether quoting again is the thing to do - never where the
- * client's price already stands on the record and the desk's own tiers declined it. */
+ * landed, the service's own words, the notional the last cap on its route read it at (`size`), and
+ * whether quoting again is the thing to do - never where the client's price already stands on the
+ * record and the desk's own tiers declined it. */
 export type Verdict = {
-  booked?: Booked; words: string[]; requote: boolean;
+  booked?: Booked; words: string[]; requote: boolean; size?: Record<string, number> | null;
 };
 
 /** A written answer's words: on whom it waits, then each check an earlier tier failed it on, a
@@ -317,7 +318,7 @@ export function verdictOf(answer: Acceptance): Verdict {
     return { booked: { deal_path: answer.deal_path!, lsn: answer.recorded?.lsn ?? null },
              words: [...answer.waits_on ? [`Booked pending a second seat: ${answer.waits_on}`] : [],
                      ...(answer.tier?.fell_past ?? []).map((sentence) => `Fell past: ${sentence}`)],
-             requote: false };
+             requote: false, size: answer.tier?.size };
   }
   if (answer.booked) return { booked: answer.booked, words: [answer.note ?? ''], requote: false };
   return { words: answer.refused ?? [], requote: !answer.accepted };

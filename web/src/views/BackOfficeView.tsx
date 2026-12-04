@@ -3,7 +3,7 @@ import {
   approveTicket, failure, getCloseCheck, postClose, postTransition, rejectTicket,
 } from '../api';
 import { baseDateOf, rowsByPath, toRows, type BlotterRow } from '../blotter';
-import { paperLine } from '../client';
+import { amountsText, paperLine } from '../client';
 import { Gated, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import { pastDue, stampText } from '../desk';
@@ -252,6 +252,12 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
         <dt><Term of={{ answer: 'WorkRow', name: 'waits_on' }}>waits</Term></dt>
         <dd>{row.tier ? <><Term of={{ answer: 'WorkRow', name: 'tier' }}>tier</Term>{' '}
           <b>{row.tier}</b>: {row.waits_on}</> : 'on a second seat'}</dd>
+        {row.size && amountsText(row.size) && (
+          <>
+            <dt><Term of={{ answer: 'WorkRow', name: 'size' }}>size</Term></dt>
+            <dd><b>{amountsText(row.size)}</b></dd>
+          </>
+        )}
         {!!row.fell_past?.length && (
           <>
             <dt><Term of={{ answer: 'WorkRow', name: 'fell_past' }}>fell past</Term></dt>

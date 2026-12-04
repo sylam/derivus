@@ -206,7 +206,9 @@ export type Acceptance = {
   accepted?: { lsn: number; ticket: string } | null;
   booked?: Booked;
   recorded?: { lsn: number };
-  tier?: { name: string; four_eyes: boolean; fell_past: string[] }; waits_on?: string;
+  tier?: { name: string; four_eyes: boolean; fell_past: string[];
+           size?: Record<string, number> | null };
+  waits_on?: string;
   firmness?: { plan?: { pinned: string; current: string; moved: boolean } };
 };
 
@@ -598,6 +600,8 @@ export type WorkRow = {
   reference?: string | null; deal_path?: string | null; client?: string | null;
   booker?: string; tier?: string | null; fell_past?: string[] | null; price?: number | null;
   waits_on?: string | null; may?: string | null;
+  /** On a pending ticket, the notional the last cap on its route read it at, by currency. */
+  size?: Record<string, number> | null;
   /** A payment's days past its due date on the book's day, and the hold standing over one the
    * bank pays, its reason and since when. */
   age?: number; held?: { reason: string; since: string };

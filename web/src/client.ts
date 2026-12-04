@@ -17,7 +17,7 @@ import {
 } from './tokens';
 import { markOf } from './trade';
 import type {
-  ActivityRow, CollateralCall, CreditLimit, DealMark, Descriptor, Funding, JobDoc, Overdue,
+  ActivityRow, CollateralCall, CreditLimit, DealMark, Descriptor, Funding, JobDoc,
   Reconcile, Schema, SpineBlock, XvaSet,
 } from './types';
 
@@ -446,9 +446,10 @@ export function limitOf(id: string, limits: CreditLimit[]): LimitRead | undefine
   return entry && limitRead(entry, entry.clients.length - 1);
 }
 
-/** The money a set's client owes the bank overdue (`XvaSet.overdue`), each amount in its
- * currency, the currencies in order and never summed; null where nothing is. */
-export function overdueText(amounts: Overdue['amounts']): string | null {
+/** Money an answer states per currency - what a set's client owes the bank overdue
+ * (`XvaSet.overdue`), the notional a cap read a ticket at (`WorkRow.size`) - each amount in its
+ * currency, the currencies in order and never summed; null where none is stated. */
+export function amountsText(amounts: Record<string, number>): string | null {
   const owed = Object.entries(amounts).sort(([a], [b]) => a.localeCompare(b));
   return owed.length ? owed.map(([currency, amount]) =>
     `${formatNumber(amount, 'money')} ${currency}`).join(', ') : null;
