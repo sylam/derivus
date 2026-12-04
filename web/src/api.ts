@@ -208,7 +208,7 @@ export const getBookPortfolios = () =>
   call<{ portfolios: { path: string }[] }>('GET', '/book/portfolios');
 // the P&L: the days it can run between, and what the book made between two of them
 export const getMarkedDays = () => call<MarkedDays>('GET', '/book/marks');
-/** The book marked at the close standing for its day - the route the chat's `mark_book` takes -
+/** The book marked at the close standing for its day - the route the chat's own tool takes -
  * queued as a standing run whose attestation the record files. */
 export const postMarks = (_?: unknown) => call<{
   result_id: string; status: string; market: string; close_lsn: number; instruments: number;
