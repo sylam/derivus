@@ -7,8 +7,8 @@ import { fundedAt, limitRead } from '../client';
 import { lagsBook, stampText } from '../desk';
 import { NO_PAPER } from '../positions';
 import {
-  STANDS, chargeAsk, chargeLines, clientText, firmText, onMarketAxis, salesName, solvedNumbers,
-  spreadText, ticketLegs, type TicketLeg,
+  STANDS, chargeAsk, chargeLines, clientText, defaultedText, firmText, onMarketAxis, salesName,
+  solvedNumbers, spreadText, ticketLegs, type TicketLeg,
 } from '../quote';
 import {
   clockOf, declared, marketOf, runHeld, useApp, useQueued, useStanding, type TermOf,
@@ -110,6 +110,11 @@ export function TicketCard({ pending }: { pending: PendingQuote }) {
         </div>
         <TicketLegs legs={legs} currency={quote.currency} />
         <div className="note">{spreadText(quote)}</div>
+        {defaultedText(quote) && (
+          <div className="note">
+            <Term of={ofQuote('defaulted')}>By default</Term> {defaultedText(quote)}
+          </div>
+        )}
         {quote.margin && (
           <div className="note">
             <Term of={ofQuote('margin')}>Sales margin</Term>{' '}

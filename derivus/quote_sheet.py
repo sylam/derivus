@@ -71,6 +71,7 @@ def write_sheet(path, outcome, document, market):
     """Write `outcome` at `path` as a three-sheet workbook - `Quote`, `Legs`, `Market`.
 
     `outcome` is what the structure runner returned: `quote_id`, `structure`, `params`, the
+    `defaulted` among them, the
     per-leg rows (`role`, `reference`, `deal_type`, `buy_sell`, `strike_market`, `premium`,
     `solved`), the `net`, and `deal` - the composed deal in wire form. `document` is the book it
     was priced against and `market` the market that book prices on (`structures.market_of`);
@@ -159,8 +160,10 @@ def _quote_sheet(sheet, outcome, base_date):
     sheet.line([('Base Date', 'head'), base_date.strftime('%Y-%m-%d')])
     sheet.blank()
     sheet.line([('Parameters', 'head')])
+    defaulted = outcome.get('defaulted') or ()
     for name, value in (outcome.get('params') or {}).items():
-        sheet.line([name, _stated(value)])
+        # a term the client never stated is the structure's default, and the sheet says so
+        sheet.line([name, _stated(value)] + (['default'] if name in defaulted else []))
     sheet.blank()
     sheet.line([(title, 'head') for title in LEG_COLUMNS])
     for leg in outcome.get('legs') or []:

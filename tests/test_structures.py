@@ -1779,6 +1779,22 @@ def test_an_accrual_strip_costs_nothing_and_strikes_better_than_the_forward(accr
         'FXAccumulatorOptionDeal declares no Expiry_Date, so the block must not carry one')
 
 
+def test_a_term_the_client_never_stated_is_named_as_the_default(accrual_book):
+    """A TARF asked with no leverage is geared at the declared 2.0, and the answer names `leverage`
+    under `defaulted` so the ticket can say nobody stated it; asked at a stated 2.0, the same deal
+    names nothing. The default is unchanged, so the two quotes deal the same leg.
+
+    Killing mutation: `defaulted` read off the completed params, which names nothing ever.
+    """
+    asked = dict(accrual_params(target=TARGET), notional_currency='USD')
+    bare = structures.quote(accrual_book, 'TargetRedemptionForward', dict(asked))
+    stated = structures.quote(accrual_book, 'TargetRedemptionForward', dict(asked, leverage=2.0))
+
+    assert bare['defaulted'] == ['leverage'] and bare['params']['leverage'] == 2.0
+    assert stated['defaulted'] is None
+    assert only_leg(bare)['LeverageNotional'] == only_leg(stated)['LeverageNotional']
+
+
 def test_a_quoted_strip_states_no_value_for_a_fixing_still_to_come(accrual_book):
     """A TARF and an accumulator quoted today carry twelve fixings none of which has printed, so no
     row states a `Value` - the blank a range accrual's rows already carry - and a leg prices to the

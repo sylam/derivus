@@ -99,7 +99,11 @@ variation rather than the ticket, so the booking and the account of it agree.
    defaults and refuses what the schema's judges say against them, as they say it of a deal: a
    missing required one (`schema.validate_block`: a strike the client did not name is a strike
    nobody agreed), then a value that is not what its field declares or a parameter no form takes
-   (`schema.stated_messages`: a misspelt gearing would quote at a default nobody agreed).
+   (`schema.stated_messages`: a misspelt gearing would quote at a default nobody agreed). Each
+   parameter the ticket left out and a default filled in is named under the answer's `defaulted`,
+   which the quote page and the sheet read as "default" beside its value. **Held by**
+   `test_a_term_the_client_never_stated_is_named_as_the_default`,
+   `test_quote_sheet.py::test_a_term_the_client_never_stated_reads_default_beside_it`.
 2. `materialize` turns each leg into a wire-form deal ([axes](#axes), [accruals](#accrual)).
 3. `run_recipe` runs the steps at mid. Each step prices one leg alone (`alone`: a deep copy of the
    book with its deal tree emptied and the calculation set by `priced_job`) — a leg's base-valuation

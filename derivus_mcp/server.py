@@ -1366,7 +1366,9 @@ async def solve_structure(structure: str, params: dict, netting_set: str | None 
     which. A currency the book carries no rate for refuses by name rather than being crossed at a
     rate somebody guessed.
 
-    The answer IS the quote - `quote_id`, the params as read, one row per leg (role, deal type,
+    The answer IS the quote - `quote_id`, the params as read with `defaulted` naming each the
+    structure filled in at its declared default (a leverage nobody stated reads there), so say so
+    to the client, one row per leg (role, deal type,
     buy/sell, the strike in MARKET terms, the premium, what was solved) and the `net`: zero for a
     zero-cost structure, MINUS the margin where one was charged, since every premium here is in
     the client's sign and the client's paper is worth minus what they paid for it. Every money in

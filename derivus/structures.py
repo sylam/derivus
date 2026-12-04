@@ -2063,6 +2063,10 @@ class Quote(Answer):
           description="The client's ticket completed with the structure's defaults, a solved "
                       'ticket parameter written in while a solved strike or barrier stays on its '
                       'leg'),
+        F('defaulted', 'Table',
+          description='Each parameter the client did not state, which the quote took at the '
+                      "structure's declared default and params holds at it, blank where the ticket "
+                      'stated every one'),
         F('variation', 'Text',
           description='Which way the structure is dealt, blank where it is dealt one way'),
         F('client', 'Container',
@@ -2134,7 +2138,8 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
 
     `document` is a wire-form job document - the book - and travels whole, never a patch. `params`
     are the client's numbers, in the market's own terms, and come back COMPLETED by the structure's
-    own declared defaults, a solved ticket parameter written in. The answer carries `quote_id`,
+    own declared defaults, a solved ticket parameter written in, and each default filled in named
+    under `defaulted`. The answer carries `quote_id`,
     `structure`, `params`, the `variation` selected and the `client` cashflows read off it, `netting_set`, a row per leg (reference, role,
     deal type, side, market-terms strike and barrier, premium, whatever was solved, the two-way
     `spread_charge` levied on it with its `spread_source` and pillar rows, and any `note`), `net`,
@@ -2230,7 +2235,7 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
             'already in'.format(structure_name, len(solves)))
     # a declared default is part of what was quoted, so it is filled in before the id is hashed and
     # before the outcome reports the parameters, rather than inside `materialize` alone
-    params = declared(structure, params)
+    ticket, params = params, declared(structure, params)
     variation, dealt = variation_for(structure, params)
     side = dict(zip(Variation.BUYS.values, split_pair(params['pair'])))
     quote_id = content_hash({
@@ -2282,6 +2287,8 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
 
     outcome = {
         'quote_id': quote_id, 'structure': structure_name, 'params': dict(priced_params),
+        # a term the client never stated reads as the structure's default wherever it is shown
+        'defaulted': [key for key in params if key not in ticket] or None,
         # WHICH WAY it was dealt, and the client's own two cashflows read off the variation that
         # was priced rather than off the ticket, so the booking and the account of it agree. Both
         # null for a structure declaring one form

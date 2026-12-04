@@ -247,6 +247,14 @@ check('the spread reads in words: what it cost the client, where, and the legs a
        + 'are worth 5 USD.',
        'FXVolPrices.USD.ZAR is not on this book']);
 
+check('a term the client never stated reads as the default beside its value, and none is said '
+      + 'where he stated them all',
+      'the defaulted names dropped, which shows a TARF quoted at a leverage nobody asked for as '
+      + "the client's own",
+      [quote.defaultedText({ params: { leverage: 2.0, target: 1.5 }, defaulted: ['leverage'] }),
+       quote.defaultedText({ params: { leverage: 2.0 }, defaulted: null })],
+      ["leverage 2: the structure's default, as the client stated none.", null]);
+
 // --- quoting again
 const CAKED = {
   quote_id: 'cd', structure: 'RangeAccrual', variation: null, netting_set: 'ISDA-KESTREL',

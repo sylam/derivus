@@ -257,6 +257,22 @@ def test_the_ticket_says_which_way_round_the_trade_was_dealt(tmp_path):
     assert 'Vernacular' in text and 'zero-cost collar, range forward, cylinder' in text
 
 
+def test_a_term_the_client_never_stated_reads_default_beside_it(tmp_path):
+    """A TARF's leverage of 2.0 the client never asked for is on the ticket he signs: each
+    parameter the outcome names under `defaulted` carries the word `default` in the cell beside its
+    value, and a parameter he stated carries nothing there.
+
+    Killing mutation: the `default` cell never written.
+    """
+    path = written(tmp_path, defaulted=['notional_currency'])
+    row = {cell.reference: cell.text for cell in cells(path, 'Quote')}
+    line = {cell.text: cell.reference[1:] for cell in cells(path, 'Quote')
+            if cell.reference.startswith('A')}
+
+    assert row.get('C' + line['notional_currency']) == 'default'
+    assert 'C' + line['floor'] not in row
+
+
 def test_the_ticket_quotes_the_strike_the_trade_was_negotiated_in(tmp_path):
     """A collar struck at USDZAR 15.50 is quoted at 15.50. The engine's 1/15.50 belongs to the
     deal, so it is on the Legs sheet and nowhere on the ticket.

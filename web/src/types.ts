@@ -119,7 +119,7 @@ export type QuotedLeg = {
  * pays (`premium`) and the sales margin, each in the currency it states. */
 export type Quote = {
   quote_id: string; structure: string; params: Record<string, unknown>;
-  variation: string | null; client: { buys: string; sells: string } | null;
+  defaulted: string[] | null; variation: string | null; client: { buys: string; sells: string } | null;
   netting_set: string | null; legs: QuotedLeg[]; net: number; net_mid: number;
   charged_on: string; edge: number; currency: string; premium: { amount: number; currency: string };
   spot: { source: string; note: string | null; value_market: number };

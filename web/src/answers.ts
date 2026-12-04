@@ -855,6 +855,8 @@ export type Quote = {
   structure: string | null;
   /** The client's ticket completed with the structure's defaults, a solved ticket parameter written in while a solved strike or barrier stays on its leg */
   params: Record<string, unknown> | null;
+  /** Each parameter the client did not state, which the quote took at the structure's declared default and params holds at it, blank where the ticket stated every one */
+  defaulted: unknown[] | null;
   /** Which way the structure is dealt, blank where it is dealt one way */
   variation: string | null;
   /** The currencies the client buys and sells, blank where the structure is dealt one way */

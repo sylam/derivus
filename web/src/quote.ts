@@ -229,6 +229,17 @@ export function spreadText(quote: Quote): string {
     + `${quote.currency}.`;
 }
 
+/** Each term the client never stated beside the structure's default the quote took for it, in one
+ * sentence - or nothing where the ticket stated every one. */
+export function defaultedText(quote: Pick<Quote, 'defaulted' | 'params'>): string | null {
+  const terms = (quote.defaulted ?? []).map((name) => {
+    const value = quote.params[name];
+    return `${name} ${typeof value === 'number' ? formatNumber(value) : String(value)}`;
+  });
+  return terms.length
+    ? `${terms.join(', ')}: the structure's default, as the client stated none.` : null;
+}
+
 // ---- what its trade does to the client's credit numbers -----------------------------------------
 
 /** What a polled run reads as: the answer it filed under `stats[stat]` once done, the service's
