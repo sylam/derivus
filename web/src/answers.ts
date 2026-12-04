@@ -330,7 +330,7 @@ export type CreditLimit = {
   stale: number | null;
   /** The sum of each drawing set's peak potential future exposure at the highest percentile its last run reports, a negative peak counting as nought, in the limit's currency, blank where no peak is counted or the peaks are in other currencies or at different percentiles */
   usage: number | null;
-  /** The limit less the usage, negative where the limit is breached, blank while any drawing set is unrun or stale or the usage is not known */
+  /** The limit less the usage, negative where the limit is breached, a stale set counted at its last run's peak, blank while any drawing set is unrun or the usage is not known */
   headroom: number | null;
   /** True where the usage exceeds the limit, blank where the usage is not known */
   breached: boolean | null;

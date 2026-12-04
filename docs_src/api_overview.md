@@ -451,7 +451,8 @@ then answers `limits` beside its rows, one entry per limited entity:
 entity under it, `clients` those entities, the limit's own among them, `sets` how many it sums,
 `stale` how many of those the book has moved under since their run (the row's `moved`), each at
 its last peak, and `unrun` how many have no finished run or a peak that is not a number; where any
-is stale or unrun `headroom` is null, where every set is unrun `usage` and `breached` are null too,
+is unrun `headroom` is null, a stale one standing in both at its last peak, where every set is
+unrun `usage` and `breached` are null too,
 and an entity with no set uses 0.0. A limit in another currency than the rows', or rows at
 different percentiles, are not added: `usage`, `headroom` and `breached` are null and
 `not_comparable` says why.

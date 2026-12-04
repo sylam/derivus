@@ -7598,6 +7598,22 @@ def test_usage_against_a_limit_is_the_peak_exposure_of_the_entity_s_sets_and_of_
         'CPTY_B', usd(25_000.0), usage=b, sets=2, breached=False, headroom=25_000.0 - b)
 
 
+def test_a_stale_set_stands_in_a_limit_s_usage_and_headroom_alike():
+    """A SET RUN ON A BOOK THAT HAS MOVED SINCE stands in its limit's usage and headroom alike at
+    its last peak, `stale` saying so, while a set never run leaves the headroom unstated: a usage
+    beside no headroom reads as a limit nobody can measure against.
+
+    Killing mutation: the headroom dropped wherever a set is stale (`limit_usage`), which states
+    the stale usage and no room beside it.
+    """
+    limit = {'entity': 'CPTY_A', 'name': None, 'limit': usd(100_000.0), 'clients': ['CPTY_A']}
+    ran = ('NS_A', 40_000.0, 'USD', 'PFE_95', True)
+    entries = [service.limit_usage(limit, draws)
+               for draws in ([ran], [ran, ('NS_B', None, 'USD', None, False)])]
+    assert [(entry['usage'], entry['headroom'], entry['stale'], entry['unrun'])
+            for entry in entries] == [(40_000.0, 60_000.0, 1, 0), (40_000.0, None, 1, 1)]
+
+
 def test_a_limit_on_an_entity_with_no_set_uses_nothing(group_hub):
     """An entity the book carries no set against has nothing to measure and nothing unrun: its
     limit of 10,000 dollars reads a usage of 0.0, not breached, the whole limit its headroom.
@@ -7737,19 +7753,21 @@ def test_a_set_whose_peak_is_not_a_number_is_unrun_against_the_limit_a_charge_re
         usage_without=wo, breached_without=wo > 40_000.0)]
 
 
-def test_a_set_the_book_has_moved_under_counts_at_its_last_peak_and_states_no_headroom(
+def test_a_set_the_book_has_moved_under_counts_at_its_last_peak_in_usage_and_headroom(
         group_hub):
     """A LIMIT IS HELD AGAINST THE ROWS AS THEY STAND, AND SAYS HOW MANY NO LONGER STAND. `CPTY_A`
     is limited to 200,000 dollars and `CPTY_B`, under it, to 50,000; all three sets run, a charge
     into NS_B asked at the 99th percentile adds its peak to no row's at the 95th and says why. A
     calculation policy declared moves the book under every set: each still counts at its last
-    peak, the entry counts it `stale` and states no headroom. NS_B recalced, the child counts NS_C
-    alone stale; recalced at the 99th percentile, NS_B's peak is not added to NS_C's at the 95th
-    and the child states no usage, saying why. NS_C recalced at the 99th too, the child's usage is
-    the two peaks' sum and its headroom stands again, while the parent, NS_A still at the 95th,
-    states none.
+    peak, the entry counts it `stale` and states the headroom that peak leaves. NS_B recalced,
+    the child counts NS_C alone stale; recalced at the 99th percentile, NS_B's peak is not added
+    to NS_C's at the 95th and the child states no usage, saying why. NS_C recalced at the 99th
+    too, the child's usage is
+    the two peaks' sum and its headroom stands, while the parent, NS_A still at the 95th, states
+    none.
 
-    Killing mutations: headroom stated with a set stale (`limit_usage`); `stale` left at nought
+    Killing mutations: headroom dropped with a set stale (`limit_usage`), which states a usage
+    beside no room; `stale` left at nought
     where the book has moved (`draws_on`); peaks at two percentiles added (`limit_usage`), where
     the charge and the child after NS_B's recalc at the 99th state a usage.
     """
@@ -7774,12 +7792,14 @@ def test_a_set_the_book_has_moved_under_counts_at_its_last_peak_and_states_no_he
     assert {row['moved'] for row in xva_rows().values()} == {service.MOVED_SINCE}
     assert limits_view() == {
         'CPTY_A': held_to('CPTY_A', parent, usage=math.fsum([a, b, c]), sets=3, stale=3,
-                          breached=False),
-        'CPTY_B': held_to('CPTY_B', child, usage=b + c, sets=2, stale=2, breached=False)}
+                          breached=False, headroom=200_000.0 - math.fsum([a, b, c])),
+        'CPTY_B': held_to('CPTY_B', child, usage=b + c, sets=2, stale=2, breached=False,
+                          headroom=50_000.0 - (b + c))}
 
     recalc(['NS_B'])
     assert limits_view()['CPTY_B'] == held_to('CPTY_B', child, usage=pfe('NS_B') + c, sets=2,
-                                              stale=1, breached=False)
+                                              stale=1, breached=False,
+                                              headroom=50_000.0 - (pfe('NS_B') + c))
     assert policy_posted('calculations', {'CreditMonteCarlo': dict(
         batches, Percentile='99')}).status_code == 200
     recalc(['NS_B'])

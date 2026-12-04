@@ -842,8 +842,8 @@ async def xva_increment(deal: dict | None = None, parent_reference: str | None =
     Where the client, or an entity above it, has a credit limit, `limits` holds each against the
     trade: `limit`, `usage` with the trade and `usage_without` it - the other sets' peaks off the
     XVA view's rows, this set's off these two runs - `headroom` after the trade, null where a set
-    counted under `unrun` has no finished run or one under `stale` was run on a book that has moved
-    since, `breached` where usage with the trade is over the
+    counted under `unrun` has no finished run, one under `stale` run on a book that has moved since
+    counting at its last peak, `breached` where usage with the trade is over the
     limit and `breached_without` where it already was without it. Say so plainly when the trade
     is what takes it over; the answer blocks nothing. `not_comparable`, where set, is read out in
     place of a usage.
@@ -1634,7 +1634,7 @@ def xva_view(reference: str | None = None) -> dict:
     how many have no finished run: where any has none the usage is a floor and `headroom` is null,
     and where all have none `usage` and `breached` are null too, so say which sets want a recalc
     rather than quote a headroom. `stale` is how many it sums at the last peak of a run on a book
-    that has moved since, each also leaving `headroom` null. `breached` is usage above the
+    that has moved since, the headroom standing at that peak too. `breached` is usage above the
     limit; nothing is blocked. Where `not_comparable` is set, read its sentence out and state no
     usage. Each row's `overdue` is what that set's client owes the bank past its due date on the
     book's day - `amounts` by currency and the oldest age in `days`, `amounts` empty where nothing

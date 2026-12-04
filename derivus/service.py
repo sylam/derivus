@@ -6005,8 +6005,9 @@ class CreditLimit(Answer):
                       "nought, in the limit's currency, blank where no peak is counted or the "
                       'peaks are in other currencies or at different percentiles'),
         F('headroom', 'Float',
-          description='The limit less the usage, negative where the limit is breached, blank '
-                      'while any drawing set is unrun or stale or the usage is not known'),
+          description='The limit less the usage, negative where the limit is breached, a stale '
+                      "set counted at its last run's peak, blank while any drawing set is unrun "
+                      'or the usage is not known'),
         F('breached', 'Bool',
           description='True where the usage exceeds the limit, blank where the usage is not known'),
         F('not_comparable', 'Text',
@@ -6079,8 +6080,9 @@ def limit_usage(limit, draws):
     and adds across sets, so a set that owes the desk nothing takes none of another's away. `sets`
     counts the sets summed, `stale` those among them the book has moved under since their run,
     each counted at its last peak, and `unrun` those with no peak or one that is not a number,
-    which are not guessed at: `headroom`, the limit less the usage, is stated only where no set is
-    either. Where every set is unrun nothing is measured and no usage or breach is stated; an
+    which are not guessed at: `headroom`, the limit less the usage, is stated where no set is
+    unrun, a stale one standing in both at its last peak as `stale` says. Where every set is unrun
+    nothing is measured and no usage or breach is stated; an
     entity with no set uses nothing. `breached` is usage above the limit. A peak in another
     currency than the limit's is not converted, and peaks at different percentiles are not added:
     the entry states no usage, and `not_comparable` says so naming both."""
@@ -6102,7 +6104,7 @@ def limit_usage(limit, draws):
         return entry
     usage = math.fsum(peaks)
     return dict(entry, usage=usage, breached=usage > stated['amount'],
-                headroom=None if entry['unrun'] or entry['stale'] else stated['amount'] - usage)
+                headroom=None if entry['unrun'] else stated['amount'] - usage)
 
 
 class XvaRow(Answer):
