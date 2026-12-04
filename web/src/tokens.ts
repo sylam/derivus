@@ -185,6 +185,11 @@ export function editRaw(value: unknown): string {
   return String(value);
 }
 
+/** The input a held value is edited in: a day picker for a declared date holding a day or nothing,
+ * else text, so a stamp with a time - which a day picker shows blank - reads as held. */
+export const inputType = (descriptor: Descriptor, held: string): 'date' | 'text' => (
+  descriptor.widget === 'DatePicker' && /^(\d{4}-\d{2}-\d{2})?$/.test(held) ? 'date' : 'text');
+
 /** An input's string back into the wire form the DECLARATION names. `obj` outranks `widget`:
  * a Percent is a Float widget and a Period is a Text widget, and the token is what the file
  * carries. An empty string means "unset" and travels as itself. */

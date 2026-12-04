@@ -859,7 +859,9 @@ book's.* **Held by** `test_service.py::test_a_two_way_ticks_beside_the_mid_and_a
 
 **Timestamps are stored, never priced**; what counts as too old is the consumer's policy.
 `config.CustomJsonEncoder` writes a midnight stamp as a date and any other in ISO form, so intraday
-snapshots survive a save.
+snapshots survive a save. The web edits a declared date in a day picker only where it holds a day
+or nothing, and a stamp with a time as the text it holds (`inputType` in `web/src/tokens.ts`).
+**Held by** `web/scripts/tokens_check.mjs`.
 
 ## Open
 

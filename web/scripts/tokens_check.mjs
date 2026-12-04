@@ -50,6 +50,16 @@ check('an edit holds the exact value, whatever the display rounds it to',
                           tokens.editRaw(0.000299999999999999)),
       0.000299999999999999);
 
+check('a declared date is edited in a day picker where it holds a day or nothing, and a stamp with '
+        + 'a time as the text it holds',
+      'every declared date put in a day picker, which shows a quote stamped 2026-11-30 16:30 '
+        + 'blank; or none, which takes the picker from a bare day',
+      [{ '.Timestamp': '2026-11-30' }, '2026-11-30 16:30:00+00:00', { '.Timestamp': '' }, null]
+        .map((held) => tokens.inputType(
+          { widget: 'DatePicker', description: '', value: null }, tokens.editRaw(held)))
+        .concat(tokens.inputType({ widget: 'Text', description: '', value: null }, '2026-11-30')),
+      ['date', 'text', 'date', 'date', 'text']);
+
 check('a number typed with the grouping the screens show is that number, any other comma left alone',
       'every comma stripped, which files 2,5 as 25; or none stripped, which refuses the 61,000,000 '
       + 'a reader copies off the screen',

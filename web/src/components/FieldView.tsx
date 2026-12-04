@@ -4,8 +4,8 @@ import { factorNames } from '../desk';
 import { declared, marketOf, useApp, type TermOf } from '../state';
 import {
   SUPPORT_ROW, currencyOf, curveOf, defaultText, editRaw, encodeScalar, fieldName, formatNumber,
-  isBlank, isEditableScalar, isObject, kindOf, label, offsetText, onScreen, sharedSections, token,
-  ungrouped,
+  inputType, isBlank, isEditableScalar, isObject, kindOf, label, offsetText, onScreen,
+  sharedSections, token, ungrouped,
 } from '../tokens';
 import type { Descriptor, Schema, Section } from '../types';
 import { quotesNormal } from '../vols';
@@ -400,7 +400,7 @@ export function EditableScalar({ name, descriptor, value, onAmend, ask }: {
       ? formatNumber(Number(raw), descriptor.sized ? 'money' : 'plain') : raw;
     input = (
       <input
-        type={descriptor.widget === 'DatePicker' ? 'date' : 'text'}
+        type={inputType(descriptor, incoming)}
         list={offered.length ? list : undefined}
         inputMode={numeric ? 'decimal' : undefined} value={shown} disabled={saving}
         onFocus={() => setEditing(true)}
