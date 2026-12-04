@@ -81,6 +81,9 @@ HOLDS = (ON_HOLD, RELEASED)
 #: Where a transition's whole subject is read, said where a shortened one is refused.
 WHOLE_KEY = (" - name the whole of it: a row's or a fill's is the `key` its worklist or diary row "
              "carries, a fee's its trade's `instrument`")
+#: Which way money moves by the sign of its amount from the bank's side, and who pays whom.
+RECEIVES, PAYS = 'receives', 'pays'
+DIRECTIONS = {RECEIVES: 'the client pays the bank', PAYS: 'the bank pays the client'}
 #: ISO 4217's minor units where a currency's are not two: the places its cash moves in.
 MINOR_UNITS = dict(
     dict.fromkeys(('BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', 'RWF', 'UGX',
@@ -140,6 +143,19 @@ def money(amount, currency):
     whole, part = divmod(abs(units), 10 ** places)
     return '{}{:,}{} {}'.format('-' if units < 0 else '', whole,
                                 '.{:0{}d}'.format(part, places) if part else '', currency)
+
+
+def direction(amount):
+    """Which way `amount`, signed from the bank's side, moves (`DIRECTIONS`): None where it moves
+    nothing or is not known."""
+    return None if not amount else RECEIVES if amount > 0 else PAYS
+
+
+def who_pays(amount, currency):
+    """`amount` of `currency`, signed from the bank's side, as who pays whom and how much
+    (`DIRECTIONS`, `money`) - `the client pays the bank 375,969.22 USD`."""
+    return '{} {}'.format(DIRECTIONS[direction(amount)], money(abs(amount), currency)) if amount \
+        else 'no money moves'
 
 
 def paid(amount, currency, movements, agreement=None):

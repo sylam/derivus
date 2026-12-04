@@ -2798,9 +2798,10 @@ def answered(rows, lsn=None):
     """Every diary row as the record answers it at `lsn`, in one fold for the whole diary: the
     `agreement` it is due under where the record declares it, else None; a payment or a premium as
     the filing standing against its key settles it (`verbs.settlement`), with the `held` a hold
-    over the bank's payment carries (`spine.holds`); a fixing the administrator whose print
-    satisfies it, one whose index no `fixings` policy orders due with the reason; an expiry
-    somebody elected needing nothing. Under no home, the compile's rows under no agreement."""
+    over the bank's payment carries (`spine.holds`), and its `direction` that of what it still owes
+    (`verbs.direction`); a fixing the administrator whose print satisfies it, one whose index no
+    `fixings` policy orders due with the reason; an expiry somebody elected needing nothing. Under
+    no home, the compile's rows under no agreement."""
     if not spine.configured():
         return [dict(row, agreement=None) for row in rows]
     state = spine.lifecycle(lsn)
@@ -2829,7 +2830,7 @@ def answered(rows, lsn=None):
             and owes < 0 and (status or row['state']) != SETTLED else None
         answers.append(dict(
             row, agreement=agreement, state=status or row['state'], **settled,
-            **({'held': held} if held else {}),
+            **({'held': held} if held else {}), direction=verbs.direction(owes),
             needs=None if elections.get(row['instrument']) else row['needs'],
             source=printed['source'] if printed else row['source'],
             reason=UNRESOLVED.format(row['index']) if row['index'] in unresolved else row['reason'],
@@ -2841,14 +2842,21 @@ def announced(document, rows=None, book_etag=None):
     """The book's own diary `rows` - the hub's (`hub_diary`) where none are handed in - with the
     premiums its fills move (`spine.premiums`) and the rows the latest carry left unpaid that
     neither announces (`spine.carried`), in the diary's order and each as the record answers
-    it (`answered`); neither of the two where no home is configured."""
+    it (`answered`), with the `counterparty` of its netting set as the file holds it (`held_at`)
+    and that `client`'s declared name (`client_names`); none of the three where no home is
+    configured."""
     rows = hub_diary(document, book_etag=book_etag)['rows'] if rows is None else rows
     if not spine.configured():
         return answered(rows)
     own = rows + spine.premiums(book_name(document), folds())
     read = {row['key'] for row in own}
     carried = spine.carried(official_market(), book_name(document), folds())
-    return answered(spine.ordered(own + [row for row in carried if row['key'] not in read]))
+    rows = answered(spine.ordered(own + [row for row in carried if row['key'] not in read]))
+    # a client is a netting set, so a leg's row is its structure's set's
+    parties, clients = {agreement: nodes[0]['client'] for (_, agreement), nodes in held_at(
+        document, {row['instrument'] for row in rows}).items()}, client_names()
+    return [dict(row, counterparty=party, client=party and clients(party)) for row in rows
+            for party in (parties.get(row['netting_set']),)]
 
 
 def official_market():
@@ -2859,7 +2867,8 @@ def official_market():
 
 #: What the record answers of a diary row (`answered`, `close_verdict`): a close carrying the row
 #: files it without them, to be answered again.
-ANSWERED = ('agreement', 'settled', 'outstanding', 'age', 'held')
+ANSWERED = ('agreement', 'settled', 'outstanding', 'age', 'held', 'direction', 'counterparty',
+            'client')
 
 
 def diary_document(document):
@@ -3375,8 +3384,8 @@ class ActivityRow(Answer):
         F('book', 'Text',
           description='The book the event names, blank for a fact of the whole firm'),
         F('summary', 'Text',
-          description='What the event is about, in one sentence, a price on a booking being per '
-                      'unit in the currency it was stated in'),
+          description="What the event is about, in one sentence, a priced booking's saying who "
+                      'pays whom its quantity at its price, in the currency it was stated in'),
         F('by', 'Text',
           description='Who did it: the filing seat, the refused seat on a refusal, or the tier on '
                       'an approval the record gave itself'),
@@ -3517,7 +3526,7 @@ def telling(rows):
     names = named_trades(document, set(now) | set(now.values()))
     package = spine.package()
     writer, moved_under = package.vocabulary.WRITER, package.verbs.moved_under
-    capability, policy = package.capability, package.policy
+    capability, policy, who_pays = package.capability, package.policy, package.verbs.who_pays
     # the tiers that routed each automatic signature, as they stood when it was filed
     autos = [row['lsn'] for row in rows
              if row['event_type'] == 'approval' and row['actor'] == writer]
@@ -3551,8 +3560,9 @@ def telling(rows):
             return dict(answer, summary='{} {}{} under {}{}, execution {}'.format(
                 'booked' if quantity > 0 else 'unwound',
                 '' if abs(quantity) == 1 else '{:g} of '.format(abs(quantity)), what,
-                answer['agreement'], '' if price is None else ' at {:,.2f} {}'.format(
-                    price, body.get('currency') or 'in a currency it does not name'),
+                answer['agreement'], '' if price is None else ', {}'.format(who_pays(
+                    -quantity * float(price),
+                    body.get('currency') or 'in a currency it does not name')),
                 body['execution_reference']))
         if instrument is not None:
             if kind == 'amendment':
@@ -4921,7 +4931,15 @@ class DiaryRow(Answer):
                       'the day the close is asked about'),
         F('held', 'Container', default=None, parts=spine.Hold,
           description='On a payment or premium the bank pays under an agreement a hold stands on, '
-                      'the hold, which keeps it out of the settlement file')]
+                      'the hold, which keeps it out of the settlement file'),
+        F('direction', 'Text', default=None, values=['receives', 'pays'],
+          description='On a row moving money, who pays whom: receives, the client pays the bank; '
+                      'pays, the bank pays the client'),
+        F('counterparty', 'Text', default=None,
+          description="The legal entity the trade's netting set names, blank outside one"),
+        F('client', 'Text', default=None,
+          description="That legal entity's declared name, else its identifier, blank outside a "
+                      'netting set')]
 
 
 class DiaryView(Answer):

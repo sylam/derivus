@@ -2292,14 +2292,18 @@ def declare_survival_curve(counterparty: str, spread: float | list[dict], curren
 
 @MCP.tool()
 def export_settlements(due_before: str, actor: str | None = None) -> dict:
-    """The settlement file for one day: every payment and premium due by `due_before` that is not
-    settled, each row with its key, `kind` (`payment` or `premium`), deal, leg, currency, the amount
-    it still owes - what is outstanding where part of it settled - and the `agreement` it is due
-    under where it is one, and the totals by currency - each row a settle seat clears with
+    """The settlement file for one day: every payment and premium due on or before the day
+    `due_before` that is not settled, each row with its key, `kind` (`payment` or `premium`), deal
+    and its `reference`, leg, currency, the amount it still owes - what is outstanding where part of
+    it settled - who pays whom (`direction`: `receives`, the client pays the bank; `pays`, the bank
+    pays the client), the `counterparty` and `client` of its netting set, and the `agreement` it is
+    due under where it is one, and the totals by currency - each row a settle seat clears with
     `file_status` `settled` under the row's own kind, naming that agreement. A row nobody paid is
     instructed again in every later day's file until what is outstanding has moved. What the bank
     owes under an agreement a hold stands on is not instructed: it is listed under `held`, each
-    row naming the hold's `reason` and `since`, and no total counts it.
+    row naming the hold's `reason` and `since`, and no total counts it. The file carries no account,
+    bank or routing for a payment, because the bank's payment system owns each client's standing
+    settlement instructions and finds them by the client and agreement a row names.
 
     `due_before` is required - a settlement file is struck FOR a day, and one carrying every future
     payment would instruct the whole book.

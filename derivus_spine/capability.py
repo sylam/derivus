@@ -91,8 +91,9 @@ RETIRED_VERBS = ('draft',)
 NARROWS = dict({CONFIRMED: 'status_transition', LIMITS_POLICY: 'policy_declared'},
                **dict.fromkeys(HELD, 'status_transition'))
 #: act -> the verb the vocabulary has it demand: a type's `EVENT_VERB`, and a narrower act's - a
-#: `confirmed` or `disputed` status `confirm`, money held under paper, by its kind, `collateral`, and the credit
-#: limits `document`, the paper's own verb, so a seat setting them administers nothing else.
+#: `confirmed` or `disputed` status `confirm`, money held under paper, by its kind, `collateral`,
+#: and the credit limits `document`, the paper's own verb, so a seat setting them administers
+#: nothing else.
 ACT_VERB = dict(EVENT_VERB, **{CONFIRMED: CONFIRM, LIMITS_POLICY: DOCUMENT},
                 **dict.fromkeys(HELD, COLLATERAL))
 #: act -> what a reader calls it and what it does: a type's own (`EVENT_MEANING`), and each narrower

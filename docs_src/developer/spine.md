@@ -1532,6 +1532,16 @@ strip tells a hold and a release under the agreement, each with its reason (`ver
 **Held by**
 `test_diary.py::test_a_hold_keeps_the_bank_s_payments_under_an_agreement_out_of_the_file_until_released`.
 
+A diary row moving money says who pays whom, its `direction` - `receives`, the client pays the
+bank; `pays`, the bank pays the client (`verbs.direction`, `verbs.DIRECTIONS`) - and, on a desk
+keeping a record, the `counterparty` of its netting set as the file holds it and that `client`'s
+declared name (`service.announced`, over `service.held_at` and `service.client_names`). The
+settlement file carries each, with the trade's `reference`, on its rows
+(`spine.export_settlements`), its totals unmoved. It carries no account, bank or routing: the
+bank's payment system owns each client's standing settlement instructions. A sentence saying who
+pays whom writes it with `verbs.who_pays`, the strip's priced fill among them. **Held by**
+`test_pnl.py::test_a_settlement_row_names_its_trade_its_client_and_who_pays_whom`.
+
 `costs` keeps the open `basis` at average cost and what reductions `realised`; a fill with no
 price leaves the basis unknown, never zero. **Held by**
 `test_spine_verbs.py::test_a_settlement_that_moved_money_says_how_much_and_the_cash_fold_keeps_it`,

@@ -1394,6 +1394,34 @@ def test_a_premium_settled_short_or_past_its_amount_is_a_break_and_moves_no_figu
         ('SET-EXEC-SHORT', 55_254.48, 55_000.0, 'ZAR', -254.48)], third['breaks']
 
 
+def test_a_settlement_row_names_its_trade_its_client_and_who_pays_whom(recorded, desk):
+    """A SETTLEMENT FILE READS AS A PAYMENTS DESK READS IT. Struck for the third day, the coupon the
+    bank receives and the premium it pays each name the trade's reference, the counterparty of its
+    netting set, that client's declared name and who pays whom, as the diary's rows read them, and
+    the totals stand as they did. The strip says the premium's fill in the same words.
+
+    Killing mutations: the direction read off the sign the wrong way round (`verbs.direction`);
+    the client left as its identifier where a name is declared (`announced`).
+    """
+    designated(recorded, fixings=False, processes=('pnl', 'settlement_export'))
+    spine.declare_entity('CPTY_A', 'Client A Ltd')
+    price = 266_539.62
+    booked(PAYS_THIRD, 1.0, 'EXEC-DUE', BOOK)
+    booked(PREMIUM_PAID, 1.0, 'EXEC-PREM', BOOK, price, 'ZAR', value_date='2024-07-02')
+    closed()
+    rolled(desk, THIRD, 18.0)
+    filed = struck('2024-07-02')
+    assert [(row['kind'], row['reference'], row['counterparty'], row['client'], row['direction'],
+             row['amount']) for row in filed['rows']] == [
+        (verbs.PAYMENT, 'CF-DUE', 'CPTY_A', 'Client A Ltd', verbs.RECEIVES, 40_000.0),
+        (verbs.PREMIUM, 'CF-PREM', 'CPTY_A', 'Client A Ltd', verbs.PAYS, -price)]
+    assert filed['totals'] == {'ZAR': pytest.approx(40_000.0 - price, rel=1e-15)}
+    assert [row['summary'] for row in CLIENT.get('/book/activity').json()['rows']
+            if row['event_type'] == 'fill' and row['summary'].endswith('EXEC-PREM')] == [
+        'booked CF-PREM for Client A Ltd under {}, the bank pays the client 266,539.62 ZAR, '
+        'execution EXEC-PREM'.format(CLIENT_SET)]
+
+
 PAYING = cashflow('CF-G', 100_000.0, END)
 DUE_MONDAY = cashflow('CF-J', 10_000.0, END)
 

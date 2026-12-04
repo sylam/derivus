@@ -1636,8 +1636,8 @@ class Confirmation(Answer):
     fields = [
         F('status', 'Text', values=list(CONFIRMATIONS),
           description='disputed, the counterparty disputes its terms; unconfirmed, nothing was '
-                      'filed against its fill since its ticket; confirmed, its counterparty matched '
-                      'them - for a position the first of these its clips read'),
+                      'filed against its fill since its ticket; confirmed, its counterparty '
+                      'matched them - for a position the first of these its clips read'),
         F('lsn', 'Integer',
           description="The record's position of the confirmation or dispute standing, blank where "
                       'it is unconfirmed'),
@@ -1692,7 +1692,8 @@ def standing(lsn=None, folds=None):
         confirmed = _state(log, projections.PROJECTORS['lifecycle'], lsn, folds)['confirmations']
         rows = deepcopy(projections.PROJECTORS['positions'].rows(held))
         for row in rows:
-            row['tickets'] = [dict(entry, status=status, waits_on=waits_on(entry, status, decisions),
+            row['tickets'] = [dict(entry, status=status,
+                                   waits_on=waits_on(entry, status, decisions),
                                    does=does(row, entry),
                                    confirmation=confirmation(confirmed.get(spine.verbs.fill_key(
                                        entry['instrument'], entry['execution_reference'])),
@@ -2355,8 +2356,10 @@ def export_settlements(rows, official_values_hash, due_before):
     UNDETERMINED refuses by name rather than exporting a zero: a floating amount is not known until
     its resets fix, and instructing a payment of 0.0 for one is a wrong payment rather than a
     missing one. A row carries its `kind`, which its settlement is filed under, and the `agreement`
-    the diary's row is due under, null where the record names none. A row the bank pays under an
-    agreement a hold stands on (its `held`, `service.answered`) is not instructed: it is listed
+    the diary's row is due under, null where the record names none; and, as the diary's row reads
+    them (`service.announced`), the trade's `reference`, its `counterparty` and `client` and the
+    `direction` the money moves, each null where the diary names none. A row the bank pays under
+    an agreement a hold stands on (its `held`, `service.answered`) is not instructed: it is listed
     apart under `held`, naming the hold's reason and since when, and no total counts it.
     """
     payments = [dict(row, amount=owed(row)) for row in rows if row['kind'] in SETTLES
@@ -2381,14 +2384,15 @@ def export_settlements(rows, official_values_hash, due_before):
                                                            row['schedule_index'])
                                         for row in unnamed[:8])))
     totals, fields = {}, ('key', 'kind', 'instrument', 'leg', 'schedule_index', 'due_date',
-                          'currency', 'amount', 'agreement')
+                          'currency', 'amount', 'agreement', 'reference', 'counterparty', 'client',
+                          'direction')
     for row in payments:
         if not row.get('held'):
             totals[row['currency']] = totals.get(row['currency'], 0.0) + row['amount']
     return {'values_hash': official_values_hash, 'due_before': due_before, 'totals': totals,
-            'rows': [{field: row[field] for field in fields}
+            'rows': [{field: row.get(field) for field in fields}
                      for row in payments if not row.get('held')],
-            'held': [dict({field: row[field] for field in fields}, held=row['held'])
+            'held': [dict({field: row.get(field) for field in fields}, held=row['held'])
                      for row in payments if row.get('held')]}
 
 
@@ -2417,6 +2421,17 @@ class SettlementRow(Answer):
         F('agreement', 'Text',
           description="The agreement the row is due under, which its settlement names, blank where "
                       'the record declares none'),
+        F('reference', 'Text',
+          description="The trade's reference in the book, or in the terms the record holds for a "
+                      'premium'),
+        F('counterparty', 'Text',
+          description="The legal entity the trade's netting set names, blank outside one"),
+        F('client', 'Text',
+          description="That legal entity's declared name, else its identifier, blank outside a "
+                      'netting set'),
+        F('direction', 'Text', values=['receives', 'pays'],
+          description='Who pays whom: receives, the client pays the bank; pays, the bank pays the '
+                      'client'),
         F('held', 'Container', default=None, parts=Hold,
           description='On a row listed as held, the hold on its agreement that keeps it out of the '
                       'file')]

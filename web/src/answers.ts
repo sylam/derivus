@@ -21,7 +21,7 @@ export type ActivityRow = {
   event_type: string | null;
   /** The book the event names, blank for a fact of the whole firm */
   book: string | null;
-  /** What the event is about, in one sentence, a price on a booking being per unit in the currency it was stated in */
+  /** What the event is about, in one sentence, a priced booking's saying who pays whom its quantity at its price, in the currency it was stated in */
   summary: string | null;
   /** Who did it: the filing seat, the refused seat on a refusal, or the tier on an approval the record gave itself */
   by: string | null;
@@ -420,6 +420,12 @@ export type DiaryRow = {
   age?: number | null;
   /** On a payment or premium the bank pays under an agreement a hold stands on, the hold, which keeps it out of the settlement file */
   held?: Hold | null;
+  /** On a row moving money, who pays whom: receives, the client pays the bank; pays, the bank pays the client */
+  direction?: "receives" | "pays" | null;
+  /** The legal entity the trade's netting set names, blank outside one */
+  counterparty?: string | null;
+  /** That legal entity's declared name, else its identifier, blank outside a netting set */
+  client?: string | null;
 };
 
 export type DiaryView = {
@@ -1176,6 +1182,14 @@ export type SettlementRow = {
   amount: number | null;
   /** The agreement the row is due under, which its settlement names, blank where the record declares none */
   agreement: string | null;
+  /** The trade's reference in the book, or in the terms the record holds for a premium */
+  reference: string | null;
+  /** The legal entity the trade's netting set names, blank outside one */
+  counterparty: string | null;
+  /** That legal entity's declared name, else its identifier, blank outside a netting set */
+  client: string | null;
+  /** Who pays whom: receives, the client pays the bank; pays, the bank pays the client */
+  direction: "receives" | "pays" | null;
   /** On a row listed as held, the hold on its agreement that keeps it out of the file */
   held?: Hold | null;
 };
