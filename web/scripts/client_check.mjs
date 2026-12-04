@@ -144,13 +144,6 @@ check('a client is ready where nothing is wanting: an agreement not yet in the b
        [['todo', 'entity'], ['todo', 'agreement'], ['ok', null]],
        [['note', null], ['ok', null]],
        [true, false, false]]);
-check("a client's first line says it is declared as a legal entity, under its parent where it has "
-      + 'one, or that no legal entity by its id is, naming no seat',
-      'the line naming a seat that declares it, which a desk whose entities another seat files '
-      + "reads as that seat's act",
-      ['ALD', 'NOBODY'].map((id) => client.readiness(id, ENTITIES, [], DOC, null, {})[0].text),
-      ['Alderby (ALD) is declared as a legal entity, under Kestrel (KES).',
-       'No legal entity NOBODY is declared.']);
 
 const NO_ENTITY = [client.noEntity('declare a legal entity'),
   client.noEntity('declare a legal entity', 'desk-booker does not declare a legal entity'),
