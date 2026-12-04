@@ -4015,6 +4015,8 @@ def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreemen
     premiums + payments + fees`, its `existing` and `trading` split, `realised` at average cost,
     each settlement or fee in the window it was filed in, a settlement moving another amount than its payment under `breaks`, and a
     number nobody can know named under `unknown` and never read as zero, a total over one null.
+    Each row names its client, where its tickets stood at the end (`spine.standing`) and the
+    reference a restrike in the window moved it onto or from (`spine.amendments`).
 
     `portfolio` (a path under the book), `agreement` or `client` (an entity and every entity
     grouped under it) narrow it; `actor` is the seat reading, shown the positions under the nodes
@@ -4062,9 +4064,19 @@ def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreemen
              'clients': None if client is None else clients_under(client),
              'sight': spine.sight(actor)}
     answer, last_days = valued_between(first, last, document, marks, closes, scope)
-    terms = PnL.held_terms(document, {row['instrument'] for row in answer['rows']})
+    # a restrike in the window is the record's amendment, linking the terms it replaced to its own
+    struck = [(row['instrument'], row['amended_to'])
+              for row in spine.amendments(after=first['lsn'], until=last['lsn'])]
+    terms = PnL.held_terms(document, {row['instrument'] for row in answer['rows']}.union(*struck))
+    named, clients = (lambda address: terms[address].get('Reference')), client_names()
+    stood = {(row['instrument'], row['agreement'], row['portfolio']): row['status']
+             for row in spine.standing(lsn=last['lsn'])}
     for row in answer['rows']:
-        row['reference'] = terms[row['instrument']].get('Reference')
+        key = (row['instrument'], row['agreement'], row['portfolio'])
+        row.update(reference=named(key[0]), status=stood.get(key),
+                   client=row['counterparty'] and clients(row['counterparty']),
+                   restruck_to=next((named(new) for old, new in struck if old == key[0]), None),
+                   restruck_from=next((named(old) for old, new in struck if new == key[0]), None))
     if explain:
         answer['explain'] = PnL.explain(answer['rows'], last_days, first['day'], last['day'],
                                         explaining(first, last, document))

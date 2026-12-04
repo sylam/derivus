@@ -2417,11 +2417,12 @@ PNL_FIGURES = [
       description='The value at the end less the value at the start plus the premiums, payments '
                   'and fees'),
     F('realised', 'Float',
-      description='The part of the P&L realised at average cost: what reductions made against '
-                  'the average price, with the payments and fees, the open basis released on the '
-                  "position's last day"),
+      description='The cash realised in the window at average cost: what the window closed made '
+                  'against the average price it was opened at, with the payments and fees, the '
+                  "open basis released on the position's last day"),
     F('unrealised', 'Float',
-      description='The P&L less its realised part')]
+      description='The change over the window in what is not realised, the P&L less its realised '
+                  'part, where a position closed out gives back the mark it carried')]
 
 
 class PnlRow(Answer):
@@ -2438,6 +2439,19 @@ class PnlRow(Answer):
           description='The legal entity the position faces, blank where the record names none'),
         F('reference', 'Text',
           description="The trade's reference, blank where the book holds none"),
+        F('client', 'Text', default=None,
+          description="The name the record declares for the counterparty, else the counterparty "
+                      'itself, blank where the record names none'),
+        F('status', 'Text', values=list(STATUSES), default=None,
+          description="Where the position's tickets stood at the end's marks, as its positions row "
+                      'reads them: workflow, which moves no figure, a rejected trade standing all '
+                      'the same'),
+        F('restruck_to', 'Text', default=None,
+          description='The reference of the terms a restrike in the window moved the position '
+                      'onto, blank where none did'),
+        F('restruck_from', 'Text', default=None,
+          description='The reference of the terms a restrike in the window moved onto these, '
+                      'blank where none did'),
         F('quantity_start', 'Float',
           description="The position at the start's close in units of the terms as written, "
                       'positive where the bank holds the terms as written'),

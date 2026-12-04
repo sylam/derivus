@@ -706,6 +706,14 @@ export type PnlRow = {
   counterparty: string | null;
   /** The trade's reference, blank where the book holds none */
   reference: string | null;
+  /** The name the record declares for the counterparty, else the counterparty itself, blank where the record names none */
+  client?: string | null;
+  /** Where the position's tickets stood at the end's marks, as its positions row reads them: workflow, which moves no figure, a rejected trade standing all the same */
+  status?: "rejected" | "pending" | "approved" | "unticketed" | null;
+  /** The reference of the terms a restrike in the window moved the position onto, blank where none did */
+  restruck_to?: string | null;
+  /** The reference of the terms a restrike in the window moved onto these, blank where none did */
+  restruck_from?: string | null;
   /** The position at the start's close in units of the terms as written, positive where the bank holds the terms as written */
   quantity_start: number | null;
   /** The position at the end's close in units of the terms as written, positive where the bank holds the terms as written */
@@ -734,9 +742,9 @@ export type PnlRow = {
   trading: number | null;
   /** The value at the end less the value at the start plus the premiums, payments and fees */
   pnl: number | null;
-  /** The part of the P&L realised at average cost: what reductions made against the average price, with the payments and fees, the open basis released on the position's last day */
+  /** The cash realised in the window at average cost: what the window closed made against the average price it was opened at, with the payments and fees, the open basis released on the position's last day */
   realised: number | null;
-  /** The P&L less its realised part */
+  /** The change over the window in what is not realised, the P&L less its realised part, where a position closed out gives back the mark it carried */
   unrealised: number | null;
 };
 
@@ -778,9 +786,9 @@ export type PnlView = {
     trading: number | null;
     /** The value at the end less the value at the start plus the premiums, payments and fees */
     pnl: number | null;
-    /** The part of the P&L realised at average cost: what reductions made against the average price, with the payments and fees, the open basis released on the position's last day */
+    /** The cash realised in the window at average cost: what the window closed made against the average price it was opened at, with the payments and fees, the open basis released on the position's last day */
     realised: number | null;
-    /** The P&L less its realised part */
+    /** The change over the window in what is not realised, the P&L less its realised part, where a position closed out gives back the mark it carried */
     unrealised: number | null;
   } | null;
   /** True where every figure but the new-deal split is known and nothing is unknown */

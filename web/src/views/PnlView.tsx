@@ -5,7 +5,7 @@ import { Amount, Gated, Money, Stat, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import {
   BREAK_HEADS, FACTOR_HEADS, behind, breakPosition, endsAfter, explained, factorLabel, FIGURES,
-  noPnl, opensOn, pnlQuery, pnlRead, residualShare, type Pnl,
+  noPnl, opensOn, pnlQuery, pnlRead, residualShare, restruckTogether, type Pnl,
 } from '../pnl';
 import {
   clearsNone, noPositions, pnlHeld, readAs, runHeld, spineOf, useApp, useRead,
@@ -43,7 +43,9 @@ export function PnlView() {
 
   // no market designated, or no close declared on it, is known before anything is asked
   const closed = unmarked(spineOf(state));
-  const marked = useRead(recording && !closed ? getMarkedDays : null, [recording, closed?.title]);
+  // the marked days are read again whenever the record moves, a new marks among what moved it
+  const marked = useRead(recording && !closed ? getMarkedDays : null,
+                         [recording, closed?.title, spineOf(state)?.head_lsn]);
   const days = marked.data;
   const paper = state.paper.data ?? NO_PAPER;
   // a what-if's work - a read to now, an explain - only of a seat that may ask one: a seat held
@@ -147,7 +149,7 @@ export function PnlView() {
         {error && <div className="error-box">{error}</div>}
 
         <div className="stats">
-          {(['pnl', 'realised', 'unrealised'] as const).map((figure) => (
+          {(['pnl', 'realised', 'unrealised', 'existing', 'trading'] as const).map((figure) => (
             <Stat key={figure} value={answer.total[figure] ?? null} currency={currency}
                   label={<Term of={{ answer: 'PnlView', name: `total.${figure}` }}>{figure === 'pnl'
                     ? 'P&L' : figure[0].toUpperCase() + figure.slice(1)}</Term>} />
@@ -180,6 +182,8 @@ export function PnlView() {
                 <th><Term of={{ answer: 'PnlRow', name: 'reference' }}>Position</Term></th>
                 <th><Term of={{ answer: 'PnlRow', name: 'portfolio' }}>Portfolio</Term></th>
                 <th><Term of={{ answer: 'PnlRow', name: 'agreement' }}>Agreement</Term></th>
+                <th><Term of={{ answer: 'PnlRow', name: 'client' }}>Client</Term></th>
+                <th><Term of={{ answer: 'PnlRow', name: 'status' }}>Status</Term></th>
                 <th><Term of={{ answer: 'PnlRow', name: 'quantity_start' }}>Quantity start</Term>
                   {' → '}<Term of={{ answer: 'PnlRow', name: 'quantity_end' }}>end</Term></th>
                 {FIGURES.map((figure) => (
@@ -188,11 +192,18 @@ export function PnlView() {
               </tr>
             </thead>
             <tbody>
-              {answer.rows.map((row) => (
+              {restruckTogether(answer.rows).map((row) => (
                 <tr key={`${row.instrument}:${row.agreement}:${row.portfolio}`}>
-                  <td title={row.instrument}>{positionName(row)}</td>
+                  <td title={row.instrument}>{positionName(row)}
+                    {row.restruck_to && <span className="hint"> · <Term of={{ answer: 'PnlRow',
+                      name: 'restruck_to' }}>restruck to</Term> {row.restruck_to}</span>}
+                    {row.restruck_from && <span className="hint"> · <Term of={{ answer: 'PnlRow',
+                      name: 'restruck_from' }}>restruck from</Term> {row.restruck_from}</span>}</td>
                   <td>{row.portfolio}</td>
                   <td>{row.agreement}</td>
+                  <td>{row.client ?? ''}</td>
+                  <td>{row.status && <Term of={{ answer: 'PnlRow', name: 'status' }}>{row.status}
+                  </Term>}</td>
                   <td className="n">
                     {formatNumber(row.quantity_start)} → {formatNumber(row.quantity_end)}
                   </td>

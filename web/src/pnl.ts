@@ -23,6 +23,8 @@ export type Unknown = { instrument: string | null; what: string };
  * close's own number, and `paid_*` what the unit paid that day, which the value takes out. */
 type PnlRow = {
   instrument: string; agreement: string; portfolio: string; counterparty: string | null;
+  client?: string | null; status?: string | null; restruck_from?: string | null;
+  restruck_to?: string | null;
   reference: string | null; quantity_start: number; quantity_end: number;
   unit_start: number | null; unit_end: number | null; paid_start: number | null;
   paid_end: number | null;
@@ -80,10 +82,24 @@ export const FIGURES: { key: keyof PnlRow; label: string }[] = [
   { key: 'premiums', label: 'Premiums' },
   { key: 'payments', label: 'Payments' },
   { key: 'fees', label: 'Fees' },
+  { key: 'existing', label: 'Existing' },
+  { key: 'trading', label: 'Trading' },
   { key: 'pnl', label: 'P&L' },
   { key: 'realised', label: 'Realised' },
   { key: 'unrealised', label: 'Unrealised' },
 ];
+
+/** The rows in the answer's order, each the terms a restrike replaced followed at once by the terms
+ * it struck (`restruck_to`, `restruck_from`), so the pair reads together. */
+export function restruckTogether<T extends Pick<PnlRow, 'reference' | 'agreement' | 'portfolio'
+  | 'restruck_from' | 'restruck_to'>>(rows: T[]): T[] {
+  const struck = (was: T) => (row: T) => !!was.restruck_to && row.restruck_from === was.reference
+    && row.reference === was.restruck_to && row.agreement === was.agreement
+    && row.portfolio === was.portfolio;
+  const placed = rows.filter((row) => !row.restruck_from || !rows.some(
+    (was) => struck(was)(row)));
+  return placed.flatMap((row) => [row, ...rows.filter(struck(row))]);
+}
 
 /** The position a break's payment is of, by the reference the blotter names it by (`positionName`):
  * off the answer's `rows`, else the record's `positions`, holding one the window has no row of. */

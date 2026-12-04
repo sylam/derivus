@@ -1473,6 +1473,42 @@ def test_an_amendment_restrikes_the_position_from_the_start_of_its_day(recorded,
     summed(whole, [first, second], *keyed(whole))
 
 
+def test_a_row_says_whose_it_is_where_it_stands_and_which_restrike_it_is_one_end_of(recorded,
+                                                                                      desk):
+    """A P&L ROW SAYS WHOSE IT IS, WHERE IT STANDS AND WHAT RESTRUCK IT, none of which moves a
+    figure: the name the record declares for its client, where its tickets stood at the end's
+    marks - a rejected trade standing all the same - and on each end of a restrike in the window
+    the reference of the other.
+
+    Killing mutation: the restrike's two ends swapped, which says the terms replaced were restruck
+    from the terms that replaced them.
+    """
+    designated(recorded, fixings=False)
+    assert CLIENT.post('/book/entities', content=dump({'entity': 'CPTY_A', 'name': 'Acme Ltd'}),
+                       headers=JSON).status_code == 200
+    booked(PAYING, 1.0, 'EXEC-G', BOOK + '/Rates', 1_850_000.0)
+    booked(LONG, 1.0, 'EXEC-R', BOOK + '/Rates', 17_800_000.0)
+    assert CLIENT.post('/book/reject', json={'ticket': fills(recorded)[-1]['ticket'],
+                                             'actor': SECOND, 'reason': 'over the limit'}
+                       ).status_code == 200
+    closed_and_marked()
+    rolled(desk, END, 18.0)
+    old = instrument_of('CF-G')
+    amended = CLIENT.post('/book/deals', content=dump({
+        'action': 'amend', 'deal_path': held()['CF-G']['deal_paths'][0],
+        'fields': {'Amount': 150_000.0, 'Reference': 'CF-G2'}, 'reference': 'CF-G'}),
+        headers=JSON).json()
+    assert amended['written'] is True, amended
+    closed_and_marked()
+    rows = keyed(between('2024-06-28', '2024-07-01'))
+    assert [tuple(rows[(address, BOOK + '/Rates')].get(key) for key in (
+        'reference', 'client', 'status', 'restruck_to', 'restruck_from'))
+        for address in (old, instrument_of('CF-G2'), instrument_of('CF-A'))] == [
+        ('CF-G', 'Acme Ltd', 'pending', 'CF-G2', None),
+        ('CF-G2', 'Acme Ltd', 'pending', None, 'CF-G'),
+        ('CF-A', 'Acme Ltd', 'rejected', None, None)]
+
+
 def test_a_restrike_day_pays_what_each_position_holds_at_its_end(recorded, desk):
     """A RESTRIKE DAY PAYS WHAT EACH POSITION HOLDS AT ITS END. A cashflow held twice in one
     portfolio and once in another, on the morning it pays half unwound in the first and bought again

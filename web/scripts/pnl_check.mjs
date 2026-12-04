@@ -133,4 +133,15 @@ check("a break names the position its payment is of, by that position's referenc
        pnl.breakPosition(ROWS, HELD, { instrument: 'd'.repeat(64) })],
       ['CF-C', 'CF-E', `${'d'.repeat(12)}…`]);
 
+const PAIRED = [
+  { reference: 'FXO-1', agreement: 'K', portfolio: 'B/FX', restruck_from: 'FXO-1', instrument: 'b' },
+  { reference: 'CF-1', agreement: 'K', portfolio: 'B/FX', instrument: 'c' },
+  { reference: 'FXO-1', agreement: 'K', portfolio: 'B/FX', restruck_to: 'FXO-1', instrument: 'a' },
+  { reference: 'FXO-2', agreement: 'K', portfolio: 'B/FX', restruck_from: 'FXO-9', instrument: 'd' }];
+check('a restrike\'s two rows read together, the terms it replaced first and the ones it struck '
+        + 'at once after, a row whose partner is not read keeping its place',
+      'the rows in the answer\'s order, the old and the new terms of one trade apart as two trades; '
+        + 'or a row paired to a partner under another agreement',
+      pnl.restruckTogether(PAIRED).map((row) => row.instrument), ['c', 'a', 'b', 'd']);
+
 done();
