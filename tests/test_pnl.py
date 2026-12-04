@@ -2369,6 +2369,83 @@ def test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands(r
     assert waiting(worklist(actor=CONFIRMER)) == nothing
 
 
+def test_a_disputed_confirmation_says_why_to_the_seat_that_confirms_and_the_seat_that_booked(
+        recorded, desk):
+    """A CONFIRMATION THE CLIENT DISPUTES IS A STATE OF ITS OWN. Filed through `file_status` by the
+    confirming seat against the fill's key with its reason, the trade leaves `unconfirmed` for
+    `disputed`, its row saying why, for that seat and, to read, for the seat that booked it - the
+    settling seat sees neither - and its position reads disputed with the reason. A later
+    `confirmed` clears it from both, the position confirmed at that LSN; a restrike then makes it
+    due again, its row saying when it was matched and when restruck. A dispute stating no reason,
+    one naming the key's first twelve characters and one by a seat that does not confirm are each
+    refused by name.
+
+    Killing mutations: a standing dispute read as nothing filed (`spine.confirmation`), which lists
+    the trade unconfirmed with no reason; and the booking seat's grant dropped from the `disputed`
+    list, which shows the seat that booked it nothing.
+    """
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    answer = booked(LONG, 1.0, 'EXEC-D', BOOK + '/Rates')
+    key = spine.fill_key(fills(recorded)[-1]['instrument'], 'EXEC-D')
+    log = SpineLog(recorded)
+    try:
+        blob = log.store.put(canonical_document({'grants': [
+            {'subject': ACTOR, 'verb': verb, 'book': '*'} for verb in ('book', 'validate')] + [
+            {'subject': seat, 'verb': verb, 'book': '*'}
+            for seat, verb in ((CONFIRMER, 'confirm'), (SETTLER, 'settle'))], 'read': []}))
+        log.append('policy_declared', {'policy': CAPABILITIES_POLICY, 'blob': blob}, actor=ACTOR,
+                   blob_refs=(blob,))
+    finally:
+        log.close()
+
+    def lists(seat):
+        read = worklist(actor=seat)
+        return {name: [(row['key'], row['kind'], row.get('reason')) for row in read[name]]
+                for name in ('unconfirmed', 'disputed')}
+
+    def standing():
+        (position,) = CLIENT.get('/book/positions', params={'actor': ACTOR}).json()['positions']
+        assert position['tickets'][0]['confirmation'] == position['confirmation']
+        return position['confirmation']
+
+    why = 'the client confirms a notional of 1,100,000 ZAR'
+    binding.configure(base_url='http://testserver', session=CLIENT)
+    try:
+        assert lists(CONFIRMER) == {'unconfirmed': [(key, 'unconfirmed', None)], 'disputed': []}
+        for named, said, refused in ((key, {}, 'disputed for a reason'),
+                                     (key[:12], {'reason': why}, 'the `key` its worklist'),
+                                     (key, {'reason': why, 'actor': SETTLER},
+                                      'match a confirmation')):
+            with pytest.raises(ToolError, match=refused):
+                binding.file_status(named, 'disputed', **dict({'actor': CONFIRMER}, **said))
+        disputed = binding.file_status(key, 'disputed', actor=CONFIRMER, reason=why)
+        assert lists(CONFIRMER) == lists(ACTOR) == {
+            'unconfirmed': [], 'disputed': [(key, 'disputed', why)]}, 'a dispute read as nothing'
+        assert worklist(actor=CONFIRMER)['disputed'][0]['what'].endswith('is disputed: ' + why)
+        assert lists(SETTLER) == {'unconfirmed': [], 'disputed': []}
+        assert standing() == {'status': 'disputed', 'lsn': disputed['recorded']['lsn'],
+                              'reason': why, 'overtaken': None}
+
+        matched = binding.file_status(key, 'confirmed', actor=CONFIRMER)['recorded']['lsn']
+        assert lists(CONFIRMER) == lists(ACTOR) == {'unconfirmed': [], 'disputed': []}
+        assert standing() == {'status': 'confirmed', 'lsn': matched, 'reason': None,
+                              'overtaken': None}
+    finally:
+        binding.SERVICE = None
+
+    amended = CLIENT.post('/book/deals', content=dump({
+        'action': 'amend', 'deal_path': answer['deal_path'], 'fields': {'Amount': 1_100_000.0},
+        'actor': ACTOR}), headers=JSON).json()
+    assert amended['written'] is True, amended
+    (row,) = worklist(actor=CONFIRMER)['unconfirmed']
+    restrike = amended['recorded']['lsn']
+    assert row['what'].endswith('is not confirmed: it was matched at LSN {} and restruck since '
+                                'at LSN {}'.format(matched, restrike)), row['what']
+    assert standing() == {'status': 'unconfirmed', 'lsn': None, 'reason': None,
+                          'overtaken': matched}
+
+
 def test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_something(recorded,
                                                                                     desk):
     """A CLOSE OWES MARKS ONLY WHERE THERE IS SOMETHING TO MARK, the marks' own rule. On a recorded

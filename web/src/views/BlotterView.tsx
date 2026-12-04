@@ -290,10 +290,10 @@ function Row(props: {
 
 /** What the record holds of a row: the net quantity, the portfolios and clients it sits under,
  * what its tickets read with the quantity awaiting a second seat - or that it closed, a net of
- * none - and who booked it: one position where the book is grouped by the record, every one the
- * file's node holds where it is not. */
+ * none - where its confirmations stand and who booked it: one position where the book is grouped
+ * by the record, every one the file's node holds where it is not. */
 function Held({ held, entities }: { held: Position[]; entities: Paper['entities'] }) {
-  const [quantity, portfolios, clients, status, booked] = heldColumns(held, entities);
+  const [quantity, portfolios, clients, status, confirmed, booked] = heldColumns(held, entities);
   return (
     <>
       <td className="n">{quantity === undefined ? '' : formatNumber(quantity)}</td>
@@ -303,6 +303,8 @@ function Held({ held, entities }: { held: Position[]; entities: Paper['entities'
         {status && <Term of={closed(quantity) ? HEAD_TERMS.Qty : HEAD_TERMS.Status}>
           {status}</Term>}
       </td>
+      <td className={`clip${held.some((row) => row.confirmation?.status === 'disputed')
+        ? ' rejected' : ''}`} title={confirmed}>{confirmed}</td>
       <td>{booked}</td>
     </>
   );

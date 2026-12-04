@@ -22,11 +22,13 @@ import {
 import type { CloseVerdict, Decided, PendingQuote, WorkRow, Worklist } from '../types';
 import { TicketCard } from '../components/TicketCard';
 
-/** The three lists this seat clears, each by the act that clears a row of it. */
-type List = 'payments' | 'unconfirmed' | 'calls';
+/** The lists this seat clears, each by the act that clears a row of it - a dispute by matching the
+ * confirmation that clears it. */
+type List = 'payments' | 'unconfirmed' | 'disputed' | 'calls';
 const LISTS: { list: List; title: string; act: Act }[] = [
   { list: 'payments', title: 'Payments due', act: 'status_transition' },
   { list: 'unconfirmed', title: 'Trades to confirm', act: 'confirmed' },
+  { list: 'disputed', title: 'Disputed confirmations', act: 'confirmed' },
   { list: 'calls', title: 'Collateral called', act: 'collateral' },
 ];
 
@@ -307,9 +309,11 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
 }
 
 /** One row and the fact that clears it: a payment `settled` with its money, under the agreement
- * the row carries; a fill `confirmed`; a call `settled` as a kind the row says it settles as, its
- * agreement the subject. The amount and the value date start at the row's own, the reference is
- * the settlement system's to state. Held where its list is (`hold`), which says why once. */
+ * the row carries; a fill `confirmed`, or `disputed` with the reason the client's confirmation
+ * differs, and a disputed one `confirmed`; a call `settled` as a kind the row says it settles as,
+ * its agreement the subject. The amount and the value date start at the row's own, the reference
+ * is the settlement system's to state, and the whole key is offered to copy. Held where its list
+ * is (`hold`), which says why once. */
 function Clearing({ list, act, hold, row, day }: {
   list: List; act: Act; hold: string | null; row: WorkRow; day: string;
 }) {
@@ -318,11 +322,12 @@ function Clearing({ list, act, hold, row, day }: {
   const [valueDate, setValueDate] = useState(list === 'payments' ? row.since ?? day : day);
   const [reference, setReference] = useState('');
   const [kind, setKind] = useState(row.settles_as?.[0] ?? '');
+  const [reason, setReason] = useState('');
   const [refused, setRefused] = useState<string | null>(null);
   const [filing, setFiling] = useState(false);
-  const moves = list !== 'unconfirmed';
+  const moves = list === 'payments' || list === 'calls';
 
-  async function file() {
+  async function file(status?: 'disputed') {
     setFiling(true);
     try {
       await postTransition(moves ? {
@@ -330,7 +335,8 @@ function Clearing({ list, act, hold, row, day }: {
         asset: row.currency,
         kind: list === 'payments' ? row.kind : kind, reference, value_date: valueDate,
         ...(row.agreement ? { agreement: row.agreement } : {}),
-      } : { subject: row.key, status: 'confirmed' });
+      } : status ? { subject: row.key, status, reason: reason.trim() }
+        : { subject: row.key, status: 'confirmed' });
       setRefused(null);
     } catch (error) {
       setRefused(failure(error).error);
@@ -343,7 +349,9 @@ function Clearing({ list, act, hold, row, day }: {
     <tr>
       <td>
         {row.held && <span className="chip error">
-          <Term of={{ answer: 'WorkRow', name: 'held' }}>held</Term></span>} {row.what}
+          <Term of={{ answer: 'WorkRow', name: 'held' }}>held</Term></span>}
+        {list === 'disputed' && <span className="chip error">
+          <Term of={{ answer: 'WorkRow', name: 'reason' }}>disputed</Term></span>} {row.what}
         {typeof row.amount === 'number' && row.age !== undefined && (
           <div className="hint">{formatNumber(row.amount, 'money')} {row.currency ?? ''}{' '}
             <Term of={{ answer: 'WorkRow', name: 'amount' }}>outstanding</Term>,{' '}
@@ -354,7 +362,9 @@ function Clearing({ list, act, hold, row, day }: {
             {row.held.since}: {row.held.reason}</div>)}
         {row.unknown?.map((named) => <div key={named.what} className="hint">{named.what}</div>)}
       </td>
-      <td className="mono" title={row.key}>{row.key.slice(0, 12)}</td>
+      <td className="mono" title={row.key}>{row.key.slice(0, 12)}{' '}
+        <button className="ghost" title={`copy the whole key, ${row.key}`}
+                onClick={() => navigator.clipboard?.writeText(row.key)}>copy</button></td>
       <td>{row.agreement ?? ''}</td>
       {moves ? (
         <>
@@ -382,9 +392,16 @@ function Clearing({ list, act, hold, row, day }: {
       <td>
         <span className="editcell">
           <Gated hold={hold} repeated>
-            <button className="ghost" disabled={filing} onClick={file}>
+            <button className="ghost" disabled={filing} onClick={() => file()}>
               <Term of={{ act }}>{moves ? 'settled' : 'confirmed'}</Term>
             </button>
+            {list === 'unconfirmed' && <>
+              <input type="text" className="reason" placeholder="reason"
+                     title="what the client's confirmation states otherwise - the record keeps it"
+                     value={reason} onChange={(event) => setReason(event.target.value)} />
+              <button className="ghost" disabled={filing || !reason.trim()}
+                      onClick={() => file('disputed')}>
+                <Term of={{ answer: 'WorkRow', name: 'reason' }}>dispute</Term></button></>}
           </Gated>
           {refused && <span className="refusal">{refused}</span>}
         </span>

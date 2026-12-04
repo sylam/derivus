@@ -329,9 +329,9 @@ check('another seat named asks again at the same head',
       [true, false, true]);
 const ROW = (kind, key) => ({ kind, what: `${key} waits`, key, lsn: 7, since: '2024-06-28' });
 const NOTHING = { date: '2024-06-28', seat: ACTOR, pending: [], payments: [], unconfirmed: [],
-                  calls: [], unmarked: [], rejected: [],
-                  counts: { pending: 0, payments: 0, unconfirmed: 0, calls: 0, unmarked: 0,
-                            rejected: 0 } };
+                  disputed: [], calls: [], unmarked: [], rejected: [],
+                  counts: { pending: 0, payments: 0, unconfirmed: 0, disputed: 0, calls: 0,
+                            unmarked: 0, rejected: 0 } };
 check('the banner counts what each list holds and says nothing where none waits',
       'the line built from every list whatever it holds, which lights a banner reading `0 tickets '
       + 'to sign` over a desk with nothing to do; the rows counted in place of the counts, which '
@@ -342,6 +342,13 @@ check('the banner counts what each list holds and says nothing where none waits'
         calls: [ROW('call', 'CSA-A')], rejected: [ROW('rejected', 't3')],
         counts: { ...NOTHING.counts, pending: 2037, calls: 1, rejected: 1 } })],
       ['', '', '2037 tickets to sign · 1 collateral call due · 1 rejected trade standing']);
+check('a dispute is counted apart from the fills to confirm',
+      'the disputed list left out of the line, which shows the booker of a trade its client disputes '
+      + 'nothing and counts the confirming seat\'s disputes as nothing to resolve',
+      spine.worklistLine({ ...NOTHING, unconfirmed: [ROW('unconfirmed', 'f1')],
+                           disputed: [ROW('disputed', 'f2')],
+                           counts: { ...NOTHING.counts, unconfirmed: 1, disputed: 1 } }),
+      '1 fill to confirm · 1 disputed confirmation to resolve');
 check('lists read with no seat named say they wait on anyone, and nothing waiting says nothing',
       'the seat the answer was read as left out of the line, which calls every seat to act on '
       + 'what waits on others',

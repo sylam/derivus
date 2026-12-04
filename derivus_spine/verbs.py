@@ -65,17 +65,22 @@ FILE_KINDS = ('market', 'calendar')
 #: and a `premium` the row a priced fill's consideration is announced as; a `fee` is money a trade
 #: cost that no row announced, filed on its instrument; `collateral` and `margin` move a balance
 #: held under an agreement. Only the two that settle a row move a state (`SETTLES`) - the others
-#: move money and nothing else. A trade matched with its counterparty is `confirmed`, filed against
-#: its fill key.
+#: move money and nothing else. A trade matched with its counterparty is `confirmed`, and one whose
+#: counterparty's confirmation states other terms `disputed` with its reason, each filed against its
+#: fill key, the later standing (`CONFIRMATION`).
 PAYMENT, FEE, COLLATERAL, MARGIN, PREMIUM = 'payment', 'fee', 'collateral', 'margin', 'premium'
 MOVEMENTS = (PAYMENT, FEE, COLLATERAL, MARGIN, PREMIUM)
 HELD = (COLLATERAL, MARGIN)
 SETTLES = (PAYMENT, PREMIUM)
-SETTLED, CONFIRMED = 'settled', 'confirmed'
+SETTLED, CONFIRMED, DISPUTED = 'settled', 'confirmed', 'disputed'
+CONFIRMATION = (CONFIRMED, DISPUTED)
 #: A hold on the bank's payments under an agreement, and its release: statuses filed against the
 #: agreement, each stating its reason.
 ON_HOLD, RELEASED = 'held', 'released'
 HOLDS = (ON_HOLD, RELEASED)
+#: Where a transition's whole subject is read, said where a shortened one is refused.
+WHOLE_KEY = (" - name the whole of it: a row's or a fill's is the `key` its worklist or diary row "
+             "carries, a fee's its trade's `instrument`")
 #: ISO 4217's minor units where a currency's are not two: the places its cash moves in.
 MINOR_UNITS = dict(
     dict.fromkeys(('BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', 'RWF', 'UGX',
@@ -348,16 +353,21 @@ def transition(log, actor, subject, status, book=None, effective_time=None, amou
 
     A HOLD ON THE BANK'S PAYMENTS is the status `held` filed against an agreement the record
     declares, with its `reason`, and `released` its release, with its own; a second hold restates
-    the reason, and a release with no hold standing refuses. See `_hold`.
+    the reason, and a release with no hold standing refuses. See `_hold`. A DISPUTED CONFIRMATION
+    states its `reason` too, and a later `confirmed` against its fill key clears it.
 
     A state is keyed by its subject and a movement by its reference, each filed by `keyed`, and a
-    confirmation over what it answers to (`confirmed_over`).
+    confirmation or a dispute over what it answers to (`confirmed_over`).
     """
     body = {'subject': subject, 'status': _name(status, 'status', 'transition')}
-    if reason is not None and status not in HOLDS:
+    if reason is not None and status not in HOLDS + (DISPUTED,):
         raise MalformedEvent(
-            'transition: a reason is what a hold on payments and its release state, and this '
-            'says {!r} - file the state without one'.format(status))
+            'transition: a reason is what a hold on payments, its release and a disputed '
+            'confirmation state, and this says {!r} - file the state without one'.format(status))
+    if status == DISPUTED and not is_text(reason):
+        raise MalformedEvent(
+            "transition: a confirmation is disputed for a reason - what the counterparty's "
+            'confirmation states other than the ticket - and this states none: file it with one')
     if amount is None:
         stated = [field for field, value in (('asset', asset), ('kind', kind),
                                              ('reference', reference), ('agreement', agreement))
@@ -370,19 +380,21 @@ def transition(log, actor, subject, status, book=None, effective_time=None, amou
         if status in HOLDS:
             body.update(_hold(log, subject, status, reason))
         else:
-            body['subject'] = _pinned(subject, 'subject')
+            body['subject'] = _pinned(subject, 'subject', WHOLE_KEY)
+            if status == DISPUTED:
+                body['reason'] = reason
         key = ('lifecycle', 'transitions', subject)
     else:
         body.update(_movement(log, subject, status, amount, asset, kind, reference,
                               effective_time, agreement))
         key = ('cash', reference)
     return keyed(log, 'status_transition', body, lambda: confirmed_over(log, subject)
-                 if status == CONFIRMED else standing_under(log, *key), actor, book=book,
+                 if status in CONFIRMATION else standing_under(log, *key), actor, book=book,
                  effective_time=effective_time)
 
 
 def confirmed_over(log, subject):
-    """The LSN a confirmation of `subject` said again is filed over (`keyed`): the confirmation
+    """The LSN a confirmation or a dispute of `subject` said again is filed over (`keyed`): the one
     standing under it, or the fill or restrike its clip was last ticketed by where that is later.
     So a confirmation of terms restruck since is a new fact naming the restrike, and one of the
     terms in force coalesces."""
@@ -816,12 +828,13 @@ def _values(log, values, claimed):
     return address
 
 
-def _pinned(value, field):
-    """`value` asserted to be a content hash. A pin that is not a content address is not a pin."""
+def _pinned(value, field, where=''):
+    """`value` asserted to be a content hash, the refusal adding `where` the whole one is read. A
+    pin that is not a content address is not a pin."""
     if not is_hash(value):
         raise MalformedEvent(
             '{} is {!r}, which is not a content hash: every reference this record makes to another '
-            'object is 64 lowercase hex'.format(field, value))
+            'object is 64 lowercase hex{}'.format(field, value, where))
     return value
 
 
@@ -925,7 +938,7 @@ def _movement(log, subject, status, amount, asset, kind, reference, effective_ti
             'the effective time it settled on')
     paper = _name(subject, 'subject', 'transition') if kind in HELD else agreement
     if kind not in HELD:
-        _pinned(subject, 'subject')
+        _pinned(subject, 'subject', WHOLE_KEY)
     if paper is not None:
         from .projections import PROJECTORS, fold
 

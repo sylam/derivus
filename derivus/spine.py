@@ -1626,17 +1626,52 @@ STATUSES = ('rejected', 'pending', 'approved', 'unticketed')
 #: What a ticket does to its position: opens it, adds to it, reduces it, closes it out to nothing,
 #: or restrikes it onto other terms.
 DOES = ('books', 'adds to', 'reduces', 'closes out', 'restrikes')
+#: Where a fill's confirmation stands, the first a position reads among its clips: one disputed,
+#: one nobody has confirmed since its ticket, every one matched.
+CONFIRMATIONS = ('disputed', 'unconfirmed', 'confirmed')
+
+
+class Confirmation(Answer):
+    """Where the confirmation of a clip, or of a position's clips, stands (`confirmation`)."""
+    fields = [
+        F('status', 'Text', values=list(CONFIRMATIONS),
+          description='disputed, the counterparty disputes its terms; unconfirmed, nothing was '
+                      'filed against its fill since its ticket; confirmed, its counterparty matched '
+                      'them - for a position the first of these its clips read'),
+        F('lsn', 'Integer',
+          description="The record's position of the confirmation or dispute standing, blank where "
+                      'it is unconfirmed'),
+        F('reason', 'Text',
+          description='Why the counterparty disputes it, as the seat filing the dispute stated it, '
+                      'blank unless disputed'),
+        F('overtaken', 'Integer',
+          description="The record's position of a confirmation filed before the restrike that "
+                      'ticketed the clip since, which that restrike overtook, blank otherwise')]
+
+
+def confirmation(standing, ticketed):
+    """Where a clip's confirmation stands (`Confirmation`): `standing` is the `lifecycle` fold's
+    `confirmations` row under its fill key, None where none stands, read against `ticketed`, the
+    position of the fill or restrike that last ticketed the clip - what was filed since stands,
+    and a confirmation filed before it was overtaken by a restrike."""
+    since = standing is not None and standing['lsn'] > ticketed
+    return {'status': standing['status'] if since else CONFIRMATIONS[1],
+            'lsn': standing['lsn'] if since else None,
+            'reason': standing.get('reason') if since else None,
+            'overtaken': standing['lsn'] if standing is not None and not since
+            and standing['status'] == package().verbs.CONFIRMED else None}
 
 
 def standing(lsn=None, folds=None):
     """Every position the record holds at `lsn` with what its tickets read: each ticket its own
     `status` (`status_of`), what it `does` to the position (`DOES`, off the clips filled before
-    its own) and, where pending, `waits_on` - its tier's own sentence for the seat
-    it wants - the position the first of `STATUSES` among the tickets that decide it (`decides`),
+    its own), where its confirmation stands (`confirmation`) and, where pending, `waits_on` - its
+    tier's own sentence for the seat it wants - the position the first of `STATUSES` among the
+    tickets that decide it (`decides`) and of `CONFIRMATIONS` among them all,
     `pending` the quantity awaiting a second seat and `judged_at` the node an act on its
     instrument is judged at (`capability.judged_at`), null where nothing of it is held. The
-    positions fold beside the decisions fold, both ADVANCED in `folds` in one open of the log - no
-    fill is reopened."""
+    positions fold beside the decisions and lifecycle folds, each ADVANCED in `folds` in one open
+    of the log - no fill is reopened."""
     spine = package()
 
     def waits_on(entry, status, decisions):
@@ -1654,17 +1689,24 @@ def standing(lsn=None, folds=None):
         projections = spine.projections
         decisions = _state(log, projections.PROJECTORS['decisions'], lsn, folds)
         held = _state(log, projections.PROJECTORS['positions'], lsn, folds)
+        confirmed = _state(log, projections.PROJECTORS['lifecycle'], lsn, folds)['confirmations']
         rows = deepcopy(projections.PROJECTORS['positions'].rows(held))
         for row in rows:
             row['tickets'] = [dict(entry, status=status, waits_on=waits_on(entry, status, decisions),
-                                   does=does(row, entry))
+                                   does=does(row, entry),
+                                   confirmation=confirmation(confirmed.get(spine.verbs.fill_key(
+                                       entry['instrument'], entry['execution_reference'])),
+                                       entry['lsn']))
                               for entry, status in zip(row['tickets'],
                                                        status_of(row['tickets'], decisions))]
             said = {entry['status'] for entry in row['tickets'] if decides(entry)}
             row.update(status=next((word for word in STATUSES if word in said), STATUSES[-1]),
                        pending=sum((entry['quantity'] for entry in row['tickets']
                                     if entry['status'] == 'pending'), 0.0),
-                       judged_at=spine.capability.judged_at(held, row['instrument'], row['book']))
+                       judged_at=spine.capability.judged_at(held, row['instrument'], row['book']),
+                       confirmation=min((entry['confirmation'] for entry in row['tickets']),
+                                        key=lambda read: (CONFIRMATIONS.index(read['status']),
+                                                          -(read['lsn'] or 0)), default=None))
         return rows
 
     return folded(read)

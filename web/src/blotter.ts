@@ -663,7 +663,8 @@ export const MARKED = 'Mark';
 /** What the column says where no risk is read on the book as it stands: where each value is read. */
 export const UNMARKED = 'not read: the Risk tab values the book as it stands and fills this '
   + "column; the day's result, premiums in, is the P&L tab's to now";
-export const RECORD_HEADS = ['Qty', 'Portfolio', 'Client', 'Status', 'Booked by', MARKED];
+export const RECORD_HEADS = ['Qty', 'Portfolio', 'Client', 'Status', 'Confirmed', 'Booked by',
+  MARKED];
 
 /** The declared key each head of the blotter and of the marks (`marksHeads`) shows: a node's own,
  * or one of the positions under it on a desk that records; a head named nowhere here shows the book
@@ -677,6 +678,7 @@ export const HEAD_TERMS: Record<string, TermOf> = {
   Portfolio: { answer: 'Position', name: 'portfolio' },
   Client: { answer: 'Position', name: 'counterparty' },
   Status: { answer: 'Position', name: 'status' },
+  Confirmed: { answer: 'Position', name: 'confirmation.status' },
   'Waiting on a second seat': { answer: 'Position', name: 'status' },
   'Booked by': { answer: 'Position', name: 'first_fill.actor' },
 };

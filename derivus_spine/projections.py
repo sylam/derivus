@@ -39,7 +39,7 @@ from .canon import canonical_bytes, content_hash
 from .errors import SpineRefusal
 from .log import as_of_key, parse_number
 from .policy import FIXINGS_POLICY, FIXINGS_SECTION, in_force
-from .verbs import CONFIRMED, HELD, PAYMENT, REPLAY_FIELDS, SETTLES
+from .verbs import CONFIRMATION, HELD, PAYMENT, REPLAY_FIELDS, SETTLES
 from .vocabulary import is_hash
 
 #: Where a seed is filed, beside `log/` and `blobs/`. Not a blob: a blob is write-once and never
@@ -231,7 +231,7 @@ class Costs(Projector):
 class Lifecycle(Projector):
     """Every print under its `(index, date, source)` key with the prints it superseded, the
     elections and rulings filed against each instrument, and the status standing under each subject
-    a transition names.
+    a transition names - a fill's confirmation, or its dispute with the reason, apart.
 
     Supersession is by `(effective_time, lsn)`, so a backdated republication does not win merely by
     arriving last, and the print it beat stays on the row - the record holds it, so the projection
@@ -239,7 +239,7 @@ class Lifecycle(Projector):
     """
 
     name = 'lifecycle'
-    version = 3
+    version = 4
     reads = ('fixing_observed', 'election', 'determination', 'status_transition')
 
     def initial(self):
@@ -253,8 +253,10 @@ class Lifecycle(Projector):
         if frame['event_type'] == 'status_transition':
             # Confirmations and settlement statuses stand apart so confirm and settle cannot
             # overwrite each other; a fee or collateral movement moves cash and no row state.
-            if body['status'] == CONFIRMED:
-                _stand(state['confirmations'], body['subject'], frame, {'status': body['status']})
+            if body['status'] in CONFIRMATION:
+                _stand(state['confirmations'], body['subject'], frame, dict(
+                    {'status': body['status']}, **{'reason': body['reason']} if 'reason' in body
+                    else {}))
             elif body.get('kind', PAYMENT) in SETTLES:
                 _stand(state['transitions'], body['subject'], frame, {'status': body['status']})
             return

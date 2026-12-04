@@ -1922,14 +1922,15 @@ def file_status(subject: str, status: str, actor: str | None = None, amount: flo
                 asset: str | None = None, kind: str | None = None, reference: str | None = None,
                 value_date: str | None = None, agreement: str | None = None,
                 reason: str | None = None) -> dict:
-    """Say that a payment settled, a confirmation matched, or collateral moved - the back office's
-    half of the record, each act its own verb: `settled` with no money or with a `payment`, a
-    `premium` or a `fee` is the `settle` seat's, as is a hold, `confirmed` the `confirm` seat's,
-    and `collateral` or `margin` moved the `collateral` seat's.
+    """Say that a payment settled, a confirmation matched or was disputed, or collateral moved -
+    the back office's half of the record, each act its own verb: `settled` with no money or with a
+    `payment`, a `premium` or a `fee` is the `settle` seat's, as is a hold, `confirmed` and
+    `disputed` the `confirm` seat's, and `collateral` or `margin` moved the `collateral` seat's.
 
     `subject` is the row's own `key`, which `book_diary` carries on every row and
-    `export_settlements` carries on every row it instructs: it is a 64-hex address, so paste the
-    one the row gives you rather than a reference or a date. `status` is the desk's own word, and
+    `export_settlements` and `worklist` carry on every row they list: it is a 64-hex address, so
+    paste the whole one the row gives you rather than a reference, a date or its first characters.
+    `status` is the desk's own word, and
     `settled` is the one that takes a payment off what `close_check` names `unsettled` - a payment
     nobody said had moved holds no close but is carried, aged and listed until it does.
 
@@ -1950,6 +1951,11 @@ def file_status(subject: str, status: str, actor: str | None = None, amount: flo
     instructing none of it, while what the client owes is instructed as ever. `released`, with
     its own `reason`, lets them go. A second hold restates the reason; a hold on an agreement the
     record does not declare and a release with no hold standing are refused by name.
+
+    WHERE THE CLIENT'S CONFIRMATION STATES OTHER TERMS, file `disputed` against the fill's key (the
+    key of its `worklist` row) with a `reason` saying what differs: the trade leaves the
+    `unconfirmed` list for the `disputed` one, shown with the reason to the confirming seat and the
+    booking seat, until a later `confirmed` clears it. A dispute with no reason is refused by name.
 
     A key the book no longer announces a row for is still RECORDED: the record holds what it was
     told and the reading is a fold, so a late settlement against a paid-away row is a fact rather
@@ -2103,7 +2109,7 @@ def book_positions(actor: str | None = None) -> dict:
 @MCP.tool(annotations=READ_ONLY)
 def worklist(actor: str | None = None) -> dict:
     """What waits on the seat asking, read off what stands - nothing here is filed, so a row leaves
-    the moment its fact lands. Six lists, each what one verb acts on where `actor` holds it, each
+    the moment its fact lands. Seven lists, each what one verb acts on where `actor` holds it, each
     row `{kind, what, key, lsn, since}` with `key` what the clearing fact is filed against:
     `pending` tickets this seat may sign (`approve_ticket`) - never its own under four eyes, which
     with every ticket it is shown and may not sign are `elsewhere`, each with `may` saying why;
@@ -2112,7 +2118,9 @@ def worklist(actor: str | None = None) -> dict:
     `held`, the hold's reason and since when, on a payment of the bank's a hold stands over -
     which a settle seat clears with `file_status` `settled`, kind `payment`;
     `unconfirmed` fills, which a confirm seat clears with `file_status` `confirmed` against the
-    key; the collateral `calls` the day's marks make, keyed by agreement with the `amount` and
+    key, or files `disputed` with a `reason`; `disputed` fills, each with the `reason` its
+    counterparty disputes it for, which a later `confirmed` clears and a book seat is shown to
+    read; the collateral `calls` the day's marks make, keyed by agreement with the `amount` and
     `currency` called, which a collateral seat clears with `file_status` `settled`, kind
     `collateral` or `margin`, the agreement as subject; `unmarked` closes (`mark_book`, for a mark
     seat); and `rejected` trades still standing, which a book seat closes out. `counts` says how

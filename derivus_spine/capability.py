@@ -41,7 +41,7 @@ from os.path import commonprefix
 from .canon import canonical_bytes
 from .errors import CapabilityDenied, CollisionRefusal, MissingBlobRefusal
 from .policy import LIMITS_POLICY, closed_at, json_object
-from .verbs import CONFIRMED, HELD
+from .verbs import CONFIRMATION, CONFIRMED, HELD
 from .vocabulary import (
     ADMIN, COLLATERAL, CONFIRM, EVENT_VERB, FIRM_CLASS, RECOVERY, VERBS, is_path, is_text)
 from .vocabulary import DOCUMENT, EVENT_MEANING
@@ -91,7 +91,7 @@ RETIRED_VERBS = ('draft',)
 NARROWS = dict({CONFIRMED: 'status_transition', LIMITS_POLICY: 'policy_declared'},
                **dict.fromkeys(HELD, 'status_transition'))
 #: act -> the verb the vocabulary has it demand: a type's `EVENT_VERB`, and a narrower act's - a
-#: `confirmed` status `confirm`, money held under paper, by its kind, `collateral`, and the credit
+#: `confirmed` or `disputed` status `confirm`, money held under paper, by its kind, `collateral`, and the credit
 #: limits `document`, the paper's own verb, so a seat setting them administers nothing else.
 ACT_VERB = dict(EVENT_VERB, **{CONFIRMED: CONFIRM, LIMITS_POLICY: DOCUMENT},
                 **dict.fromkeys(HELD, COLLATERAL))
@@ -100,7 +100,8 @@ ACT_VERB = dict(EVENT_VERB, **{CONFIRMED: CONFIRM, LIMITS_POLICY: DOCUMENT},
 #: the credit limits.
 ACT_MEANING = dict(EVENT_MEANING, **{
     CONFIRMED: ('match a confirmation', 'Confirms a trade, its counterparty having matched its '
-                'terms'),
+                'terms, or files its dispute of them with the reason, until a confirmation '
+                'clears it'),
     LIMITS_POLICY: ('set the credit limits', "Declares the credit limit each legal entity's "
                     'exposure is held against, beside the entities and agreements it is set on')},
     **dict(zip(HELD, (
@@ -139,7 +140,7 @@ def act_of(event_type, body):
     is what `ACT_VERB` and a document's map key."""
     if event_type in VERB_TYPES and isinstance(body, dict):
         named = body.get('policy') if event_type == 'policy_declared' else (
-            CONFIRMED if body.get('status') == CONFIRMED else body.get('kind'))
+            CONFIRMED if body.get('status') in CONFIRMATION else body.get('kind'))
         if isinstance(named, str) and NARROWS.get(named) == event_type:
             return named
     return event_type

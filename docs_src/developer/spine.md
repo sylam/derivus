@@ -867,7 +867,16 @@ delete included, and names each disagreement's trade, what is wrong and what to 
 `GET /book/worklist` lists what waits on the asking seat, `seat` null where none was named, each
 row keyed by what its clearing fact is filed against, a call's naming the kinds of money it
 settles as (`settles_as`, the record's `HELD`), and a ticket's row naming its trade, booker,
-tier, booked price and the tier's sentence for why it waits. Its `pending` are the tickets the
+tier, booked price and the tier's sentence for why it waits. A fill's confirmation is one of two
+declared states filed against its key under the act of confirming (`verbs.CONFIRMATION`):
+`confirmed`, or `disputed` with the `reason` the client's confirmation differs, refused by name
+without one; the later stands (`spine.confirmation`, off the `lifecycle` fold), so a confirmation
+clears a dispute. A clip nothing was filed against since its ticket is `unconfirmed`, its row
+saying where a restrike overtook the match it had; a disputed one is listed apart under
+`disputed` with its reason, for the confirming seat and, read only, for a seat holding `book`
+where it sits; each position and ticket of `GET /book/positions` says the same as its
+`confirmation`, which the Blotter shows. A subject cut short is refused naming where the whole key
+is read (`verbs.WHOLE_KEY`). Its `pending` are the tickets the
 seat may sign; those it is shown and may not are `elsewhere`, each with `may`, why - where the
 verdict is filed (`service.filed_at`) that the seat does not sign a ticket there and who does, as
 `GET /book/seat` says it (`service.who_does`), else its tier's four eyes (`tiers.refuses`) - so a
@@ -877,6 +886,7 @@ closes it. Each position's ticket says what it `does` to the position (`spine.DO
 adds to it, reduces it, closes it out or restrikes it. **Held by**
 `test_spine_engine.py::test_a_signer_reads_the_rejected_trade_it_may_not_close_and_a_close_out_says_so`,
 `test_pnl.py::test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement`,
+`test_pnl.py::test_a_disputed_confirmation_says_why_to_the_seat_that_confirms_and_the_seat_that_booked`,
 `test_spine_engine.py::test_a_page_walks_the_record_forward_one_event_at_a_time`,
 `::test_what_the_file_lost_is_drift_under_a_pin_that_has_seen_every_position`,
 `::test_a_strip_row_names_the_trade_who_did_it_and_what_it_opens`,
@@ -890,8 +900,12 @@ and the banner, the Back Office and the approval queue count from that one answe
 Office workspace (`web/src/views/BackOfficeView.tsx`) is the seat that signs, pays, confirms and
 posts: the `pending` tickets with approve and refuse-with-a-reason, those `elsewhere` read only
 beside the row's sentence for why this seat does not sign them, then the `payments`,
-`unconfirmed` and `calls` lists - each the list of its own verb, the act that clears it a chip of
-its declared label apart from the title (`Clears`) - every row beside the fact that clears it, with the day's close check and the close behind its verdict. A list the seat clears at
+`unconfirmed`, `disputed` and `calls` lists - each the list of its own verb, the act that clears
+it a chip of its declared label apart from the title (`Clears`) - every row beside the fact that
+clears it, a
+fill to confirm offering `disputed` with its reason beside `confirmed` and every row its whole key
+to copy, with the day's close check and the close behind its verdict; the banner counts disputes
+apart (`WAITING` in `web/src/spine.ts`). A list the seat clears at
 no node (every `may` of its act refused) counts nothing, its worklist holding none of it whatever
 is due, and says so in the service's sentence at the book (`clearsNone`), and so do the close card
 and the Paper workspace's entity and agreement forms, a seat that may not declare them told which
@@ -907,7 +921,8 @@ as its row states it, added into nothing (`XvaRow.overdue`, its amounts each in 
 `amountsText` in `web/src/client.ts`). A ticket's paper is its agreement, the document it is and
 its collateral, an agreement the record never declared said so, and only its name while the
 agreements are still being read (`paperLine` in `web/src/client.ts`). **Held by**
-`web/scripts/desk_check.mjs`, `web/scripts/client_check.mjs`. The Paper workspace
+`web/scripts/desk_check.mjs`, `web/scripts/client_check.mjs`, `web/scripts/spine_check.mjs`,
+`web/scripts/positions_check.mjs`. The Paper workspace
 (`web/src/views/PaperView.tsx`) lists the entities and the agreements with their terms and
 declares both, an agreement's terms the netting set rendered off the `NettingCollateralSet`
 declaration `/schema` publishes, and opens on what a row of the strip names. A term the service

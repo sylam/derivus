@@ -184,11 +184,13 @@ check('a trade pending whole reads pending once, and a part awaiting a seat says
        positions.statusText([ticketed('approved', 1, 0), ticketed('rejected', -1, 0)])],
       ['pending', 'approved · 0.5 pending', 'approved, rejected']);
 
-// --- the blotter's five record columns, as the table shows them and the export writes them
+// --- the blotter's six record columns, as the table shows them and the export writes them
 const by = (actor, lsn) => ({ ticket: `t${lsn}`, lsn, fill: lsn, actor, at: '', quantity: 1,
   execution_reference: '', status: 'approved', tier: null, fell_past: null, waits_on: null });
+const matched = { status: 'confirmed', lsn: 33, reason: null, overtaken: null };
 const booked = (position, actor, ...tickets) => ({ ...position, status: 'approved', pending: 0,
-                                                  tickets, first_fill: { actor, lsn: 1, at: '' } });
+                                                  tickets, first_fill: { actor, lsn: 1, at: '' },
+                                                  confirmation: matched });
 check('a row held twice sums its quantity and names each portfolio and client once, by name, and '
       + 'each seat the record names as booking it once, a value under each of the record\'s heads '
       + 'before the mark; a row held by nothing has no quantity at all',
@@ -202,8 +204,21 @@ check('a row held twice sums its quantity and names each portfolio and client on
                               booked(LEGACY, 'sales-1', by('sales-2', 14), by('sales-2', 40))],
                              PAPER.entities),
        positions.heldColumns([], PAPER.entities), blotter.RECORD_HEADS],
-      [[1, 'desk, desk/Rates/EM, desk/Rates', 'Client A, CPTY_B', 'approved', 'sales-1, sales-2'],
-       [null, '', '', '', ''], ['Qty', 'Portfolio', 'Client', 'Status', 'Booked by', 'Mark']]);
+      [[1, 'desk, desk/Rates/EM, desk/Rates', 'Client A, CPTY_B', 'approved',
+        'confirmed at LSN 33', 'sales-1, sales-2'],
+       [null, '', '', '', '', ''],
+       ['Qty', 'Portfolio', 'Client', 'Status', 'Confirmed', 'Booked by', 'Mark']]);
+check('a position says where its confirmation stands as its answer does: matched at its position, '
+      + 'disputed with the reason, or not confirmed, each reading once',
+      'a dispute read as not confirmed, which hides why the client will not match it; or the '
+      + 'position of the match dropped, which leaves nothing to find the confirmation by',
+      [positions.confirmationText([
+        { ...EM, confirmation: { status: 'disputed', lsn: 40, reason: 'a rate of 7.10%',
+                                 overtaken: null } },
+        { ...LEGACY, confirmation: { status: 'unconfirmed', lsn: null, reason: null,
+                                     overtaken: 33 } },
+        { ...TOP, confirmation: matched }, { ...TOP, confirmation: matched }])],
+      ['disputed: a rate of 7.10%, not confirmed, confirmed at LSN 33']);
 
 // --- a position netted to nothing
 const SHUT = { ...row('e', 'ISDA-1', 'desk/FX', 'LEI-A', 0, ['1/1'], 'CALL1', 'FXOptionDeal'),

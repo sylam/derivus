@@ -4,6 +4,7 @@
 // tree under its counterparty - a legal entity, grouped under the parent legal declared for it -
 // and the agreement. Both are trees the navigation renders, every leaf one position.
 
+import type { Confirmation } from './answers';
 import { formatNumber } from './tokens';
 import { GROUP, type TreeNode } from './tree';
 import type { DealNode, SettlementState } from './types';
@@ -35,6 +36,9 @@ export type Position = {
   status: string;
   pending: number;
   tickets: Ticket[];
+  /** Where its match with the counterparty stands, the first of disputed, unconfirmed and
+   * confirmed its clips read; null on a position no clip books. */
+  confirmation?: Confirmation | null;
 };
 
 /** One ticket a position is booked by: a fill's, or a restrike's in place of the clip it restruck
@@ -45,7 +49,7 @@ export type Position = {
 export type Ticket = {
   ticket: string; lsn: number; fill: number; actor: string; at: string;
   execution_reference: string; quantity: number; status: string; tier: string | null;
-  fell_past: string[] | null; waits_on: string | null;
+  fell_past: string[] | null; waits_on: string | null; confirmation?: Confirmation;
   /** What it does to the position, in the service's words: `books`, `closes out`, `restrikes`. */
   does: string;
 };
@@ -180,16 +184,26 @@ export function statusText(held: Position[]): string {
 export const bookedBy = (held: Position[]): string[] =>
   [...new Set(held.map((row) => row.first_fill.actor))];
 
-/** What the record holds of a row as the blotter's five record columns: the net quantity - none
+/** Where the confirmations of `held` stand, each reading once, as each position's answer says it:
+ * matched at its position on the record, disputed with the reason, or not confirmed. */
+export function confirmationText(held: Position[]): string {
+  return [...new Set(held.flatMap(({ confirmation: read }) => (!read ? []
+    : read.status === 'confirmed' ? [`confirmed at LSN ${read.lsn}`]
+      : read.status === 'disputed' ? [`disputed: ${read.reason}`] : ['not confirmed'])))]
+    .join(', ');
+}
+
+/** What the record holds of a row as the blotter's six record columns: the net quantity - none
  * where nothing is held - the portfolios and the clients it sits under, what its tickets read, or
- * that it closed, and who booked it. */
+ * that it closed, where its confirmations stand, and who booked it. */
 export function heldColumns(held: Position[], entities: Entity[]):
-  [number | undefined, string, string, string, string] {
+  [number | undefined, string, string, string, string, string] {
   const distinct = (values: string[]) => [...new Set(values)].join(', ');
   const net = netOf(held);
   return [net, distinct(held.map((row) => row.portfolio)),
     distinct(held.map((row) => clientName(entities, row.counterparty))),
-    closed(net) ? 'closed' : statusText(held), bookedBy(held).join(', ')];
+    closed(net) ? 'closed' : statusText(held), confirmationText(held),
+    bookedBy(held).join(', ')];
 }
 
 /** One position as a leaf, by the reference a desk knows it by. `other` is the coordinate the tree

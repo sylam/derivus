@@ -626,6 +626,8 @@ export type WorkRow = {
   booker?: string; tier?: string | null; fell_past?: string[] | null; price?: number | null;
   waits_on?: string | null; may?: string | null; does?: string | null; changed?: Moved[] | null;
   pays?: string | null;
+  /** On a disputed fill, why its counterparty disputes the confirmation. */
+  reason?: string | null;
   /** On a pending ticket, the notional the last cap on its route read it at, by currency. */
   size?: Record<string, number> | null;
   /** A payment's days past its due date on the book's day, and the hold standing over one the
@@ -689,7 +691,7 @@ export type Recorded = { recorded: { lsn: number } };
 /** What a verdict on a ticket answers: where it landed and what the trade reads now. */
 export type Decided = Recorded & { ticket: string; portfolio: string; status: string | null };
 
-/** `GET /book/worklist` - six lists of what waits on the seat asking, read off what stands, so a
+/** `GET /book/worklist` - seven lists of what waits on the seat asking, read off what stands, so a
  * row leaves when its fact lands, and `elsewhere`, the tickets it is shown waiting on another
  * seat: how many each holds, and the newest of them. `seat` is the seat they are read for, null
  * where none was named and they are what waits on anyone. */
@@ -698,11 +700,12 @@ export type Worklist = {
   /** When the lists were read, on the service's clock. */
   as_of: string;
   seat: string | null;
-  counts: { pending: number; payments: number; unconfirmed: number; calls: number;
-            unmarked: number; rejected: number; elsewhere: number };
+  counts: { pending: number; payments: number; unconfirmed: number; disputed: number;
+            calls: number; unmarked: number; rejected: number; elsewhere: number };
   pending: WorkRow[];
   payments: WorkRow[];
   unconfirmed: WorkRow[];
+  disputed: WorkRow[];
   calls: WorkRow[];
   unmarked: WorkRow[];
   rejected: WorkRow[];

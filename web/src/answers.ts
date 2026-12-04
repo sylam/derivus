@@ -308,6 +308,17 @@ export type CollateralView = {
   calls: CollateralCall[] | null;
 };
 
+export type Confirmation = {
+  /** disputed, the counterparty disputes its terms; unconfirmed, nothing was filed against its fill since its ticket; confirmed, its counterparty matched them - for a position the first of these its clips read */
+  status: "disputed" | "unconfirmed" | "confirmed" | null;
+  /** The record's position of the confirmation or dispute standing, blank where it is unconfirmed */
+  lsn: number | null;
+  /** Why the counterparty disputes it, as the seat filing the dispute stated it, blank unless disputed */
+  reason: string | null;
+  /** The record's position of a confirmation filed before the restrike that ticketed the clip since, which that restrike overtook, blank otherwise */
+  overtaken: number | null;
+};
+
 export type CreditLimit = {
   /** The legal entity the limit is declared for, by the identifier the record knows it by */
   entity: string | null;
@@ -843,6 +854,8 @@ export type Position = {
   status: "unticketed" | "approved" | "rejected" | "pending" | null;
   /** The quantity of the clips whose tickets are pending, in units of the terms as written */
   pending: number | null;
+  /** Where the position's confirmations stand, the first of disputed, unconfirmed and confirmed its clips read */
+  confirmation: Confirmation | null;
   /** The deepest node of the book's tree holding every position in the instrument, where a restrike, an election or a delete of it is judged, blank where none is held */
   judged_at: string | null;
   /** The day the trade expired, as of the book's date, blank where it has not */
@@ -1233,6 +1246,8 @@ export type Ticket = {
   does: "books" | "adds to" | "reduces" | "closes out" | "restrikes" | null;
   /** Who the ticket waits on, in the words of its tier, blank unless it is pending */
   waits_on: string | null;
+  /** Where the clip's confirmation with its counterparty stands */
+  confirmation: Confirmation | null;
 };
 
 export type Unknown = {
@@ -1243,8 +1258,8 @@ export type Unknown = {
 };
 
 export type WorkRow = {
-  /** What waits: pending, a ticket waiting on a second seat; payment or premium, money due and not settled; unconfirmed, a fill nobody has confirmed; call, a collateral call; unmarked, a close not yet marked; rejected, a rejected trade still standing */
-  kind: "pending" | "payment" | "premium" | "unconfirmed" | "call" | "unmarked" | "rejected" | null;
+  /** What waits: pending, a ticket waiting on a second seat; payment or premium, money due and not settled; unconfirmed, a fill nobody has confirmed; disputed, a fill whose confirmation its counterparty disputes; call, a collateral call; unmarked, a close not yet marked; rejected, a rejected trade still standing */
+  kind: "pending" | "payment" | "premium" | "unconfirmed" | "disputed" | "call" | "unmarked" | "rejected" | null;
   /** What waits, in a sentence */
   what: string | null;
   /** What the fact that clears the row is filed against - a ticket, a payment's settlement address, a fill, an agreement or a day - blank on a payment with no settlement address */
@@ -1289,6 +1304,8 @@ export type WorkRow = {
   changed?: Moved[] | null;
   /** On a pending ticket, blank where the asking seat may sign it, else why it may not; on a rejected trade shown a seat that signs where it stands, why that seat may not close it */
   may?: string | null;
+  /** On a disputed fill, why its counterparty disputes the confirmation, as the seat filing the dispute stated it */
+  reason?: string | null;
   /** On a call, what the call cannot know */
   unknown?: Unknown[] | null;
   /** On a call, the kinds of movement the call may be settled as */
@@ -1308,8 +1325,10 @@ export type WorklistView = {
   pending: WorkRow[] | null;
   /** Payments and premiums due by the book's date with no settlement filed */
   payments: WorkRow[] | null;
-  /** Fills nobody has confirmed */
+  /** Fills nobody has confirmed or disputed since their ticket */
   unconfirmed: WorkRow[] | null;
+  /** Fills whose confirmation the counterparty disputes, each with its reason, for the seat that confirms and, to read, the seat that books them */
+  disputed: WorkRow[] | null;
   /** Collateral calls on the book's day's marks, and calls nobody can work out */
   calls: WorkRow[] | null;
   /** Closes declared on the designated market that wait on the marks of a book holding something or trading since its last marks, none standing on them */
