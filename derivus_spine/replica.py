@@ -33,13 +33,21 @@ The authenticity boundary is honest and is the page's to state: a checkpoint sig
 it, so a replica proves authenticity up to its last pulled checkpoint and the frames past it are
 chained but unsigned.
 """
+import base64
+import hashlib
 import json
 import logging
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
-from .errors import CollisionRefusal, CustodyRefusal, HubUnreachable, SealedBodyUnreadable
+from .canon import canonical_bytes
+from .errors import (
+    CapabilityDenied, CollisionRefusal, CustodyRefusal, HeadBehind, HubUnreachable,
+    SealedBodyUnreadable, SpineRefusal)
+from .log import semantic_tuple
+from .seal import FIRM
 from .verify import verify_chain, verify_home
 from .vocabulary import BLOB_FIELDS, cited_blobs
 
@@ -100,6 +108,56 @@ class Hub:
             for line in stream:
                 if line.strip():
                     yield json.loads(line[len(DATA):]) if line.startswith(DATA) else None
+
+    def append(self, event_type, body, actor, book=None, effective_time=None, blob_refs=(),
+               blobs=None, expected_head=None):
+        """Submit one append to the hub's `POST /spine/append` and return `{envelope, frame}`.
+
+        Raises `HeadBehind` on 409 (hub head moved past `expected_head`), `CapabilityDenied` on
+        403, `SpineRefusal` on 422, and `HubUnreachable` if the hub cannot be reached.
+        """
+        payload = {
+            'event_type': event_type,
+            'body': body,
+            'actor': actor,
+            'book': book,
+            'effective_time': effective_time,
+            'blob_refs': list(blob_refs) if not isinstance(blob_refs, str) else blob_refs,
+            'blobs': {digest: base64.b64encode(bytes(data)).decode('ascii')
+                      for digest, data in (blobs or {}).items()},
+            'expected_head': expected_head,
+        }
+        headers = {'Content-Type': 'application/json'}
+        if self.token:
+            headers['Authorization'] = 'Bearer ' + self.token
+        request = urllib.request.Request(
+            self.url + '/spine/append',
+            data=json.dumps(payload).encode('utf-8'),
+            headers=headers,
+            method='POST')
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as answer:
+                return json.loads(answer.read().decode('utf-8'))
+        except urllib.error.HTTPError as refused:
+            raw = refused.read().decode('utf-8', errors='replace')
+            try:
+                parsed = json.loads(raw)
+            except ValueError:
+                parsed = {'detail': raw}
+            detail = parsed.get('detail', raw)
+            if refused.code == 409:
+                raise HeadBehind(parsed.get('head'), parsed.get('expected'), detail)
+            if refused.code == 403:
+                raise CapabilityDenied(detail)
+            if refused.code == 422:
+                raise SpineRefusal(detail)
+            raise HubUnreachable(
+                '{}/spine/append answered HTTP {} ({}): check the hub is up and reachable'.format(
+                    self.url, refused.code, detail))
+        except (IOError, OSError, ValueError) as unreachable:
+            raise HubUnreachable(
+                '{}/spine/append did not answer ({}): check the hub is up and reachable'.format(
+                    self.url, unreachable))
 
     def _read(self, path):
         with self._open(path) as answer:
@@ -234,3 +292,62 @@ def _cited(log, hub):
                     'it'.format(hub, digest, landed))
             taken.append(digest)
     return taken
+
+
+class FollowingLog:
+    """Write-forwarding facade over a local replica `SpineLog` and its `Hub`.
+
+    Reads stay local; `append` sends the fact, any locally stored blobs it cites, and this
+    replica's head to the hub (`POST /spine/append`) and lands the hub's sealed frame via
+    `SpineLog.accept`. `held` compares canonical semantic bytes against opened local frames so a
+    following replica never needs `blind.key`.
+    """
+
+    def __init__(self, log, hub):
+        self._log = log
+        self._hub = hub
+
+    def __getattr__(self, name):
+        return getattr(self._log, name)
+
+    def catch_up(self, whole=False):
+        """Pull pending frames (and blobs where this replica holds the class key) from the hub."""
+        return catch_up(self._log, self._hub, blobs=(self._log.keys.keys / FIRM).is_file(),
+                        whole=whole)
+
+    def held(self, event_type, body, actor, book=None, effective_time=None):
+        """The LSN already holding this exact fact in the local replica, or None, without reading
+        `blind.key` (which stays on the hub)."""
+        self._log._checked(event_type, body, actor, book, effective_time)
+        wanted = canonical_bytes(semantic_tuple(event_type, body, actor, book, effective_time))
+        for frame in self._log.frames():
+            if (frame['event_type'], frame['actor'], frame['book'], frame['effective_time']) != (
+                    event_type, actor, book, effective_time):
+                continue
+            try:
+                payload = self._log.open_body(frame)
+            except SealedBodyUnreadable:
+                continue
+            if canonical_bytes(semantic_tuple(
+                    frame['event_type'], payload, frame['actor'], frame['book'],
+                    frame['effective_time'])) == wanted:
+                return frame['lsn']
+        return None
+
+    def append(self, event_type, body, actor, book=None, effective_time=None, blob_refs=(),
+               pending=()):
+        """Forward an append to the hub at this replica's head and land the returned frame."""
+        blobs = {hashlib.sha256(data).hexdigest(): bytes(data) for data in pending}
+        refs = [] if isinstance(blob_refs, str) else list(blob_refs)
+        for ref in refs + [digest for _, digest in cited_blobs(event_type, body)]:
+            if ref not in blobs and self._log.store.has(ref):
+                blobs[ref] = self._log.store.get(ref)
+        answered = self._hub.append(
+            event_type, body, actor, book=book, effective_time=effective_time,
+            blob_refs=blob_refs, blobs=blobs, expected_head=self._log.head()[0])
+        for data in pending:
+            self._log.store.put(bytes(data))
+        envelope, frame = answered['envelope'], answered['frame']
+        if frame['lsn'] == self._log.head()[0] + 1:
+            self._log.accept(frame)
+        return envelope

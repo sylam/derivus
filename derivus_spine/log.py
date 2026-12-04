@@ -38,7 +38,7 @@ from .capability import (
     denial_body, evaluate, parse_document, scope_of, stray, verb_for)
 from .errors import (
     CapabilityDenied, ChainBroken, CollisionRefusal, HomeMissing, MalformedEvent,
-    MissingBlobRefusal, SealedBodyUnreadable, WriterBusy)
+    MissingBlobRefusal, ReplicaWriteRefused, SealedBodyUnreadable, WriterBusy)
 from .seal import Keys
 from .store import BlobStore
 from .vocabulary import (
@@ -67,6 +67,9 @@ WRITER_LOCK = '.writer.lock'
 INDEX = 'index.json'
 #: The shape of `INDEX`'s state; an index of another version is rebuilt.
 INDEX_VERSION = 1
+#: If present at the home's root, this home follows the hub URL written inside it: reads stay
+#: local, local appends are refused, and writes forward to the hub and land via `accept`.
+FOLLOWS = 'follows'
 
 #: Called `(home, lsn, event_hash)` after every frame this process lands, which is the one place a
 #: head moves under a writer. The record announcing a POSITION and never a fact, so a listener that
@@ -221,6 +224,16 @@ def drop_claim(handle):
             fcntl.flock(handle, fcntl.LOCK_UN)
     except (IOError, OSError):
         pass
+
+
+def follows_url(home):
+    """The hub URL `home` follows (`FOLLOWS` at the home's root), or None for an owned home."""
+    path = Path(home) / FOLLOWS
+    try:
+        url = path.read_text(encoding='utf-8').strip()
+    except OSError:
+        return None
+    return url or None
 
 
 def platter(home):
@@ -404,6 +417,12 @@ class SpineLog:
         tuple contains it, so a writer-stamped default would make the second submission of one
         booking a second fact. A null reads as of when it was recorded (`as_of_key`).
         """
+        hub = follows_url(self.home)
+        if hub is not None:
+            raise ReplicaWriteRefused(
+                '{} follows {}: a following home never chains frames of its own - submit through '
+                'the hub and land the returned frame with `SpineLog.accept`'.format(
+                    self.home, hub))
         pending = {hashlib.sha256(data).hexdigest(): bytes(data) for data in pending}
         self._checked(event_type, body, actor, book, effective_time)
         self._authorize(event_type, body, actor, book, pending)

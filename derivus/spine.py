@@ -76,6 +76,9 @@ SPINE_JWKS, SPINE_ISSUER, SPINE_AUDIENCE = 'DV_SPINE_JWKS', 'DV_SPINE_ISSUER', '
 #: The subject a request's verified bearer token names, for that request alone: None on a box
 #: checking no token, and on every thread no request started - the metronome, the compute worker.
 REQUESTER = contextvars.ContextVar('requester', default=None)
+#: The raw bearer token carried on the current request, forwarded to the hub when a following home
+#: submits an append.
+BEARER_TOKEN = contextvars.ContextVar('bearer_token', default=None)
 
 #: The three attestation lanes, respelled here so a call site can name one without paying for the
 #: spine import. The refusal wording still comes from `derivus_spine.verbs.check_lane`.
@@ -116,8 +119,11 @@ POSITIVE = tuple(name for name, declared in vars(riskfactors).items()
 NO_PACKAGE = ('this desk is set to keep a record and the record is not installed ({}), so nothing '
               'is read or filed: whoever runs the desk installs it, or runs the desk without one')
 #: The kind a refusal is told apart by (`SpineRefused.code`), a short stable name beside its
-#: sentence: an act no seat signs, a seat without the grant an act asks, and any other.
-ACTORLESS, NOT_GRANTED, REFUSED = 'no_actor', 'not_granted', 'refused'
+#: sentence: an act no seat signs, a seat without the grant an act asks, a follower behind the
+#: hub's head, and any other.
+ACTORLESS, NOT_GRANTED, BEHIND, REFUSED = 'no_actor', 'not_granted', 'behind', 'refused'
+#: Bounded retries when a following home meets `HeadBehind` before catching up and retrying.
+FOLLOW_RETRIES = 4
 #: What a configured home with no actor is told. An unconfigured home says nothing at all: that is
 #: the default posture rather than an error.
 NO_ACTOR = ('no actor for this act, and the record files every act under the seat that made it, so '
@@ -157,9 +163,11 @@ class SpineRefused(ValueError):
     import of the spine's exception tree. `code` is its kind, `REFUSED` where it names none.
     """
 
-    def __init__(self, sentence, code=REFUSED):
+    def __init__(self, sentence, code=REFUSED, head=None, expected=None):
         super().__init__(sentence)
         self.code = code
+        self.head = head
+        self.expected = expected
 
 
 def home():
@@ -178,6 +186,20 @@ def configured():
     return home() is not None
 
 
+def follows(home_path=None):
+    """The hub URL this home follows (`follows` at the home's root), or None for an owned or
+    unconfigured home. Reads the file directly without importing `derivus_spine`."""
+    target = home_path or home()
+    if target is None:
+        return None
+    try:
+        with open(os.path.join(target, 'follows'), encoding='utf-8') as handle:
+            url = handle.read().strip()
+    except OSError:
+        return None
+    return url or None
+
+
 def package():
     """`derivus_spine`, imported here and now, or `SpineRefused` naming the install line.
 
@@ -187,9 +209,12 @@ def package():
     try:
         import derivus_spine.capability
         import derivus_spine.firmness
+        import derivus_spine.log
         import derivus_spine.oracle
         import derivus_spine.policy
         import derivus_spine.projections
+        import derivus_spine.replica
+        import derivus_spine.seal
         import derivus_spine.tiers
         import derivus_spine.verbs
         import derivus_spine.vocabulary
@@ -227,10 +252,12 @@ def deployed():
     """The deployment's own work on a request's thread, for the length of the block: the requester
     set aside, so the seat is `hub()` exactly as on a thread no request started."""
     held = REQUESTER.set(None)
+    token = BEARER_TOKEN.set(None)
     try:
         yield hub()
     finally:
         REQUESTER.reset(held)
+        BEARER_TOKEN.reset(token)
 
 
 def keyset():
@@ -298,6 +325,9 @@ def translating():
     except spine.HomeMissing as refusal:
         logging.getLogger(__name__).error('%s', refusal)
         raise SpineRefused(UNMINTED) from None
+    except spine.HeadBehind as refusal:
+        raise SpineRefused(
+            str(refusal), BEHIND, head=refusal.head, expected=refusal.expected) from None
     except spine.SpineRefusal as refusal:
         raise SpineRefused(str(refusal), NOT_GRANTED if isinstance(
             refusal, spine.CapabilityDenied) else REFUSED) from None
@@ -313,6 +343,17 @@ def check_lane(lane):
         return package().verbs.check_lane(lane)
 
 
+def _open_writer(name):
+    """Open `name`'s log for writing: a `FollowingLog` when `name` follows a hub, else `SpineLog`."""
+    spine = package()
+    log = spine.SpineLog(name)
+    url = spine.log.follows_url(name)
+    if url is None:
+        return log, log
+    reader = spine.replica.Hub(url, actor=REQUESTER.get() or hub(), token=BEARER_TOKEN.get())
+    return log, spine.replica.FollowingLog(log, reader)
+
+
 @contextlib.contextmanager
 def writing():
     """The home's log, opened for one act, closed after it, and serialised against this process.
@@ -320,19 +361,118 @@ def writing():
     A context manager rather than a held handle: a home is a directory, and the claim on it belongs
     to whoever is writing now. The lock is taken before the log is opened, so a second thread of one
     service waits rather than meeting `WriterBusy`, which is a refusal meant for a second process.
-
-    The open is inside the `translating` block too, since a configured home that is not a home is
-    the commonest of these refusals.
+    On a home that follows a hub (`follows` at the home's root), yields a `FollowingLog` that
+    forwards appends to the hub's `POST /spine/append` and lands the returned frame via `accept`.
     """
+    name = where()
+    with _WRITER:
+        with translating():
+            raw, target = _open_writer(name)
+            try:
+                yield target
+            finally:
+                raw.close()
+
+
+def write(act, retries=FOLLOW_RETRIES):
+    """Run `act(log)` under the home's writer lock, catching up from the hub and retrying up to
+    `retries` times when a following home meets `HeadBehind`."""
+    spine = package()
+    name = where()
+    with _WRITER:
+        with translating():
+            raw, target = _open_writer(name)
+            try:
+                for attempt in range(retries + 1):
+                    try:
+                        return act(target)
+                    except spine.HeadBehind:
+                        if attempt == retries or not isinstance(target, spine.replica.FollowingLog):
+                            raise
+                        target.catch_up()
+            finally:
+                raw.close()
+
+
+def hub_append(event_type, body, actor_name=None, book_name=None, effective_time=None,
+               blob_refs=(), pending=(), expected_head=None):
+    """The hub's single append entry point (`POST /spine/append`): checks `expected_head` under
+    the exclusive writer claim, appends through `SpineLog.append`, and returns `{envelope, frame}`."""
     spine = package()
     name = where()
     with _WRITER:
         with translating():
             log = spine.SpineLog(name)
             try:
-                yield log
+                if spine.log.follows_url(name) is not None:
+                    raise spine.ReplicaWriteRefused(
+                        '{} follows a hub and does not accept forwarded appends'.format(name))
+                log._claim()
+                if expected_head is not None and log.head()[0] != expected_head:
+                    raise spine.HeadBehind(log.head()[0], expected_head)
+                subject = actor(actor_name, log)
+                refs = tuple(blob_refs) if isinstance(blob_refs, list) else blob_refs
+                envelope = log.append(
+                    event_type, body, subject, book=book_name, effective_time=effective_time,
+                    blob_refs=refs, pending=pending)
+                return {'envelope': envelope, 'frame': log.frame_at(envelope['lsn'])}
             finally:
                 log.close()
+
+
+def catch_up_once(whole=False):
+    """Pull pending frames (and blobs when the class key is materialized) from the hub this home
+    follows, serialised with local writers. Returns None on an owned or unconfigured home."""
+    name = home()
+    url = follows(name)
+    if url is None:
+        return None
+    spine = package()
+    with _WRITER:
+        with translating():
+            log = spine.SpineLog(name)
+            try:
+                reader = spine.replica.Hub(url, actor=hub(), token=BEARER_TOKEN.get())
+                blobs = (log.keys.keys / spine.seal.FIRM).is_file()
+                return spine.replica.catch_up(log, reader, blobs=blobs, whole=whole)
+            finally:
+                log.close()
+
+
+class Follower:
+    """Background follower loop for a home that follows a hub: listens to the hub's doorbell
+    (falling back to polling via `replica.beating`) and catches up under `_WRITER`."""
+
+    def __init__(self, interval=None):
+        self.interval = interval
+        self.stop_event = threading.Event()
+        self.thread = None
+
+    def start(self):
+        self.thread = threading.Thread(target=self.run, name='spine-follower', daemon=True)
+        self.thread.start()
+        return self
+
+    def stop(self):
+        self.stop_event.set()
+
+    def run(self):
+        spine = package()
+        url = follows()
+        if url is None:
+            return
+        reader = spine.replica.Hub(url, actor=hub())
+        beats = spine.replica.beating(reader) if self.interval is None \
+            else spine.replica.beating(reader, interval=self.interval)
+        first = True
+        for _ in beats:
+            if self.stop_event.is_set():
+                break
+            try:
+                catch_up_once(whole=first)
+                first = False
+            except (SpineRefused, spine.HubUnreachable) as dropped:
+                logging.getLogger(__name__).info('follower catch-up skipped: %s', dropped)
 
 
 #: The active read session for a single GET request or `compiled_job`: holds the lazily opened log,
@@ -1187,7 +1327,7 @@ def book(deal, quantity, counterparty, netting_set, execution_reference,
     `quote` is an acceptance's quote, filed before the fill under the fill's own ticket.
     """
     spine = package()
-    with writing() as log:
+    def act(log):
         subject = actor(actor_name, log)
         if portfolio not in (None, book_name):
             declared = sorted(path for path in advancing(log, spine.projections.PROJECTORS[
@@ -1203,6 +1343,8 @@ def book(deal, quantity, counterparty, netting_set, execution_reference,
                                 value_date=value_date)
         return once and _booked(log, body, folds) or routed(
             log, 'fill', body, subject, book_name, effective_time, plan, terms, quote, folds)
+
+    return write(act)
 
 
 def _booked(log, body, folds=None):
@@ -1293,18 +1435,17 @@ def declare_entity(entity, name, parent=None, actor_name=None, effective_time=No
     """Declare a legal entity the book may trade with. `document` scope, which the writer enforces;
     who holds it is the deployment's grant."""
     verbs = package().verbs
-    with writing() as log:
-        return verbs.declare_entity(log, actor(actor_name, log), entity, name, parent=parent,
-                                    effective_time=effective_time)
+    return write(lambda log: verbs.declare_entity(
+        log, actor(actor_name, log), entity, name, parent=parent, effective_time=effective_time))
 
 
 def declare_agreement(agreement, entity, kind, terms, actor_name=None, effective_time=None):
     """Declare an agreement with a legal entity, its `terms` the netting set its positions are
     compiled into, canonicalised through the engine's encoder and filed by address."""
     verbs = package().verbs
-    with writing() as log:
-        return verbs.declare_agreement(log, actor(actor_name, log), agreement, entity, kind,
-                                       canonical(terms), effective_time=effective_time)
+    return write(lambda log: verbs.declare_agreement(
+        log, actor(actor_name, log), agreement, entity, kind, canonical(terms),
+        effective_time=effective_time))
 
 
 def declare_policy(name, section, stated, judge, actor_name=None, effective_time=None):
@@ -1315,8 +1456,8 @@ def declare_policy(name, section, stated, judge, actor_name=None, effective_time
     with translating():
         raw = policy.canonical_policy(name, {section: stated})
     judge(stated)
-    with writing() as log:
-        return policy.declare_bytes(log, actor(actor_name, log), name, raw, effective_time)
+    return write(lambda log: policy.declare_bytes(
+        log, actor(actor_name, log), name, raw, effective_time))
 
 
 def declare_calculations(calculations, actor_name=None, effective_time=None):
@@ -1360,9 +1501,8 @@ def declare_portfolio(path, actor_name=None, effective_time=None):
     """Declare a node of the desk's tree, judged at its parent - `admin` there, or over `*` for a
     book itself."""
     verbs = package().verbs
-    with writing() as log:
-        return verbs.declare_portfolio(log, actor(actor_name, log), path,
-                                       effective_time=effective_time)
+    return write(lambda log: verbs.declare_portfolio(
+        log, actor(actor_name, log), path, effective_time=effective_time))
 
 
 def portfolios(lsn=None):
@@ -1441,7 +1581,7 @@ def amend(deal, amended_to, actor_name=None, book_name=None, effective_time=None
     that already landed is answered `{booked: {lsn}}` rather than filed again (`_restruck`)."""
     spine = package()
     was, now = content_hash(deal), content_hash(amended_to)
-    with writing() as log:
+    def act(log):
         subject = actor(actor_name, log)
         held = advancing(log, spine.projections.PROJECTORS['positions'], folds=folds)
         landed = _restruck(held, was, now)
@@ -1449,13 +1589,15 @@ def amend(deal, amended_to, actor_name=None, book_name=None, effective_time=None
             return {'booked': {'lsn': landed}}
         units = sum(abs(row['quantity']) for rows in held.get(was, {}).values()
                     for row in rows.values())
-        terms = terms and dict(terms, notional_in={
+        sized = terms and dict(terms, notional_in={
             currency: units * amount for currency, amount in terms['notional_in'].items() if units})
         body = spine.verbs.amendment(
             log, canonical(deal), canonical(amended_to),
             portfolio=spine.capability.judged_at(held, was, book_name))
-        return routed(log, 'amendment', body, subject, book_name, effective_time, plan, terms,
+        return routed(log, 'amendment', body, subject, book_name, effective_time, plan, sized,
                       folds=folds, standing=spine.verbs.moved(held, was))
+
+    return write(act)
 
 
 def _restruck(positions, was, now):
@@ -1484,16 +1626,19 @@ def apply_lifecycle(event_type, body, actor_name=None, book_name=None, effective
         raise SpineRefused('{} is a price, and {!r} is no print of one: nothing is filed'.format(
             body['index'], body['value']))
     spine = package()
-    with writing() as log:
+    def act(log):
+        filed = body
         if event_type == 'election':
             spine.vocabulary.validate(event_type, body)
             node = spine.capability.judged_at(advancing(
                 log, spine.projections.PROJECTORS['positions'], folds=folds),
                 body['instrument'], book_name)
-            body = {field: value for field, value in dict(body, portfolio=node).items()
-                    if value is not None}
-        return spine.verbs.apply_lifecycle(log, actor(actor_name, log), event_type, body,
+            filed = {field: value for field, value in dict(body, portfolio=node).items()
+                     if value is not None}
+        return spine.verbs.apply_lifecycle(log, actor(actor_name, log), event_type, filed,
                                            book=book_name, effective_time=effective_time)
+
+    return write(act)
 
 
 def transition(subject, status, actor_name=None, book_name=None, effective_time=None,
@@ -1505,11 +1650,10 @@ def transition(subject, status, actor_name=None, book_name=None, effective_time=
     settlement system's reference and the agreement it was paid under where it names one, and a
     hold its `reason` - see `derivus_spine.verbs.transition`."""
     verbs = package().verbs
-    with writing() as log:
-        return verbs.transition(log, actor(actor_name, log), subject, status, book=book_name,
-                                effective_time=effective_time, amount=amount, asset=asset,
-                                kind=kind, reference=reference, agreement=agreement,
-                                reason=reason)
+    return write(lambda log: verbs.transition(
+        log, actor(actor_name, log), subject, status, book=book_name,
+        effective_time=effective_time, amount=amount, asset=asset, kind=kind,
+        reference=reference, agreement=agreement, reason=reason))
 
 
 def lifecycle(lsn=None):
@@ -1763,27 +1907,26 @@ def approve(plan_hash, actor_name=None, book_name=None, effective_time=None, por
     approving one plan twice is one fact, coalescing onto the LSN it already has; an amended plan
     is a different hash and so is a different signature."""
     verbs = package().verbs
-    with writing() as log:
-        return verbs.approve(log, actor(actor_name, log), plan_hash, book=book_name,
-                             effective_time=effective_time, portfolio=portfolio)
+    return write(lambda log: verbs.approve(
+        log, actor(actor_name, log), plan_hash, book=book_name,
+        effective_time=effective_time, portfolio=portfolio))
 
 
 def reject(plan_hash, reason, actor_name=None, book_name=None, effective_time=None,
            portfolio=None):
     """Refuse a plan hash with the reason on the row, judged where `approve` is."""
     verbs = package().verbs
-    with writing() as log:
-        return verbs.reject(log, actor(actor_name, log), plan_hash, reason, book=book_name,
-                            effective_time=effective_time, portfolio=portfolio)
+    return write(lambda log: verbs.reject(
+        log, actor(actor_name, log), plan_hash, reason, book=book_name,
+        effective_time=effective_time, portfolio=portfolio))
 
 
 def declare_market(name, values, actor_name=None, effective_time=None):
     """Point the market `name` at a values vector. `official` demands `mark` scope, which the writer
     enforces - a check here would be a second place to get it wrong."""
     verbs = package().verbs
-    with writing() as log:
-        return verbs.declare_market(log, actor(actor_name, log), name, values,
-                                    effective_time=effective_time)
+    return write(lambda log: verbs.declare_market(
+        log, actor(actor_name, log), name, values, effective_time=effective_time))
 
 
 def market_written(act, touched, before, after, actor_name=None, book_name=None, date=None,
@@ -1792,8 +1935,8 @@ def market_written(act, touched, before, after, actor_name=None, book_name=None,
     a value, and the market's stamp `before` and `after` it; one moving the book's day carries, to
     `date`, the diary rows `unsettled` it leaves unpaid (`carried`), as a close does. `mark` at the
     book, which the writer enforces."""
-    body, cited = {'act': act, 'touched': touched, 'before': before, 'after': after}, ()
-    with writing() as log:
+    def append_trail(log):
+        body, cited = {'act': act, 'touched': touched, 'before': before, 'after': after}, ()
         if date is not None:
             body['date'] = date
             if unsettled:
@@ -1801,6 +1944,8 @@ def market_written(act, touched, before, after, actor_name=None, book_name=None,
                 cited = (body['unsettled'],)
         return log.append('market_written', body, actor(actor_name, log), book=book_name,
                           blob_refs=cited)
+
+    return write(append_trail)
 
 
 def declare_close(market, values, actor_name=None, effective_time=None, date=None,
@@ -1810,10 +1955,9 @@ def declare_close(market, values, actor_name=None, effective_time=None, date=Non
     close supersedes the first rather than editing it, so a day restated is two facts and both stay
     readable."""
     spine = package()
-    with writing() as log:
-        return spine.verbs.declare_close(
-            log, actor(actor_name, log), market, values, effective_time=effective_time, date=date,
-            unsettled=spine.canonical_bytes(list(unsettled)) if unsettled else None)
+    return write(lambda log: spine.verbs.declare_close(
+        log, actor(actor_name, log), market, values, effective_time=effective_time, date=date,
+        unsettled=spine.canonical_bytes(list(unsettled)) if unsettled else None))
 
 
 def _carry(log, market, book, folds=None):
@@ -1850,10 +1994,9 @@ def file_quote(quote_id, structure, plan_hash, values, solved, edge, request=Non
     its marginal charge was solved against - and, where the caller computed one, the `ticket` plan
     an approval of this quote would sign."""
     verbs = package().verbs
-    with writing() as log:
-        return verbs.file_quote(log, actor(actor_name, log), quote_id, structure, plan_hash,
-                                values, solved, edge, request=request, ticket=ticket,
-                                book=book_name, effective_time=effective_time)
+    return write(lambda log: verbs.file_quote(
+        log, actor(actor_name, log), quote_id, structure, plan_hash, values, solved, edge,
+        request=request, ticket=ticket, book=book_name, effective_time=effective_time))
 
 
 def complete_run(claim, lane, job, values, result, book_name=None, files=None):
@@ -1871,18 +2014,16 @@ def pin_result(claim, job, values, result, actor_name=None, book_name=None, effe
     """Promote a replay claim this hub did not witness, through re-execution or a cache hit,
     `files` the claim's `Stats['Files']`."""
     verbs = package().verbs
-    with writing() as log:
-        return verbs.pin_result(log, actor(actor_name, log), claim, job, values, result,
-                                execute or executor(), book=book_name,
-                                effective_time=effective_time, files=files)
+    return write(lambda log: verbs.pin_result(
+        log, actor(actor_name, log), claim, job, values, result, execute or executor(),
+        book=book_name, effective_time=effective_time, files=files))
 
 
 def declare_file(name, kind, data, actor_name=None):
     """Declare the bytes `data` of a file a job names under `name` as its `kind`, `market` or
     `calendar`: `mark` over the firm, which the writer enforces."""
     verbs = package().verbs
-    with writing() as log:
-        return verbs.declare_file(log, actor(actor_name, log), name, kind, data)
+    return write(lambda log: verbs.declare_file(log, actor(actor_name, log), name, kind, data))
 
 
 def files():

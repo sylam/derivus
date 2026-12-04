@@ -37,8 +37,10 @@ from .errors import (
     IdentityRefused,
     CapabilityDenied,
     CustodyRefusal,
+    HeadBehind,
     HubUnreachable,
     ReplayRefused,
+    ReplicaWriteRefused,
     TierRefused,
     QuoteNotFirm,
 )
@@ -75,8 +77,10 @@ __all__ = [
     'IdentityRefused',
     'CapabilityDenied',
     'CustodyRefusal',
+    'HeadBehind',
     'HubUnreachable',
     'ReplayRefused',
+    'ReplicaWriteRefused',
     'TierRefused',
     'QuoteNotFirm',
 ]

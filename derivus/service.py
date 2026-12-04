@@ -53,9 +53,11 @@ doorbell carry an ID token that set verifies, whose subject IS the seat; narrow 
 """
 
 import asyncio
+import base64
 import contextlib
 import contextvars
 import datetime
+import hashlib
 import json
 import logging
 import math
@@ -756,10 +758,14 @@ async def bearer(request: Request):
     sync dependency sets it in a threadpool copy the endpoint never sees. A missing or bad token is
     a 401 in the verifier's words."""
     if request.url.path != DOORBELL:
+        auth = request.headers.get('authorization')
         try:
-            spine.REQUESTER.set(spine.bearer(request.headers.get('authorization')))
+            spine.REQUESTER.set(spine.bearer(auth))
         except spine.SpineRefused as refused:
             raise HTTPException(401, str(refused))
+        scheme, _, token = (auth or '').partition(' ')
+        spine.BEARER_TOKEN.set(
+            token.strip() if scheme.lower() == 'bearer' and token.strip() else None)
 
 
 async def read_session(request: Request):
@@ -4945,6 +4951,49 @@ def spine_frames(since: str = None, limit: int = REPLICA_PAGE):
         return {'head': max(log.head()[0], frames[-1]['lsn'] if frames else 0), 'frames': frames}
 
     return spine.folded(read)
+
+
+@app.post('/spine/append', summary='Append one fact on the hub, checking the head the caller stood at')
+def spine_append(request: dict):
+    """`{event_type, body, actor?, book?, effective_time?, blob_refs?, blobs?, expected_head?}` ->
+    `{envelope, frame}` - the hub's single write endpoint for a following home.
+
+    Checks `expected_head` under the hub's writer claim: if the hub's head has moved ahead,
+    answers 409 `{status: 'behind', head, expected}` with nothing written so the follower catches
+    up and retries on the newer state. Otherwise verifies each base64 blob against its digest,
+    appends through `SpineLog.append` (enforcing vocabulary, capabilities, idempotency, and blob
+    closure), and returns the envelope beside the verbatim sealed frame for `SpineLog.accept`.
+    404 where no home is configured.
+    """
+    recorded()
+    if not isinstance(request, dict) or 'event_type' not in request or 'body' not in request:
+        raise HTTPException(422, 'an append names event_type and body')
+    expected = request.get('expected_head')
+    if expected is not None and (isinstance(expected, bool) or not isinstance(expected, int)):
+        raise HTTPException(422, 'expected_head is an integer LSN or null')
+    raw_blobs = request.get('blobs') or {}
+    if not isinstance(raw_blobs, dict):
+        raise HTTPException(422, 'blobs is a map of digest -> base64 bytes')
+    pending = []
+    for digest, encoded in raw_blobs.items():
+        try:
+            data = base64.b64decode(encoded)
+        except Exception:
+            raise HTTPException(422, 'blob {} is not valid base64'.format(digest))
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise HTTPException(422, 'blob {} bytes do not hash to its address'.format(digest))
+        pending.append(data)
+    try:
+        return spine.hub_append(
+            request['event_type'], request['body'], actor_name=request.get('actor'),
+            book_name=request.get('book'), effective_time=request.get('effective_time'),
+            blob_refs=request.get('blob_refs', ()), pending=pending, expected_head=expected)
+    except spine.SpineRefused as refused:
+        if refused.code == spine.BEHIND:
+            return JSONResponse(status_code=409, content={
+                'status': 'behind', 'head': refused.head, 'expected': refused.expected,
+                'detail': str(refused)})
+        raise HTTPException(403 if refused.code == spine.NOT_GRANTED else 422, str(refused))
 
 
 @app.get('/spine/blobs/{digest}', summary='One blob by address - what an entitled replica pulls')
@@ -10503,6 +10552,9 @@ def main():
             parser.error('--tick needs a Bloomberg terminal on this workstation, and blpapi does '
                          'not import here')
         Metronome(args.tick).start()
+
+    if spine.follows() is not None:
+        spine.Follower().start()
 
     # an idle connection outlives a pause of the event loop while a pricing thread holds the
     # interpreter, so the close never comes due inside the pause ahead of a request waiting in it

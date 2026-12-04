@@ -120,3 +120,20 @@ class CustodyRefusal(SpineRefusal):
     """Key custody declining - a wrap that does not open under the seat's own private key, an
     enrollment the log does not carry, or an escrow recovery asked of a home that declared no
     escrow key."""
+
+
+class ReplicaWriteRefused(SpineRefusal):
+    """A local append attempted on a home that follows a hub. A following home never chains frames
+    of its own - writes go to the hub and land locally through `SpineLog.accept`."""
+
+
+class HeadBehind(SpineRefusal):
+    """The hub refused an append because the follower's expected head was behind the hub's current
+    head. Catch up from the hub and retry against the newer state."""
+
+    def __init__(self, head, expected, message=None):
+        self.head = head
+        self.expected = expected
+        super().__init__(message or (
+            'the hub stands at LSN {} where this follower stood at LSN {}: catch up and retry '
+            'against the newer state'.format(head, expected)))

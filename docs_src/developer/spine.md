@@ -1478,6 +1478,27 @@ is a notification, never a delivery: the pull asks from where the replica stands
 is covered by the next. Its generator is async, so an open stream holds no shared worker thread. **Held by** `test_spine_doorbell.py::test_a_dropped_duplicated_or_reordered_doorbell_converges_every_replica`,
 `::test_fifty_open_doorbells_park_no_worker_thread_and_leave_no_listener`.
 
+A home with a `follows` file at its root (`log.FOLLOWS`, read by `log.follows_url` and
+`spine.follows`) follows the hub URL written inside it: one program runs everywhere, and that one
+file is the whole difference between an owned home and a seat's instance. Local `SpineLog.append`
+(and `SpineLog.own`) refuses outright (`ReplicaWriteRefused`) so a following home can never fork
+the chain, while `SpineLog.accept` still lands frames authored by the hub. Every write verb opens
+through `spine.writing` / `spine.write`, which wraps the local log in `replica.FollowingLog`: reads
+stay local, `FollowingLog.held` checks without `blind.key`, and `FollowingLog.append` sends the
+fact, any cited blobs, the request's bearer token (`spine.BEARER_TOKEN`), and the replica's head to
+`POST /spine/append` (`replica.Hub.append` -> `spine.hub_append`). Under its exclusive writer
+claim, the hub checks `expected_head` and answers 409 (`HeadBehind`) if its head moved ahead;
+`spine.write` catches `HeadBehind`, pulls frames and blobs via `replica.catch_up`, and retries up
+to `spine.FOLLOW_RETRIES` times against the newer state. When the hub accepts, it returns the
+envelope beside the verbatim sealed frame, which `FollowingLog.append` lands locally through
+`SpineLog.accept`; `DV_Service` starts `spine.Follower` on a following home to keep the replica
+current between writes. **Held by**
+`test_spine_follows.py::test_a_following_home_refuses_direct_local_append_while_accept_still_lands`,
+`::test_verbs_on_a_following_home_forward_to_the_hub_and_land_locally`,
+`::test_a_behind_follower_catches_up_and_retries_against_the_newer_hub_head`,
+`::test_hub_capability_denial_and_follower_loop_propagation`,
+`::test_bearer_token_is_forwarded_and_enforced_by_the_hub`.
+
 ## Where a position sits {#where-a-position-sits}
 
 The `document` verb declares the paper: `entity_declared`, and `agreement_declared` whose terms are
