@@ -66,6 +66,7 @@ from derivus import schema
 from derivus_spine import SpineLog, canonical_bytes, init_home, verify_home
 from derivus_spine import log, oracle, policy, projections
 from derivus_spine.capability import CAPABILITIES_POLICY, canonical_document
+from derivus_spine.verbs import money
 from derivus_spine.vocabulary import VERBS
 
 import test_spine_identity
@@ -4152,8 +4153,9 @@ def test_a_booker_reads_why_its_ticket_waits_on_the_position(recorded, desk):
                  'waits_on': waits_on}]
 
     def capped(dollars):
-        return ["the 'auto' tier caps max_notional at 5000000 USD and this ticket is {} of it - "
-                "split the clip, or a seat holding admin raises the cap".format(dollars)]
+        return ["the 'auto' tier caps max_notional at 5,000,000 USD and this ticket is {} of it - "
+                "split the clip, or a seat holding admin raises the cap".format(
+                    money(dollars, 'USD'))]
 
     waits = ("no verdict is filed against this ticket, and the 'desk' tier wants a seat other "
              "than the booker to sign it")
@@ -4239,8 +4241,9 @@ def test_a_booking_s_own_answer_says_what_its_ticket_fell_past(recorded, quoting
         {'name': 'desk', 'four_eyes': True}))
 
     def capped(dollars):
-        return ["the 'auto' tier caps max_notional at 100000 USD and this ticket is {} of it - "
-                "split the clip, or a seat holding admin raises the cap".format(dollars)]
+        return ["the 'auto' tier caps max_notional at 100,000 USD and this ticket is {} of it - "
+                "split the clip, or a seat holding admin raises the cap".format(
+                    money(dollars, 'USD'))]
 
     def tickets():
         return {entry['ticket']: entry['fell_past']

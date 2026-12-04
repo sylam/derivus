@@ -1053,7 +1053,8 @@ acceptance is sized at no less than the notional its quote was struck on, in tha
 currency: a range accrual's leg is paid in its notional and carries only its payoff, while a
 strip's legs carry theirs at every fixing, with its leverage. No check reads a market, and a
 currency the ticket carries no size in - a type declaring none, a cross the book cannot value -
-fails that tier;
+fails that tier, and a ticket over the cap fails it in a sentence saying the cap and the size as
+money (`verbs.money`), as every sentence the record files says an amount;
 `max_tenor_years` reads the latest day the type declares (`schema.tenor_fields`), in years of 30/360
 from the base date as SA-CCR counts a trade's (`SACCR.year_fraction`); `market`
 requires the quote's values to stand under that name. A tier is automatic - the hub's approval in

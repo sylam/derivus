@@ -170,7 +170,8 @@ def test_the_first_tier_whose_checks_pass_is_the_one_that_applies():
     The verdict reports what it read, per tier, with the value measured and the bound declared, so
     a desk shown a route never has to re-derive the comparison to believe it.
 
-    Killing mutation: the scan run on past a tier that passed, so the last passing tier applies.
+    Killing mutation: the scan run on past a tier that passed, so the last passing tier applies; or
+    a cap and a size said as raw floats, `5000000.0 USD` and `10000000.0`.
     """
     auto = tiers.assess(POLICY, ticket(), STANDING)
     assert sorted(auto) == ['checks', 'refusals', 'tier'] and auto['tier'] == 'auto'
@@ -186,7 +187,9 @@ def test_the_first_tier_whose_checks_pass_is_the_one_that_applies():
         'tier': 'auto', 'check': 'max_notional', 'value': 10_000_000.0, 'bound': CAP,
         'passed': False}
     assert len(senior['refusals']) == 1 and "'auto'" in senior['refusals'][0]
-    assert '5000000.0 USD' in senior['refusals'][0] and '10000000.0' in senior['refusals'][0]
+    # the cap and the size read against it are money, grouped and struck to the cent
+    assert senior['refusals'][0].startswith("the 'auto' tier caps max_notional at 5,000,000 USD "
+                                            'and this ticket is 10,000,000 USD of it')
     # the tier that failed is read whole: a check after the one that failed is still reported
     assert [row['tier'] for row in senior['checks']] == ['auto', 'auto', 'auto', 'senior']
 

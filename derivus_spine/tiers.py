@@ -33,6 +33,7 @@ a gate. `assess` returns a verdict; `check` raises the same answer as `TierRefus
 """
 from .capability import ANY_BOOK, under
 from .errors import MalformedEvent, TierRefused
+from .verbs import money
 from .vocabulary import is_hash, is_number, is_path, is_text
 
 #: The scope and the three checks, in the order a tier is read in. Spelled as the policy's own
@@ -61,8 +62,8 @@ FAILED = {
         'the {tier} tier covers {bound} and this ticket books into {value!r} - it is read for a '
         'ticket in that node or under it',
     'over_notional':
-        'the {tier} tier caps {check} at {bound[amount]} {bound[currency]} and this ticket is '
-        '{value} of it - split the clip, or a seat holding admin raises the cap',
+        'the {tier} tier caps {check} at {cap} and this ticket is {size} of it - split the clip, '
+        'or a seat holding admin raises the cap',
     'unstated_notional':
         'the ticket\'s notional is not stated in {bound[currency]}, the currency the {tier} tier '
         'caps {check} in - the trade carries no size there, so the cap cannot be read against it',
@@ -120,9 +121,13 @@ def assess(policy, ticket, standing):
             verdict['checks'].append({'tier': tier['name'], 'check': name, 'value': value,
                                       'bound': bound, 'passed': reason is None})
             if reason is not None:
+                # a cap and the size read against it are money, as every sentence says it
+                cap, size = ((money(bound['amount'], bound['currency']),
+                              money(value, bound['currency'])) if reason == 'over_notional'
+                             else (None, None))
                 failures.append(FAILED[reason].format(
                     tier=repr(tier['name']), check=name, value=value, bound=bound,
-                    standing=marked))
+                    standing=marked, cap=cap, size=size))
         if failures:
             verdict['refusals'].extend(failures)
             continue
