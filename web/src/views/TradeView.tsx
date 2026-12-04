@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { failure, fillDeal } from '../api';
 import {
-  baseDateOf, cellText, nameOf, quoted, rowsByPath, sizeOf, toRows, type BlotterRow,
+  baseDateOf, cellText, levelOn, nameOf, quoted, rowsByPath, sizeOf, toRows, type BlotterRow,
 } from '../blotter';
 import { EmptyState } from '../components/EmptyState';
 import { FieldView } from '../components/FieldView';
@@ -19,7 +19,7 @@ import {
   datesOf, favour, historyOf, legsOf, markOf, movedTerms, noMark, positionMark, spotDay,
   tradeAt, tradeName, tradeSize, unwindAgainst, unwindFill, unwindWords, type Price,
 } from '../trade';
-import type { QuoteGiven } from '../types';
+import type { Moved, QuoteGiven } from '../types';
 import {
   Back, DealEditor, Gated, OnStrip, SIDE, Stat, Term, TicketSize, TradeCells,
 } from '../components/Desk';
@@ -82,7 +82,7 @@ export function TradeView() {
         <Origin recording={recording} held={held} quote={quote} />
         <Worth path={trade.path} reference={row.reference} legs={row.children.length}
                shut={closed(units)} />
-        <History recording={recording} history={history} deal={row.deal} />
+        <History recording={recording} history={history} row={row} rows={rows} />
         <Actions key={`act ${trade.path}`} row={row} held={held} recording={recording} />
       </div>
     </div>
@@ -339,12 +339,26 @@ function Worth({ path, reference, legs, shut }: {
   );
 }
 
-/** What happened to the trade, newest first, as the record tells it: who did what and when. */
-function History({ recording, history, deal }: {
-  recording: boolean; history: History; deal: Record<string, unknown>;
+/** What happened to the trade, newest first, as the record tells it: who did what and when, and a
+ * restrike's each moved term in a line - its declared name, what it was and became, a level on its
+ * pair's axis as the leg table reads it (`levelOn`) - the documents it moved whole behind a
+ * disclosure. A leg's term reads off that leg (`leg`). */
+function History({ recording, history, row, rows }: {
+  recording: boolean; history: History; row: BlotterRow; rows: Map<string, BlotterRow>;
 }) {
   const { state } = useApp();
   const { schema } = state;
+  const market = marketOf(state);
+  const moved = (change: Moved) => {
+    const at = change.leg ? rows.get(`${row.path}/${change.leg}`) ?? row : row;
+    const [term] = movedTerms([change], at.deal, schema);
+    const on = levelOn(at, market, schema, change.field);
+    const level = (value: unknown) => (on && typeof value === 'number' ? (
+      <span className="num" title={on(value).title}>{formatNumber(on(value).value as number)}</span>
+    ) : <FieldView value={value} descriptor={term.declared} />);
+    return { at, term, level, whole: [change.was, change.became].some((value) => typeof value
+      === 'object' && value !== null && !('.Timestamp' in value)) };
+  };
   return (
     <section className="card">
       <h3>What happened to it</h3>
@@ -359,16 +373,21 @@ function History({ recording, history, deal }: {
                 {history.data.map((row) => (
                   <RecordRow key={row.lsn} row={row} under={row.changed && (
                     <dl className="signfacts moved">
-                      {movedTerms(row.changed, deal, schema).map((moved) => (
-                        <Fragment key={moved.field}>
-                          <dt><Term of={{ store: 'Instrument', type: String(deal.Object ?? ''),
-                                          name: moved.field }}>{moved.words}</Term></dt>
-                          <dd><FieldView value={moved.was} descriptor={moved.declared} />
-                            {' → '}
-                            <FieldView value={moved.became} descriptor={moved.declared} />
-                            {moved.unit && <span className="hint"> {moved.unit}</span>}</dd>
-                        </Fragment>
-                      ))}
+                      {row.changed.map((change) => ({ change, ...moved(change) }))
+                        .map(({ change, at, term, level, whole }) => (
+                          <Fragment key={`${change.leg ?? ''} ${change.field}`}>
+                            <dt><Term of={{ store: 'Instrument', type: at.object,
+                                            name: change.field }}>{term.words}</Term>
+                              {change.leg && <span className="hint"> of {nameOf(at)}</span>}</dt>
+                            <dd>{whole ? (
+                              <details className="fold"><summary>the documents as written</summary>
+                                <FieldView value={change.was} descriptor={term.declared} />
+                                {' → '}
+                                <FieldView value={change.became} descriptor={term.declared} />
+                              </details>) : <>{level(change.was)}{' → '}{level(change.became)}
+                                {term.unit && <span className="hint"> {term.unit}</span>}</>}</dd>
+                          </Fragment>
+                        ))}
                     </dl>
                   )} />
                 ))}

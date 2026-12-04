@@ -208,6 +208,16 @@ check('a level\'s hover says what is shown and which field it was read off, as w
       blotter.quoted(rowOf(ON_ZAR), MARKET).strike.title,
       'EURZAR 19.5, written as Strike_Price 0.0512821 EUR per ZAR');
 
+const level = (deal, key = 'Strike_Price') => blotter.levelOn(rowOf(deal), MARKET, null, key);
+check('the amend form shows, takes and hints a level on the pair\'s axis through the leg table\'s '
+      + 'own road, filing the deal\'s figure',
+      'a figure typed on the axis filed as typed, which restrikes the EURZAR collar at 20.8 EUR '
+      + 'per ZAR; or the field shown as written, which leaves a desk typing 1/20.8 by hand',
+      [level(ON_ZAR)(ON_ZAR.Strike_Price).value, level(ON_ZAR)(20.8).value === 1 / 20.8,
+       level(ON_ZAR)(level(ON_ZAR)(20.8).value).title, level(ON_USD)(18.4).value,
+       level(ON_ZAR, 'Underlying_Amount')],
+      [19.5, true, 'EURZAR 20.8, written as Strike_Price 0.0480769 EUR per ZAR', 18.4, undefined]);
+
 check('a forward\'s outright is the quote currency\'s amount per the base\'s, on the market\'s '
       + 'pair',
       'the forward\'s rate read the wrong way up, which prints EURZAR 20.0913 as 0.0497728; or the '

@@ -616,6 +616,8 @@ export type Moved = {
   was: string | null;
   /** What the field states after it, as the book file writes it */
   became: string | null;
+  /** The place of the structure's leg the field is on, as a deal path below the structure's own, blank for a field of the structure itself */
+  leg: string | null;
 };
 
 export type Movement = {

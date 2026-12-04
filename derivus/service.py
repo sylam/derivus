@@ -2644,6 +2644,19 @@ def moved_fields(one, other):
     return sorted(key for key in set(one) | set(other) if one.get(key) != other.get(key))
 
 
+def moved_legs(one, other, at=()):
+    """Each field the legs `one` restruck to `other` moved, `{field, was, became, leg}`, `leg` the
+    leg's place below its structure as a deal path, where the two hold the same legs."""
+    if len(one) != len(other):
+        return
+    for position, (was, became) in enumerate(zip(one, other)):
+        leg, terms = at + (position,), [node['Instrument']['.Deal'] for node in (was, became)]
+        for field in moved_fields(*terms):
+            yield {'field': field, 'was': terms[0].get(field), 'became': terms[1].get(field),
+                   'leg': '/'.join(map(str, leg))}
+        yield from moved_legs(was.get('Children') or [], became.get('Children') or [], leg)
+
+
 #: How many fields a restrike's sentence names one by one before it counts them instead.
 FEW_FIELDS = 3
 
@@ -2652,18 +2665,21 @@ def restrike(was, became):
     """`(changed, words)` for the terms `was` restruck to `became`: `[{field, was, became}]` in
     wire form, and what the strip's sentence says of them - each field with its two values where
     few, one holding legs by its name alone, else how many. None and nothing where either is not
-    held."""
+    held. A structure's legs say each field they moved too, under the `leg` it sits at
+    (`moved_legs`)."""
     if was is None or became is None:
         return None, ''
     changed = [{'field': field, 'was': was.get(field), 'became': became.get(field)}
-               for field in moved_fields(was, became)]
+               for field in moved_fields(was, became)] + list(
+        moved_legs(was.get('Children') or [], became.get('Children') or []))
     if len(changed) > FEW_FIELDS:
         return changed, ': {} fields'.format(len(changed))
 
     def said(row):
         held = [plain(row[side]) for side in ('was', 'became')]
         return row['field'] if any(isinstance(one, (tuple, dict)) for one in held) else (
-            '{} {} to {}'.format(row['field'], *held))
+            '{} {} to {}{}'.format(row['field'], *held, ' on leg {}'.format(row['leg'])
+                                   if 'leg' in row else ''))
 
     return changed, ': ' + ', '.join(map(said, changed))
 
@@ -3363,7 +3379,10 @@ class Moved(Answer):
         F('was', 'Text',
           description='What the field stated before the restrike, as the book file writes it'),
         F('became', 'Text',
-          description='What the field states after it, as the book file writes it')]
+          description='What the field states after it, as the book file writes it'),
+        F('leg', 'Text',
+          description="The place of the structure's leg the field is on, as a deal path below the "
+                      "structure's own, blank for a field of the structure itself")]
 
 
 class ActivityRow(Answer):

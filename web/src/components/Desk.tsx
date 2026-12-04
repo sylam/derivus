@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { amendDeal } from '../api';
 import {
-  cellText, describe, quoted, sideWords, toRows, type Picked, type Quoted, type Size,
+  cellText, describe, levelOn, quoted, sideWords, toRows, type Picked, type Quoted, type Size,
 } from '../blotter';
 import { LIMIT_USAGE, amountsText, type LimitRead } from '../client';
 import { marketSource, stampText, valuationDay } from '../desk';
@@ -11,7 +11,7 @@ import { byPath } from '../positions';
 import { verdictOf } from '../quote';
 import { grantsRead, heldBack, marketOf, spineOf, useApp, written, type Act } from '../state';
 import { declared, type TermOf } from '../state';
-import { fieldName, formatNumber, type Kind } from '../tokens';
+import { fieldName, formatNumber, ungrouped, type Kind } from '../tokens';
 import { tradeAt } from '../trade';
 import type { DealNode, JobDoc, Schema } from '../types';
 import { DealPanels, type AmendField } from './FieldView';
@@ -227,19 +227,26 @@ export function OnStrip({ computed, title, currency, lagging, loading, doc, agai
 const RESTRIKE = 'Filing this restrikes the trade: its new terms are filed under a new instrument '
   + 'and go through approval again.';
 
-/** Deal panels at `path` with market-quoted hints and live scalar editing (restrikes on record). */
+/** Deal panels at `path` with market-quoted hints and live scalar editing (restrikes on record): a
+ * strike, a barrier or a rate on a pair shown, typed and hinted on the pair's axis through the
+ * leg table's own road (`levelOn`), the deal's own figure filed. */
 export function DealEditor({ path, node }: { path: string; node: DealNode }) {
   const { state, dispatch } = useApp();
   const [said, setSaid] = useState<string[]>([]);
   const recording = spineOf(state) !== null;
-  const read = quoted(toRows([node], state.schema?.Instrument.containers ?? [], undefined)[0],
-                      marketOf(state));
+  const row = toRows([node], state.schema?.Instrument.containers ?? [], undefined)[0];
+  const read = quoted(row, marketOf(state));
+  const axis = (key: string) => levelOn(row, marketOf(state), state.schema, key);
   // the positions of the trade the path names, a leg's being its structure's
   const trade = tradeAt(state.doc?.Calc.Deals.Deals.Children ?? [], path)?.path ?? path;
   const held = byPath(state.paper.data?.positions ?? []).get(trade) ?? [];
-  const beside = (key: string) => {
+  const beside = (key: string, typed: string | null) => {
     const level = [read.strike, read.barrier].find((picked) => picked?.key === key);
-    if (level?.title) return <span className="readas">the market quotes {level.title}</span>;
+    // what the input holds, read back as the deal writes it and on the axis again with its hover
+    const figure = typed === null || typed.trim() === '' ? NaN : Number(ungrouped(typed.trim()));
+    const on = axis(key);
+    const title = on && isFinite(figure) ? on(on(figure).value as number).title : level?.title;
+    if (title) return <span className="readas">the market quotes {title}</span>;
     if (key === 'Barrier_Type' && read.terms) {
       return <span className="readas">the market reads {read.terms.parts.join(' · ')}</span>;
     }
@@ -258,7 +265,11 @@ export function DealEditor({ path, node }: { path: string; node: DealNode }) {
       {said.map((words) => <div key={words} className="note">{words}</div>)}
       <DealPanels deal={node.Instrument['.Deal']} schema={state.schema} onAmend={onAmend}
                   hold={heldBack(state, 'amendment', held[0]?.judged_at)}
-                  beside={beside} ask={recording ? RESTRIKE : undefined} />
+                  beside={beside} ask={recording ? RESTRIKE : undefined}
+                  turned={(key) => {
+                    const on = axis(key);
+                    return on && ((level: number) => on(level).value as number);
+                  }} />
     </>
   );
 }

@@ -1454,14 +1454,21 @@ a screen showing one of them shows the risk answer's own share of that mark for 
 stands (`riskNow` in `web/src/state.ts`). An unwind's price is typed beside the position's unit
 mark times the units unwound, with what
 the desk makes or gives up against it at the price (`unwindAgainst`), or why no mark is read
-(`noMark`).
+(`noMark`). Its amend shows, takes and hints a strike, a barrier or a rate on a pair on the pair's
+axis through the leg table's own road (`levelOn` in `web/src/blotter.ts`, `EditableScalar`'s
+`turn`), filing the deal's own figure, the control that files it beside the input and the
+restrike's sentence after it; its history says each term a restrike moved in a line - its
+declared name, what it was and became, a level on the pair's axis, a leg's under its place in the
+structure (`Moved.leg`, `service.moved_legs`) - the documents it moved whole behind a disclosure.
 **Held by** `test_spine_engine.py::test_a_declared_tree_is_where_a_book_books_and_a_restrike_is_judged`,
 `::test_a_seat_reads_the_rows_under_the_nodes_it_acts_at`,
 `::test_a_seat_is_shown_the_quotes_booking_under_the_nodes_it_acts_at`,
 `::test_a_seat_is_shown_the_quotes_it_gave`,
 `::test_a_token_s_seat_is_shown_the_quotes_it_gave`,
 `::test_a_position_netted_to_nothing_reads_closed_where_it_sat`,
-`web/scripts/desk_check.mjs`, `web/scripts/trade_check.mjs`, `web/scripts/positions_check.mjs`.
+`::test_a_restruck_leg_says_the_field_it_moved_under_its_place_in_the_structure`,
+`web/scripts/desk_check.mjs`, `web/scripts/trade_check.mjs`, `web/scripts/positions_check.mjs`,
+`web/scripts/blotter_check.mjs`.
 
 A row's side and size have one owner in the web client (`sizeOf` in `web/src/blotter.ts`), which
 the blotter, a client's positions and a trade's and a quote's ticket words read: the first side

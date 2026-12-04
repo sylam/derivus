@@ -550,8 +550,9 @@ export type ActivityRow = {
   changed?: Moved[] | null;
 };
 
-/** One field a restrike moved, from what to what, in wire form. */
-export type Moved = { field: string; was: unknown; became: unknown };
+/** One field a restrike moved, from what to what, in wire form, and the place of the structure's
+ * leg it is on (`leg`, a deal path below the structure's), where it is a leg's. */
+export type Moved = { field: string; was: unknown; became: unknown; leg?: string | null };
 
 /** `GET /book/activity`: the rows newest last, and the head the fold reached - the `since` a
  * client polls with next. */

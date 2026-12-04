@@ -313,6 +313,17 @@ function onAxis(deal: Record<string, unknown>, picked: Picked | undefined,
     + `${deal.Underlying_Currency}` };
 }
 
+/** A strike or barrier field `key` of `row` on its pair's axis through the road every level column
+ * takes (`onAxis`): a level as the deal writes it read on the axis with its hover, and - the
+ * reciprocal being its own inverse - a figure on the axis read back as the deal writes it. Nothing
+ * where `key` is no level field or the deal is on no pair. */
+export function levelOn(row: BlotterRow, market: Market | null, schema: Schema | null,
+                        key: string): ((level: number) => Picked) | undefined {
+  const pair = pairOf(row.deal, market, fieldsOf(schema, row.object));
+  return pair && [...STRIKE_FIELDS, ...BARRIER_FIELDS].includes(key)
+    ? (level) => onAxis(row.deal, { key, value: level }, pair)! : undefined;
+}
+
 /** A forward's outright on its pair, one per exchange - a swap's near then far: the quote
  * currency's amount per the base's. */
 function outrights(deal: Record<string, unknown>, pair: Pair | undefined,

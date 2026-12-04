@@ -129,6 +129,10 @@ export function FieldView({ value, descriptor, normal, term }: {
 /** Save one field's wire value; resolves to refusal messages, or null on success. */
 export type AmendField = (key: string, wireValue: unknown) => Promise<string[] | null>;
 
+/** A number a field holds turned onto the axis a desk reads it on, and - its own inverse - a figure
+ * typed there turned back to the one the field holds. */
+export type Turn = (value: number) => number;
+
 /** One card of labelled fields: declared descriptors in declaration order with the document's
  * values over them, then every UNDECLARED key of the value dict - visible, marked, at the end.
  * With `onAmend`, declared SCALAR fields grow inputs (shapes and tables stay read-only), and a
@@ -140,25 +144,28 @@ export type AmendField = (key: string, wireValue: unknown) => Promise<string[] |
  * what filing an edit does, where that is more than a save: a changed field asks it first.
  * `tables` edits a table too, a cell at a time; `currency` reads the currency an amount's
  * description names, a container's children reading their deal's. `beside` is what a top-level
- * field's value carries beside it - how a desk reads it. `of` is what the fields are declared as -
+ * field's value carries beside it - how a desk reads it, given what its input holds - and `turned`
+ * the axis a top-level level is shown, typed and filed on (`Turn`). `of` is what the fields are
+ * declared as -
  * a type of a store, or an answer - each label, a container's own fields' under it (`under`, the
  * dotted path above them), its field's name in plain words with its sentence behind `Term`.
  * `filled` is what a field the service fills, by its dotted path, says in place of an input. */
 export function DescriptorPanel({ title, fields, values, onAmend, editable, aside, beside, ask,
-                                  tables, currency, of, under = '', filled }: {
+                                  tables, currency, of, under = '', filled, turned }: {
   title: ReactNode;
   fields?: Record<string, Descriptor>;
   values: Record<string, unknown>;
   onAmend?: AmendField;
   editable?: (key: string, descriptor: Descriptor) => boolean;
   aside?: (key: string) => ReactNode;
-  beside?: (key: string) => ReactNode;
+  beside?: (key: string, typed: string | null) => ReactNode;
   ask?: string;
   tables?: boolean;
   currency?: (description: string) => string | undefined;
   of?: { store: string; type: string } | { answer: string };
   under?: string;
   filled?: Record<string, ReactNode>;
+  turned?: (key: string) => Turn | undefined;
 }) {
   const termOf = (key: string): TermOf | undefined => of && { ...of, name: under + key };
   const declared = Object.entries(fields ?? {});
@@ -203,7 +210,8 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
                       currency={descriptor && inCurrency(descriptor.description)}
                       onAmend={onAmend && !filled?.[under + key]
                         && (!descriptor || !editable || editable(key, descriptor))
-                        ? onAmend : undefined} aside={aside?.(key)} beside={beside?.(key)}
+                        ? onAmend : undefined} aside={aside?.(key)}
+                      beside={beside && ((typed) => beside(key, typed))} turn={turned?.(key)}
                       filled={filled?.[under + key]}
                       normal={quotesNormal(fields, values)} ask={ask} />
           );
@@ -222,8 +230,10 @@ export function DealPanels({ deal, schema, own, cut = (fields) => fields, hold, 
                              ...panel }: {
   deal: Record<string, unknown>; schema: Schema | null; own?: boolean;
   cut?: (fields: Section) => Section; hold?: string | null;
-  onAmend?: AmendField; ask?: string; tables?: boolean; beside?: (key: string) => ReactNode;
+  onAmend?: AmendField; ask?: string; tables?: boolean;
+  beside?: (key: string, typed: string | null) => ReactNode;
   filled?: Record<string, ReactNode>;
+  turned?: (key: string) => Turn | undefined;
 }) {
   const object = String(deal.Object ?? '?');
   const sections = schema?.Instrument.types[object];
@@ -269,10 +279,11 @@ function Labelled({ name, descriptor, term }: {
  * lighter, its hint saying so with the value (`defaultText`); `currency` is the amount's. Its label
  * is `term`'s where one names its declaration, the sentence on it. */
 function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, beside, normal, ask,
-                    tables, currency, term, filled }: {
+                    tables, currency, term, filled, turn }: {
   name: string; descriptor?: Descriptor; value: unknown; stated?: boolean; declared: boolean;
-  onAmend?: AmendField; aside?: ReactNode; beside?: ReactNode; normal?: boolean; ask?: string;
-  tables?: boolean; currency?: string; term?: TermOf; filled?: ReactNode;
+  onAmend?: AmendField; aside?: ReactNode; beside?: (typed: string | null) => ReactNode;
+  normal?: boolean; ask?: string; tables?: boolean; currency?: string; term?: TermOf;
+  filled?: ReactNode; turn?: Turn;
 }) {
   const editable = onAmend !== undefined && descriptor !== undefined &&
     isEditableScalar(descriptor, value);
@@ -296,9 +307,9 @@ function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, b
                        term={term} />
           : editable
             ? <EditableScalar name={name} descriptor={descriptor!} value={value} onAmend={onAmend!}
-                              ask={ask} onRaw={setTyped} />
+                              ask={ask} onRaw={setTyped} turn={turn} />
             : <FieldView value={value} descriptor={descriptor} normal={normal} term={term} />}
-        {beside}
+        {beside?.(editable ? typed : null)}
       </div>
     </>
   );
@@ -359,19 +370,20 @@ function TableEdit({ name, declared, value, onAmend, term }: {
 }
 
 /** One scalar input, saved on Enter or on leaving it where its VALUE changed - `2000000.00` over
- * `2000000` is no change - and with `ask` only on the confirm beside it, declining restoring the
- * value held. A save refreshes the book and the effect below re-syncs: the file is the truth. A
+ * `2000000` is no change - and with `ask` only on the confirm beside the input, the control that
+ * files it first and the sentence after it, declining restoring the value held. A save refreshes the book and the effect below re-syncs: the file is the truth. A
  * refusal renders verbatim over the value that stands, until the next edit. A field naming price
  * factors offers the market's of its types, and takes a name typed; `onRaw` hears what it holds.
  * Its accessible label is its field's name (`fieldName`), or `label` where a cell says more.
+ * With `turn` a number shows and takes the figure on a desk's axis and files the field's own.
  * Exported because a quote ladder's value cells are the same input. */
-export function EditableScalar({ name, descriptor, value, onAmend, ask, onRaw, label }: {
+export function EditableScalar({ name, descriptor, value, onAmend, ask, onRaw, label, turn }: {
   name: string; descriptor: Descriptor; value: unknown; onAmend: AmendField; ask?: string;
-  onRaw?: (raw: string) => void; label?: string;
+  onRaw?: (raw: string) => void; label?: string; turn?: Turn;
 }) {
   const offered = factorNames(descriptor, marketOf(useApp().state));
   const list = useId();
-  const incoming = editRaw(value);
+  const incoming = editRaw(turn && typeof value === 'number' ? turn(value) : value);
   const [raw, setRaw] = useState(incoming);
   const [refused, setRefused] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -405,7 +417,8 @@ export function EditableScalar({ name, descriptor, value, onAmend, ask, onRaw, l
     setAsking(false);
     setSaving(true);
     try {
-      refuse(await onAmend(name, encodeScalar(descriptor, text)));
+      refuse(await onAmend(name, turn && text.trim() !== ''
+        ? turn(Number(ungrouped(text.trim()))) : encodeScalar(descriptor, text)));
     } catch (error) {
       refuse([failure(error).error]);
     } finally {
@@ -460,10 +473,10 @@ export function EditableScalar({ name, descriptor, value, onAmend, ask, onRaw, l
       )}
       {saving && <span className="hint">saving…</span>}
       {asking && (
-        <span className="banner">
-          {ask}
-          <button className="ghost" onClick={() => void save(raw)}>file it</button>
+        <span className="asks">
+          <button className="primary" onClick={() => void save(raw)}>file it</button>
           <button className="ghost" onClick={restore}>keep it as it was</button>
+          <span>{ask}</span>
         </span>
       )}
       {refused && refused.map((message, i) => (
