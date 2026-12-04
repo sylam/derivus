@@ -1273,6 +1273,8 @@ export type XvaProfile = {
   result_id: string | null;
   /** When that run's row was filed, on the service's clock */
   as_of: string | null;
+  /** What the set's row says of the run beside the book as it stands (`XvaRow`'s `moved`), blank where the run priced the job a recalc would run now */
+  moved: string | null;
   /** The exposure on each date the run priced, in the report currency its XVA row names */
   profile: {
     /** The exposure columns: EE the expected positive exposure, ENE the expected negative exposure, and PFE with a percentile, such as PFE 95, the potential future exposure at that percentile of the set's value */

@@ -779,7 +779,9 @@ priced a book other than the one standing (`service.moved_since`): the plan a re
 run, composed over the book's official compile, is not the one the row names - the day it ran on
 beside the book's where its profile starts on another, and else that the book has been written
 since, or in the refusal's words that this is not known where the book refuses a credit run - and
-nothing runs for it; the XVA table and the chat say it beside the numbers. It compares the job's
+nothing runs for it; the XVA table and the chat say it beside the numbers, and every other read
+repeating a run's numbers carries it too, `/book/status`'s `xva` rows and a set's exposure profile
+(`XvaProfile`). It compares the job's
 hash, so a write leaving every value as it was still counts, and reads no file the job names: a
 row's `values_hash` is the digests of those files, a read-only input, and the market and date the
 book states over them are in its `plan_hash`. A row is the set's last close-of-business credit run,

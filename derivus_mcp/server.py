@@ -617,8 +617,10 @@ def desk_status() -> dict:
     every interest-rate curve the market holds, with the knots it solved on, the `interpolation` it
     is built under, the latest print its rows carry (`snapped`) and any benchmark `held_out` - one
     no quote block solved has no knots and no print; `surfaces` with their
-    own quote stamps; `models`, the spot models calibrated onto this book; `xva`, the last
-    projection per set with its `as_of`.
+    own quote stamps; `models`, the spot models calibrated onto this book; `xva`, each set's last
+    credit run, its `XvaRow` keys `reference`, `status`, `as_of`, `cva`, `fva` and `moved`: null
+    where the run priced the book as it stands, else the sentence saying it did not, which is read
+    out with the numbers - they may not be the book's as it stands.
 
     `terminal` is what this desk CAN do: `present` says whether `tick_market_from_bloomberg` has a
     terminal to ask - a sandboxed desk reads False and prices on the market the book last snapped

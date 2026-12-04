@@ -488,9 +488,10 @@ export type BookXva = {
 };
 
 /** `GET /book/xva/{reference}/profile`: one set's exposure profile off its row, under the run it
- * came from - a 404 and its sentence where the set has no completed run or its row keeps none. */
+ * came from and what its row says of that run (`moved`) - a 404 and its sentence where the set has
+ * no completed run or its row keeps none. */
 export type XvaProfile = {
-  reference: string; result_id: string; as_of: string;
+  reference: string; result_id: string; as_of: string; moved: string | null;
   profile: { columns: string[]; index: string[]; data: number[][] };
 };
 
@@ -520,12 +521,11 @@ export type SpineBlock = {
 /** `GET /book/status`. It carries the desk's whole orientation; this client renders the rest off
  * the document it already holds and reads the record's block here, the trades the book holds
  * (`deals`) and the netting sets they sit in, which the tools count alike, and the last credit run
- * of each set, trimmed to its staleness columns, which moves when a run lands while the book
- * stands. */
+ * of each set, its row trimmed to its staleness columns and `moved`, which moves when a run lands
+ * while the book stands. */
 export type BookStatus = {
   etag: string; spine: SpineBlock | null; deals: number; netting_sets: string[];
-  xva: { reference: string; status: string; as_of: string | null; cva: number | null;
-         fva: number | null }[];
+  xva: Pick<answers.XvaRow, 'reference' | 'status' | 'as_of' | 'cva' | 'fva' | 'moved'>[];
 };
 
 /** One line of the strip: the envelope - `record_time` the writer's clock, `effective_time` when

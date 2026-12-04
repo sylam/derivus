@@ -7369,6 +7369,28 @@ def test_a_row_run_on_another_market_or_day_than_the_book_stands_on_says_so(desk
         {key: ran[reference][key] for key in kept} for reference in ('NS_A', 'NS_B')]
 
 
+def test_every_read_repeating_a_run_says_what_its_row_says_of_it(desk_xva):
+    """Wherever a run's numbers are answered, what the XVA view's row says of the run travels with
+    them: the desk status's `xva` rows and a set's exposure profile read nothing on the book it
+    priced, and once the book's day rolls each says the day it ran on, its numbers as they were.
+
+    Killing mutation: the status's `xva` rows trimmed to their numbers alone, which repeats
+    yesterday's credit charge under no word.
+    """
+    recalc()
+    ran = {row['reference']: row for row in CLIENT.get('/book/status').json()['xva']}
+    assert [(ran[reference]['moved'], CLIENT.get(f'/book/xva/{reference}/profile').json()['moved'])
+            for reference in ('NS_A', 'NS_B')] == [(None, None), (None, None)], ran
+
+    rolled = CLIENT.post('/book/date', json={'base_date': '2024-07-01'})
+    assert rolled.json()['written'] is True, rolled.text
+    now = {row['reference']: row for row in CLIENT.get('/book/status').json()['xva']}
+    assert [(now[reference]['moved'], CLIENT.get(f'/book/xva/{reference}/profile').json()['moved'])
+            for reference in ('NS_A', 'NS_B')] == [(RUN_ON_ANOTHER_DAY, RUN_ON_ANOTHER_DAY)] * 2
+    assert [{**now[reference], 'moved': None} for reference in ('NS_A', 'NS_B')] == [
+        ran[reference] for reference in ('NS_A', 'NS_B')]
+
+
 def test_a_set_reads_collateralised_exactly_as_a_run_prices_it(tmp_path):
     """A set's `Collateralized` is declared text and a run collateralises it on `'True'` alone, so
     the XVA list reads a set authored `'True'` collateralised and those authored `'true'`, blank or

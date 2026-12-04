@@ -6433,6 +6433,10 @@ class XvaProfile(Answer):
         F('result_id', 'Text', description='The run the profile comes from'),
         F('as_of', 'Text',
           description="When that run's row was filed, on the service's clock"),
+        F('moved', 'Text',
+          description="What the set's row says of the run beside the book as it stands "
+                      "(`XvaRow`'s `moved`), blank where the run priced the job a recalc would "
+                      'run now'),
         F('profile', 'Container', description='The exposure on each date the run priced, in the '
                                               "report currency its XVA row names", parts=[
             F('columns', 'Table',
@@ -6447,15 +6451,17 @@ class XvaProfile(Answer):
 
 @app.get('/book/xva/{reference}/profile', summary="One netting set's exposure profile, off its row")
 def book_xva_profile(reference: str):
-    """`{reference, result_id, as_of, profile}` - the exposure profile the netting set's last run
-    filed on its row, `{columns, index, data}`, every day `YYYY-MM-DD`, under the run it came from.
-    404 where the XVA view reads no completed run of the set (`projection_entry`)."""
+    """`{reference, result_id, as_of, moved, profile}` - the exposure profile the netting set's last
+    run filed on its row, `{columns, index, data}`, every day `YYYY-MM-DD`, under the run it came
+    from, with what the XVA view's row says of that run (`moved_since`). 404 where the XVA view
+    reads no completed run of the set (`projection_entry`)."""
     row = read_projection()['sets'].get(reference)
     if projection_entry(row)['status'] != 'done':
         raise HTTPException(404, 'no exposure profile is filed for {!r}: it has no run that '
                                  'completed - recalc the set'.format(reference))
     return {'reference': reference, 'result_id': row['result_id'], 'as_of': row['as_of'],
-            'profile': row['profile']}
+            'moved': next(entry['moved'] for entry in xva_polled()['sets']
+                          if entry['reference'] == reference), 'profile': row['profile']}
 
 
 #: What a tick cannot do without, in the one wording every market verb refuses in (`bootstraps`).
@@ -7346,7 +7352,8 @@ def book_status():
     remedy where the book states fewer than the declaration; how many deals it holds, as
     `file_positions` reads the file's trades, and its netting sets; each curve with its knots,
     scheme, latest print and held-out benchmarks; each vol surface's quote stamp; the spot models
-    fitted; the last XVA per set, trimmed to its staleness columns; and `terminal`.
+    fitted; the last XVA per set, its `XvaRow` trimmed to its staleness columns and `moved`, what
+    the XVA view's row says of its run (`moved_since`); and `terminal`.
 
     Under a home `spine` (`SpineBlock`) says the LSN the file was hydrated at and how far the
     record has moved since, `paper` the LSN of the last entity or agreement declaration, and
@@ -7360,7 +7367,8 @@ def book_status():
 def status_of(document, etag):
     """`GET /book/status`'s answer for `document` at `etag`, less its `terminal`: one parse and
     one market, every part read off them, the XVA file and the record."""
-    market = market_of(document)
+    market, rows = market_of(document), read_projection()['sets']
+    moved = moved_since(document, rows)
     factors = market.get('Price Factors', {})
     calculation = document['Calc']['Calculation']
     curves = {entry['curve']: entry for entry in curve_blocks(market).values()}
@@ -7394,8 +7402,8 @@ def status_of(document, etag):
                      for name in sorted(factors) if name.split('.')[0] in VOL_SURFACES],
         'models': [{'name': name, 'family': name.split('.')[0][:-len(MODEL_SUFFIX)]}
                    for name in sorted(factors) if name.split('.')[0].endswith(MODEL_SUFFIX)],
-        'xva': [{key: row[key] for key in ('reference', 'status', 'as_of', 'cva', 'fva')}
-                for row in xva_entries(document)],
+        'xva': [dict({key: row[key] for key in ('reference', 'status', 'as_of', 'cva', 'fva')},
+                     moved=moved.get(row['reference'])) for row in xva_entries(document, rows)],
         'spine': spine_block(document)}
 
 
