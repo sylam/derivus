@@ -42,6 +42,7 @@ reaching for a default home. That is the regression bar, asserted first.
     record refuses leaves the file byte-identical.
 """
 import asyncio
+import functools
 import hashlib
 import itertools
 import json
@@ -1143,7 +1144,7 @@ def test_the_agreements_read_names_what_paper_never_states(recorded):
     read = CLIENT.get('/book/agreements').json()
     assert read == {'agreements': [], 'settlement_state': {
         'fields': ['Opening_Balance'], 'collateral_columns': ['Amount', 'Units', 'Principal']},
-        'lacks_refused': None}
+        'filled': service.AGREEMENT_FILLED, 'lacks_refused': None}
     named = read['settlement_state']
     tables = {'Amount': 'Cash_Collateral', 'Units': 'Equity_Collateral',
               'Principal': 'Bond_Collateral'}
@@ -1156,6 +1157,38 @@ def test_the_agreements_read_names_what_paper_never_states(recorded):
             headers=JSON)
         assert refused.status_code == 422 and '{} is 1.0'.format(field) in refused.json()[
             'detail'], (field, refused.text)
+
+
+def test_the_agreements_read_names_the_terms_the_service_fills(recorded):
+    """WHAT A FORM NEED NOT ASK FOR: the paper read names each term the service fills from an
+    agreement's declaration, by its path to the declaration's key filling it - the set's
+    `Reference` its agreement and its counterparty its entity - and terms stating neither are
+    declared holding exactly those, each its key's value. Every child of the set's containers the
+    declaration publishes required is one of them: a collateral table or the bank's curve left out
+    means none, so no form asks for it.
+
+    Killing mutations: the counterparty dropped from the terms filled, which leaves a form asking
+    for what the declaration fills; a collateral table shown as a placeholder again, which
+    publishes it required on every agreement, one collateralising nothing too.
+    """
+    terms = json.loads(dump(netting_set(CLIENT_SET, 'LEI-A')['Instrument']['.Deal']))
+    del terms['Reference'], terms['Credit_Support_Amounts']['Counterparty']
+    assert CLIENT.post('/book/entities', content=dump({'entity': 'LEI-A', 'name': 'Client A'}),
+                       headers=JSON).status_code == 200
+    assert CLIENT.post('/book/agreements', content=dump({
+        'agreement': CLIENT_SET, 'entity': 'LEI-A', 'kind': 'ISDA 2002', 'terms': terms}),
+        headers=JSON).status_code == 200
+    read = CLIENT.get('/book/agreements').json()
+    filled, (row,) = read['filled'], read['agreements']
+    assert filled == {'Reference': 'agreement', 'Credit_Support_Amounts.Counterparty': 'entity'}
+    for path, key in filled.items():
+        *within, name = path.split('.')
+        assert functools.reduce(dict.get, within, row['terms']).pop(name) == row[key], path
+    assert row['terms'] == terms
+    declared = CLIENT.get('/schema').json()['Instrument']['sections']['NettingCollateralSet.Fields']
+    asked = {'{}.{}'.format(key, child) for key, field in declared.items()
+             for child, said in field.get('sub_fields', {}).items() if said.get('required')}
+    assert asked == {'Credit_Support_Amounts.Counterparty'} and asked <= set(filled)
 
 
 def test_the_agreements_read_says_whether_a_run_collateralises_each(recorded):

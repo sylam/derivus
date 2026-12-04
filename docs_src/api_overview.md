@@ -562,7 +562,8 @@ or whose ticket is rejected, announces no premium; an accepted quote books what 
 its `premium`, in the currency it is paid in. The web client's Back Office
 workspace works `/book/worklist`, `/book/close/check` and `/book/close` under the acting seat, and
 its Paper workspace `/book/entities` and `/book/agreements` - which names under
-`settlement_state` the balance and the holdings no agreement's terms state, and on each agreement
+`settlement_state` the balance and the holdings no agreement's terms state, under `filled` the
+terms the service fills from the declaration, and on each agreement
 whether its terms collateralise it and the currency its balance is kept in, the record's reading
 (`collateralized`, `balance_currency`, none where it is not collateralised), and the price factors
 its terms name that the served book's market lacks (`lacks`, the engine's walk of the terms alone,

@@ -1592,7 +1592,7 @@ class NettingCollateralSet(Deal):
           description='The calendar collateral call dates roll on, modified following, left '
                       'unrolled where blank'),
         F('Collateral_Assets', 'Container', default={}, parts=[
-              F('Cash_Collateral', 'Table', shown='null', parts=[
+              F('Cash_Collateral', 'Table', default='null', parts=[
                   F('Currency', 'Text', factors=['FxRate'],
                     description='The currency the cash collateral is held in'),
                   F('Amount', 'Float',
@@ -1612,7 +1612,7 @@ class NettingCollateralSet(Deal):
                                 'the one a closeout reads')],
                 description='Cash the collateral is held in, one row per currency with its weight, '
                             'its haircuts and the curves it earns and is funded at'),
-              F('Bond_Collateral', 'Table', shown='null', parts=[
+              F('Bond_Collateral', 'Table', default='null', parts=[
                   *HAIRCUTS,
                   F('Liquidation_Period', 'Integer',
                     description="Declared and not read, the set's own `Liquidation_Period` being "
@@ -1650,7 +1650,7 @@ class NettingCollateralSet(Deal):
                 description='Fixed-coupon bonds the collateral is held in, each by currency, '
                             'principal, coupon rate and interval, maturity from the base date and '
                             'haircuts'),
-              F('Equity_Collateral', 'Table', shown='null', parts=[
+              F('Equity_Collateral', 'Table', default='null', parts=[
                   F('Equity', 'Text', factors=['EquityPrice', 'DividendRate'],
                     description='The share held as collateral, each unit valued at its price, '
                                 'crossed at the exchange rate of the currency the share is priced '
@@ -1671,7 +1671,7 @@ class NettingCollateralSet(Deal):
                                 'the one a closeout reads')],
                 description='Shares the collateral is held in, each a share, the units of it in '
                             'the collateral, and its haircuts'),
-              F('Commodity_Collateral', 'Table', shown='null', parts=[
+              F('Commodity_Collateral', 'Table', default='null', parts=[
                   F('Commodity', 'Text',
                     description='The commodity the row would hold as collateral, which no '
                                 'calculation reads, commodity collateral not being built'),
@@ -1702,7 +1702,7 @@ class NettingCollateralSet(Deal):
           description="Whether the set's deals net against each other, which the engine takes as "
                       'True alone: every set nets its deals'),
         F('Credit_Support_Amounts', 'Container', default={}, parts=[
-              F('Bank', 'Text', shown='',
+              F('Bank', 'Text', default='',
                 description="Bank: the bank's own credit curve, which the set does not read"),
               F('Counterparty', 'Text', shown='', factors=['SurvivalProb'],
                 description='The counterparty the agreement is with, whose survival curve an FVA '

@@ -4200,10 +4200,15 @@ def collateral_calls(document, marks, day, closes, sight, verb=None, positions=N
     return {'date': day, 'marks': marks[day]['lsn'], 'lsn': head, 'calls': calls}
 
 
+#: The terms an agreement's declaration fills, each by its path through the set to the key of the
+#: declaration it is filled from, so its paper need not state them.
+AGREEMENT_FILLED = {'Reference': 'agreement', 'Credit_Support_Amounts.Counterparty': 'entity'}
+
+
 def agreement_terms(terms, agreement, entity):
-    """`terms` judged as the netting set an agreement's positions compile into, its `Reference`
-    the agreement's own id and its `Credit_Support_Amounts.Counterparty` the `entity` the agreement
-    is with - or the 422 naming what is wrong with it.
+    """`terms` judged as the netting set an agreement's positions compile into, each term
+    `AGREEMENT_FILLED` names filled from the declaration - its `Reference` the `agreement` and its
+    counterparty the `entity` it is with - or the 422 naming what is wrong with it.
 
     Judged by the engine that prices it: a block that is not a `NettingCollateralSet`, one carrying
     positions, one naming another counterparty, one its own declarations say something about, and
@@ -4225,8 +4230,10 @@ def agreement_terms(terms, agreement, entity):
                                  'with {!r}: the set\'s counterparty is the agreement\'s entity, so '
                                  'state that one or none'.format(
                                      agreement, support['Counterparty'], entity))
-    stated = dict(terms, Reference=agreement,
-                  Credit_Support_Amounts=dict(support, Counterparty=entity))
+    stated = dict(terms, Credit_Support_Amounts=dict(support))
+    for path, key in AGREEMENT_FILLED.items():
+        *within, name = path.split('.')
+        reduce(getitem, within, stated)[name] = {'agreement': agreement, 'entity': entity}[key]
     state = ['{} is {!r}'.format(field, stated[field]) for field in AGREEMENT_STATE
              if stated.get(field)]
     state += ['Collateral_Assets.{}[{}].{} is {!r}'.format(table, position, field, row[field])
@@ -4333,6 +4340,10 @@ class AgreementsView(Answer):
             F('collateral_columns', 'Table',
               description="The columns of the set's collateral tables that are settlement "
                           'state')]),
+        F('filled', 'Container',
+          description="The terms the service fills from an agreement's declaration, each by its "
+                      'path through the set to the key it is filled from, which paper need not '
+                      'state'),
         F('lacks_refused', 'Table',
           description="Why the book's calculation would not work out which price factors the "
                       "agreements' terms lack, in its words, blank where it did or no book is "
@@ -4387,7 +4398,7 @@ def book_agreements():
                            for row in rows],
             'settlement_state': {'fields': list(AGREEMENT_STATE),
                                  'collateral_columns': list(HOLDING_AMOUNTS)},
-            'lacks_refused': refused}
+            'filled': AGREEMENT_FILLED, 'lacks_refused': refused}
 
 
 def policy_declared(declare, request, section):

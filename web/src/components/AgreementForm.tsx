@@ -32,13 +32,17 @@ export function Declared({ said, inline = false }: { said: Said; inline?: boolea
 
 /** Agreement terms via DealPanels, omitting settlement state, and read back from a set the service
  * reads uncollateralised (`bare`) only what they state, collateral it does not have meaning
- * nothing. */
-export function AgreementTerms({ schema, terms, unstated, onChange, bare = false }: {
+ * nothing; a term the service `filled` from the declaration says so where unstated. */
+export function AgreementTerms({ schema, terms, unstated, onChange, bare = false, filled = {} }: {
   schema: Schema; terms: Record<string, unknown>; unstated: SettlementState;
   onChange?: (terms: Record<string, unknown>) => void; bare?: boolean;
+  filled?: Record<string, string>;
 }) {
   return (
     <DealPanels deal={terms} schema={schema} own tables={!!onChange}
+                filled={Object.fromEntries(Object.entries(filled).map(([path, key]) => [path, (
+                  <span className="hint">filled by the service from the agreement's{' '}
+                    <Term of={{ answer: 'Agreement', name: key }}>{key}</Term></span>)]))}
                 cut={(fields) => onPaper(bare ? statedOnly(fields, terms, [COLLATERAL]) : fields,
                                          unstated)}
                 onAmend={onChange && (async (key, wire) => {
@@ -53,7 +57,8 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
   schema: Schema; entities: Entity[]; agreements: Agreement[]; unstated: SettlementState;
   from?: Partial<Agreement>;
 }) {
-  const hold = clearsNone(useApp().state, 'agreement_declared');
+  const { state } = useApp();
+  const hold = clearsNone(state, 'agreement_declared');
   const [named, setNamed] = useState({
     agreement: from?.agreement ?? '', entity: from?.entity ?? '', kind: from?.kind ?? '' });
   const [terms, setTerms] = useState<Record<string, unknown>>(from?.terms ?? { Object: SET });
@@ -117,7 +122,8 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
           <Term of={{ answer: 'AgreementsView', name: 'settlement_state' }}>settlement state</Term>,
           which the record holds from each collateral settlement the Back Office files.</div>
       )}
-      <AgreementTerms schema={schema} terms={terms} unstated={unstated} onChange={setTerms} />
+      <AgreementTerms schema={schema} terms={terms} unstated={unstated} onChange={setTerms}
+                      filled={state.paper.data?.filled} />
       </Gated>
     </section>
   );

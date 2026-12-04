@@ -72,6 +72,8 @@ export type AgreementsView = {
     /** The columns of the set's collateral tables that are settlement state */
     collateral_columns: unknown[] | null;
   } | null;
+  /** The terms the service fills from an agreement's declaration, each by its path through the set to the key it is filled from, which paper need not state */
+  filled: Record<string, unknown> | null;
   /** Why the book's calculation would not work out which price factors the agreements' terms lack, in its words, blank where it did or no book is served */
   lacks_refused: unknown[] | null;
 };

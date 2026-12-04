@@ -128,9 +128,10 @@ export type AmendField = (key: string, wireValue: unknown) => Promise<string[] |
  * description names, a container's children reading their deal's. `beside` is what a top-level
  * field's value carries beside it - how a desk reads it. `of` is what the fields are declared as -
  * a type of a store, or an answer - each label, a container's own fields' under it (`under`, the
- * dotted path above them), its field's name in plain words with its sentence behind `Term`. */
+ * dotted path above them), its field's name in plain words with its sentence behind `Term`.
+ * `filled` is what a field the service fills, by its dotted path, says in place of an input. */
 export function DescriptorPanel({ title, fields, values, onAmend, editable, aside, beside, ask,
-                                  tables, currency, of, under = '' }: {
+                                  tables, currency, of, under = '', filled }: {
   title: ReactNode;
   fields?: Record<string, Descriptor>;
   values: Record<string, unknown>;
@@ -143,6 +144,7 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
   currency?: (description: string) => string | undefined;
   of?: { store: string; type: string } | { answer: string };
   under?: string;
+  filled?: Record<string, ReactNode>;
 }) {
   const termOf = (key: string): TermOf | undefined => of && { ...of, name: under + key };
   const declared = Object.entries(fields ?? {});
@@ -172,6 +174,7 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
                   {!descriptor.required && values[key] === undefined ? ' · default' : ''}</>}
                 fields={descriptor?.sub_fields} of={of} under={`${under}${key}.`}
                 values={whole} editable={editable} ask={ask} tables={tables} currency={inCurrency}
+                filled={filled}
                 onAmend={onAmend && (!editable || editable(key, descriptor!))
                   ? (field, wire) => onAmend(key, { ...whole, [field]: wire }) : undefined}
               />
@@ -181,8 +184,10 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
                       term={descriptor && termOf(key)} stated={!isBlank(values[key])}
                       declared={!!descriptor || !undeclared.includes(key)} tables={tables}
                       currency={descriptor && inCurrency(descriptor.description)}
-                      onAmend={onAmend && (!descriptor || !editable || editable(key, descriptor))
+                      onAmend={onAmend && !filled?.[under + key]
+                        && (!descriptor || !editable || editable(key, descriptor))
                         ? onAmend : undefined} aside={aside?.(key)} beside={beside?.(key)}
+                      filled={filled?.[under + key]}
                       normal={quotesNormal(fields, values)} ask={ask} />
           );
         })}
@@ -201,6 +206,7 @@ export function DealPanels({ deal, schema, own, cut = (fields) => fields, hold, 
   deal: Record<string, unknown>; schema: Schema | null; own?: boolean;
   cut?: (fields: Section) => Section; hold?: string | null;
   onAmend?: AmendField; ask?: string; tables?: boolean; beside?: (key: string) => ReactNode;
+  filled?: Record<string, ReactNode>;
 }) {
   const object = String(deal.Object ?? '?');
   const sections = schema?.Instrument.types[object];
@@ -246,10 +252,10 @@ function Labelled({ name, descriptor, term }: {
  * lighter, its hint saying so with the value (`defaultText`); `currency` is the amount's. Its label
  * is `term`'s where one names its declaration, the sentence on it. */
 function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, beside, normal, ask,
-                    tables, currency, term }: {
+                    tables, currency, term, filled }: {
   name: string; descriptor?: Descriptor; value: unknown; stated?: boolean; declared: boolean;
   onAmend?: AmendField; aside?: ReactNode; beside?: ReactNode; normal?: boolean; ask?: string;
-  tables?: boolean; currency?: string; term?: TermOf;
+  tables?: boolean; currency?: string; term?: TermOf; filled?: ReactNode;
 }) {
   const editable = onAmend !== undefined && descriptor !== undefined &&
     isEditableScalar(descriptor, value);
@@ -261,7 +267,7 @@ function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, b
       <div className="k">
         <Labelled name={name} descriptor={descriptor} term={term} />
         {owed(descriptor, !!stated, editable ? typed : null) && (
-          <> <span className="required">must be stated</span></>)}
+          filled ? <> {filled}</> : <> <span className="required">must be stated</span></>)}
         {currency && <> <span className="chip">{currency}</span></>}
         {atDefault && <> <span className="hint">{defaultText(descriptor!)}</span></>}
         {!declared && <> <span className="hint">(the engine has no such field)</span></>}
