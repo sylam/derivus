@@ -11,8 +11,24 @@ import type { Schema, SettlementState } from '../types';
 import { Gated, Term } from './Desk';
 import { DealPanels } from './FieldView';
 
-/** Declaration outcome: where it landed or the service's refusal sentence. */
-export type Said = { refused: boolean; text: string } | null;
+/** Declaration outcome: the record's position it landed at, or the service's refusal sentence. */
+export type Said = { refused: string } | { lsn: number } | null;
+
+/** What a declaration answered: where it stands on the record, said as the record's strip says a
+ * position on it, or the refusal in the service's words - in a box, or `inline` beside a form. */
+export function Declared({ said, inline = false }: { said: Said; inline?: boolean }) {
+  if (!said) return null;
+  if ('refused' in said) {
+    return inline ? <span className="refusal">{said.refused}</span>
+      : <div className="error-box">{said.refused}</div>;
+  }
+  const landed = (
+    <span className="hint">declared, on the record at{' '}
+      <b className="mono"><Term of={{ answer: 'ActivityRow', name: 'lsn' }}>LSN</Term>{' '}
+        {said.lsn}</b></span>
+  );
+  return inline ? landed : <div>{landed}</div>;
+}
 
 /** Agreement terms via DealPanels, omitting settlement state, and read back from a set the service
  * reads uncollateralised (`bare`) only what they state, collateral it does not have meaning
@@ -49,10 +65,9 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
 
   async function declare() {
     try {
-      const filed = await declareAgreement({ ...named, terms });
-      setSaid({ refused: false, text: `declared at LSN ${filed.recorded.lsn}` });
+      setSaid({ lsn: (await declareAgreement({ ...named, terms })).recorded.lsn });
     } catch (error) {
-      setSaid({ refused: true, text: failure(error).error });
+      setSaid({ refused: failure(error).error });
     }
   }
 
@@ -86,7 +101,7 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
             : 'No term differs from the version in force yet.'}
         </div>
       )}
-      {said && <div className={said.refused ? 'error-box' : 'hint'}>{said.text}</div>}
+      <Declared said={said} />
       {unstated.fields.length + unstated.collateral_columns.length > 0 && (
         <div className="note">Paper states no {words(unstated.fields)}, nor a collateral row's{' '}
           {words(unstated.collateral_columns)}: those are{' '}

@@ -126,6 +126,12 @@ check('no view prints the verb an act demands where the act that clears a list i
       + "the act's own label, through Term, says what clears the list",
       files.filter(([, text]) => /\.demands\[/.test(text)).map(([path]) => path), []);
 
+// --- where a write landed on the record is said as the strip says it, its position through Term
+check("no view says where a write landed on the record as a bare 'LSN' in its own sentence",
+      'a declaration answering "declared at LSN 31": jargon with no sentence behind it, where '
+      + 'the record strip names the position through Term',
+      files.filter(([, text]) => /LSN \$\{[^}]*recorded\.lsn/.test(text)).map(([path]) => path), []);
+
 // --- every act a tab shows, or holds a control back on, is declared
 const registry = files.find(([path]) => path === 'registry.ts')[1];
 const acts = new Set([...registry.matchAll(/acts:\s*\[([^\]]*)\]/g)]

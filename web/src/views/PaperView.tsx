@@ -6,7 +6,9 @@ import { Gated, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import { type Agreement, type Entity, NO_PAPER, noPaper } from '../positions';
 import { clearsNone, opened, spineOf, standing, useApp } from '../state';
-import { AgreementForm, AgreementTerms, type Said } from '../components/AgreementForm';
+import {
+  AgreementForm, AgreementTerms, Declared, type Said,
+} from '../components/AgreementForm';
 
 /** The paper the book trades under: every legal entity and agreement the record declares, each
  * agreement with where it stands on the desk and its terms rendered off the netting set's
@@ -110,12 +112,11 @@ function EntityForm({ entities }: { entities: Entity[] }) {
 
   async function declare() {
     try {
-      const filed = await declareEntity({
+      setSaid({ lsn: (await declareEntity({
         entity: entity.entity, name: entity.name, ...(entity.parent ? { parent: entity.parent } : {}),
-      });
-      setSaid({ refused: false, text: `declared at LSN ${filed.recorded.lsn}` });
+      })).recorded.lsn });
     } catch (error) {
-      setSaid({ refused: true, text: failure(error).error });
+      setSaid({ refused: failure(error).error });
     }
   }
 
@@ -134,7 +135,7 @@ function EntityForm({ entities }: { entities: Entity[] }) {
       </select>
       <button className="ghost" onClick={declare}>
         <Term of={{ act: 'entity_declared' }}>declare the entity</Term></button>
-      {said && <span className={said.refused ? 'refusal' : 'hint'}>{said.text}</span>}
+      <Declared said={said} inline />
     </div></Gated>
   );
 }
