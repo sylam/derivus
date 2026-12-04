@@ -4115,15 +4115,19 @@ def valued_between(first, last, document, marks, closes, scope, through=False, c
     costs = {lsn: spine.costs(lsn) for lsn in ends}
     # the money this book's settlements moved - another book's are its own
     cash = {lsn: [row for row in spine.cash(lsn) if row['book'] in (None, book)] for lsn in ends}
+    filed = PnL.filed(cash[first['lsn']], cash[last['lsn']])
     payments, last_days = window_payments(
         first, last, fills, spine.amendments(after=first['lsn'], until=last['lsn']), document,
-        marks, PnL.filed(cash[first['lsn']], cash[last['lsn']]))
+        marks, filed)
+    # a fill's consideration is a row a settlement clears too, read where one was filed against it
+    considered = spine.premiums(book, folds=folds()) if any(
+        movement['kind'] == spine.PREMIUM for movement in filed) else []
     if through:
         last_days = {held: day for held, day in last_days.items() if day != last['day']}
     return PnL.pnl(first, last, {
         'costs_start': costs[first['lsn']], 'costs_end': costs[last['lsn']],
         'cash_start': cash[first['lsn']], 'cash_end': cash[last['lsn']], 'fills': fills,
-        'diary': payments, 'last_days': last_days,
+        'diary': payments, 'premiums': considered, 'last_days': last_days,
         'positions_end': spine.positions(last['lsn']), 'cut': cut, 'fills_between': between,
         'rates': rates, 'days': PnL.recorded(cut, spine.costs, between, known=costs),
         'tolerances': spine.tolerances(last['lsn'])}, scope), last_days

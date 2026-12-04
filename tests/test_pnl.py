@@ -1355,6 +1355,45 @@ def test_a_premium_announced_and_settled_moves_no_figure_of_the_p_and_l(recorded
     assert (held_on['premiums'], held_on['payments'], held_on['fees']) == (0.0, 0.0, 0.0)
 
 
+def test_a_premium_settled_short_or_past_its_amount_is_a_break_and_moves_no_figure(recorded,
+                                                                                   desk):
+    """A PREMIUM IS JUDGED AS EVERY ROW A SETTLEMENT CLEARS. The bank sells three cashflows on the
+    second day, each for a premium of 55,254.48 rand settling on the third, and the clients pay one
+    whole, one 254.48 short and one 100 past it. The third day's window lists the two as breaks,
+    each `difference` what was settled less the premium, and not the one paid whole; the P&L read
+    live before they settle is the one read after, row by row and in total.
+
+    Killing mutation: the settlements judged where their kind is `payment` alone, which reads a
+    premium paid short as settled.
+    """
+    designated(recorded, fixings=False, processes=('pnl', 'settlement_export'))
+    booked(LONG, 1.0, 'EXEC-A', BOOK, 17_800_000.0)
+    closed_and_marked()
+    rolled(desk, END, 18.0)
+    paid = {'EXEC-WHOLE': 55_254.48, 'EXEC-SHORT': 55_000.0, 'EXEC-PAST': 55_354.48}
+    for execution in paid:
+        booked(cashflow('CF-' + execution, 300_000.0, START + pd.DateOffset(years=1)), -1.0,
+               execution, BOOK, 55_254.48, 'ZAR', value_date='2024-07-02')
+    closed_and_marked()
+    rolled(desk, THIRD, 18.0)
+    unsettled = CLIENT.get('/book/pnl').json()
+    rows = {row['leg']: row for row in CLIENT.get('/book/diary').json()['rows']
+            if row['kind'] == verbs.PREMIUM and row['leg'] in paid}
+    for execution, amount in paid.items():
+        settle({'subject': rows[execution]['key'], 'amount': amount, 'asset': 'ZAR',
+                'kind': verbs.PREMIUM, 'reference': 'SET-' + execution, 'value_date': '2024-07-02'})
+    settled = CLIENT.get('/book/pnl').json()
+    assert (settled['rows'], settled['total']) == (unsettled['rows'], unsettled['total'])
+
+    closed_and_marked()
+    third = between('2024-07-01', '2024-07-02')
+    assert third['complete'] is True and third['unknown'] == [], third['unknown']
+    assert sorted((entry['reference'], entry['determined'], entry['settled'], entry['asset'],
+                   entry['difference']) for entry in third['breaks']) == [
+        ('SET-EXEC-PAST', 55_254.48, 55_354.48, 'ZAR', 100.0),
+        ('SET-EXEC-SHORT', 55_254.48, 55_000.0, 'ZAR', -254.48)], third['breaks']
+
+
 PAYING = cashflow('CF-G', 100_000.0, END)
 DUE_MONDAY = cashflow('CF-J', 10_000.0, END)
 

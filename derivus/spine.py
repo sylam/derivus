@@ -2804,6 +2804,7 @@ class PnL:
         `costs` and `cash` rows at the two marks; `fills`, every fill between them with the business
         `day` it was traded on; `diary`, every payment the instruments held in the window announce,
         per unit, keyed as a settlement names it and answered as the record stands at the end;
+        `premiums`, each fill's consideration (`premiums`) where a settlement was filed against one;
         `last_days`, the last day of every instrument that has one; `positions_end`, the `positions`
         rows at the end, which carry the counterparty; `cut`, every marks' `(lsn, day)` and the
         end's, oldest first; `days`, the record on a day (`recorded`); `rates(day, lsn)`, the close
@@ -2811,7 +2812,8 @@ class PnL:
         the epsilons the record declares. `scope` narrows the rows, and below the whole book the
         unknowns to those naming an instrument of them or none, and the breaks to theirs.
 
-        A PAYMENT THE DIARY DETERMINES IS BOOKED AT ITS AMOUNT, and the money standing against it
+        A PAYMENT THE DIARY DETERMINES, OR A FILL'S CONSIDERATION, IS BOOKED AT ITS AMOUNT - every
+        kind that settles (`SETTLES`) - and the money standing against it
         at the end is read as one settlement however many filings moved it (`_breaks`): what it
         moved in the row's currency that is not that amount, short or past it, and each movement
         in another, is a BREAK - `{key, instrument, determined, currency, settled, asset,
@@ -2858,6 +2860,8 @@ class PnL:
         for instrument, announced in record['diary'].items():
             for row in announced:
                 carried.setdefault(row['key'], []).append((instrument, row))
+        for row in record['premiums']:
+            carried.setdefault(row['key'], []).append((row['instrument'], row))
         flows = dict(record, start=start['day'], end=end['day'], settled=settled, standing=standing,
                      held=held, carried=carried, owners={}, paid={})
 
@@ -2866,22 +2870,21 @@ class PnL:
             for movement in moved:
                 # a settlement no row here announces, one against a payment nobody held, and a fee
                 # nobody traded or held, belong to nothing
-                if kind == 'payment' and subject not in carried:
+                if kind in SETTLES and subject not in carried:
                     unknown.append({'instrument': None, 'what': 'settlement {} was filed against a '
-                                    "payment this window's diary does not announce".format(
-                                        movement['reference'])})
-                elif kind == 'payment':
+                                    "{} this window's diary does not announce".format(
+                                        movement['reference'], kind)})
+                elif kind in SETTLES:
                     instrument, row = carried[subject][0]
-                    held_then = cls._holdings(row, movement, flows)
-                    among = cls._carrying(subject, movement, flows)
-                    if not any(held_then.get(other) for other in among):
+                    owing = cls._owing(subject, row, movement, flows)
+                    if not owing:
                         unknown.append({'instrument': instrument, 'what': 'settlement {} moved a '
                                         'payment no position held when it fell due'.format(
                                             movement['reference'])})
                     elif row['determined'] and movement in standing['end'].get((kind, subject), ()):
-                        # what the diary determines is booked; the row is judged once, at the
-                        # last of its movements the window filed
-                        judged[subject] = (instrument, row, movement, held_then, among)
+                        # what the row determines is booked; the row is judged once, at the last
+                        # of its movements the window filed
+                        judged[subject] = (instrument, row, movement, owing)
                 if kind == 'fee' and not cls._owners(movement, flows):
                     unknown.append({'instrument': subject, 'what': 'fee {} falls to no position - '
                                     'none under the book traded or held what it was filed '
@@ -3110,7 +3113,7 @@ class PnL:
                     moved = []
                 else:
                     moved = []
-                    for movement in flows['standing'][side].get(('payment', row['key']), []):
+                    for movement in flows['standing'][side].get((row['kind'], row['key']), []):
                         among = cls._carrying(row['key'], movement, flows)
                         held = cls._holdings(row, movement, flows)
                         if key not in among or not any(held.get(other) for other in among):
@@ -3179,7 +3182,7 @@ class PnL:
                 unknown.append({'instrument': key[0], 'what': 'the {} payment due {} is not '
                                 'determined and nothing settled it'.format(row['leg'], due)})
                 return None
-            for movement in flows['settled'].get(('payment', row['key']), []):
+            for movement in flows['settled'].get((row['kind'], row['key']), []):
                 among = cls._carrying(row['key'], movement, flows)
                 held = cls._holdings(row, movement, flows)
                 mine, net = held.get(key, 0.0), sum(held.get(other, 0.0) for other in among)
@@ -3210,14 +3213,27 @@ class PnL:
         return [key for key in positions if (not book or under(key[2], book))
                 and agreement in (None, key[1])]
 
+    @classmethod
+    def _owing(cls, key, row, movement, flows):
+        """`{owner: units}` - who owes the row `key` a settlement `movement` is filed against, by
+        how many of what it states: a fill's consideration (`premiums`) its fill, once, as stated
+        whole; a payment the diary announces per unit the positions sharing it (`_carrying`) by
+        what each held at the end of its due day (`_holdings`). Empty where nobody held it."""
+        if row['kind'] == PREMIUM:
+            return {key: 1.0}
+        held = cls._holdings(row, movement, flows)
+        return {other: held[other] for other in cls._carrying(key, movement, flows)
+                if held.get(other)}
+
     @staticmethod
-    def _breaks(key, instrument, row, movement, held, among, flows):
-        """The breaks of the payment `row` the diary determines under `key`, as the record stands
-        at the end: the money standing against it under the agreement `movement` names, read as one
-        settlement (`verbs.paid`), where it is not what the positions sharing it owed (`among`,
-        `held` at the end of its due day) in its currency, and each movement in another currency."""
-        due = row['amount'] * sum(held.get(other, 0.0) for other in among)
-        moved = [other for other in flows['standing']['end'][('payment', key)]
+    def _breaks(key, instrument, row, movement, owing, flows):
+        """The breaks of the row `row` determines under `key` - a payment or a fill's
+        consideration, every kind that settles (`SETTLES`) - as the record stands at the end: the
+        money standing against it under the agreement `movement` names, read as one settlement
+        (`verbs.paid`), where it is not what its owers owed (`_owing`) in its currency, and each
+        movement in another currency."""
+        due = row['amount'] * sum(owing.values())
+        moved = [other for other in flows['standing']['end'][(row['kind'], key)]
                  if other['agreement'] in (None, movement['agreement'])]
         entry = {'key': key, 'instrument': instrument, 'determined': due,
                  'currency': row['currency']}
@@ -3238,7 +3254,7 @@ class PnL:
         """Whether the undetermined payment `row` is settled for the position `key` as the record
         stands at the end: its row settled, and by a movement shared to the position where any
         moved money - one naming another agreement settles nothing here."""
-        moved = flows['standing']['end'].get(('payment', row['key']), [])
+        moved = flows['standing']['end'].get((row['kind'], row['key']), [])
         return row['state'] == SETTLED and (not moved or any(
             key in cls._carrying(row['key'], movement, flows) for movement in moved))
 
