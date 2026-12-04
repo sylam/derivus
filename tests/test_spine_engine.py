@@ -4171,6 +4171,12 @@ def test_the_worklist_names_each_ticket_and_the_seat_it_waits_on(recorded, desk)
     assert worklist(actor=DESK_TWO)['counts']['pending'] == 0
 
 
+#: What a ticket over a notional cap says its size measured, in the words its sentence says it.
+MEASURED = ("its largest amount crossed at the book's spots and times its quantity (an FX trade's "
+            "either side, a strip's times its fixings still to come, a quote's never below the "
+            'notional it was struck on)')
+
+
 def test_a_booker_reads_why_its_ticket_waits_on_the_position(recorded, desk):
     """A BOOKER SEES WHY ITS TICKET WAITS. A seat that books and cannot approve files 250,000 rand,
     which the hub signs under the automatic tier, and 5,000,000, which waits under four eyes. Its
@@ -4221,9 +4227,9 @@ def test_a_booker_reads_why_its_ticket_waits_on_the_position(recorded, desk):
                  'waits_on': waits_on}]
 
     def capped(dollars):
-        return ["the 'auto' tier caps max_notional at 5,000,000 USD and this ticket is {} of it - "
-                "split the clip, or a seat holding admin raises the cap".format(
-                    money(dollars, 'USD'))]
+        return ["the 'auto' tier caps max_notional at 5,000,000 USD and this ticket is {} of it, "
+                "{} - split the clip, or a seat holding admin raises the cap".format(
+                    money(dollars, 'USD'), MEASURED)]
 
     waits = ("no verdict is filed against this ticket, and the 'desk' tier wants a seat other "
              "than the booker to sign it")
@@ -4309,9 +4315,9 @@ def test_a_booking_s_own_answer_says_what_its_ticket_fell_past(recorded, quoting
         {'name': 'desk', 'four_eyes': True}))
 
     def capped(dollars):
-        return ["the 'auto' tier caps max_notional at 100,000 USD and this ticket is {} of it - "
-                "split the clip, or a seat holding admin raises the cap".format(
-                    money(dollars, 'USD'))]
+        return ["the 'auto' tier caps max_notional at 100,000 USD and this ticket is {} of it, "
+                "{} - split the clip, or a seat holding admin raises the cap".format(
+                    money(dollars, 'USD'), MEASURED)]
 
     def tickets():
         return {entry['ticket']: entry['fell_past']

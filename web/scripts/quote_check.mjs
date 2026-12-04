@@ -305,7 +305,9 @@ check('a quote a read found firm stays firm for the time from the read\'s own st
       [600_000, 500, undefined, undefined]);
 
 const SIZE = "the 'desk-auto' tier caps max_notional at 5,000,000 USD and this ticket is "
-  + '6,560,000 USD of it - split the clip, or a seat holding admin raises the cap';
+  + "6,560,000 USD of it, its largest amount crossed at the book's spots and times its quantity "
+  + "(an FX trade's either side, a strip's times its fixings still to come, a quote's never below "
+  + 'the notional it was struck on) - split the clip, or a seat holding admin raises the cap';
 const TENOR = "the 'by-size' tier caps max_tenor_years at 1 years and this ticket runs 2.25 - "
   + 'book it under a tier that admits the tenor';
 check('an acceptance reads as where it landed, the service\'s words, and whether to quote '

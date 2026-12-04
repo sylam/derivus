@@ -3003,8 +3003,11 @@ class Ticket(Answer):
           description='One sentence per check an earlier tier failed the ticket on, empty where '
                       'it fell in the first tier and blank where no tier routed it'),
         F('size', 'Container',
-          description='The notional the last cap on the ticket\'s route read it at, by currency, '
-                      'whether or not it broke the cap, blank where no tier caps a notional'),
+          description="The ticket's size in the currency of the last cap on its route, whether or "
+                      "not it broke the cap: its largest amount crossed at the book's spots and "
+                      "times its quantity (an FX trade's either side, a strip's times its fixings "
+                      "still to come, a quote's never below the notional it was struck on), blank "
+                      'where no tier caps a notional'),
         F('lsn', 'Integer',
           description="The record's position of the fill or restrike that ticketed this clip"),
         F('actor', 'Text',
@@ -4808,8 +4811,11 @@ class WorkRow(Answer):
           description="One sentence per check an earlier tier failed a pending ticket on, empty "
                       'where it fell in the first and blank where no tier routed it'),
         F('size', 'Container', default=None,
-          description='The notional the last cap on a pending ticket\'s route read it at, by '
-                      'currency, blank where no tier caps a notional'),
+          description="A pending ticket's size in the currency of the last cap on its route: its "
+                      "largest amount crossed at the book's spots and times its quantity (an FX "
+                      "trade's either side, a strip's times its fixings still to come, a quote's "
+                      'never below the notional it was struck on), blank where no tier caps a '
+                      'notional'),
         F('waits_on', 'Text', default=None,
           description='Who a pending ticket waits on, in the words of its tier'),
         F('may', 'Text', default=None,
@@ -9004,8 +9010,11 @@ class Booking(Answer):
                 description='One sentence per check an earlier tier failed the ticket on, empty '
                             'where it fell in the first'),
               F('size', 'Container',
-                description='The notional the last cap on the route read the ticket at, by '
-                            'currency, blank where no tier caps a notional')]),
+                description="The ticket's size in the currency of the last cap on its route: its "
+                            "largest amount crossed at the book's spots and times its quantity "
+                            "(an FX trade's either side, a strip's times its fixings still to "
+                            "come, a quote's never below the notional it was struck on), blank "
+                            'where no tier caps a notional')]),
         F('waits_on', 'Text', default=None,
           description='Who the ticket waits on, in the words of its tier, where it waits'),
         ACCEPTED,

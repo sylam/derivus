@@ -163,7 +163,7 @@ export type Booking = {
     approval_lsn: number | null;
     /** One sentence per check an earlier tier failed the ticket on, empty where it fell in the first */
     fell_past: unknown[] | null;
-    /** The notional the last cap on the route read the ticket at, by currency, blank where no tier caps a notional */
+    /** The ticket's size in the currency of the last cap on its route: its largest amount crossed at the book's spots and times its quantity (an FX trade's either side, a strip's times its fixings still to come, a quote's never below the notional it was struck on), blank where no tier caps a notional */
     size: Record<string, unknown> | null;
   } | null;
   /** Who the ticket waits on, in the words of its tier, where it waits */
@@ -1167,7 +1167,7 @@ export type Ticket = {
   tier: string | null;
   /** One sentence per check an earlier tier failed the ticket on, empty where it fell in the first tier and blank where no tier routed it */
   fell_past: unknown[] | null;
-  /** The notional the last cap on the ticket's route read it at, by currency, whether or not it broke the cap, blank where no tier caps a notional */
+  /** The ticket's size in the currency of the last cap on its route, whether or not it broke the cap: its largest amount crossed at the book's spots and times its quantity (an FX trade's either side, a strip's times its fixings still to come, a quote's never below the notional it was struck on), blank where no tier caps a notional */
   size: Record<string, unknown> | null;
   /** The record's position of the fill or restrike that ticketed this clip */
   lsn: number | null;
@@ -1231,7 +1231,7 @@ export type WorkRow = {
   tier?: string | null;
   /** One sentence per check an earlier tier failed a pending ticket on, empty where it fell in the first and blank where no tier routed it */
   fell_past?: unknown[] | null;
-  /** The notional the last cap on a pending ticket's route read it at, by currency, blank where no tier caps a notional */
+  /** A pending ticket's size in the currency of the last cap on its route: its largest amount crossed at the book's spots and times its quantity (an FX trade's either side, a strip's times its fixings still to come, a quote's never below the notional it was struck on), blank where no tier caps a notional */
   size?: Record<string, unknown> | null;
   /** Who a pending ticket waits on, in the words of its tier */
   waits_on?: string | null;

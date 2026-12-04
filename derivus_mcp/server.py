@@ -2043,7 +2043,8 @@ def book_positions(actor: str | None = None) -> dict:
     no quantity deciding nothing - and `pending` the
     quantity awaiting a second seat; a pending trade prices and settles all the same. Each of its
     `tickets` names the `tier` it fell in, `fell_past` why it fell there - the sentence of each
-    check an earlier tier failed on - `size` the notional its caps read, and, while pending,
+    check an earlier tier failed on - `size` what its caps read, its largest amount crossed at the
+    book's spots (`Ticket`'s `size` says how it is measured), and, while pending,
     `waits_on`, why it waits. `actor` is the seat reading. 404 on a box that records nothing.
     What each key means is declared under `PositionsView`, `Position` and `Ticket`, which
     `describe_answer` reads.

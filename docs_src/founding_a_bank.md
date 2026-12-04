@@ -317,7 +317,7 @@ FWD-003 is over the cap, so it fell past `desk` to `second-signature` and waits:
 ```json
 {"written": true, "deal_path": "0/2",
  "tier": {"name": "second-signature", "four_eyes": true, "approval_lsn": null,
-          "fell_past": ["the 'desk' tier caps max_notional at 5,000,000 USD and this ticket is 6,343,200 USD of it - split the clip, or a seat holding admin raises the cap"],
+          "fell_past": ["the 'desk' tier caps max_notional at 5,000,000 USD and this ticket is 6,343,200 USD of it, its largest amount crossed at the book's spots and times its quantity (an FX trade's either side, a strip's times its fixings still to come, a quote's never below the notional it was struck on) - split the clip, or a seat holding admin raises the cap"],
           "size": {"USD": 6343200.0}},
  "waits_on": "no verdict is filed against this ticket, and the 'second-signature' tier wants a seat other than the booker to sign it"}
 ```

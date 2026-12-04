@@ -229,6 +229,22 @@ def test_a_cap_is_a_maximum_and_a_ticket_sitting_on_one_passes_it():
     assert tiers.assess(POLICY, ticket(values_hash='x'), {'official': 'x'})['tier'] == 'senior'
 
 
+def test_a_ticket_over_a_cap_says_what_its_size_measured():
+    """A salesperson reading "this ticket is 10,000,000 USD of it" on a 6,000,000 notional needs to
+    know what was measured: the sentence says it is the ticket's largest amount, crossed at the
+    book's spots and times its quantity - an FX trade's either side, a strip's times its fixings
+    still to come, a quote's never below its struck notional - before what to do about it.
+
+    Killing mutation: the measurement dropped from the over-cap sentence.
+    """
+    said = tiers.assess(POLICY, ticket(usd=10_000_000.0), STANDING)['refusals'][0]
+
+    assert ("this ticket is 10,000,000 USD of it, its largest amount crossed at the book's spots "
+            "and times its quantity (an FX trade's either side, a strip's times its fixings "
+            "still to come, a quote's never below the notional it was struck on) - split the "
+            'clip') in said
+
+
 def test_a_notional_the_caps_currency_cannot_see_fails_that_tier_and_says_so():
     """The safe direction, and the reason it is safe. A cap is an amount OF a currency, so a ticket
     that does not state its notional in that currency is a ticket this check cannot make - and a
