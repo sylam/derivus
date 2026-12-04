@@ -11,7 +11,7 @@ import { EmptyState } from '../components/EmptyState';
 import { pastDue, stampText } from '../desk';
 import { NO_PAPER } from '../positions';
 import { clientText, pricingNotes, quoteAt, spreadText } from '../quote';
-import { closeMarks, coming, noWork, weekAhead } from '../spine';
+import { closeMarks, coming, noWork, openItems, weekAhead } from '../spine';
 import {
   type Act, clearsNone, heldBack, marketOf, opened, useApp, useQueued, useQuoteList, useQuotes,
   useRead,
@@ -68,7 +68,7 @@ export function BackOfficeView() {
     <div className="main">
       <div className="panel">
         {error && <div className="error-box">{error}</div>}
-        {check && <CloseCheck check={check} />}
+        {check && <CloseCheck check={check} worklist={worklist} />}
         {worklist.lists.map((declared) => {
           const { name: list, title, acts } = declared;
           if (list === 'pending') {
@@ -629,8 +629,10 @@ function Strike({ day }: { day: string }) {
  * unsettled - before it files; not, and what it waits on is listed - days the record never carried
  * in the service's own sentence. A close waiting on its marks is marked here through the route the
  * chat's tool takes, by the act that runs it (`standing`). A seat that may not do either is told
- * which seat does (`clearsNone`); the close and the marks refuse in their own words. */
-function CloseCheck({ check }: { check: CloseVerdict }) {
+ * which seat does (`clearsNone`); the close and the marks refuse in their own words. Each row the
+ * close waits on says, as the worklist's row for it does, who files what it waits on where it is
+ * not this seat (`openItems`). */
+function CloseCheck({ check, worklist }: { check: CloseVerdict; worklist: Worklist }) {
   const { state } = useApp();
   const hold = clearsNone(state, 'official_close_declared');
   const marking = useQueued(postMarks, 'marks', () => undefined);
@@ -704,7 +706,7 @@ function CloseCheck({ check }: { check: CloseVerdict }) {
         <div className="tablewrap">
           <table className="data">
             <tbody>
-              {check.outstanding.map((row, position) => (
+              {openItems(check, worklist).map(({ row, item }, position) => (
                 <tr key={position}>
                   <td><Term of={{ answer: 'DiaryRow', name: 'kind' }}>{row.kind}</Term></td>
                   <td>{row.leg}</td>
@@ -714,6 +716,7 @@ function CloseCheck({ check }: { check: CloseVerdict }) {
                     {row.instrument?.slice(0, 12) ?? ''}
                   </td>
                   <td>{row.reason ?? ''}</td>
+                  <td className="hint">{item?.may ?? ''}</td>
                 </tr>
               ))}
             </tbody>

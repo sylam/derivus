@@ -2413,7 +2413,9 @@ def test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands(r
     declared = {entry['name']: entry['acts'] for entry in everything['lists']}
     assert declared == {'pending': ['approval', 'rejection'], 'payments': ['status_transition'],
                         'unconfirmed': ['confirmed'], 'disputed': ['confirmed'],
-                        'calls': ['collateral'], 'unmarked': ['standing'], 'rejected': ['fill']}
+                        'calls': ['collateral'], 'unmarked': ['standing'],
+                        'outstanding': ['fixing_observed', 'election', 'amendment'],
+                        'rejected': ['fill']}
     assert everything['counts'] == {name: len(everything[name]) for name in declared}
     assert {row['may'] for name in declared for row in worklist(actor=FX_READER)[name]} == {
         None}, "a box no capabilities policy governs read a row as another seat's"

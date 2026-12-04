@@ -670,7 +670,7 @@ export type CloseVerdict = {
   /** The day asked about, and the market a close of it is declared on. */
   date: string; market: string; legal: boolean; due: number;
   outstanding: { kind: string; leg: string; due_date: string | null; instrument: string | null;
-                 reason: string | null }[];
+                 reason: string | null; key: string | null; reference: string | null }[];
   unsettled: { key: string | null; outstanding: number | null; age: number }[];
   /** The service's sentence for days the record never carried, which hold every close; null
    * where none stand. */
@@ -731,6 +731,7 @@ export type Worklist = {
   disputed: WorkRow[];
   calls: WorkRow[];
   unmarked: WorkRow[];
+  outstanding: WorkRow[];
   rejected: WorkRow[];
 };
 

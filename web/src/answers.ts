@@ -1348,15 +1348,15 @@ export type Unknown = {
 };
 
 export type WorkRow = {
-  /** What waits: pending, a ticket waiting on a second seat; payment or premium, money due and not settled; unconfirmed, a fill nobody has confirmed; disputed, a fill whose confirmation its counterparty disputes; call, a collateral call; unmarked, a close not yet marked; rejected, a rejected trade still standing */
-  kind: "pending" | "payment" | "premium" | "unconfirmed" | "disputed" | "call" | "unmarked" | "rejected" | null;
+  /** What waits: pending, a ticket waiting on a second seat; payment or premium, money due and not settled; unconfirmed, a fill nobody has confirmed; disputed, a fill whose confirmation its counterparty disputes; call, a collateral call; unmarked, a close not yet marked; fixing, an index print due that no declared source printed; expiry, a choice due that nobody elected; unreadable, a deal the engine could not read; rejected, a rejected trade still standing */
+  kind: "pending" | "payment" | "premium" | "unconfirmed" | "disputed" | "call" | "unmarked" | "fixing" | "expiry" | "unreadable" | "rejected" | null;
   /** What waits, in a sentence */
   what: string | null;
-  /** What the fact that clears the row is filed against - a ticket, a payment's settlement address, a fill, an agreement or a day - blank on a payment with no settlement address */
+  /** What the fact that clears the row is filed against - a ticket, a payment's or a fixing's settlement address, a fill, an agreement or a day - blank where the row has none, a deal nobody can read among them */
   key: string | null;
-  /** The record's position of what the row is about - the fill, the marks or the close - blank on a payment */
+  /** The record's position of what the row is about - the fill, the marks or the close - blank on a payment and on what a close waits on */
   lsn: number | null;
-  /** Since when it waits: the booking on a ticket or fill, the due day on a payment, the marked day on a call, the day of the close unmarked */
+  /** Since when it waits: the booking on a ticket or fill, the due day on a payment and on what a close waits on, the marked day on a call, the day of the close unmarked, blank on a deal nobody can read */
   since: string | null;
   /** The counterparty's declared name, else its identifier, on a trade's row */
   client?: string | null;
@@ -1425,6 +1425,8 @@ export type WorklistView = {
   calls: WorkRow[] | null;
   /** Closes declared on the designated market that wait on the marks of a book holding something or trading since its last marks, none standing on them */
   unmarked: WorkRow[] | null;
+  /** What a close of the book's day waits on, the rows its check names outstanding: a fixing due with no print from a declared source, a choice due that nobody elected and a deal nobody can read, each cleared by its own act */
+  outstanding: WorkRow[] | null;
   /** Rejected trades still standing */
   rejected: WorkRow[] | null;
 };

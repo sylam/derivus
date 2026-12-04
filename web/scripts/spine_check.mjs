@@ -336,6 +336,8 @@ const LISTS = [
   ['disputed', ['confirmed'], 'Disputed confirmations', 'disputed confirmation', 'to resolve'],
   ['calls', ['collateral'], 'Collateral calls', 'collateral call', 'due'],
   ['unmarked', ['standing'], 'Closes to mark', 'close', 'to mark'],
+  ['outstanding', ['fixing_observed', 'election', 'amendment'], 'What the close waits on',
+   'open item', 'the close waits on'],
   ['rejected', ['fill'], 'Rejected trades standing', 'rejected trade', 'standing'],
 ].map(([name, acts, title, noun, words]) => ({ name, acts, title, noun, words }));
 const NOTHING = { date: '2024-06-28', seat: ACTOR, lists: LISTS,
@@ -399,6 +401,38 @@ check('a close standing for the day is said where it stands and how it stands wi
       [null, { lsn: 41, name: 'owes', said: 'owes no marks' },
        { lsn: 41, name: 'owes', said: 'waits on marks' },
        { lsn: 43, name: 'marked', said: 'marked' }]);
+
+// --- openItems: what the close waits on, as its check names it and as the worklist lists it - one
+// fixture of the service's two answers off one diary, so the two are held to the same rows
+const OPEN = [
+  { kind: 'fixing', leg: 'Expiry', due_date: '2026-12-02', instrument: 'a1', reason: null,
+    key: 'k-fix', reference: 'FXO-K' },
+  { kind: 'expiry', leg: 'Expiry', due_date: '2026-12-02', instrument: 'a1', reason: null,
+    key: 'k-exp', reference: 'FXO-K' },
+  { kind: 'unreadable', leg: null, due_date: null, instrument: null, reason: 'BAD-1 is unread',
+    key: null, reference: 'BAD-1' }];
+const ITEM = (row, may) => ({ kind: row.kind, what: `${row.reference} waits`, key: row.key,
+                              lsn: null, since: row.due_date, reference: row.reference, may });
+const ELECTS = 'this seat does not elect at expiry: a seat holding book over HARBOUR/FX does';
+const OPENED = { ...NOTHING, outstanding: [ITEM(OPEN[1], ELECTS), ITEM(OPEN[0], null),
+                                           ITEM(OPEN[2], null)],
+                 counts: { ...NOTHING.counts, outstanding: 2 } };
+const CHECKED = { ...VERDICT, legal: false, outstanding: OPEN };
+check("the close's open items and the worklist's are one set of rows: each row the check names "
+        + "pairs with the worklist's own row, whose `may` says who files what it waits on, and the "
+        + 'banner counts those waiting on this seat in the words the list is declared in',
+      "the rows paired by their place in each answer, which tells the close panel that another "
+        + 'seat files the print this seat files; a row read off another day or diary than the '
+        + "check's, which pairs with nothing; or the open items left out of the banner",
+      [spine.openItems(CHECKED, OPENED).map(({ row, item }) => [row.kind, item ? item.may : '-']),
+       spine.openItems(CHECKED, { ...OPENED, outstanding: OPENED.outstanding.slice(1) })
+         .map(({ item }) => item === null),
+       spine.openItems(CHECKED, { ...OPENED, outstanding: [{ ...ITEM(OPEN[0], null),
+                                                            since: '2026-12-01' }] })
+         .map(({ item }) => item === null),
+       spine.worklistLine(OPENED)],
+      [[['fixing', null], ['expiry', ELECTS], ['unreadable', null]], [false, true, false],
+       [true, true, true], '2 open items the close waits on']);
 
 // --- the week ahead: how far the Back Office asks the diary, and the money it lists from it
 check("the week ahead is the seventh day after the book's, across a month's end",

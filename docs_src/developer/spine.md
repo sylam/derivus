@@ -904,8 +904,15 @@ maker reads its own ticket waiting on a checker, never as its to sign. `counts` 
 rows keeps this seat's own before another's. A box with no capabilities policy, and a read no seat
 signs, answer every row `may` null. The collateral calls alone stay cut by the verb that clears
 them (`service.collateral_calls`): read for every seat reading an agreement's positions they cost
-each reader the close's P&L. Each row is keyed by what its clearing fact is filed against, a
-call's naming the kinds of money it settles as (`settles_as`, the record's `HELD`), and a ticket's
+each reader the close's P&L. What a close of the book's day waits on is a list too,
+`outstanding`: the rows its check names (`service.close_verdict` over the same diary as the
+payments), a fixing no declared source printed, a choice nobody elected and a deal nobody can
+read, each judged on the act its kind names (`service.CLEARED_BY`) - a print over the firm, an
+election or an amendment where the trade is held. The close panel keeps reading the check, and
+says beside each row it names who files it, off the worklist's own row for it (`openItems` in
+`web/src/spine.ts`), so the two never count apart. Each row is keyed by what its clearing fact is
+filed against, a call's naming the kinds of money it settles as (`settles_as`, the record's
+`HELD`), and a ticket's
 row naming its trade, booker,
 tier, booked price and the tier's sentence for why it waits. A fill's confirmation is one of two
 declared states filed against its key under the act of confirming (`verbs.CONFIRMATION`):
@@ -926,7 +933,9 @@ is read (`verbs.WHOLE_KEY`). Each position's ticket says what it `does` to the p
 `::test_the_strip_says_a_limits_filing_in_its_act_s_words`,
 `::test_a_client_s_history_holds_the_collateral_settled_under_its_agreement`,
 `::test_the_worklist_names_each_ticket_and_the_seat_it_waits_on`,
-`test_pnl.py::test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands`.
+`test_pnl.py::test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands`,
+`test_diary.py::test_a_close_refused_names_what_each_row_waits_on_and_the_seat_that_files_it`,
+`web/scripts/spine_check.mjs`.
 
 What two statements of terms differ on has one owner, `service.moved_fields`: each term read as
 its type declares it - a container's terms by their dotted path through it

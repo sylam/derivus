@@ -2125,7 +2125,7 @@ def book_positions(actor: str | None = None) -> dict:
 @MCP.tool(annotations=READ_ONLY)
 def worklist(actor: str | None = None) -> dict:
     """What waits on somebody that the seat asking is shown, read off what stands - nothing here is
-    filed, so a row leaves the moment its fact lands. Seven lists, each what one act clears, each
+    filed, so a row leaves the moment its fact lands. Eight lists, each what one act clears, each
     holding every row `actor` reads, each row `{kind, what, key, lsn, since, may}` with `key` what
     the clearing fact is filed against and `may` null where the row waits on THIS seat - it may
     perform the clearing act where the record judges it - else why not and the grant a seat that
@@ -2144,14 +2144,17 @@ def worklist(actor: str | None = None) -> dict:
     day's marks make, keyed by agreement with the `amount` and
     `currency` called, which a collateral seat clears with `file_status` `settled`, kind
     `collateral`, the agreement as subject; `unmarked` closes (`mark_book`, for a mark
-    seat); and `rejected` trades still standing, which a book seat closes out. Each list answers
+    seat); `outstanding`, what the close of the book's day waits on - a fixing nobody printed, a
+    choice nobody elected, a deal nobody can read - the rows `close_check` names, each judged on
+    its own act (a print, an election, an amendment); and `rejected` trades still standing, which a
+    book seat closes out. Each list answers
     the newest 200, this seat's own kept first. A ticket's row names its trade -
     `reference`, `deal_path`, `client`, `agreement`, `booker` - and a pending one its `tier`,
     `fell_past` why it fell there, the `size` its caps read, the `price` and `currency` it was
     booked at and `waits_on`, why
     it waits. `seat` is the seat the
     lists wait on, null where none was named and they are everything waiting on anyone. 404 on a
-    box that records nothing. `lists` declares the seven in the order a screen reads them, each
+    box that records nothing. `lists` declares the eight in the order a screen reads them, each
     with the acts that clear a row of it and the words a screen heads and counts it in. What each
     key means is declared under `WorklistView`, `WorkRow` and `ListDeclared`, which
     `describe_answer` reads.

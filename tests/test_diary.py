@@ -2134,8 +2134,16 @@ def test_a_close_refused_names_what_each_row_waits_on_and_the_seat_that_files_it
     wait on, the record's map in force: `book`, which amends a deal into one that reads. It names
     no tool and no leg a row does not have.
 
-    Killing mutation: the refusal reading each row's `leg` and `due_date`, which names an
-    unreadable deal "unreadable None on every day".
+    THE SAME ROWS ARE A LIST. Beside it an option that expired yesterday owes its print, and under
+    a capabilities policy the worklist's `outstanding` is the rows the book's day's check names, to
+    the seat holding `book` and `mark` each waiting on it, and to a seat that only reads each
+    beside the act its kind names and the grant that files it - the print `mark` over the firm,
+    the amendment `book` over the book - counting none.
+
+    Killing mutations: the refusal reading each row's `leg` and `due_date`, which names an
+    unreadable deal "unreadable None on every day"; and an open item judged on its list's first
+    act whatever its kind (`CLEARED_BY` unread), which tells a reader that a print amends the
+    deal nobody can read.
     """
     serving(tmp_path, [node(dict(FX_OPTION, Reference='NOVOL'))], factors=FACTORS)
     head = at(recorded)
@@ -2144,6 +2152,44 @@ def test_a_close_refused_names_what_each_row_waits_on_and_the_seat_that_files_it
     assert refused.status_code == 422 and 'NOVOL (FXOptionDeal)' in said and 'FXVol' in said, said
     assert 'A seat holding book files what they wait on' in said and 'None' not in said, said
     assert 'close_check' not in said and at(recorded) == head
+
+    yesterday = BASE - pd.DateOffset(days=1)
+    serving(tmp_path, [node(dict(FX_OPTION, Reference='NOVOL')), node(dict(
+        FX_OPTION, Reference='FXP', Expiry_Date=yesterday, Delivery_Date=yesterday))],
+        factors=FACTORS)
+    reader = 'subject-diary-reader'
+    log = SpineLog(recorded)
+    try:
+        blob = log.store.put(capability.canonical_document({'grants': [
+            {'subject': ACTOR, 'verb': verb, 'book': '*'}
+            for verb in ('admin', 'validate', 'book', 'mark')] + [
+            {'subject': reader, 'verb': 'validate', 'book': '*'}], 'read': []}))
+        log.append('policy_declared', {'policy': capability.CAPABILITIES_POLICY, 'blob': blob},
+                   actor=ACTOR, blob_refs=(blob,))
+    finally:
+        log.close()
+    checked = CLIENT.get('/book/close/check', params={'date': str(BASE.date())}).json()
+    rows = sorted([(row['kind'], row['key'], row['due_date'], row['reference'])
+                   for row in checked['outstanding']], key=repr)
+    assert {Diary.FIXING, Diary.UNREADABLE} <= {kind for kind, *_ in rows}, rows
+
+    def listed(seat):
+        answer = CLIENT.get('/book/worklist', params={'actor': seat}).json()
+        found = [(row['kind'], row['key'], row['since'], row['reference'], row['may'])
+                 for row in answer['outstanding']]
+        return answer['counts']['outstanding'], sorted((row[:4] for row in found), key=repr), {
+            row[0]: row[4] for row in found}
+
+    files = {Diary.FIXING: 'this seat does not record a fixing: a seat holding mark over the '
+                           'firm does',
+             Diary.EXPIRY: 'this seat does not elect at expiry: a seat holding book over '
+                           'diary-desk does',
+             Diary.UNREADABLE: 'this seat does not amend a trade: a seat holding book over '
+                               'diary-desk does'}
+    assert listed(ACTOR) == (len(rows), rows, dict.fromkeys({kind for kind, *_ in rows})), \
+        'the close and the worklist count apart'
+    assert listed(reader) == (0, rows, {kind: files[kind] for kind, *_ in rows}), \
+        'a reader is not told which act files what the close waits on'
 
 
 def test_the_settlement_file_is_struck_on_the_market_the_record_designates(recorded, tmp_path):

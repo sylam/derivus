@@ -13,7 +13,7 @@ import type { Source } from './state';
 import { formatNumber } from './tokens';
 import type {
   ActivityPage, ActivityRow, BookMarkets, Doorbell, MarketClose, Reconcile, SpineBlock, Worklist,
-  CloseVerdict, DiaryRow,
+  CloseVerdict, DiaryRow, WorkRow,
 } from './types';
 
 /** How many strip rows a client holds. The service caps a page at 200 and this caps what has been
@@ -282,6 +282,20 @@ export function worklistLine(worklist: Worklist | null): string {
     .map(({ name, noun, words }) => `${plural(worklist.counts[name], noun)} ${words}`).join(' · ');
   return line && worklist?.seat === null
     ? `no seat is named, so this is what waits on anyone: ${line}` : line;
+}
+
+/** What the close of the book's day waits on as its check names it (`outstanding`), each row beside
+ * the worklist's own row for it - read off the same diary on the same day, by its kind, address,
+ * day and trade - whose `may` says whether this seat clears it; null where the worklist lists none
+ * for it, a row this seat is not shown. */
+export function openItems(check: CloseVerdict, worklist: Worklist):
+  { row: CloseVerdict['outstanding'][number]; item: WorkRow | null }[] {
+  const same = (...parts: (string | null | undefined)[]) =>
+    JSON.stringify(parts.map((part) => part ?? null));
+  const listed = new Map(worklist.outstanding.map((item) => [
+    same(item.kind, item.key, item.since, item.reference), item]));
+  return check.outstanding.map((row) => ({
+    row, item: listed.get(same(row.kind, row.key, row.due_date, row.reference)) ?? null }));
 }
 
 /** What the Back Office says in the worklist's place where no record is kept, null on a desk that
