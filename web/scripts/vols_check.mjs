@@ -57,5 +57,14 @@ check('a surface quoting normal vols reads in basis points, a lognormal one in p
       + 'own Distribution_Type left unread; or a surface declaring none read as normal',
       [[DECLARED, { Distribution_Type: 'Normal' }], [DECLARED, {}], [undefined, {}]]
         .map(([fields, values]) => vols.volText(0.0085, vols.quotesNormal(fields, values))),
-      ['85 bp', '0.85 %', '0.85 %']);
+      ['85 bp', '0.85 %', '0.85 %']);
+check("a curve stated as values reads as its points beside its line: each tenor as a desk says it "
+      + 'and each value as the curve states it, under the names its declaration gives them',
+      "the table dropped for the line alone, which leaves a desk no number to check a curve by; or "
+      + "the tenor shown as the engine's year fraction; or the values reordered against the tenors",
+      [vols.curvePoints([[0.25, 0.0712], [2, 0.0735], [10, 0.08]],
+                        'The zero curve as (tenor, rate) pairs'),
+       vols.curvePoints([[1, 0.5]]).heads],
+      [{ heads: ['tenor', 'rate'], rows: [['3M', '0.0712'], ['2Y', '0.0735'], ['10Y', '0.08']] },
+       ['tenor', 'value']]);
 done();

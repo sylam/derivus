@@ -3,7 +3,7 @@
 // grid whose AXIS NAMES come off the factor's own declaration, and the grid is ragged, because a
 // bootstrapped smile refines its own x nodes per expiry.
 
-import { formatNumber, tenorLabel } from './tokens';
+import { axisText, formatNumber, tenorLabel } from './tokens';
 import type { Section } from './types';
 
 /** Whether a vol block quotes absolute normal vols: its declared `Distribution_Type` reads Normal,
@@ -29,6 +29,15 @@ export function axisNames(description: string | undefined, arity: number): strin
   const found = /\(([^)]*)\)/.exec(description ?? '');
   const names = found ? found[1].split(',').map((name) => name.trim()) : [];
   return names.length === arity ? names : POSITIONAL[arity] ?? POSITIONAL[3];
+}
+
+/** A 1-D curve's stated points as a table reads them: its two coordinates by the names its
+ * declaration gives them (`axisNames`), each point's first as that name reads - a tenor, a date -
+ * and its value as the curve states it. */
+export function curvePoints(data: number[][], description?: string):
+  { heads: string[]; rows: string[][] } {
+  const heads = axisNames(description, 2);
+  return { heads, rows: data.map(([x, y]) => [axisText(heads[0], x), formatNumber(y)]) };
 }
 
 const sortedSet = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);

@@ -62,7 +62,10 @@ A `Surface`-shaped price factor renders as four views over one pure module (`src
 **smiles**, one line per expiry over the x coordinate; the **term structure** at one x; the
 **surface**, a rotatable 3-D mesh whose `echarts-gl` code is a lazy chunk the base bundle does not
 carry; and the **heatmap**, on numeric axes. The axis names are the factor's own declaration — the
-tuple its descriptor opens with — so nothing here knows what a moneyness is.
+tuple its descriptor opens with — so nothing here knows what a moneyness is. A one-dimensional
+curve renders as its line with the points it states in a table beside it (`curvePoints`), each
+tenor as a desk says it, so a curve stated as values has numbers to check. **Held by**
+`scripts/vols_check.mjs`.
 
 **Curves** is a quote ladder one level up: the instruments a curve is solved from, and the card is
 the editor of it. One card per curve block the service reads back as the definition it is — the

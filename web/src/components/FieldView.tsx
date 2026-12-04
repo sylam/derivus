@@ -8,7 +8,7 @@ import {
   modelRoutes, offsetText, onScreen, owed, sharedSections, token, ungrouped,
 } from '../tokens';
 import type { Descriptor, Schema, Section } from '../types';
-import { quotesNormal } from '../vols';
+import { curvePoints, quotesNormal } from '../vols';
 import { CurveChart } from './CurveChart';
 import { DataTable } from './DataTable';
 import { Gated, Term } from './Desk';
@@ -29,7 +29,20 @@ export function FieldView({ value, descriptor, normal }: {
   if (curve) {
     const arity = curve.data[0]?.length ?? 0;
     if (arity === 2) {
-      return <CurveChart data={curve.data} description={descriptor?.description} />;
+      // the points the curve states beside its line, so a number can be read and checked
+      const { heads, rows } = curvePoints(curve.data, descriptor?.description);
+      return (
+        <div className="curveread">
+          <CurveChart data={curve.data} description={descriptor?.description} />
+          <div className="points">
+            <table className="data">
+              <thead><tr><th>{heads[0]}</th><th className="n">{heads[1]}</th></tr></thead>
+              <tbody>{rows.map(([x, y], at) => (
+                <tr key={at}><td>{x}</td><td className="n num">{y}</td></tr>))}</tbody>
+            </table>
+          </div>
+        </div>
+      );
     }
     if (arity === 3 || arity === 4) {
       return <VolSurface data={curve.data} descriptor={descriptor} normal={normal} />;
