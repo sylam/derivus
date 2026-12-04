@@ -106,7 +106,8 @@ export function WorklistBanner() {
         <div className="rows">
           <table className="data">
             <tbody>
-              {worklist.lists.flatMap(({ name: list }) => worklist[list].map((row) => (
+              {worklist.lists.flatMap(({ name: list }) => worklist[list]
+                .filter((row) => row.may === null).map((row) => (
                 <tr key={`${row.kind}/${row.key}/${row.lsn}`} className="pick"
                     onClick={() => (list === 'rejected' ? opened(dispatch, state.doc, row.deal_path)
                       : dispatch({ type: 'TAB', tab: clearedOn[list] ?? 'backoffice' }))}>

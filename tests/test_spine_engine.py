@@ -4173,7 +4173,7 @@ def test_the_worklist_names_each_ticket_and_the_seat_it_waits_on(recorded, desk)
                        ).json()['status'] == 'pending'
 
     listed = worklist(actor=DESK_TWO)
-    assert (listed['seat'], listed['counts']['pending'], listed['elsewhere']) == (DESK_TWO, 1, [])
+    assert (listed['seat'], listed['counts']['pending'], len(listed['pending'])) == (DESK_TWO, 1, 1)
     row = listed['pending'][0]
     assert {key: row[key] for key in ('what', 'key', 'reference', 'deal_path', 'client',
                                       'agreement', 'booker', 'tier', 'price', 'currency',
@@ -4185,15 +4185,16 @@ def test_the_worklist_names_each_ticket_and_the_seat_it_waits_on(recorded, desk)
         'may': None}
     assert "{!r} booked it, which the 'desk' tier refuses".format(ACTOR) in row['waits_on']
     own, risk = worklist(actor=ACTOR), worklist(actor=RISK_SEAT)
-    assert own['pending'] == [] and [(row['key'], row['may']) for row in own['elsewhere']] == [(
-        waiting['ticket'], "{!r} booked it, which the 'desk' tier refuses: the booker and the "
-                           "approver are one seat - have another seat sign it".format(ACTOR))]
+    assert own['counts']['pending'] == 0 and [(row['key'], row['may']) for row in own[
+        'pending']] == [(waiting['ticket'], "{!r} booked it, which the 'desk' tier refuses: the "
+                                            "booker and the approver are one seat - have another "
+                                            "seat sign it".format(ACTOR))]
     assert risk['seat'] == RISK_SEAT and {
-        name: count for name, count in risk['counts'].items() if count} == {'elsewhere': 1}
+        name: count for name, count in risk['counts'].items() if count} == {}
     signs = CLIENT.get('/book/seat', params={'actor': RISK_SEAT}).json()['may']['approval']
-    assert risk['elsewhere'][0]['may'] == signs['spine-desk'] == (
+    assert risk['pending'][0]['may'] == signs['spine-desk'] == (
         'this seat does not sign a ticket: a seat holding approve over spine-desk does'), (
-        risk['elsewhere'], signs)
+        risk['pending'], signs)
     nobody = worklist()
     assert nobody['seat'] is None and nobody['pending'][0]['key'] == waiting['ticket']
 
@@ -4267,7 +4268,9 @@ def test_a_booker_reads_why_its_ticket_waits_on_the_position(recorded, desk):
     waits = ("no verdict is filed against this ticket, and the 'desk' tier wants a seat other "
              "than the booker to sign it")
     before = ticket(early, 'EXEC-EARLY', None, 'unticketed', None, actor=ACTOR, fell_past=None)
-    assert CLIENT.get('/book/worklist', params={'actor': booker}).json()['pending'] == []
+    listed = CLIENT.get('/book/worklist', params={'actor': booker}).json()
+    assert (listed['counts']['pending'], [row['key'] for row in listed['pending']]) == (
+        0, [big['ticket']]), 'the booker read its own ticket as its to sign'
     assert tickets(booker) == tickets(DESK_TWO) == {
         'EXEC-EARLY': before,
         'EXEC-SMALL': ticket(small, 'EXEC-SMALL', 'auto', 'approved', None, size=4_625_000.0),
@@ -4340,8 +4343,8 @@ def test_a_signer_reads_the_rejected_trade_it_may_not_close_and_a_close_out_says
     and `closes out`, and the position stands at nothing while the close-out waits - closed, with
     the one it waits on pending - so the book
     marks its node at nothing: a pending fill prices all the same. The second seat, which signs and
-    books nothing, reads CF-OFF in `elsewhere` with why it may not close it; the desk's seat, which
-    books, reads it in `rejected` and not in `elsewhere`.
+    books nothing, reads CF-OFF in `rejected` with why it may not close it, counting none; the
+    desk's seat, which books, reads it there as its own to close.
 
     Killing mutations: the rejected trade read for a seat that books alone, which shows the signer
     nothing standing where it signs; or a ticket's `does` read off its own clip alone, which reads
@@ -4377,12 +4380,11 @@ def test_a_signer_reads_the_rejected_trade_it_may_not_close_and_a_close_out_says
 
     signer, booker = (CLIENT.get('/book/worklist', params={'actor': seat}).json()
                       for seat in (DESK_TWO, ACTOR))
-    assert signer['rejected'] == [] and [
-        (row['kind'], row['key'], row['may']) for row in signer['elsewhere']
-        if row['kind'] == 'rejected'] == [('rejected', off['ticket'], (
-            'this seat does not book a trade: a seat holding book over spine-desk does'))]
-    assert [row['key'] for row in booker['rejected']] == [off['ticket']]
-    assert off['ticket'] not in {row['key'] for row in booker['elsewhere']}
+    assert signer['counts']['rejected'] == 0 and [
+        (row['kind'], row['key'], row['may']) for row in signer['rejected']] == [
+        ('rejected', off['ticket'],
+         'this seat does not book a trade: a seat holding book over spine-desk does')]
+    assert [(row['key'], row['may']) for row in booker['rejected']] == [(off['ticket'], None)]
 
 
 def test_a_pending_ticket_says_what_it_does_and_a_restrike_the_terms_it_moves(recorded, desk):

@@ -91,7 +91,7 @@ export function BackOfficeView() {
                     <tbody>
                       {worklist[list].map((row, position) => (
                         <Clearing key={`${row.key}/${row.agreement ?? ''}/${position}`}
-                                  act={act} hold={hold} row={row} day={worklist.date}
+                                  act={act} hold={hold ?? row.may} row={row} day={worklist.date}
                                   trade={trades(row.deal_path)} />
                       ))}
                     </tbody>
@@ -138,7 +138,9 @@ function Tickets({ worklist, declared }: { worklist: Worklist; declared: ListDec
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
-  const { elsewhere } = worklist;
+  // the tickets this seat signs, and those it is shown waiting on another seat, by each one's `may`
+  const signs = worklist.pending.filter((row) => row.may === null);
+  const elsewhere = worklist.pending.filter((row) => row.may !== null);
   const positions = state.paper.data?.positions ?? [];
   const executions = new Map(positions.flatMap((position) => position.tickets)
     .map((ticket) => [ticket.ticket, ticket.execution_reference]));
@@ -146,7 +148,7 @@ function Tickets({ worklist, declared }: { worklist: Worklist; declared: ListDec
   const desk = useQuoteList();
   const given = (row: WorkRow) => (desk.data && row.deal_path
     ? quoteAt(desk.data.quotes, row.deal_path, row.reference) : undefined);
-  const quotes = useQuotes([...new Set([...worklist.pending, ...elsewhere]
+  const quotes = useQuotes([...new Set(worklist.pending
     .flatMap((row) => given(row)?.quote_id ?? []))], desk.data?.quotes);
   // a row held where its whole list is says nothing beside its controls: the list says it once
   const signing = (row: WorkRow, hold: string | null, repeated: boolean) => {
@@ -182,16 +184,16 @@ function Tickets({ worklist, declared }: { worklist: Worklist; declared: ListDec
               <span>{said.text}</span>
             </div>
           )}
-          {worklist.pending.map((row) => signing(row, hold, true))}
-          {(hold || !worklist.pending.length)
+          {signs.map((row) => signing(row, hold, true))}
+          {(hold || !signs.length)
             && nothing(signsNone ?? hold, 'nothing waits on this seat to sign')}
         </div>
       </section>
       {elsewhere.length > 0 && (
         <section className="card">
           <h3>
-            <Term of={{ answer: 'WorklistView', name: 'elsewhere' }}>Waiting on another seat</Term>
-            {' '}({worklist.counts.elsewhere}) <span className="hint">read only</span></h3>
+            <Term of={{ answer: 'WorkRow', name: 'may' }}>Waiting on another seat</Term>
+            {' '}({elsewhere.length}) <span className="hint">read only</span></h3>
           <div className="nested">
             {elsewhere.map((row) => signing(row, hold ?? row.may ?? null, hold !== null))}
           </div>

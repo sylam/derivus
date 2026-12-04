@@ -23,9 +23,10 @@ the verbs a deployment's operator types (`found`) - `DV_Spine init`, `enroll`, `
 
 A ROLE IS A CALLABLE over the table, which is the whole of the interface: the scripted players
 below are functions, and a host driving `DV_MCP` against the same hub plays the same day by handing
-one of its own in. Every seat that has a worklist reads it and acts on what it lists; where the
-script still decides - which ticket an approver rejects, what a trader books - the callable says
-so. One act has no binding verb and says so: a fixing is printed through the hub's writer (`file`).
+one of its own in. Every seat that has a worklist reads it and acts on what it lists as waiting
+on it, another seat's rows read past; where the script still decides - which ticket an approver
+rejects, what a trader books - the callable says so. One act has no binding verb and says so: a
+fixing is printed through the hub's writer (`file`).
 
 The table writes the SCRIPT as it goes - who asked what, in which lane, and what came back -
 because the record answers what HAPPENED and the oracle needs what was ASKED. The suite's own
@@ -263,10 +264,11 @@ class Table:
         return seam.folded(fold)
 
     def work(self, seat, listed):
-        """The rows of the `listed` list of `seat`'s worklist, the read recorded."""
+        """The rows of the `listed` list of `seat`'s worklist that wait on it - those it may clear,
+        another seat's read past - the read recorded."""
         waiting = binding.worklist(actor=seat)
         self.did(seat, 'worklist', counts=waiting['counts'])
-        return waiting[listed]
+        return [row for row in waiting[listed] if row['may'] is None]
 
     def script(self, day):
         """The script as it goes on disk beside the run: what was asked, by whom, and the answer."""

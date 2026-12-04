@@ -532,14 +532,14 @@ export function fixedBy(missing: XvaSet['missing']): string {
 /** What is wrong under a client's lines, worst first - a set that has left the book reads its last
  * run and asks for nothing, and a set the service says never ran asks for its run whatever is on
  * it; an agreement with no set asks only where the record holds trades under it. Trades waiting
- * are the seat's to act on where its `worklist` lists one under the set for it to sign, and
- * trades rejected and still standing where it lists one for it to close. */
+ * are the seat's to act on where its `worklist` lists one under the set waiting on it to sign
+ * (`may` null), and trades rejected and still standing where one waits on it to close. */
 export function wrongWith(lines: CreditLine[], worklist: Worklist | null = null): Wrong[] {
   const order = Object.keys(WRONG);
   const signs = (reference: string) =>
-    !!worklist?.pending.some((row) => row.agreement === reference);
+    !!worklist?.pending.some((row) => row.agreement === reference && row.may === null);
   const closes = (reference: string) =>
-    !!worklist?.rejected.some((row) => row.agreement === reference);
+    !!worklist?.rejected.some((row) => row.agreement === reference && row.may === null);
   return lines.filter((line) => !line.run?.note).flatMap(({
     reference, paper, run, trades, pending, rejected }) => [
     run?.status === 'failed' && { kind: 'failed' as const, reference, acts: true,

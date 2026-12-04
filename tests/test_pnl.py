@@ -2330,8 +2330,8 @@ def worklist(**params):
 
 
 def waiting(answer):
-    """Every list of a worklist as the keys its rows wait on."""
-    return {name: [row['key'] for row in answer[name]]
+    """Every list of a worklist as the keys of the rows that wait on the seat it was read for."""
+    return {name: [row['key'] for row in answer[name] if row['may'] is None]
             for name in ('pending', 'payments', 'unconfirmed', 'unmarked', 'rejected')}
 
 
@@ -2348,7 +2348,12 @@ def test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands(r
     it then settles - and one holding `confirm` the confirmations, each withheld from the seat
     holding the other two back-office verbs, and a seat that only reads acts on nothing; under a
     map whose confirmation demands `settle` the confirmations are the settling seat's. The answer
-    declares each list once with the acts that clear it, which every screen reads.
+    declares each list once with the acts that clear it, which every screen reads. Each list holds
+    every row a seat reads, `may` null on what waits on it and `counts` counting those alone: a
+    seat reading the whole book and clearing nothing reads the ticket, the payment and the fills
+    each beside the verb that clears it where the record judges it - the ticket where it books, a
+    settlement and a confirmation at the book - and counts none; on a box no capabilities policy
+    governs every row a named seat reads waits on it.
 
     Killing mutations: a fee's movement filed as the status of what it names, which clears a
     payment nobody paid; the last marked day's close left unread against the values its marks
@@ -2356,9 +2361,11 @@ def test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands(r
     by `validate` alone, which shows an approver nothing to approve; the back office's lists
     narrowed by `settle` alone, which shows the confirming seat nothing and the paying seat the
     fills; the lists narrowed by the vocabulary's verbs, which shows a confirming seat the
-    confirmations the map in force has another seat clear; and the unconfirmed list declared as
+    confirmations the map in force has another seat clear; the unconfirmed list declared as
     cleared by `status_transition` (`WORKLIST`), which serves the screens an act that does not
-    clear it and lists the fills to the paying seat.
+    clear it and lists the fills to the paying seat; and the ticket lists cut by the verb that
+    clears them (`ticketed` asking `spine.visible` the list's verb), which shows a seat that only
+    reads nothing and tells nobody who clears it.
     """
     designated(recorded, fixings=False)
     booked(EXPIRING, 1.0, 'EXEC-W', BOOK + '/FX', 1_000.0)
@@ -2407,8 +2414,9 @@ def test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands(r
     assert declared == {'pending': ['approval', 'rejection'], 'payments': ['status_transition'],
                         'unconfirmed': ['confirmed'], 'disputed': ['confirmed'],
                         'calls': ['collateral'], 'unmarked': ['standing'], 'rejected': ['fill']}
-    assert everything['counts'] == {name: len(everything[name])
-                                    for name in [*declared, 'elsewhere']}
+    assert everything['counts'] == {name: len(everything[name]) for name in declared}
+    assert {row['may'] for name in declared for row in worklist(actor=FX_READER)[name]} == {
+        None}, "a box no capabilities policy governs read a row as another seat's"
     grants = [{'subject': ACTOR, 'verb': verb, 'book': '*'} for verb in ('admin', 'validate')] + [
         {'subject': FX_READER, 'verb': 'validate', 'book': BOOK + '/FX'},
         {'subject': APPROVER, 'verb': 'approve', 'book': BOOK + '/Rates'}] + [
@@ -2432,6 +2440,16 @@ def test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands(r
     assert waiting(worklist(actor=SETTLER)) == dict(nothing, payments=[paid['key']])
     assert waiting(worklist(actor=CONFIRMER)) == dict(
         nothing, unconfirmed=waiting(everything)['unconfirmed'])
+    shown = worklist(actor=ACTOR)
+    assert shown['counts'] == dict.fromkeys(declared, 0), 'a seat that reads counted as clearing'
+    assert [(row['key'], row['may']) for row in shown['pending'] + shown['payments']] == [
+        (closing['ticket'], 'this seat does not sign a ticket: a seat holding approve over '
+                            '{}/Rates does'.format(BOOK)),
+        (paid['key'], 'this seat does not record a settlement: a seat holding settle over '
+                      '{} does'.format(BOOK))], 'a seat that reads is not told who clears'
+    assert [(row['key'], row['may']) for row in shown['unconfirmed']] == [
+        (key, 'this seat does not match a confirmation: a seat holding confirm over {} '
+              'does'.format(BOOK)) for key in waiting(everything)['unconfirmed']]
     assert CLIENT.post('/book/transition', content=dump({
         'subject': paid['key'], 'status': 'settled', 'actor': SETTLER, 'amount': 100_000.0,
         'asset': 'ZAR', 'kind': 'payment', 'reference': 'PAY-W', 'value_date': '2024-06-30'}),
@@ -2447,16 +2465,17 @@ def test_a_disputed_confirmation_says_why_to_the_seat_that_confirms_and_the_seat
         recorded, desk):
     """A CONFIRMATION THE CLIENT DISPUTES IS A STATE OF ITS OWN. Filed through `file_status` by the
     confirming seat against the fill's key with its reason, the trade leaves `unconfirmed` for
-    `disputed`, its row saying why, for that seat and, to read, for the seat that booked it - the
-    settling seat sees neither - and its position reads disputed with the reason. A later
+    `disputed`, its row saying why, waiting on that seat and read by the seat that booked it and
+    the settling seat, neither of which clears it, and its position reads disputed with the
+    reason. A later
     `confirmed` clears it from both, the position confirmed at that LSN; a restrike then makes it
     due again, its row saying when it was matched and when restruck. A dispute stating no reason,
     one naming the key's first twelve characters and one by a seat that does not confirm are each
     refused by name.
 
     Killing mutations: a standing dispute read as nothing filed (`spine.confirmation`), which lists
-    the trade unconfirmed with no reason; and the booking seat's grant dropped from the `disputed`
-    list, which shows the seat that booked it nothing.
+    the trade unconfirmed with no reason; and the `disputed` list cut by the verb that clears it,
+    which shows the seat that booked it nothing.
     """
     from mcp.server.mcpserver.exceptions import ToolError
 
@@ -2474,9 +2493,10 @@ def test_a_disputed_confirmation_says_why_to_the_seat_that_confirms_and_the_seat
         log.close()
 
     def lists(seat):
+        # each row as the seat reads it, and whether it waits on that seat
         read = worklist(actor=seat)
-        return {name: [(row['key'], row['kind'], row.get('reason')) for row in read[name]]
-                for name in ('unconfirmed', 'disputed')}
+        return {name: [(row['key'], row['kind'], row.get('reason'), row['may'] is None)
+                       for row in read[name]] for name in ('unconfirmed', 'disputed')}
 
     def standing():
         (position,) = CLIENT.get('/book/positions', params={'actor': ACTOR}).json()['positions']
@@ -2486,7 +2506,8 @@ def test_a_disputed_confirmation_says_why_to_the_seat_that_confirms_and_the_seat
     why = 'the client confirms a notional of 1,100,000 ZAR'
     binding.configure(base_url='http://testserver', session=CLIENT)
     try:
-        assert lists(CONFIRMER) == {'unconfirmed': [(key, 'unconfirmed', None)], 'disputed': []}
+        assert lists(CONFIRMER) == {'unconfirmed': [(key, 'unconfirmed', None, True)],
+                                    'disputed': []}
         for named, said, refused in ((key, {}, 'disputed for a reason'),
                                      (key[:12], {'reason': why}, 'the `key` its worklist'),
                                      (key, {'reason': why, 'actor': SETTLER},
@@ -2494,10 +2515,11 @@ def test_a_disputed_confirmation_says_why_to_the_seat_that_confirms_and_the_seat
             with pytest.raises(ToolError, match=refused):
                 binding.file_status(named, 'disputed', **dict({'actor': CONFIRMER}, **said))
         disputed = binding.file_status(key, 'disputed', actor=CONFIRMER, reason=why)
-        assert lists(CONFIRMER) == lists(ACTOR) == {
-            'unconfirmed': [], 'disputed': [(key, 'disputed', why)]}, 'a dispute read as nothing'
+        assert lists(CONFIRMER) == {'unconfirmed': [], 'disputed': [(key, 'disputed', why, True)]}
+        assert lists(ACTOR) == lists(SETTLER) == {
+            'unconfirmed': [], 'disputed': [(key, 'disputed', why, False)]}, \
+            'a dispute read as nothing'
         assert worklist(actor=CONFIRMER)['disputed'][0]['what'].endswith('is disputed: ' + why)
-        assert lists(SETTLER) == {'unconfirmed': [], 'disputed': []}
         assert standing() == {'status': 'disputed', 'lsn': disputed['recorded']['lsn'],
                               'reason': why, 'overtaken': None}
 
@@ -2740,7 +2762,9 @@ def test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement(r
     every collateralised agreement, one nothing is held under included; a seat's worklist lists the
     calls, each with the amount and currency it calls and the kinds of money it settles as, of the
     agreements whose positions sit where it posts collateral, one holding the back office's other
-    two verbs having none; and the binding's `collateral_calls` answers what the verb does.
+    two verbs having none, and a seat posting at one node reads its node's call as a seat's that
+    posts over the book, where a call's settlement is judged; and the binding's
+    `collateral_calls` answers what the verb does.
 
     Killing mutations: the day's payment never added back, or added back under
     `Exclude_Paid_Today` too; a position closed on its last day rather than held through it; margin
@@ -2878,8 +2902,10 @@ def test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement(r
     assert sorted(called(actor=FX_READER)) == ['CSA-A'], 'a node seat read a client held elsewhere'
     calling = [name for name, row in sorted(third.items()) if row['direction']]
     assert [row['key'] for row in worklist(actor=HOLDER)['calls']] == calling
-    assert [row['key'] for row in worklist(actor=RATES_HOLDER)['calls']] == [
-        name for name in calling if name == 'CSA-B'], 'a call listed where the seat only reads'
+    assert [(row['key'], row['may']) for row in worklist(actor=RATES_HOLDER)['calls']] == [
+        (name, 'this seat does not record collateral: a seat holding collateral over {} '
+               'does'.format(BOOK)) for name in calling if name == 'CSA-B'], \
+        'a call listed where the seat only reads, or read as its own where the book is judged'
     assert worklist(actor=SETTLER)['calls'] == worklist(actor=FX_READER)['calls'] == [], \
         'a seat that may not post collateral has calls'
     binding.configure(base_url='http://testserver', session=CLIENT)

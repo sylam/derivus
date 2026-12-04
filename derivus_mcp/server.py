@@ -2124,11 +2124,15 @@ def book_positions(actor: str | None = None) -> dict:
 
 @MCP.tool(annotations=READ_ONLY)
 def worklist(actor: str | None = None) -> dict:
-    """What waits on the seat asking, read off what stands - nothing here is filed, so a row leaves
-    the moment its fact lands. Seven lists, each what one verb acts on where `actor` holds it, each
-    row `{kind, what, key, lsn, since}` with `key` what the clearing fact is filed against:
-    `pending` tickets this seat may sign (`approve_ticket`) - never its own under four eyes, which
-    with every ticket it is shown and may not sign are `elsewhere`, each with `may` saying why;
+    """What waits on somebody that the seat asking is shown, read off what stands - nothing here is
+    filed, so a row leaves the moment its fact lands. Seven lists, each what one act clears, each
+    holding every row `actor` reads, each row `{kind, what, key, lsn, since, may}` with `key` what
+    the clearing fact is filed against and `may` null where the row waits on THIS seat - it may
+    perform the clearing act where the record judges it - else why not and the grant a seat that
+    clears it holds; `counts` says how many rows of each list wait on this seat. The collateral
+    calls alone are listed only where `actor` holds the grant recording collateral demands.
+    `pending` tickets waiting on a second seat (`approve_ticket`) - a seat's own under four eyes
+    with `may` saying so;
     `payments` due by the book's day not settled, each with the `amount` it still owes, its `age`
     in days past due, `currency` and the `agreement` it is due under where it is one - and
     `held`, the hold's reason, since when and who filed it, on a payment of the bank's a hold
@@ -2136,12 +2140,12 @@ def worklist(actor: str | None = None) -> dict:
     which a settle seat clears with `file_status` `settled`, kind `payment`;
     `unconfirmed` fills, which a confirm seat clears with `file_status` `confirmed` against the
     key, or files `disputed` with a `reason`; `disputed` fills, each with the `reason` its
-    counterparty disputes it for, which a later `confirmed` clears and a book seat is shown to
-    read; the collateral `calls` the day's marks make, keyed by agreement with the `amount` and
+    counterparty disputes it for, which a later `confirmed` clears; the collateral `calls` the
+    day's marks make, keyed by agreement with the `amount` and
     `currency` called, which a collateral seat clears with `file_status` `settled`, kind
-    `collateral` or `margin`, the agreement as subject; `unmarked` closes (`mark_book`, for a mark
-    seat); and `rejected` trades still standing, which a book seat closes out. `counts` says how
-    many each list holds; each list answers the newest 200. A ticket's row names its trade -
+    `collateral`, the agreement as subject; `unmarked` closes (`mark_book`, for a mark
+    seat); and `rejected` trades still standing, which a book seat closes out. Each list answers
+    the newest 200, this seat's own kept first. A ticket's row names its trade -
     `reference`, `deal_path`, `client`, `agreement`, `booker` - and a pending one its `tier`,
     `fell_past` why it fell there, the `size` its caps read, the `price` and `currency` it was
     booked at and `waits_on`, why

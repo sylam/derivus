@@ -886,30 +886,37 @@ an automatic signature came from - and `deal_path`, `agreement` and `entity` are
 restruck deal opening the terms the file holds now. The web banner (`web/src/spine.ts`) follows
 reconcile's lists, never the behind counts, because every write re-pins the file at the head, a
 delete included, and names each disagreement's trade, what is wrong and what to do.
-`GET /book/worklist` lists what waits on the asking seat, `seat` null where none was named. Its
-lists are declared once (`service.WORKLIST`): each with the acts that clear a row of it, the
-first the one a seat clears it under, and the words a screen heads it with and counts its rows
-in, served beside them as `lists` in the order a screen reads them, so no screen spells a list,
-its act or its words. Each row is keyed by what its clearing fact is filed against, a call's
-naming the kinds of money it settles as (`settles_as`, the record's `HELD`), and a ticket's row
-naming its trade, booker,
+`GET /book/worklist` lists what waits on somebody that the asking seat is shown, `seat` null
+where none was named. Its lists are declared once (`service.WORKLIST`): each with the acts that
+clear a row of it, the first the one a row is judged on, and the words a screen heads it with and
+counts its rows in, served beside them as `lists` in the order a screen reads them, so no screen
+spells a list, its act or its words. **An open item is owned by the act that clears it**, and
+ownership is declared nowhere else: a list holds every row the seat READS (`spine.visible` and
+`service.sighted` asked no verb, a close where it reads the book), and each row says in `may`
+whether this seat clears it - null where it may perform the list's first act where the record
+judges that act (`spine.may` at `capability.scope_of`: a ticket's verdict or close-out where the
+ticket books, `service.filed_at`; a settlement, a confirmation or a call at the book; a run at the
+book), else the act's own sentence naming the verb a seat that does holds there, as
+`GET /book/seat` says it (`service.who_does`) - the grants read once for every list. A pending
+ticket the seat's grant lets it sign says after that its tier's four eyes (`tiers.refuses`), so a
+maker reads its own ticket waiting on a checker, never as its to sign. `counts` is the rows whose
+`may` is null - what waits on THIS seat, which the banner counts - and a list cut to its newest
+rows keeps this seat's own before another's. A box with no capabilities policy, and a read no seat
+signs, answer every row `may` null. The collateral calls alone stay cut by the verb that clears
+them (`service.collateral_calls`): read for every seat reading an agreement's positions they cost
+each reader the close's P&L. Each row is keyed by what its clearing fact is filed against, a
+call's naming the kinds of money it settles as (`settles_as`, the record's `HELD`), and a ticket's
+row naming its trade, booker,
 tier, booked price and the tier's sentence for why it waits. A fill's confirmation is one of two
 declared states filed against its key under the act of confirming (`verbs.CONFIRMATION`):
 `confirmed`, or `disputed` with the `reason` the client's confirmation differs, refused by name
 without one; the later stands (`spine.confirmation`, off the `lifecycle` fold), so a confirmation
 clears a dispute. A clip nothing was filed against since its ticket is `unconfirmed`, its row
 saying where a restrike overtook the match it had; a disputed one is listed apart under
-`disputed` with its reason, for the confirming seat and, read only, for a seat holding `book`
-where it sits; each position and ticket of `GET /book/positions` says the same as its
+`disputed` with its reason; each position and ticket of `GET /book/positions` says the same as its
 `confirmation`, which the Blotter shows. A subject cut short is refused naming where the whole key
-is read (`verbs.WHOLE_KEY`). Its `pending` are the tickets the
-seat may sign; those it is shown and may not are `elsewhere`, each with `may`, why - where the
-verdict is filed (`service.filed_at`) that the seat does not sign a ticket there and who does, as
-`GET /book/seat` says it (`service.who_does`), else its tier's four eyes (`tiers.refuses`) - so a
-maker reads its own ticket waiting on a checker, never as its to sign. A seat that signs where a
-rejected trade still stands and books nothing there reads it in `elsewhere` too, `may` saying who
-closes it. Each position's ticket says what it `does` to the position (`spine.DOES`): books it,
-adds to it, reduces it, closes it out or restrikes it. **Held by**
+is read (`verbs.WHOLE_KEY`). Each position's ticket says what it `does` to the position
+(`spine.DOES`): books it, adds to it, reduces it, closes it out or restrikes it. **Held by**
 `test_spine_engine.py::test_a_signer_reads_the_rejected_trade_it_may_not_close_and_a_close_out_says_so`,
 `test_pnl.py::test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement`,
 `test_pnl.py::test_a_disputed_confirmation_says_why_to_the_seat_that_confirms_and_the_seat_that_booked`,
@@ -947,10 +954,11 @@ The web client reads the worklist ONCE per head and seat into its store (`workli
 and the banner, the Back Office and the approval queue count from that one answer. The Back
 Office workspace (`web/src/views/BackOfficeView.tsx`) is the seat that signs, pays, confirms and
 posts, and draws every list the worklist declares (`lists`), in its order, under its title: the
-`pending` tickets with approve and refuse-with-a-reason, those `elsewhere` read only beside the
-row's sentence for why this seat does not sign them, then each other list - the acts that clear
-it each a chip of its declared label apart from the title (`Clears`) - every row beside the
-control of the act that clears it where the Back Office files that act (`Clearing`), a
+`pending` tickets whose `may` is null with approve and refuse-with-a-reason, the rest read only
+beside the row's `may`, why this seat does not sign them, then each other list - the acts that
+clear it each a chip of its declared label apart from the title (`Clears`) - every row beside the
+control of the act that clears it where the Back Office files that act (`Clearing`), held by the
+row's `may` where the seat does not clear it, a
 fill to confirm offering `disputed` with its reason beside `confirmed`, a trade's row reading its
 trade's ticket line as the Tickets list does (`ticketWords` in
 `web/src/trade.ts`) and its reference opening the trade's page, and every row its whole key to

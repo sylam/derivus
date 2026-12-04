@@ -628,7 +628,7 @@ export type LimitsDeclared = {
 export type ListDeclared = {
   /** The list, as the answer files its rows under it */
   name: string | null;
-  /** The acts that clear a row of the list */
+  /** The acts that clear a row of the list, the first the one whether the seat asking clears a row is judged on */
   acts: unknown[] | null;
   /** What a screen heads the list with */
   title: string | null;
@@ -1392,8 +1392,8 @@ export type WorkRow = {
   pays?: string | null;
   /** On a pending restrike, each field it moves with its value as written before and after, blank where this box's store lacks either terms */
   changed?: Moved[] | null;
-  /** On a pending ticket, blank where the asking seat may sign it, else why it may not; on a rejected trade shown a seat that signs where it stands, why that seat may not close it */
-  may?: string | null;
+  /** Blank where the asking seat may perform the act that clears the row where the record judges it, else why not: that this seat does not do it and the grant a seat that does holds there, and on a pending ticket after that its tier's four eyes */
+  may: string | null;
   /** On a disputed fill, why its counterparty disputes the confirmation, as the seat filing the dispute stated it */
   reason?: string | null;
   /** On a call, what the call cannot know */
@@ -1409,26 +1409,24 @@ export type WorklistView = {
   as_of: string | null;
   /** The seat the lists are read for, blank where none was named and they are what waits on anyone */
   seat: string | null;
-  /** How many rows each list holds before it is cut to its newest 200 */
+  /** How many rows of each list wait on the asking seat, each one it may clear, counted before the list is cut to its newest 200 */
   counts: Record<string, unknown> | null;
   /** Each list of what waits on a seat, in the order a screen reads them, with the acts that clear a row of it and the words a screen heads and counts it in */
   lists: ListDeclared[] | null;
-  /** Tickets waiting on a second seat that the asking seat may sign */
+  /** Tickets waiting on a second seat that the asking seat is shown, each saying whether it may sign it */
   pending: WorkRow[] | null;
   /** Payments and premiums due by the book's date with no settlement filed */
   payments: WorkRow[] | null;
   /** Fills nobody has confirmed or disputed since their ticket */
   unconfirmed: WorkRow[] | null;
-  /** Fills whose confirmation the counterparty disputes, each with its reason, for the seat that confirms and, to read, the seat that books them */
+  /** Fills whose confirmation the counterparty disputes, each with its reason */
   disputed: WorkRow[] | null;
-  /** Collateral calls on the book's day's marks, and calls nobody can work out */
+  /** Collateral calls on the book's day's marks, and calls nobody can work out, of the agreements whose positions sit where the asking seat holds the grant recording collateral demands */
   calls: WorkRow[] | null;
   /** Closes declared on the designated market that wait on the marks of a book holding something or trading since its last marks, none standing on them */
   unmarked: WorkRow[] | null;
   /** Rejected trades still standing */
   rejected: WorkRow[] | null;
-  /** Tickets the asking seat is shown waiting on another seat, each saying why it may not act: a pending one it may not sign, and a rejected trade still standing where it signs, which a seat that books there closes */
-  elsewhere: WorkRow[] | null;
 };
 
 export type XvaProfile = {

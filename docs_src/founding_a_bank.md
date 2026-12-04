@@ -322,8 +322,9 @@ FWD-003 is over the cap, so it fell past `desk` to `second-signature` and waits:
  "waits_on": "no verdict is filed against this ticket, and the 'second-signature' tier wants a seat other than the booker to sign it"}
 ```
 
-**Approval and confirmation.** Each seat reads its own worklist and clears its rows by the `key`
-each row carries:
+**Approval and confirmation.** Each seat reads its own worklist - every row it is shown, each
+saying in `may` whether it waits on this seat and, where not, which grant clears it - and clears
+the rows that wait on it by the `key` each row carries:
 
 ```
 GET /book/worklist?actor=fx-approver

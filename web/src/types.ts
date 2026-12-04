@@ -613,21 +613,22 @@ export type Reconcile = {
   terms_mismatch: { agreement: string; deal_path: string; fields: string[] }[];
 };
 
-/** One row of `GET /book/worklist`: what waits, and `key` the fact that clears it is filed
- * against - a ticket, a diary key, a fill's own key, an agreement, a day; a payment carries the
- * amount it still owes, its currency, its age and the agreement it is due under where it is one,
- * a call the amount and currency it calls and the kinds of money it settles as, and a call nobody
- * can work out what is not known. A ticket's row names its trade, and a pending one its tier,
- * what it fell past first as its ticket reads it, what it was booked at, why it waits and `may`:
- * null where the seat may sign it, else why not - its tier's four eyes, or that it does not sign
- * there and who does, as `GET /book/seat` says it. */
+/** One row of `GET /book/worklist`: what waits, `key` the fact that clears it is filed against -
+ * a ticket, a diary key, a fill's own key, an agreement, a day - and `may`: null where it waits on
+ * this seat, else why not - that it does not perform the act clearing it there and who does, as
+ * `GET /book/seat` says it, or a pending ticket's four eyes. A payment carries the amount it still
+ * owes, its currency, its age and the agreement it is due under where it is one, a call the
+ * amount and currency it calls and the kinds of money it settles as, and a call nobody can work
+ * out what is not known. A ticket's row names its trade, and a pending one its tier, what it fell
+ * past first as its ticket reads it, what it was booked at and why it waits. */
 export type WorkRow = {
   kind: string; what: string; key: string; lsn: number | null; since: string | null;
+  may: string | null;
   amount?: number | null; currency?: string | null; agreement?: string | null;
   unknown?: { instrument: string | null; what: string }[]; settles_as?: string[];
   reference?: string | null; deal_path?: string | null; client?: string | null;
   booker?: string; tier?: string | null; fell_past?: string[] | null; price?: number | null;
-  waits_on?: string | null; may?: string | null; does?: string | null; changed?: Moved[] | null;
+  waits_on?: string | null; does?: string | null; changed?: Moved[] | null;
   pays?: string | null;
   /** On a disputed fill, why its counterparty disputes the confirmation. */
   reason?: string | null;
@@ -712,11 +713,11 @@ export type ListName = Exclude<keyof answers.WorklistView, 'date' | 'as_of' | 's
 export type ListDeclared = { name: ListName; acts: string[]; title: string; noun: string;
                              words: string };
 
-/** `GET /book/worklist` - the lists of what waits on the seat asking, read off what stands, so a
- * row leaves when its fact lands, and `elsewhere`, the tickets it is shown waiting on another
- * seat: how many each holds, the newest of them, and how each is declared (`lists`), in the order
- * a screen reads them. `seat` is the seat they are read for, null where none was named and they
- * are what waits on anyone. */
+/** `GET /book/worklist` - the lists of what waits on somebody that the seat asking is shown, read
+ * off what stands, so a row leaves when its fact lands, each row's `may` null where it waits on
+ * this seat: how many of each wait on it (`counts`), the newest of them, and how each is declared
+ * (`lists`), in the order a screen reads them. `seat` is the seat they are read for, null where
+ * none was named and they are what waits on anyone. */
 export type Worklist = {
   date: string;
   /** When the lists were read, on the service's clock. */
@@ -731,7 +732,6 @@ export type Worklist = {
   calls: WorkRow[];
   unmarked: WorkRow[];
   rejected: WorkRow[];
-  elsewhere: WorkRow[];
 };
 
 // ---- the curves half of the market: /book/curve -------------------------------------------------
