@@ -863,6 +863,10 @@ snapshots survive a save. The web edits a declared date in a day picker only whe
 or nothing, and a stamp with a time as the text it holds (`inputType` in `web/src/tokens.ts`).
 **Held by** `web/scripts/tokens_check.mjs`.
 
+A curve or surface field the market leaves at its declared blank (the shape's `blank` in
+`schema.TYPES`) reads `default blank`, its value a dash, as any blank field does, rather than the
+blank's text (`blankShape` in `web/src/tokens.ts`). **Held by** `web/scripts/tokens_check.mjs`.
+
 ## Open
 
 The surrogate vanilla pricer ([limitations](../limitations.md#the-calibration)); the tick, which

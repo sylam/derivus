@@ -3,8 +3,8 @@ import { failure } from '../api';
 import { factorNames } from '../desk';
 import { declared, marketOf, useApp, type TermOf } from '../state';
 import {
-  SUPPORT_ROW, currencyOf, curveOf, defaultText, editRaw, encodeScalar, fieldName, formatNumber,
-  inputType, isBlank, isEditableScalar, isObject, kindOf, label, offsetText, onScreen,
+  SUPPORT_ROW, blankShape, currencyOf, curveOf, defaultText, editRaw, encodeScalar, fieldName,
+  formatNumber, inputType, isBlank, isEditableScalar, isObject, kindOf, label, offsetText, onScreen,
   sharedSections, token, ungrouped,
 } from '../tokens';
 import type { Descriptor, Schema, Section } from '../types';
@@ -99,7 +99,7 @@ export function FieldView({ value, descriptor, normal }: {
   if (isObject(value)) return <JsonView value={value} />;
 
   // --- scalars ---
-  if (isBlank(value)) {
+  if (isBlank(value) || blankShape(descriptor, value)) {
     return <span className="hint">—</span>;
   }
   if (typeof value === 'boolean') return <span>{value ? '✓ true' : '✗ false'}</span>;

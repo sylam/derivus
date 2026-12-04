@@ -7,7 +7,7 @@
 // The machine is set to German before the module loads, so a format that follows the machine's
 // locale reads `1.060,56` here, whatever this box is set to.
 
-import { check, done, load } from './check.mjs';
+import { check, done, drawer, load } from './check.mjs';
 
 const Native = Intl.NumberFormat;
 Intl.NumberFormat = function (locales, options) { return new Native(locales ?? 'de-DE', options); };
@@ -111,5 +111,18 @@ check('a field left out says default and the value its declaration means by that
        tokens.defaultText({ widget: 'Container', value: {}, description: '' })],
       ['default 0', 'default 0.25 %', 'default European', 'default 2027-01-04', 'default blank',
        'default blank', 'default']);
+
+const field = await drawer('FieldView');
+const CURVE = { widget: 'Curve', value: '[{"label":"None", "data":[[0.0,0.0]]}]', description: '' };
+const SURFACE = { widget: 'Surface', value: '[[0.0,1.0], [1.0,0.0]]', description: '' };
+const NAME = { widget: 'Text', value: 'USD', description: '' };
+check('a curve or a surface left at its declared blank says so in words, beside it and as its '
+        + 'value, and a text field still shows its text',
+      'the blank read as text, which prints [{"label":"None", "data":[[0.0,0.0]]}] as an ATM '
+        + 'vol\'s default; or any text under a shape taken for none, or any text at all',
+      [CURVE, SURFACE].map(tokens.defaultText).concat([CURVE, SURFACE, NAME].map(
+        (declared) => field('FieldView', { value: declared.value, descriptor: declared }))),
+      ['default blank', 'default blank', '<span class="hint">—</span>',
+       '<span class="hint">—</span>', '<span>USD</span>']);
 
 done();

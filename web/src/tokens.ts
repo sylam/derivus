@@ -100,12 +100,17 @@ export function currencyOf(description: string, keys: string[],
 export const kindOf = (descriptor?: Descriptor): Kind => (descriptor?.sized ? 'money'
   : descriptor?.obj === 'Percent' ? 'percent' : descriptor?.obj === 'Basis' ? 'basis' : 'plain');
 
+/** Whether a curve or surface field holds its declared blank, the text a null one stands for, which
+ * holds no point; a stated shape is a `.Curve` or its rows, never text. */
+export const blankShape = (descriptor: Descriptor | undefined, value: unknown): boolean => (
+  ['Curve', 'Surface'].includes(descriptor?.widget ?? '') && typeof value === 'string');
+
 /** What leaving a field out means, as the hint beside it says: `default` and the value its
- * declaration defaults to - `blank` for none, a table's no rows - and the word alone where the
- * value is a shape a line cannot say, which the field shows beside it. */
+ * declaration defaults to - `blank` for none, a table's no rows, a shape's blank - and the word
+ * alone where the value is a shape a line cannot say, which the field shows beside it. */
 export function defaultText(descriptor: Descriptor): string {
   const { value } = descriptor;
-  if (isBlank(value) || value === 'null') return 'default blank';
+  if (isBlank(value) || value === 'null' || blankShape(descriptor, value)) return 'default blank';
   if (typeof value === 'number') return `default ${formatNumber(value, kindOf(descriptor))}`;
   const said = isObject(value) ? token(value, '.Timestamp') ?? token(value, '.DateOffset')
     ?? token(value, '.Percent') ?? token(value, '.Basis') : value;
