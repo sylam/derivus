@@ -120,12 +120,18 @@ check('only a window ending now falls behind the book, and only once the book ha
 
 const ROWS = [{ instrument: 'a'.repeat(64), reference: 'CF-A' },
               { instrument: 'c'.repeat(64), reference: 'CF-C' }];
-check("a break names the position its payment is of, by that position's reference, else by the "
-      + 'address it was filed against',
+const HELD = [{ instrument: 'e'.repeat(64), reference: 'CF-E' },
+              { instrument: 'c'.repeat(64), reference: 'CF-C' }];
+check("a break names the position its payment is of, by that position's reference - off the "
+      + "window's rows, else the record's positions - and by its address only where neither "
+      + 'holds it',
       "the first row's name on every break, which files a break against a position it is not of; "
-      + 'or the address shown where the answer carries the position, which no desk can read',
-      [pnl.breakPosition(ROWS, { instrument: 'c'.repeat(64) }),
-       pnl.breakPosition(ROWS, { instrument: 'd'.repeat(64) })],
-      ['CF-C', `${'d'.repeat(12)}…`]);
+      + 'or the address shown where the answer carries the position, which no desk can read; or '
+      + 'the rows alone read, which shows 5fdbe13c98ef… for a payment of a position the window '
+      + 'holds no row of',
+      [pnl.breakPosition(ROWS, HELD, { instrument: 'c'.repeat(64) }),
+       pnl.breakPosition(ROWS, HELD, { instrument: 'e'.repeat(64) }),
+       pnl.breakPosition(ROWS, HELD, { instrument: 'd'.repeat(64) })],
+      ['CF-C', 'CF-E', `${'d'.repeat(12)}…`]);
 
 done();

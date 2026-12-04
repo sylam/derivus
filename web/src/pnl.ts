@@ -3,7 +3,7 @@
 // and in total, and the explain of what the held positions made: the carry, the market per risk
 // factor, and the residual left over.
 
-import { positionName, unrecorded } from './positions';
+import { positionName, unrecorded, type Position } from './positions';
 
 /** What the P&L page says in the P&L's place where no record is kept, null on a desk that
  * records: a P&L runs between marked closes, and where the `live` book's worth is read instead. */
@@ -85,10 +85,11 @@ export const FIGURES: { key: keyof PnlRow; label: string }[] = [
   { key: 'unrealised', label: 'Unrealised' },
 ];
 
-/** The position a break's payment is of, as `positionName` names it off the answer's `rows`. */
-export const breakPosition = (rows: PnlRow[], entry: Break): string =>
-  positionName(rows.find((row) => row.instrument === entry.instrument)
-    ?? { instrument: entry.instrument, reference: null });
+/** The position a break's payment is of, by the reference the blotter names it by (`positionName`):
+ * off the answer's `rows`, else the record's `positions`, holding one the window has no row of. */
+export const breakPosition = (rows: PnlRow[], positions: Position[], entry: Break): string =>
+  positionName([...rows, ...positions].find((row) => row.instrument === entry.instrument
+    && row.reference !== null) ?? { instrument: entry.instrument, reference: null });
 
 /** A risk factor as a reader knows it: the quote and the block it sits in, or the factor and its
  * coordinates - a spot carrying none. */

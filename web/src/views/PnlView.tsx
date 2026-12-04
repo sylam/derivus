@@ -218,7 +218,8 @@ export function PnlView() {
                   {answer.breaks.map((entry) => (
                     <tr key={`${entry.key}:${entry.reference}`}>
                       <td>{entry.reference}</td>
-                      <td title={entry.instrument}>{breakPosition(answer.rows, entry)}</td>
+                      <td title={entry.instrument}>
+                        {breakPosition(answer.rows, paper.positions, entry)}</td>
                       <td>{entry.value_date}</td>
                       <td className="n"><Money value={entry.determined} currency={entry.currency} /></td>
                       <td className="n"><Money value={entry.settled} currency={entry.asset} /></td>

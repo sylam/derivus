@@ -1431,8 +1431,10 @@ price leaves the basis unknown, never zero. **Held by**
 - a payment is the diary's amount times what the position held at the end of its due day, and
   money standing against it in its currency that is not that amount, or any in another, is a
   break, never an unknown: listed under `breaks` with what was determined in its `currency` and
-  what settled in its `asset`, which the P&L screen shows beneath the positions; the money
-  against a payment is one settlement however many filings moved it;
+  what settled in its `asset`, which the P&L screen shows beneath the positions, each by the
+  reference the blotter names its position by, off the window's rows else the record's positions
+  (`breakPosition` in `web/src/pnl.ts`); the money against a payment is one settlement however
+  many filings moved it;
 - a filing counts in the window it was filed in, as the record stood that day, converted at that
   day's close, so a struck day never moves and every figure but the new-deal split is additive;
 - a settlement against a payment the window's diary has dropped is matched in the latest earlier
