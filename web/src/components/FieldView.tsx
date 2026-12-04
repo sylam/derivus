@@ -5,7 +5,7 @@ import { declared, marketOf, useApp, type TermOf } from '../state';
 import {
   SUPPORT_ROW, blankShape, choiceText, currencyOf, curveOf, defaultText, editRaw, encodeScalar,
   fieldName, formatNumber, inputType, isBlank, isEditableScalar, isObject, kindOf, label,
-  modelRoutes, offsetText, onScreen, owed, sharedSections, token, ungrouped,
+  modelRoutes, offsetText, onScreen, owed, sharedSections, shownValue, token, ungrouped,
 } from '../tokens';
 import type { Descriptor, Schema, Section } from '../types';
 import { curvePoints, quotesNormal } from '../vols';
@@ -187,7 +187,7 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
       <h3>{title}</h3>
       <div className="fields">
         {rows.map(({ key, descriptor }) => {
-          const value = values[key] !== undefined ? values[key] : descriptor?.value;
+          const value = shownValue(values[key], descriptor);
           // a container's children are stated only where it states them
           const whole = isObject(values[key]) ? values[key] as Record<string, unknown> : {};
           return descriptor?.widget === 'Container' ? (

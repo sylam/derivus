@@ -114,6 +114,18 @@ check('a field left out says default and the value its declaration means by that
       ['default 0', 'default 0.25 %', 'default European', 'default 2027-01-04', 'default blank',
        'default blank', 'default']);
 
+const CLOSEOUT = { widget: 'Dropdown', value: 'No', values: ['No'], description: '' };
+check('a field stated blank or null shows its declared default as one left out does, and a field '
+      + 'stated shows what it states, a zero among them',
+      "only a field left out read as its default, which shows an agreement's closeout stated "
+      + 'blank as blank where its default is No; or a zero read as blank, which shows a stated '
+      + "zero as the field's default",
+      [tokens.shownValue('', CLOSEOUT), tokens.shownValue(null, CLOSEOUT),
+       tokens.shownValue(undefined, CLOSEOUT), tokens.shownValue('No', CLOSEOUT),
+       tokens.shownValue(0, { widget: 'Float', value: 10, description: '' }),
+       tokens.shownValue('', undefined)],
+      ['No', 'No', 'No', 'No', 0, '']);
+
 const field = await drawer('FieldView');
 const CURVE = { widget: 'Curve', value: '[{"label":"None", "data":[[0.0,0.0]]}]', description: '' };
 const SURFACE = { widget: 'Surface', value: '[[0.0,1.0], [1.0,0.0]]', description: '' };

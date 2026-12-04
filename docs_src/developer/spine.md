@@ -982,7 +982,9 @@ declares both, an agreement's terms the netting set rendered off the `NettingCol
 declaration `/schema` publishes, and opens on what a row of the strip names. A term the service
 fills from the declaration - the set's `Reference` its agreement, its counterparty its entity
 (`service.AGREEMENT_FILLED`, `filled` on the read) - the form shows filled rather than asking for,
-and a collateral table or the bank's curve left out means none, so no form asks for it. A
+and a collateral table or the bank's curve left out means none, so no form asks for it. A term
+stated blank or null shows its declared default, as one left out does and as the engine reads it
+(`shownValue` in `web/src/tokens.ts`, **Held by** `web/scripts/tokens_check.mjs`). A
 restatement's form names the terms filing it would move of those in force as the service reads
 them, asked of the owner a filed restatement's answer reads with nothing judged or filed
 (`POST /book/agreements/moved`, `service.book_agreement_moved`, `TermsMoved`), so the form

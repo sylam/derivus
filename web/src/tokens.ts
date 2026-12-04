@@ -120,6 +120,12 @@ export function defaultText(descriptor: Descriptor): string {
   return said === undefined || Array.isArray(value) ? 'default' : `default ${label(value)}`;
 }
 
+/** What a field shows for the value its terms hold: that value, else - left out, or stated blank
+ * or null as a front end sends an empty box - what its declaration offers, as the engine reads a
+ * blank as a term left out. */
+export const shownValue = (stated: unknown, descriptor?: Descriptor): unknown => (
+  isBlank(stated) && descriptor ? descriptor.value : stated);
+
 /** Whether a required field says it must be stated: while its input holds nothing (`typed`), and
  * where it has no input, while the document states nothing for it. */
 export const owed = (descriptor: Descriptor | undefined, stated: boolean, typed: string | null):
