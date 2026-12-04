@@ -970,8 +970,9 @@ def test_a_hold_keeps_the_bank_s_payments_under_an_agreement_out_of_the_file_unt
     """A HOLD IS A FACT SOMEBODY FILES. Under the client's declared agreement the bank owes a
     premium of 50,000 rand and the client one of 20,000, both due on the book's day, and with no
     hold the file instructs both. A hold filed against the agreement with its reason takes the
-    bank's 50,000 out of the file - listed apart under `held` with the reason and the day it stands
-    from, out of the totals, and carried as `held` on its diary row and its worklist row - while
+    bank's 50,000 out of the file - listed apart under `held` with the reason, the day it stands
+    from and the seat that filed it, out of the totals, and carried as `held` on its diary row and
+    its worklist row, which every seat reading the book reads - while
     the client's 20,000 is instructed as ever; a second hold restates the reason; and the release
     puts the 50,000 back. The agreement's strip tells each hold and the release with its reason. A
     hold on an agreement nobody declared, a hold stating no reason and a release with no hold
@@ -980,7 +981,8 @@ def test_a_hold_keeps_the_bank_s_payments_under_an_agreement_out_of_the_file_unt
     Killing mutations: the file instructing what a hold stands over; the client's money held too,
     which drops the 20,000; the release not read, which keeps the 50,000 held; a release filed
     with no hold standing; the agreement not asked, which files a hold on paper nobody declared;
-    and a hold's line on the strip under no agreement, or stating no reason.
+    and a hold's line on the strip under no agreement, or stating no reason; the hold read with no
+    seat that filed it.
     """
     serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A')])
     struck(recorded)
@@ -1010,7 +1012,7 @@ def test_a_hold_keeps_the_bank_s_payments_under_an_agreement_out_of_the_file_unt
     assert exported() == (sorted([paid, received]), {'ZAR': -30_000.0}, [])
     for reason in ('the client disputes the confirmation', 'standing instructions are awaited'):
         assert filed('held', reason=reason).status_code == 200
-        hold = {'reason': reason, 'since': day}
+        hold = {'reason': reason, 'since': day, 'by': ACTOR}
         assert exported() == ([received], {'ZAR': 20_000.0}, [paid + (hold,)])
     rows = {row['reference']: row for row in premiums(diary_rows()['rows'])}
     assert (rows['PAID'].get('held'), rows['RECEIVED'].get('held')) == (hold, None)

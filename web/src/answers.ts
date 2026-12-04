@@ -549,6 +549,8 @@ export type Hold = {
   reason: string | null;
   /** The day the hold stands from, its filing's value date where it states one and the day it was filed otherwise */
   since: string | null;
+  /** The seat that filed the hold */
+  by: string | null;
 };
 
 export type Increment = {

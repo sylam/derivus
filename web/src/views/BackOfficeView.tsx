@@ -390,7 +390,8 @@ function Clearing({ list, act, hold, row, day, trade }: {
         {row.held && (
           <div className="hint">
             <Term of={{ answer: 'WorkRow', name: 'held.since' }}>held since</Term>{' '}
-            {row.held.since}: {row.held.reason}</div>)}
+            {row.held.since} <Term of={{ answer: 'WorkRow', name: 'held.by' }}>by</Term>{' '}
+            {row.held.by}: {row.held.reason}</div>)}
         {row.unknown?.map((named) => <div key={named.what} className="hint">{named.what}</div>)}
       </td>
       <td className="mono" title={row.key}>{row.key.slice(0, 12)}{' '}
@@ -482,7 +483,8 @@ function Coming({ worklist }: { worklist: Worklist }) {
                       <button className="tradelink ref" title="open the trade's page"
                               onClick={() => opened(dispatch, state.doc, row.deal_path)}>
                         {row.reference} ›</button>) : row.reference}</td>
-                    <td>{row.held && `since ${row.held.since}: ${row.held.reason}`}</td>
+                    <td>{row.held && `since ${row.held.since} by ${row.held.by}: ${
+                      row.held.reason}`}</td>
                   </tr>
                 );
               })}
@@ -607,7 +609,8 @@ function Strike({ day }: { day: string }) {
                   <td>{row.client ?? ''}</td>
                   <td>{row.reference ?? ''}</td>
                   <td>{row.agreement ?? ''}</td>
-                  <td>{row.held && `since ${row.held.since}: ${row.held.reason}`}</td>
+                  <td>{row.held && `since ${row.held.since} by ${row.held.by}: ${
+                    row.held.reason}`}</td>
                 </tr>
               ))}
             </tbody>

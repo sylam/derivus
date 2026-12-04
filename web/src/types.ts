@@ -631,8 +631,8 @@ export type WorkRow = {
   /** On a pending ticket, the notional the last cap on its route read it at, by currency. */
   size?: Record<string, number> | null;
   /** A payment's days past its due date on the book's day, and the hold standing over one the
-   * bank pays, its reason and since when. */
-  age?: number; held?: { reason: string; since: string };
+   * bank pays, its reason, since when and the seat that filed it. */
+  age?: number; held?: { reason: string; since: string; by: string };
 };
 
 /** What an agreement's terms never state, `GET /book/agreements` names: the netting set's `fields`

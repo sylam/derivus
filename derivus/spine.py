@@ -1540,9 +1540,9 @@ def lifecycle(lsn=None):
 
 
 def holds(transitions):
-    """`{agreement: {reason, since}}` - each hold standing on the bank's payments under an
-    agreement among the `lifecycle` fold's `transitions` rows (`verbs.ON_HOLD`): its reason and
-    the day it is true from, read off its own fact."""
+    """`{agreement: {reason, since, by}}` - each hold standing on the bank's payments under an
+    agreement among the `lifecycle` fold's `transitions` rows (`verbs.ON_HOLD`): its reason, the
+    day it is true from and the seat that filed it, read off its own fact."""
     standing = [row for row in transitions if row['status'] == package().verbs.ON_HOLD]
 
     def read(log):
@@ -1550,7 +1550,7 @@ def holds(transitions):
         for row in standing:
             frame = log.frame_at(row['lsn'])
             found[row['subject']] = {'reason': log.open_body(frame).get('reason'), 'since': (
-                frame['effective_time'] or frame['record_time'])[:10]}
+                frame['effective_time'] or frame['record_time'])[:10], 'by': frame['actor']}
         return found
 
     return folded(read) if standing else {}
@@ -1563,7 +1563,8 @@ class Hold(Answer):
           description='Why the payments are held, as the seat that filed the hold stated it'),
         F('since', 'Date',
           description="The day the hold stands from, its filing's value date where it states one "
-                      'and the day it was filed otherwise')]
+                      'and the day it was filed otherwise'),
+        F('by', 'Text', description='The seat that filed the hold')]
 
 
 def cash(lsn=None):
@@ -2360,7 +2361,8 @@ def export_settlements(rows, official_values_hash, due_before):
     them (`service.announced`), the trade's `reference`, its `counterparty` and `client` and the
     `direction` the money moves, each null where the diary names none. A row the bank pays under
     an agreement a hold stands on (its `held`, `service.answered`) is not instructed: it is listed
-    apart under `held`, naming the hold's reason and since when, and no total counts it.
+    apart under `held`, naming the hold's reason, since when and who filed it, and no total counts
+    it.
     """
     payments = [dict(row, amount=owed(row)) for row in rows if row['kind'] in SETTLES
                 and row['state'] != SETTLED and row['due_date'] and row['due_date'] <= due_before]

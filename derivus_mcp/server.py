@@ -1779,7 +1779,8 @@ def book_diary(due_before: str | None = None, actor: str | None = None) -> dict:
     resets fix, which is not the same as owing nothing. `state` is `due`, `observed`, `settled` or
     `expired` - a row whose settlements moved part of its money reads `due` with what is `settled`
     and what is `outstanding` - a payment of the bank's under an agreement a hold stands on carries
-    `held`, its reason and since when, `reason` says why the record cannot answer a row, and `key`
+    `held`, its reason, since when and the seat that filed it, `reason` says why the record cannot
+    answer a row, and `key`
     is what a settlement fact names the row by. A row due and not settled stays here after its day,
     carried by the official close, under its own key and due date until it is settled.
 
@@ -1922,9 +1923,12 @@ def file_status(subject: str, status: str, actor: str | None = None, amount: flo
                 asset: str | None = None, kind: str | None = None, reference: str | None = None,
                 value_date: str | None = None, agreement: str | None = None,
                 reason: str | None = None) -> dict:
-    """Say that a payment settled, a confirmation matched or was disputed, or collateral moved -
-    the back office's half of the record, each act its own verb: `settled` with no money or with a
-    `payment`, a `premium` or a `fee` is the `settle` seat's, as is a hold, `confirmed` and
+    """Say that a payment settled, a confirmation matched or was disputed, collateral moved, or the
+    bank's payments to a client are held or released - the back office's half of the record, each
+    act its own verb: `settled` with no money or with a `payment`, a `premium` or a `fee` is the
+    `settle` seat's, as is holding a payment (`held`, the agreement as subject, with a `reason`)
+    and releasing it (`released`), which every seat reading the book sees on the diary's and the
+    worklist's rows, with who filed it; `confirmed` and
     `disputed` the `confirm` seat's, and `collateral` or `margin` moved the `collateral` seat's.
 
     `subject` is the row's own `key`, which `book_diary` carries on every row and
@@ -2119,7 +2123,8 @@ def worklist(actor: str | None = None) -> dict:
     with every ticket it is shown and may not sign are `elsewhere`, each with `may` saying why;
     `payments` due by the book's day not settled, each with the `amount` it still owes, its `age`
     in days past due, `currency` and the `agreement` it is due under where it is one - and
-    `held`, the hold's reason and since when, on a payment of the bank's a hold stands over -
+    `held`, the hold's reason, since when and who filed it, on a payment of the bank's a hold
+    stands over -
     which a settle seat clears with `file_status` `settled`, kind `payment`;
     `unconfirmed` fills, which a confirm seat clears with `file_status` `confirmed` against the
     key, or files `disputed` with a `reason`; `disputed` fills, each with the `reason` its

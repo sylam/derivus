@@ -917,9 +917,10 @@ reason says it once, each row's control keeping the sentence on its hover alone 
 Paper and on a client's page, and a trade's unwinds where the seat unwinds nowhere. Each payment
 row (`Clearing` in `web/src/views/BackOfficeView.tsx`) says what the worklist states of it - what
 it still owes and how long past due (`WorkRow.amount`, `WorkRow.age`, the age in words `pastDue`
-in `web/src/desk.ts`), and the hold over one the bank pays, its reason and since when
-(`WorkRow.held`) - and the XVA table says beside each set what its client owes the bank overdue
-as its row states it, added into nothing (`XvaRow.overdue`, its amounts each in its currency by
+in `web/src/desk.ts`), and the hold over one the bank pays, its reason, since when and the
+seat that filed it (`WorkRow.held`) - and the XVA table says beside each set what its client
+owes the bank overdue as its row states it, added into nothing (`XvaRow.overdue`, its amounts
+each in its currency by
 `amountsText` in `web/src/client.ts`). A ticket's paper is its agreement, the document it is and
 its collateral, an agreement the record never declared said so, and only its name while the
 agreements are still being read (`paperLine` in `web/src/client.ts`). Under the head of the
