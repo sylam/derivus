@@ -3920,12 +3920,13 @@ def test_a_strip_row_names_the_trade_who_did_it_and_what_it_opens(recorded, desk
     """THE PAGE IS TOLD. Each row of the strip names what it is about in the desk's words - the
     trade's reference and client, the agreement, how much was unwound - says who did it, and the
     deal path or agreement it opens: the agreement declared, the hub's automatic signature under
-    the tier that gave it beside a second seat's, a booking, an unwind, a restrike and a refusal
-    filed under the seat refused.
+    the tier that gave it beside a second seat's, with the size its tier's cap read and the cap, a
+    booking, an unwind, a restrike and a refusal filed under the seat refused.
 
     Killing mutations: a denial's `by` read off the envelope, which files every refusal under the
-    writer; and the hub's own approval told as a seat's, which reads an automatic signature
-    exactly like a trader's.
+    writer; the hub's own approval told as a seat's, which reads an automatic signature exactly
+    like a trader's; and the size and cap left off it, which sends a trader to the positions to
+    agree with it.
     """
     with_client(desk)
     papered(recorded)
@@ -3949,15 +3950,15 @@ def test_a_strip_row_names_the_trade_who_did_it_and_what_it_opens(recorded, desk
     assert told == [
         (ACTOR, 'declared agreement {} (ISDA 2002) with Client A Ltd'.format(CLIENT_SET), None,
          CLIENT_SET),
-        ('tier auto', 'signed {} automatically: its tier needs no second seat'.format(auto_trade),
-         auto['deal_path'], CLIENT_SET),
+        ('tier auto', 'signed {} automatically: its tier needs no second seat, 4,625,000 USD under '
+                      'its cap of 5,000,000 USD'.format(auto_trade), auto['deal_path'], CLIENT_SET),
         (ACTOR, 'booked {} under {}, execution EXEC-AUTO'.format(auto_trade, CLIENT_SET),
          auto['deal_path'], CLIENT_SET),
         (ACTOR, 'booked {} under {}, execution EXEC-BIG'.format(big_trade, CLIENT_SET),
          big['deal_path'], CLIENT_SET),
         (DESK_TWO, 'signed {}'.format(big_trade), big['deal_path'], CLIENT_SET),
-        ('tier auto', 'signed {} automatically: its tier needs no second seat'.format(auto_trade),
-         auto['deal_path'], CLIENT_SET),
+        ('tier auto', 'signed {} automatically: its tier needs no second seat, 2,312,500 USD under '
+                      'its cap of 5,000,000 USD'.format(auto_trade), auto['deal_path'], CLIENT_SET),
         (ACTOR, 'unwound 0.5 of {} under {}, execution EXEC-HALF'.format(auto_trade, CLIENT_SET),
          auto['deal_path'], CLIENT_SET),
         (RISK_SEAT, 'refused: holds no approve scope over spine-desk, so its approval was not '

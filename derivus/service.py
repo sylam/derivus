@@ -3496,8 +3496,24 @@ def telling(rows):
     now = {instrument: amended_head(moved, instrument) for instrument, _ in held.values()
            if instrument}
     names = named_trades(document, set(now) | set(now.values()))
-    writer, moved_under = spine.package().vocabulary.WRITER, spine.package().verbs.moved_under
-    capability, policy = spine.package().capability, spine.package().policy
+    package = spine.package()
+    writer, moved_under = package.vocabulary.WRITER, package.verbs.moved_under
+    capability, policy = package.capability, package.policy
+    # the tiers that routed each automatic signature, as they stood when it was filed
+    autos = [row['lsn'] for row in rows
+             if row['event_type'] == 'approval' and row['actor'] == writer]
+    routed = spine.folded(lambda log: {lsn: policy.tiers_in_force(log, lsn)
+                                       for lsn in autos}) if autos else {}
+
+    def capped(act, tiers):
+        # the size the tier's cap read the ticket at, and the cap, in the cap's currency
+        tier = next((row for row in (tiers or {}).get(policy.TIERS_SECTION, ())
+                     if row['name'] == act.get('tier')), {})
+        cap = tier.get(package.tiers.NOTIONAL)
+        size = cap and (act.get('size') or {}).get(cap['currency'])
+        return '' if size is None else ', {} under its cap of {}'.format(
+            package.verbs.money(size, cap['currency']),
+            package.verbs.money(cap['amount'], cap['currency']))
 
     def said(row):
         kind, body, actor = row['event_type'], bodies.get(row['lsn']), row['actor']
@@ -3529,7 +3545,8 @@ def telling(rows):
                 return dict(answer, summary='refused {}: {}'.format(what, body['reason']))
             if kind == 'approval' and actor == writer:
                 return dict(answer, by='tier {}'.format(act.get('tier')), summary='signed {} '
-                            'automatically: its tier needs no second seat'.format(what))
+                            'automatically: its tier needs no second seat{}'.format(
+                                what, capped(act, routed.get(row['lsn']))))
             if kind == 'approval':
                 return dict(answer, summary='signed {}'.format(what))
             return dict(answer, summary='{} {}, execution {}{}'.format(
