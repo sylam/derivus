@@ -2409,10 +2409,13 @@ PNL_FIGURES = [
                   'paid them'),
     F('existing', 'Float',
       description='What the position held at the start made over the window, its move in value '
-                  'less what the window\'s fills added at the end\'s marks'),
+                  'less what the window\'s fills added at the end\'s marks; blank where the '
+                  "window traded a position out before its last marked day, which the end's "
+                  'marks then do not value, the P&L known all the same'),
     F('trading', 'Float',
       description="What the window's fills made against the end's marks, their premiums "
-                  'included'),
+                  'included; blank where the window traded a position out before its last marked '
+                  "day, which the end's marks then do not value, the P&L known all the same"),
     F('pnl', 'Float',
       description='The value at the end less the value at the start plus the premiums, payments '
                   'and fees'),
