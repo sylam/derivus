@@ -95,7 +95,7 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
       <div className="statusrow">
         <input placeholder="agreement" value={named.agreement}
                onChange={(event) => setNamed({ ...named, agreement: event.target.value })} />
-        <select value={named.entity}
+        <select value={named.entity} aria-label="entity"
                 onChange={(event) => setNamed({ ...named, entity: event.target.value })}>
           <option value="">with entity…</option>
           {entities.map((row) => (

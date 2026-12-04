@@ -310,6 +310,8 @@ function TableEdit({ name, declared, value, onAmend }: {
     <div>
       <DataTable columns={columns} index={[]} data={rows} cell={(r, c) => (
         <EditableScalar name={columns[c]} descriptor={cell(forms[c], columns[c])} value={rows[r][c]}
+                        label={`${fieldName(name.split('.').pop()!)}, ${fieldName(columns[c])}, `
+                          + `row ${r + 1}`}
                         onAmend={(_, edited) => file(rows.map((row, at) => (at === r
                           ? row.map((held, column) => (column === c ? edited : held)) : row)))} />
       )} />
@@ -333,10 +335,11 @@ function TableEdit({ name, declared, value, onAmend }: {
  * value held. A save refreshes the book and the effect below re-syncs: the file is the truth. A
  * refusal renders verbatim over the value that stands, until the next edit. A field naming price
  * factors offers the market's of its types, and takes a name typed; `onRaw` hears what it holds.
+ * Its accessible label is its field's name (`fieldName`), or `label` where a cell says more.
  * Exported because a quote ladder's value cells are the same input. */
-export function EditableScalar({ name, descriptor, value, onAmend, ask, onRaw }: {
+export function EditableScalar({ name, descriptor, value, onAmend, ask, onRaw, label }: {
   name: string; descriptor: Descriptor; value: unknown; onAmend: AmendField; ask?: string;
-  onRaw?: (raw: string) => void;
+  onRaw?: (raw: string) => void; label?: string;
 }) {
   const offered = factorNames(descriptor, marketOf(useApp().state));
   const list = useId();
@@ -384,10 +387,11 @@ export function EditableScalar({ name, descriptor, value, onAmend, ask, onRaw }:
   }
 
   const suffix = descriptor.obj === 'Percent' ? ' %' : descriptor.obj === 'Basis' ? ' bp' : '';
+  const named = label ?? fieldName(name);
   let input;
   if (descriptor.widget === 'Dropdown') {
     input = (
-      <select value={raw} disabled={saving}
+      <select value={raw} disabled={saving} aria-label={named}
               onChange={(e) => { edit(e.target.value); commit(e.target.value); }}>
         {/* what the block states where it is no option - blank where a required menu is unset */}
         {!(descriptor.values ?? []).includes(raw) && <option value={raw}>{raw}</option>}
@@ -397,7 +401,7 @@ export function EditableScalar({ name, descriptor, value, onAmend, ask, onRaw }:
     );
   } else if (descriptor.widget === 'Checkbox') {
     input = (
-      <input type="checkbox" checked={raw === 'true'} disabled={saving}
+      <input type="checkbox" checked={raw === 'true'} disabled={saving} aria-label={named}
              onChange={(e) => { edit(String(e.target.checked));
                                 commit(String(e.target.checked)); }} />
     );
@@ -410,6 +414,7 @@ export function EditableScalar({ name, descriptor, value, onAmend, ask, onRaw }:
         type={inputType(descriptor, incoming)}
         list={offered.length ? list : undefined}
         inputMode={numeric ? 'decimal' : undefined} value={shown} disabled={saving}
+        aria-label={named}
         onFocus={() => setEditing(true)}
         onChange={(e) => edit(e.target.value)}
         onBlur={() => { setEditing(false); commit(raw); }}

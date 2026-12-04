@@ -897,7 +897,10 @@ fills from the declaration - the set's `Reference` its agreement, its counterpar
 (`service.AGREEMENT_FILLED`, `filled` on the read) - the form shows filled rather than asking for,
 and a collateral table or the bank's curve left out means none, so no form asks for it. A
 restatement names only the terms that differ from those in force, both read off the declaration,
-a default left out being the default stated (`termsMoved` in `web/src/tokens.ts`). What a
+a default left out being the default stated (`termsMoved` in `web/src/tokens.ts`). Every input
+of a deal's fields carries its field's name as its accessible label (`EditableScalar` in
+`web/src/components/FieldView.tsx`), a table's cell its table, column and row, and each
+agreement's amend its id. What a
 set's terms
 mean outside a calculation is the record's reading (`CSA.collateralised`, `CSA.balance_currency`):
 `Collateralized` stated `'True'` alone collateralises a set, and its balance is kept in its stated

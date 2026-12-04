@@ -83,7 +83,8 @@ export function PaperView() {
                   )}
                   {/* the form below says once why the seat declares none */}
                   <Gated hold={hold} repeated>
-                    <button className="ghost" onClick={(event) => {
+                    <button className="ghost" aria-label={`amend ${row.agreement}`}
+                            onClick={(event) => {
                       event.preventDefault();
                       setAmending({ from: row, at: Date.now() });
                     }}><Term of={{ act: 'agreement_declared' }}>amend</Term></button>
@@ -127,7 +128,7 @@ function EntityForm({ entities }: { entities: Entity[] }) {
         <input key={field} placeholder={field} value={entity[field]}
                onChange={(event) => setEntity({ ...entity, [field]: event.target.value })} />
       ))}
-      <select value={entity.parent}
+      <select value={entity.parent} aria-label="parent"
               onChange={(event) => setEntity({ ...entity, parent: event.target.value })}>
         <option value="">under no parent</option>
         {entities.map((row) => (
