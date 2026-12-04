@@ -87,7 +87,8 @@ from .schema import (EXPOSURES, PRICES_KEY, mapping, ancestors, completed, deal_
                      netting_sets, partition_market_price, quote_stamps, quote_table, remove_deal,
                      settlement_days, sniff_indent, splice_deal, stated_messages, tables_of,
                      tenor_fields, update_market_quote, validate_instrument, value_message, walk,
-                     walk_job_deals, Answer, F, emit_answers, holds, read_row, deal_class)
+                     walk_job_deals, Answer, F, UNSET, emit_answers, holds, read_row, deal_class,
+                     stated)
 from ._version import __version__
 from .config import Config, ModelParams, as_json
 from .instruments import construct_instrument
@@ -2628,20 +2629,45 @@ def trade_label(names, clients, instrument, counterparty):
 
 def terms_moved(document):
     """`[{agreement, deal_path, fields}]` - every netting set of the file materialising a declared
-    agreement whose paper is not the terms legal declared (`spine.off_paper`), with the fields the
-    two disagree on."""
+    agreement whose paper is not the terms legal declared (`spine.off_paper`), with the terms the
+    two read differently (`moved_fields`)."""
     declared, found = spine.off_paper(document), []
     for path, node in netting_sets(document):
         held = paper(node['Instrument']['.Deal'])
-        fields = moved_fields(held, declared.get(held.get('Reference'), held))
+        fields = [term for term, _, _ in moved_fields(
+            held, declared.get(held.get('Reference'), held))]
         if fields:
             found.append({'agreement': held['Reference'], 'deal_path': path, 'fields': fields})
     return found
 
 
-def moved_fields(one, other):
-    """The fields the two blocks of terms `one` and `other` state differently, sorted."""
-    return sorted(key for key in set(one) | set(other) if one.get(key) != other.get(key))
+def moved_fields(one, other, fields=None, passed=(), at=''):
+    """`[(term, was, became)]` - every term the two blocks `one` and `other` read differently,
+    sorted, each as `fields` declares it by name, the block's `Object`'s where None: a container's
+    terms by their dotted path through it, a term not stated reading as its declared default and a
+    table of no rows as nothing; a path among `passed` is never a change."""
+    if fields is None:
+        fields = declared_fields(deal_class(one.get('Object') or other.get('Object')))
+    moved = []
+    for key in sorted(set(one) | set(other)):
+        term, field = at + key, fields.get(key)
+        was, became = (read_term(block.get(key), field) for block in (one, other))
+        if term in passed:
+            continue
+        if field is not None and holds(field) and isinstance(was, dict) \
+                and isinstance(became, dict):
+            moved += moved_fields(was, became, {f.name: f for f in field.parts}, passed,
+                                  term + '.')
+        elif was != became:
+            moved.append((term, was, became))
+    return moved
+
+
+def read_term(value, field):
+    """What a term reads as: `value` where it is stated (`schema.stated`), else the default `field`
+    declares, a table's `'null'` stating no rows; None where neither says anything."""
+    return next((held for held in (value, UNSET if field is None else field.default)
+                 if held is not UNSET and stated(held) and held != 'null'), None)
 
 
 def moved_legs(one, other, at=()):
@@ -2651,9 +2677,8 @@ def moved_legs(one, other, at=()):
         return
     for position, (was, became) in enumerate(zip(one, other)):
         leg, terms = at + (position,), [node['Instrument']['.Deal'] for node in (was, became)]
-        for field in moved_fields(*terms):
-            yield {'field': field, 'was': terms[0].get(field), 'became': terms[1].get(field),
-                   'leg': '/'.join(map(str, leg))}
+        for field, before, after in moved_fields(*terms):
+            yield {'field': field, 'was': before, 'became': after, 'leg': '/'.join(map(str, leg))}
         yield from moved_legs(was.get('Children') or [], became.get('Children') or [], leg)
 
 
@@ -2661,17 +2686,20 @@ def moved_legs(one, other, at=()):
 FEW_FIELDS = 3
 
 
-def restrike(was, became):
-    """`(changed, words)` for the terms `was` restruck to `became`: `[{field, was, became}]` in
-    wire form, and what the strip's sentence says of them - each field with its two values where
-    few, one holding legs by its name alone, else how many. None and nothing where either is not
-    held. A structure's legs say each field they moved too, under the `leg` it sits at
+def restrike(was, became, passed=()):
+    """`(changed, words)` for the terms `was` restruck to `became` (`moved_fields`, a path among
+    `passed` never a change): `[{field, was, became}]` in wire form, and what the strip's sentence
+    says of them - each field with its two values where few, one holding legs by its name alone,
+    else how many, and that no term moved where the two read alike. None and nothing where either
+    is not held. A structure's legs say each field they moved too, under the `leg` it sits at
     (`moved_legs`)."""
     if was is None or became is None:
         return None, ''
-    changed = [{'field': field, 'was': was.get(field), 'became': became.get(field)}
-               for field in moved_fields(was, became)] + list(
+    changed = [{'field': field, 'was': before, 'became': after}
+               for field, before, after in moved_fields(was, became, passed=passed)] + list(
         moved_legs(was.get('Children') or [], became.get('Children') or []))
+    if not changed:
+        return changed, ': no term moved'
     if len(changed) > FEW_FIELDS:
         return changed, ': {} fields'.format(len(changed))
 

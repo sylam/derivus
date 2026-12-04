@@ -914,6 +914,18 @@ adds to it, reduces it, closes it out or restrikes it. **Held by**
 `::test_the_worklist_names_each_ticket_and_the_seat_it_waits_on`,
 `test_pnl.py::test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands`.
 
+What two statements of terms differ on has one owner, `service.moved_fields`: each term read as
+its type declares it - a container's terms by their dotted path through it
+(`Credit_Support_Amounts.Minimum_Posted`), a term not stated as its declared default, a table of
+no rows (`'null'` or `[]`) as nothing - and a path its caller names never a change. A restrike's
+row on the strip carries what it moved (`changed`, `service.restrike`), each term with what it read
+and reads, its sentence naming them with their two values where they are few and saying no term
+moved where the two read alike; the reconcile's `terms_mismatch` names the terms a file's set
+reads differently from its paper (`spine.paper`) by the same reading. **Held by**
+`test_spine_engine.py::test_two_statements_of_terms_differ_on_what_they_read_differently`,
+`::test_a_restrike_row_says_what_it_moved`,
+`::test_the_first_booking_under_a_declared_agreement_brings_its_set`.
+
 The web client reads the worklist ONCE per head and seat into its store (`worklistAt` keys both),
 and the banner, the Back Office and the approval queue count from that one answer. The Back
 Office workspace (`web/src/views/BackOfficeView.tsx`) is the seat that signs, pays, confirms and

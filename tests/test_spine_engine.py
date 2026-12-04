@@ -6085,6 +6085,40 @@ def test_the_first_booking_under_a_declared_agreement_brings_its_set(recorded, d
         'agreement': 'ISDA-A', 'deal_path': held[0], 'fields': ['Liquidation_Period']}]
 
 
+def test_two_statements_of_terms_differ_on_what_they_read_differently(recorded, desk):
+    """WHAT TWO STATEMENTS OF TERMS DIFFER ON IS WHAT THEY READ DIFFERENTLY, each read as its type
+    declares it by the one owner every reader asks (`service.moved_fields`). The file's set under a
+    declared agreement, edited by hand, states a convention at its default, two collateral tables
+    of no rows and a minimum transfer moved inside its container: the reconcile names the minimum
+    by its path through the container and nothing else. A trade restruck to state its sales margin
+    at the default says on the strip that no term moved.
+
+    Killing mutation: a term left out read as nothing rather than as its declared default
+    (`read_term` passing the default over), which names the convention and the collateral tables
+    beside the minimum, and the sales margin as moved from nothing.
+    """
+    surviving(desk, 'CPTY_A')
+    agreed('ISDA-A', 'CPTY_A')
+    booked = ticketed('EXEC-A', agreement='ISDA-A', parent_reference=None).json()
+    assert booked['written'] is True, booked
+    document = json.loads(desk.read_text())
+    (path, node), = service.netting_sets(document)
+    written = node['Instrument']['.Deal']
+    written.update(Apply_Closeout_When_Uncollateralized='No',
+                   Collateral_Assets={'Cash_Collateral': [], 'Bond_Collateral': []})
+    written['Credit_Support_Amounts']['Minimum_Posted'] = {
+        '.CreditSupportList': [[0.0, 250_000.0]]}
+    desk.write_text(json.dumps(document, indent=2), newline='\n')
+    assert CLIENT.get('/book/reconcile').json()['terms_mismatch'] == [{
+        'agreement': 'ISDA-A', 'deal_path': path,
+        'fields': ['Credit_Support_Amounts.Minimum_Posted']}]
+
+    assert restruck(booked['deal_path'], Sales_Margin=0.0)['written'] is True
+    (row,) = [row for row in strip()['rows'] if row['event_type'] == 'amendment']
+    assert (row['changed'], row['summary']) == ([], (
+        'amended the terms of EXEC-A for CPTY_A: no term moved - a restrike, ticketed again')), row
+
+
 def test_a_corrected_agreement_is_the_paper_every_run_prices_from_the_event_that_recorded_it(
         recorded, desk):
     """THE PAPER IS THE RECORD'S. The first booking under a declared agreement brings its set into
