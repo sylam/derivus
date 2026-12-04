@@ -6062,7 +6062,8 @@ def collateral_moves(deal):
     if not set_terms(deal)[1]:
         return None
     support = deal.get('Credit_Support_Amounts') or {}
-    received, posted = ((support.get(key) or instruments.ZERO_SUPPORT)['.CreditSupportList'][0][1]
+    zero = instruments.NettingCollateralSet.ZERO_SUPPORT
+    received, posted = ((support.get(key) or zero)['.CreditSupportList'][0][1]
                         for key in ('Received_Threshold', 'Posted_Threshold'))
     return MOVES[received < UNREACHED, posted > -UNREACHED]
 

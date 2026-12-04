@@ -1220,12 +1220,14 @@ def test_the_agreements_read_says_which_way_each_s_collateral_moves(recorded):
     """WHICH WAY COLLATERAL MOVES is said once, by the service: a collateralised agreement whose
     thresholds both stand at zero moves it both ways, one whose posted threshold stands at a level
     no value reaches - a one-way annex - has only the client post, one whose received threshold
-    does has only the bank post, each read off the first row a calculation reads, and one
-    collateralising nothing says none.
+    does has only the bank post, each read off the first row a calculation reads, one leaving
+    both thresholds out reads the zero the declaration gives each and moves it both ways, and
+    one collateralising nothing says none.
 
     Killing mutations: the two thresholds read the other way round, which says a one-way annex
-    under which the bank never posts is the client's never posting; or the last row of a credit
-    support list read, which calls an annex one-way off a row no run reads.
+    under which the bank never posts is the client's never posting; the last row of a credit
+    support list read, which calls an annex one-way off a row no run reads; or a threshold left
+    out read off no declared default, which fails the read of every agreement on that one.
     """
     terms = netting_set(CLIENT_SET, 'LEI-A')['Instrument']['.Deal']
     far = {'.CreditSupportList': [[1, 1e13], [2, 0.0]]}
@@ -1234,16 +1236,20 @@ def test_the_agreements_read_says_which_way_each_s_collateral_moves(recorded):
     for agreement, collateralised, support in (
             ('CSA-TWO', 'True', {}), ('CSA-CLIENT', 'True', {'Posted_Threshold': {
                 '.CreditSupportList': [[1, -1e13], [2, 0.0]]}}),
-            ('CSA-BANK', 'True', {'Received_Threshold': far}), ('ISDA', 'False', {})):
+            ('CSA-BANK', 'True', {'Received_Threshold': far}), ('ISDA', 'False', {}),
+            ('CSA-BARE', 'True', None)):
+        amounts = dict(terms['Credit_Support_Amounts'], **(support or {}))
         stated = dict(terms, Reference=agreement, Collateralized=collateralised,
-                      Credit_Support_Amounts=dict(terms['Credit_Support_Amounts'], **support))
+                      Credit_Support_Amounts=amounts if support is not None else {
+                          key: value for key, value in amounts.items()
+                          if key not in ('Received_Threshold', 'Posted_Threshold')})
         assert CLIENT.post('/book/agreements', content=dump({
             'agreement': agreement, 'entity': 'LEI-A', 'kind': 'ISDA 2002', 'terms': stated}),
             headers=JSON).status_code == 200
     assert {row['agreement']: row['moves'] for row in CLIENT.get(
         '/book/agreements').json()['agreements']} == {
         'CSA-TWO': 'both ways', 'CSA-CLIENT': 'only the client posts',
-        'CSA-BANK': 'only the bank posts', 'ISDA': None}
+        'CSA-BANK': 'only the bank posts', 'ISDA': None, 'CSA-BARE': 'both ways'}
 
 
 def test_the_agreements_read_names_the_factors_each_names_that_the_market_lacks(recorded, desk):
