@@ -518,10 +518,14 @@ export type SpineBlock = {
 };
 
 /** `GET /book/status`. It carries the desk's whole orientation; this client renders the rest off
- * the document it already holds and reads the record's block here, and the trades the book holds
- * (`deals`) and the netting sets they sit in, which the tools count alike. */
+ * the document it already holds and reads the record's block here, the trades the book holds
+ * (`deals`) and the netting sets they sit in, which the tools count alike, and the last credit run
+ * of each set, trimmed to its staleness columns, which moves when a run lands while the book
+ * stands. */
 export type BookStatus = {
   etag: string; spine: SpineBlock | null; deals: number; netting_sets: string[];
+  xva: { reference: string; status: string; as_of: string | null; cva: number | null;
+         fva: number | null }[];
 };
 
 /** One line of the strip: the envelope - `record_time` the writer's clock, `effective_time` when

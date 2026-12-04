@@ -501,4 +501,21 @@ check('a pin read against a book older than the one held waits a beat, and its r
                                     page: PAGE }).record.rows)],
       ['e2@20/2/2', [18, 19, 20, 21, 22]]);
 
+// --- the XVA view's clock: a credit run landing while the book stands still
+const RUN = { reference: 'NS_A', status: 'done', as_of: '2026-12-04T07:00:00', cva: 1.5, fva: 0 };
+const ran = (from, xva) => state.reducer(from, { type: 'BEAT', etag: MOVED, live: null,
+                                                 spine: BEHIND, page: null,
+                                                 runs: state.ranAt({ etag: MOVED, xva }) });
+const morning = ran(booked, [RUN]);
+const landed = ran(morning, [{ ...RUN, as_of: '2026-12-04T18:00:00', cva: 2.5 }]);
+check("a credit run landing while the book stands moves the clock the XVA view is read on, the "
+      + "book's own clock staying, and a beat carrying the same runs moves nothing",
+      "the view keyed on the book's clock alone, which keeps the morning's numbers on screen after "
+      + 'a recalc asked through the chat has landed, until a reload; or the runs dropped by the '
+      + 'beat',
+      [state.clockOf(landed) === state.clockOf(morning),
+       state.xvaClock(landed) === state.xvaClock(morning),
+       ran(landed, [{ ...RUN, as_of: '2026-12-04T18:00:00', cva: 2.5 }]) === landed],
+      [true, false, true]);
+
 done();

@@ -564,7 +564,7 @@ check("a failed run names who puts it right off the factor its row says it wante
         .map((missing) => client.fixedBy(missing)),
       ['SurvivalProb.KES: the CVA desk writes it from its spread',
        "InterestRate.ZAR-OIS: a seat holding mark sets it up off the desk's rates entry ZAR-OIS",
-       'read its sentence, then a recalc asked for through the chat']);
+       'read its sentence, then a recalc asked through the chat or on the XVA tab']);
 
 check("a failed set's line names who puts it right off the factor its row says it wanted",
       "the row's `missing` left unread, which names nobody for a run the CVA desk puts right",

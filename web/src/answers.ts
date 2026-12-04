@@ -1326,9 +1326,9 @@ export type XvaRow = {
   as_of: string | null;
   /** The identifier the row's run is filed under among the desk's results */
   result_id: string | null;
-  /** The hash of the job the run priced, which a replay builds again */
+  /** The hash of the job the run priced - the set's trades and collateral, the calculation, and the market and date the book states over the files it names - which a replay builds again */
   plan_hash: string | null;
-  /** The hash of the market values the run priced on */
+  /** The hash of the digests of the files the run's job names, its market data, calendar, mapping and parameters files, which a replay reads again - not of the market's values, so a tick or a date written to the book moves `plan_hash` and leaves this as it was */
   values_hash: string | null;
   /** The random seed the run's calculation states, blank where it states none */
   seed: number | null;
@@ -1358,9 +1358,9 @@ export type XvaRow = {
     /** Who supplies the factor, in a sentence */
     note: string | null;
   } | null;
-  /** Where the set's last run stands: done, its numbers stand; failed, the engine's words say why; never run, no run of the set has been filed */
+  /** Where the set's last close-of-business credit run stands, the one its row holds until a recalc files another: done, its numbers stand; failed, the engine's words say why; never run, none has been filed for the set yet, and a recalc asked through the chat or on the XVA tab files one */
   status: "done" | "failed" | "never run" | null;
-  /** Why the row's numbers are not the book as it stands - run on another day, or the book has moved since - blank where the run priced the book as it stands or never ran */
+  /** Why the row's numbers may not be the book as it stands - run on another day, or the book written since, the job a recalc would run now hashing other than `plan_hash` however small the write - blank where it is the job the run priced or the set never ran */
   moved: string | null;
   /** A recalculation of the set still queued or running, blank where none is */
   recalc: {

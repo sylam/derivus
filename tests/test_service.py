@@ -7332,9 +7332,11 @@ def test_the_xva_projection_is_a_mosaic_a_partial_recalc_moves_one_row_of(desk_x
 #: moved: the words a desk reads beside the numbers.
 RUN_ON_ANOTHER_DAY = ('run on the book of 2024-06-28, which now stands on 2024-07-01: these '
                       "numbers are not the book's as it stands, and a recalc prices the set on it")
-RUN_ON_A_MOVED_BOOK = ('the book has moved since this run - its market, its calculation, the '
-                       'trades under the set or its collateral - so these numbers are not the '
-                       "book's as it stands, and a recalc prices the set on it")
+RUN_ON_A_MOVED_BOOK = ('the book has been written since this run - its market, its calculation, '
+                       'the trades under the set or its collateral, even by a write that left '
+                       'every value as it was, such as a quote ticked back under a new time - so '
+                       "these numbers may not be the book's as it stands, and a recalc prices the "
+                       'set on it')
 
 
 def test_a_row_run_on_another_market_or_day_than_the_book_stands_on_says_so(desk_xva):

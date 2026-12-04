@@ -5907,9 +5907,10 @@ def xva_polled():
 #: where it priced the book of the same day before it moved, then where that cannot be told.
 MOVED_DAY = ('run on the book of {}, which now stands on {}: these numbers are not the book\'s as '
              'it stands, and a recalc prices the set on it')
-MOVED_SINCE = ('the book has moved since this run - its market, its calculation, the trades under '
-               'the set or its collateral - so these numbers are not the book\'s as it stands, and '
-               'a recalc prices the set on it')
+MOVED_SINCE = ('the book has been written since this run - its market, its calculation, the trades '
+               'under the set or its collateral, even by a write that left every value as it was, '
+               'such as a quote ticked back under a new time - so these numbers may not be the '
+               'book\'s as it stands, and a recalc prices the set on it')
 MOVED_UNTOLD = ('whether the book has moved since this run is not known, the book as it stands '
                 'refusing a credit run: {}')
 
@@ -5918,7 +5919,8 @@ def moved_since(document, rows):
     """`{reference: sentence}` for each netting set `document` carries whose row among `rows`, the
     projection's, names a plan other than the one a recalc asked now would run (`book_xva`): the
     run's day where its profile's first day is not the book's (`MOVED_DAY`), and else that the book
-    has moved since (`MOVED_SINCE`). A set with no row has nothing to say. Composed as the recalc
+    has been written since (`MOVED_SINCE`): the job's hash is compared, not its values, and no file
+    it names is read. A set with no row has nothing to say. Composed as the recalc
     composes it, over the book's official compile, and nothing runs; where that compile refuses,
     each row with a run says so in its words (`MOVED_UNTOLD`)."""
     if not rows:
@@ -6202,9 +6204,14 @@ class XvaRow(Answer):
         F('result_id', 'Text',
           description="The identifier the row's run is filed under among the desk's results"),
         F('plan_hash', 'Text',
-          description='The hash of the job the run priced, which a replay builds again'),
+          description="The hash of the job the run priced - the set's trades and collateral, the "
+                      'calculation, and the market and date the book states over the files it '
+                      'names - which a replay builds again'),
         F('values_hash', 'Text',
-          description='The hash of the market values the run priced on'),
+          description="The hash of the digests of the files the run's job names, its market data, "
+                      'calendar, mapping and parameters files, which a replay reads again - not '
+                      "of the market's values, so a tick or a date written to the book moves "
+                      '`plan_hash` and leaves this as it was'),
         F('seed', 'Integer',
           description="The random seed the run's calculation states, blank where it states none"),
         F('quasi_seed', 'Integer',
@@ -6240,12 +6247,15 @@ class XvaRow(Answer):
               F('note', 'Text',
                 description='Who supplies the factor, in a sentence')]),
         F('status', 'Text', values=['done', 'failed', 'never run'],
-          description="Where the set's last run stands: done, its numbers stand; failed, the "
-                      "engine's words say why; never run, no run of the set has been filed"),
+          description="Where the set's last close-of-business credit run stands, the one its row "
+                      'holds until a recalc files another: done, its numbers stand; failed, the '
+                      "engine's words say why; never run, none has been filed for the set yet, "
+                      'and a recalc asked through the chat or on the XVA tab files one'),
         F('moved', 'Text',
-          description="Why the row's numbers are not the book as it stands - run on another day, "
-                      'or the book has moved since - blank where the run priced the book as it '
-                      'stands or never ran'),
+          description="Why the row's numbers may not be the book as it stands - run on another "
+                      'day, or the book written since, the job a recalc would run now hashing '
+                      'other than `plan_hash` however small the write - blank where it is the job '
+                      'the run priced or the set never ran'),
         F('recalc', 'Container',
           description='A recalculation of the set still queued or running, blank where none is',
           parts=[

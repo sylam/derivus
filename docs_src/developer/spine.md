@@ -777,14 +777,20 @@ nulls beside `refused`, the sentence in the list a write's refusal answers. Its 
 so a restated limit reads at the next poll and nothing runs. A row's `moved` says where its run
 priced a book other than the one standing (`service.moved_since`): the plan a recalc asked now would
 run, composed over the book's official compile, is not the one the row names - the day it ran on
-beside the book's where its profile starts on another, and else that the book has moved since, or in
-the refusal's words that this is not known where the book refuses a credit run - and nothing runs
-for it; the XVA table and the chat say it beside the numbers. A recalc says of each set in words
-whether it runs now or stands on an earlier run of the same inputs, off the status the queue answers
-for the set's content address (`service.RECALC_SAID`), and the XVA table says under a run's age
-that it priced the book as it stands where `moved` is blank and no trade was booked since
-(`standsText`). The web client says
-what the next run funds at beside every FVA it shows - the XVA table, a client's rows, a credit
+beside the book's where its profile starts on another, and else that the book has been written
+since, or in the refusal's words that this is not known where the book refuses a credit run - and
+nothing runs for it; the XVA table and the chat say it beside the numbers. It compares the job's
+hash, so a write leaving every value as it was still counts, and reads no file the job names: a
+row's `values_hash` is the digests of those files, a read-only input, and the market and date the
+book states over them are in its `plan_hash`. A row is the set's last close-of-business credit run,
+`never run` until one is filed; the XVA tab says which seats may ask for one (`runHeld`), gives a
+seat that may a control asking for every set on a second press, and reads the view again when a run
+lands, the status carrying each set's last run (`xvaClock` in `web/src/state.ts`). A recalc says of
+each set in words whether it runs now or stands on an earlier run of the same inputs, off the status
+the queue answers for the set's content address (`service.RECALC_SAID`), and the XVA table says
+under a run's age that it priced the book as it stands where `moved` is blank and no trade was
+booked since (`standsText`). The web client
+says what the next run funds at beside every FVA it shows - the XVA table, a client's rows, a credit
 charge - off that answer alone (`fundedAt` in `web/src/client.ts`), and each credit limit on its
 entity's row and page and under a credit charge: the limit, the usage of the sets run, the headroom
 where every set has run, a flag where it is breached, and for a charge the usage without the trade
@@ -808,6 +814,7 @@ lists one for it to close, and where nothing is to act on the table counts
 the sets booked, those with a run that is done and the trades waiting (`nothingWrong`). **Held by**
 `web/scripts/paper_check.mjs`, `web/scripts/client_check.mjs`, `web/scripts/terms_check.mjs`,
 `test_spine_engine.py::test_the_xva_read_counts_each_set_s_trades_and_those_waiting_for_every_seat`,
+`web/scripts/spine_check.mjs`,
 `test_spine_engine.py::test_the_xva_view_names_the_curves_a_credit_run_would_fund_at_and_keeps_the_answer`,
 `::test_the_xva_view_answers_its_rows_while_the_policy_in_force_cannot_be_read`,
 `::test_the_limits_are_kept_under_the_poll_s_key_and_a_restated_one_is_read_at_once`,

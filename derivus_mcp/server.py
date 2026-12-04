@@ -1622,13 +1622,16 @@ def xva_view(reference: str | None = None) -> dict:
 
     Netting sets are the instruments. Each row says what the book holds now (`reference`,
     `deal_path`, `counterparty`, `collateralized`) over what the last run said (`cva`, `as_of`,
-    `status` and the replay tuple - `result_id`, `plan_hash`, `values_hash`, `seed`). `status` is
-    `done`, `failed` (with the engine's own wording in `error` - a counterparty with no survival
-    curve lands here) or `never run`. A set the book no longer holds is still reported, with a
-    `note` saying so and no `deal_path`; a recalc still in flight rides under `recalc`. `moved` is
-    null where the row's run priced the book as it stands, and otherwise the sentence saying the
-    day it ran on beside the book's or that the book has moved since: read it out with the
-    numbers, which are then not the book's as it stands. `currency`
+    `status` and the replay tuple - `result_id`, `plan_hash`, `values_hash`, `seed`; the market and
+    date the book states are in the job `plan_hash` hashes, `values_hash` only the files it names).
+    A row is the set's last close-of-business credit run: `status` is `done`, `failed` (with the
+    engine's own wording in `error` - a counterparty with no survival curve lands here) or `never
+    run`, none filed for the set yet, which `recalc_xva` files. A set the book no longer holds is
+    still reported, with a `note` saying so and no `deal_path`; a recalc still in flight rides
+    under `recalc`. `moved` is null where the row's run priced the job a recalc would run now, and
+    otherwise the sentence saying the day it ran on beside the book's or that the book has been
+    written since, a write leaving every value as it was included: read it out with the numbers,
+    which may then not be the book's as it stands. `currency`
     is the one the row's run reported in; a row lacking a column every run files reads `failed`,
     saying to recalc the set, none of its numbers read. `peaks` are the
     run's largest `EE` and `PFE_<percentile>`, each `{value, day}`; a set's whole exposure profile

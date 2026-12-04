@@ -15,7 +15,7 @@ import { pinnedAt, readRecord, reconciledRecord, type RecordHeld } from './spine
 import { isObject } from './tokens';
 import { readOn, recordKey, tradeAt, type RecordRows } from './trade';
 import type {
-  ActivityPage, BookMarket, BookResponse, BookRisk, BookXva, Descriptor, DescribeResult,
+  ActivityPage, BookMarket, BookResponse, BookRisk, BookStatus, BookXva, Descriptor, DescribeResult,
   HeldSpreads, JobDoc, Section,
   Market, PathsAnswer, QuoteGiven, Reconcile, RefusalCode, ResultSummary, Schema, SeatGrants,
   SpineBlock, Standing, TablePage, ValidateResult, Worklist,
@@ -91,6 +91,8 @@ type AppState = {
   /** Where this workstation reads the files the served book names, read with the market. */
   paths: Fetched<PathsAnswer>;
   record: RecordState;
+  /** Where the desk's credit runs stand as the last status read carried them (`ranAt`). */
+  runs: string | null;
   /** The positions standing and the paper they sit under, for the screens that group by them. */
   paper: Fetched<Paper>;
   /** How the Portfolio screen and the blotter group the book - one choice for both. */
@@ -120,8 +122,8 @@ export const INITIAL: AppState = {
   schema: null, schemaError: null, doc: null, source: null, docError: null,
   tab: 'portfolio', back: null, seat: stored(SEAT), selection: { deal: null, picks: {} },
   describe: null, validate: null, run: IDLE_RUN, risk: IDLE_RISK, xva: IDLE_XVA,
-  market: IDLE_MARKET, paths: IDLE_PATHS, record: NO_RECORD, paper: IDLE_PAPER, grouping: 'book',
-  grants: null,
+  market: IDLE_MARKET, paths: IDLE_PATHS, record: NO_RECORD, runs: null, paper: IDLE_PAPER,
+  grouping: 'book', grants: null,
 };
 
 export type Action =
@@ -159,10 +161,10 @@ export type Action =
   | { type: 'PAPER_FAILED'; error: string; status: number | null }
   | { type: 'GROUP'; grouping: Grouping }
   // one beat, the book and the record in ONE step - the document where its stamp moved, where
-  // the file stands at `etag` and the strip's next page - so a booking moves the clock once; then
-  // the reconcile answer, under the head and file it was read at (`reconcileAt`)
+  // the file stands at `etag`, the strip's next page and the credit runs - so a booking moves the
+  // clock once; then the reconcile answer, under the head and file it was read at (`reconcileAt`)
   | { type: 'BEAT'; etag: string; live: BookResponse | null; spine: SpineBlock | null;
-      page: ActivityPage | null }
+      page: ActivityPage | null; runs: string | null }
   | { type: 'RECONCILED'; reconcile: Reconcile; at: string | null }
   // the one worklist every screen counts from, read at a head and seat (`worklistAt`)
   | { type: 'WORKLISTED'; at: string | null; worklist: Worklist | null; error: string | null }
@@ -302,7 +304,8 @@ export function reducer(state: AppState, action: Action): AppState {
       const spine = moved.source?.kind === 'book' && moved.source.etag !== etag
         ? moved.record.spine : action.spine;
       const record = readRecord(moved.record, spine, page);
-      return record === moved.record ? moved : { ...moved, record };
+      const ran = action.runs === moved.runs ? moved : { ...moved, runs: action.runs };
+      return record === moved.record ? ran : { ...ran, record };
     }
     case 'RECONCILED': {
       const record = reconciledRecord(state.record, action.reconcile, action.at);
@@ -360,8 +363,13 @@ export async function written(dispatch: Dispatch<Action>, outcome: BookDealOutco
 export async function readBook(dispatch: Dispatch<Action>) {
   const [live, status] = await Promise.all([getBook(), getBookStatus().catch(() => null)]);
   dispatch(status === null ? bookLoaded(live)
-    : { type: 'BEAT', etag: status.etag, live, spine: status.spine, page: null });
+    : { type: 'BEAT', etag: status.etag, live, spine: status.spine, page: null,
+        runs: ranAt(status) });
 }
+
+/** Where the desk's credit runs stand, off a status read: each set's last run by its staleness
+ * columns, which a run landing moves while the book and the record stand still. */
+export const ranAt = (status: BookStatus): string => JSON.stringify(status.xva ?? null);
 
 /** The screens showing the record's paper - the legal entities declared and their agreements -
  * and, of those, the ones showing the holdings under it: the positions and the portfolio nodes. */
@@ -392,6 +400,13 @@ export const spineOf = (state: AppState): SpineBlock | null =>
 export function clockOf(state: AppState): string | null {
   return state.source?.kind === 'book'
     ? bookClock(state.source.etag, pinnedAt(state.record.spine)) : null;
+}
+
+/** The clock the XVA view is held against: the book's (`clockOf`) and where the desk's credit runs
+ * stand (`ranAt`), so a run landing is read though nothing else moved. Null off the live book. */
+export function xvaClock(state: AppState): string | null {
+  const clock = clockOf(state);
+  return clock === null ? null : `${clock}#${state.runs}`;
 }
 
 /** The clock an answer read AS the seat on screen is held against - the risk, the positions: the

@@ -422,11 +422,11 @@ export type Wrong = {
   kind: keyof typeof WRONG; reference: string; text: string; who: string; acts: boolean;
 };
 
-const RECALC = 'a recalc asked for through the chat';
+const RECALC = 'a recalc asked through the chat or on the XVA tab';
 
 /** What every XVA row is, said once where the rows are read. */
-export const RUNS = 'each row is the last run of its set, refreshed at the close, and a recalc is '
-  + 'asked for through the chat';
+export const RUNS = "each row is its set's last close-of-business credit run, standing until "
+  + `${RECALC} files another, and never run until one does`;
 
 /** What the next credit run funds its FVA at, said beside every FVA a screen shows, off the XVA
  * read's `funding` alone: the one curve where cost and benefit name the same, each where they

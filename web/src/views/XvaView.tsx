@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { getBookCollateral, getXvaProfile } from '../api';
+import { failure, getBookCollateral, getXvaProfile, postBookXva } from '../api';
 import { EXPORTS, rowsByPath, saveCsv, toRows } from '../blotter';
 import {
   RUNS, WRONG, actionFirst, actsOf, actsText, agreementsOf, bookedText, closeRead,
@@ -13,10 +13,11 @@ import {
   peaks, plural, replayRows, stampText, valuationDay, xvaTotals, type Peak,
 } from '../desk';
 import {
-  bookRisk, clockOf, heldSpreads, spineOf, unread, useApp, useRead, type TermOf,
+  bookRisk, clockOf, heldSpreads, nothingWrong, runHeld, spineOf, unread, useApp, useRead,
+  type TermOf,
 } from '../state';
 import { formatNumber } from '../tokens';
-import { Amount, LimitLine, Money, OnStrip, Term } from '../components/Desk';
+import { Amount, Gated, LimitLine, Money, OnStrip, Term } from '../components/Desk';
 
 /** The declared key each kind of wrong is read off, none where no answer declares it. */
 const WRONG_OF: Partial<Record<Wrong['kind'], TermOf>> = {
@@ -37,10 +38,10 @@ type Client = {
  * and FVA - each its own set's last run, with its own age - and what is wrong, in business words.
  * A set's row opens its profile and leads to the client's page.
  *
- * READ-ONLY BY DESIGN: a recalc is asked for through the chat, never from here, and the screen
- * says so. A run's peaks are read off its row, its profile one set at a time, and on a desk that
- * records the trades booked under its set since off the positions. One that keeps no record reads
- * no collateral call, no second seat and no count, and says so.
+ * A recalc is asked through the chat, or here for every set on a second press by a seat that may
+ * run one (`RecalcEvery`). A run's peaks are read off its row, its profile one set at a time, and
+ * on a desk that records the trades booked under its set since off the positions. One that keeps no
+ * record reads no collateral call, no second seat and no count, and says so.
  */
 export function XvaView() {
   const { state } = useApp();
@@ -132,6 +133,7 @@ export function XvaView() {
             `xva ${valuationDay(doc) || 'undated'}`, creditExport(clients, currency))}>
             export CSV
           </button>
+          <RecalcEvery sets={view.sets.filter((set) => set.deal_path !== null).length} />
         </div>
 
         <div className="note">
@@ -146,6 +148,32 @@ export function XvaView() {
         <CreditTable clients={clients} reads={reads} />
       </div>
     </div>
+  );
+}
+
+/** Asks for the close-of-business credit run of every set the book carries (`POST /book/xva`, as
+ * `recalc_xva` does) on a second press, each minutes of device time, and says what was answered;
+ * held, the service's sentence naming the seats that may (`runHeld`). */
+function RecalcEvery({ sets }: { sets: number }) {
+  const { state } = useApp();
+  const [armed, setArmed] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const press = () => {
+    setArmed(!armed);
+    if (armed) {
+      postBookXva().then(({ queued }) => setSaid(`${plural(queued.length, 'set')} asked for: each `
+        + 'row moves as its run lands'), (error) => setSaid(failure(error).error));
+    }
+  };
+  return (
+    <Gated hold={runHeld(state)}>
+      <button className={armed ? 'primary' : 'ghost'} onClick={press}
+              onBlur={() => setArmed(false)}>
+        {armed ? `press again: ${plural(sets, 'set')}, minutes of device time each`
+          : <><Term of={{ answer: 'XvaRow', name: 'status' }}>run</Term> every set</>}
+      </button>
+      {said && <span className="hint">{said}</span>}
+    </Gated>
   );
 }
 

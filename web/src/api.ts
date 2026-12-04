@@ -156,6 +156,9 @@ export const verifySecurities = (scope: Record<string, unknown>) =>
 // asked for through the MCP verbs, and this client does not have that vocabulary on purpose.
 export const getBookRisk = () => call<BookRisk>('GET', '/book/risk');
 export const getBookXva = () => call<BookXva>('GET', '/book/xva');
+// every set's credit run asked, as the chat asks it: the sets queued, each row moving as it lands
+export const postBookXva = () => call<{ queued: { reference: string; result_id: string }[] }>(
+  'POST', '/book/xva', signed({ netting_sets: null }));
 // one set's exposure profile, off its row, read when the set is opened
 export const getXvaProfile = (reference: string) =>
   call<XvaProfile>('GET', `/book/xva/${encodeURIComponent(reference)}/profile`);

@@ -15,8 +15,8 @@ import {
   bookOwed, polled, ringsAhead, single, stripFrom, untilAnswered, worklistAt,
 } from './spine';
 import {
-  AppContext, INITIAL, PAPER_TABS, clockOf, paperAt, paperOwed, readBook, reducer, runHeld,
-  seatClock, spineOf,
+  AppContext, INITIAL, PAPER_TABS, clockOf, paperAt, paperOwed, ranAt, readBook, reducer, runHeld,
+  seatClock, spineOf, xvaClock,
 } from './state';
 
 const BOOK_POLL_MS = 2000;
@@ -70,7 +70,8 @@ export function App() {
         bookOwed(source.current, status.etag) ? getBook() : null,
         from === false ? null : getBookActivity(from ?? '')]);
       if (page) since.current = page.lsn;
-      dispatch({ type: 'BEAT', etag: status.etag, live, spine: status.spine, page });
+      dispatch({ type: 'BEAT', etag: status.etag, live, spine: status.spine, page,
+                 runs: ranAt(status) });
     } catch { /* the beat outlives a service restart */ }
   })).current;
 
@@ -129,23 +130,24 @@ export function App() {
     return () => { live = false; };
   }, [riskWanted, riskAt]);
 
-  // The XVA view is a file read, not a run: read on FOCUS of a tab that shows an FVA - a recalc
-  // asked for through the MCP verbs lands in that file while nobody is looking - and again whenever
-  // the clock moves under it, which is what says a row is of an earlier book, or an orphan.
+  // The XVA view is a file read, not a run: read on focus of a tab that shows an FVA, again
+  // whenever the clock moves under it, which is what says a row is of an earlier book, or an
+  // orphan, and whenever a run lands in that file while the book stands still (`xvaClock`).
   const onXva = ['xva', 'client', 'quote', 'trade', 'backoffice'].includes(state.tab);
+  const xvaAt = xvaClock(state);
   useEffect(() => {
-    if (clock === null || !onXva || !owed('xva', clock, state.xva.data)) return;
+    if (clock === null || xvaAt === null || !onXva || !owed('xva', xvaAt, state.xva.data)) return;
     let live = true;
     dispatch({ type: 'XVA_FETCHING' });
     getBookXva()
       .then((xva) => {
         if (!live) return;
         dispatch({ type: 'XVA_LOADED', xva, clock });
-        answered.current.xva = clock;
+        answered.current.xva = xvaAt;
       })
       .catch((error) => { if (live) dispatch({ type: 'XVA_FAILED', ...failure(error) }); });
     return () => { live = false; };
-  }, [clock, onXva]);
+  }, [xvaAt, onXva]);
 
   // The market the book prices on and where this box reads the files it names, read on the same
   // etag so a write anywhere repaints them. The market is asked with the stamp held, through a ref
