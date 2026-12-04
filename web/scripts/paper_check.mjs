@@ -1,7 +1,7 @@
 // Drives the rules the Paper tab reads an agreement by, where the eye cannot: the sections a type's
 // own terms are, what reads of a set the service says is uncollateralised, what paper never states, the
-// currency an amount's description names, the terms a restatement moves, where an agreement
-// stands in the book, and which parts of the paper a screen reads when the book moves.
+// currency an amount's description names, where an agreement stands in the book, and which parts
+// of the paper a screen reads when the book moves. What a restatement moves is the service's.
 // Every check names the MUTATION it kills - the change that would still typecheck, still render,
 // and still be wrong.
 //
@@ -112,29 +112,6 @@ check("an amount is in the currency field its description says it is in, by key 
                          read({ Agreement_Currency: 'EUR', Balance_Currency: '' })),
        tokens.currencyOf('Threshold, in the agreement currency', ['Currency'], read({ Currency: 'ZAR' }))],
       ['EUR', 'USD', 'ZAR', undefined, undefined, undefined]);
-
-check('a restatement names each term it moves, a container by the term inside it',
-      'a container compared whole, which names Credit_Support_Amounts where one minimum moved; a '
-      + 'blank read as a statement, which names every field a form round-trips empty; or the '
-      + 'terms a restatement leaves out unnamed, which reverts them silently',
-      [tokens.termsMoved(CSA, { ...CSA, Liquidation_Period: 15, Netted: '', Credit_Support_Amounts: {
-        ...CSA.Credit_Support_Amounts, Minimum_Received: support([[1, 250000]]) } }),
-       tokens.termsMoved(CSA, { Object: 'NettingCollateralSet' }),
-       tokens.termsMoved(CSA, structuredClone(CSA))],
-      [['Credit_Support_Amounts.Minimum_Received', 'Liquidation_Period'],
-       ['Agreement_Currency', 'Collateralized', 'Credit_Support_Amounts.Counterparty',
-        'Credit_Support_Amounts.Minimum_Received', 'Liquidation_Period', 'Reference'],
-       []]);
-check('a restatement reads what stands and what it files alike, off the declaration: a default '
-      + 'left out is the default stated, and a table stating no rows states nothing',
-      'the declaration not read, which names a term the standing terms state at its default and the '
-      + 'form leaves out; or no rows read as a statement, which names a collateral table the form '
-      + 'added a row to and dropped it',
-      [tokens.termsMoved({ ...CSA, Netted: 'True', Collateral_Assets: { Cash_Collateral: 'null' } },
-                         { ...CSA, Collateral_Assets: { Cash_Collateral: [] } }, SET),
-       tokens.termsMoved({ ...CSA, Netted: 'True' }, { ...CSA, Netted: 'False' }, SET),
-       tokens.termsMoved(CSA, { ...CSA, Liquidation_Period: undefined }, SET)],
-      [[], ['Netted'], ['Liquidation_Period']]);
 
 const DOC = { Calc: { Deals: { Deals: { Children: [
   node({ Object: 'FXForwardDeal', Reference: 'CSA-2' }),

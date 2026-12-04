@@ -9,8 +9,7 @@ import type {
   BookStatus, BookXva,
   CalculationOutcome, ChargeAsk, PendingQuote, QuoteGiven, QuoteRead,
   CalculationsAnswer, CloseVerdict, CurveOutcome, CurvesAnswer, Decided, DescribeResult,
-  DiaryView, JobDoc,
-  PathMaps,
+  DiaryView, JobDoc, Moved, PathMaps,
   PathsAnswer, Reconcile, Recorded, RefusalCode, ResultSummary, Schema, SeatGrants,
   SecuritiesAnswer,
   SeedOutcome, SettlementState, TablePage, ValidateResult, Worklist, XvaProfile,
@@ -224,6 +223,9 @@ export const declareEntity = (entity: Record<string, unknown>) =>
   call<Recorded>('POST', '/book/entities', signed(entity));
 export const declareAgreement = (agreement: Record<string, unknown>) =>
   call<Recorded>('POST', '/book/agreements', signed(agreement));
+// what filing a form's terms would move of the agreement in force, asked before it, filing nothing
+export const restatementMoves = (agreement: string, terms: Record<string, unknown>) =>
+  call<{ changed: Moved[] | null }>('POST', '/book/agreements/moved', { agreement, terms });
 // the desk's own named calculations: kept on this workstation beside the book, saved one at a time
 // (a null removes one), and run over the live book - whole or one subtree - in the curiosity lane,
 // the answer carrying the job the run prices

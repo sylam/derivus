@@ -1275,6 +1275,11 @@ export type SurfaceVega = {
   vega: number | null;
 };
 
+export type TermsMoved = {
+  /** Each term filing the terms would move of the agreement in force, blank where the record declares no such agreement */
+  changed: Moved[] | null;
+};
+
 export type Ticket = {
   /** The hash of the book's plan once the trade landed with the trade's own fields, which an approval signs, blank where the trade was filed with none */
   ticket: string | null;

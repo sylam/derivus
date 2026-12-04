@@ -4796,6 +4796,26 @@ def book_agreements():
             'filled': AGREEMENT_FILLED, 'lacks_refused': refused}
 
 
+class TermsMoved(Answer):
+    """`POST /book/agreements/moved`: what restating an agreement as a set of terms would move."""
+    fields = [
+        F('changed', 'Table', parts=Moved,
+          description='Each term filing the terms would move of the agreement in force, blank '
+                      'where the record declares no such agreement')]
+
+
+@app.post('/book/agreements/moved', summary='What restating an agreement as these terms moves')
+def book_agreement_moved(request: dict):
+    """`TermsMoved` - `{agreement, terms}` asks what filing `terms` would move of the agreement in
+    force (`agreement_moved`): the question a restatement's answer settles, asked before it, the
+    terms the service fills never a change. Nothing is judged or filed. 404 where no home is
+    configured."""
+    recorded()
+    held = {row['agreement']: row['terms'] for row in spine.agreements()}
+    return {'changed': agreement_moved(held.get(request.get('agreement')),
+                                       request.get('terms'))[0]}
+
+
 def policy_declared(declare, request, section):
     """`{recorded, blob}` - `request`'s `section` declared as a policy by the seam's verb
     `declare`, under its `actor`. What the record or the verb's judge refuses is a 422 in the

@@ -983,8 +983,11 @@ declaration `/schema` publishes, and opens on what a row of the strip names. A t
 fills from the declaration - the set's `Reference` its agreement, its counterparty its entity
 (`service.AGREEMENT_FILLED`, `filled` on the read) - the form shows filled rather than asking for,
 and a collateral table or the bank's curve left out means none, so no form asks for it. A
-restatement names only the terms that differ from those in force, both read off the declaration,
-a default left out being the default stated (`termsMoved` in `web/src/tokens.ts`). Every input
+restatement's form names the terms filing it would move of those in force as the service reads
+them, asked of the owner a filed restatement's answer reads with nothing judged or filed
+(`POST /book/agreements/moved`, `service.book_agreement_moved`, `TermsMoved`), so the form
+computes no difference of its own (**Held by**
+`test_spine_engine.py::test_what_a_restatement_would_move_is_asked_before_it_is_filed`). Every input
 of a deal's fields carries its field's name as its accessible label (`EditableScalar` in
 `web/src/components/FieldView.tsx`), a table's cell its table, column and row, and each
 agreement's amend its id. What a

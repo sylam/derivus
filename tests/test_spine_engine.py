@@ -8402,6 +8402,59 @@ def test_every_booking_answer_carries_what_its_declaration_names(recorded, quoti
 ANSWERED['test_a_restated_agreement_says_what_it_moved_wherever_it_is_read'] = (
     'AgreementDeclared',)
 ANSWERED['test_the_strip_says_a_limits_filing_in_its_act_s_words'] = ('LimitsDeclared',)
+ANSWERED['test_what_a_restatement_would_move_is_asked_before_it_is_filed'] = ('TermsMoved',)
+
+
+def test_what_a_restatement_would_move_is_asked_before_it_is_filed(recorded, desk):
+    """WHAT A RESTATEMENT WOULD MOVE IS ASKED BEFORE IT IS FILED, of the owner a filed one's answer
+    reads (`service.agreement_moved`), and nothing is filed. A form's terms state neither term the
+    service fills, state a convention at its default and a collateral table of no rows, and move a
+    minimum inside its container: the minimum alone is named. Terms stating nothing name each term
+    the agreement states other than its default, going back to it, and terms for an agreement the
+    record does not declare move nothing it can name. Every ask's answer carries what `TermsMoved`
+    names.
+
+    Killing mutation: the terms the service fills counted as terms (`agreement_moved` passing none
+    over), which names the reference and the counterparty a form never states.
+    """
+    entity_declared('CPTY_A')
+    declared = dict(netting_set('ISDA-A', 'CPTY_A')['Instrument']['.Deal'],
+                    Liquidation_Period=10.0)
+    assert CLIENT.post('/book/agreements', content=dump({
+        'agreement': 'ISDA-A', 'entity': 'CPTY_A', 'kind': 'ISDA 2002', 'terms': declared}),
+        headers=JSON).status_code == 200
+    started = head(recorded)
+    form = json.loads(dump(declared))
+    del form['Reference'], form['Credit_Support_Amounts']['Counterparty']
+    form.update(Apply_Closeout_When_Uncollateralized='No',
+                Collateral_Assets={'Cash_Collateral': []})
+    form['Credit_Support_Amounts']['Minimum_Received'] = {'.CreditSupportList': [[0.0, 250_000.0]]}
+
+    def asked(agreement, terms):
+        answer = CLIENT.post('/book/agreements/moved', content=dump(
+            {'agreement': agreement, 'terms': terms}), headers=JSON)
+        assert answer.status_code == 200, answer.text
+        return answer.json()
+
+    answers = [asked('ISDA-A', form), asked('ISDA-A', {'Object': 'NettingCollateralSet'}),
+               asked('ISDA-Z', form)]
+    assert answers[0]['changed'] == [{'field': 'Credit_Support_Amounts.Minimum_Received',
+                                      'was': CSA, 'became': {
+                                          '.CreditSupportList': [[0.0, 250_000.0]]}}], answers[0]
+    support = ['Credit_Support_Amounts.' + name for name in (
+        'Independent_Amount', 'Minimum_Posted', 'Minimum_Received', 'Posted_Threshold',
+        'Received_Threshold')]
+    assert [row['field'] for row in answers[1]['changed']] == [
+        'Agreement_Currency', 'Balance_Currency', 'Collateralized', *support, 'Funding_Rate',
+        'Liquidation_Period'], answers[1]
+    assert answers[2]['changed'] is None
+    assert head(recorded) == started, 'an ask filed something'
+
+    produced = {'TermsMoved': answers}
+    assert sorted(produced) == sorted(ANSWERED[
+        'test_what_a_restatement_would_move_is_asked_before_it_is_filed'])
+    wrong = unheld(produced)
+    assert wrong == [], '\n'.join(wrong)
 
 
 def test_a_restated_agreement_says_what_it_moved_wherever_it_is_read(recorded, desk):

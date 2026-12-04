@@ -1,12 +1,12 @@
 // Legal agreement terms display and declaration / restatement form.
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { declareAgreement, failure } from '../api';
-import { SET, fieldsOf } from '../blotter';
+import { declareAgreement, failure, restatementMoves } from '../api';
+import { SET } from '../blotter';
 import { entityText } from '../desk';
 import type { Agreement, Entity } from '../positions';
 import { clearsNone, useApp } from '../state';
-import { COLLATERAL, fieldName, heldAt, onPaper, statedOnly, termsMoved } from '../tokens';
+import { COLLATERAL, fieldName, heldAt, onPaper, statedOnly } from '../tokens';
 import type { Schema, Section, SettlementState } from '../types';
 import { Gated, Term } from './Desk';
 import { DealPanels } from './FieldView';
@@ -66,9 +66,20 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
   const card = useRef<HTMLElement>(null);
   useEffect(() => { if (from) card.current?.scrollIntoView({ block: 'start' }); }, [from]);
   const held = agreements.find((row) => row.agreement === named.agreement);
-  // what stands against what is filed, each read off the declaration, the terms filled aside
-  const moved = held ? termsMoved(held.terms, terms, fieldsOf(schema, SET))
-    .filter((path) => !(path in (state.paper.data?.filled ?? {}))) : [];
+  // what filing the form would move of the terms in force, the service's reading, asked anew as
+  // the terms or the declaration standing move
+  const [moved, setMoved] = useState<{ fields: string[] } | { refused: string } | null>(null);
+  useEffect(() => {
+    if (!held) {
+      setMoved(null);
+      return undefined;
+    }
+    let asked = true;
+    restatementMoves(held.agreement, terms).then(
+      (answer) => asked && setMoved({ fields: (answer.changed ?? []).map((row) => row.field) }),
+      (error) => asked && setMoved({ refused: failure(error).error }));
+    return () => { asked = false; };
+  }, [held?.agreement, held?.lsn, terms]);
 
   async function declare() {
     try {
@@ -112,9 +123,11 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
       {held && (
         <div className="banner">
           {named.agreement} is in force: filing this restates it whole, every term left out going
-          back to its default. {moved.length
-            ? `Terms that differ from the version in force: ${moved.join(', ')}.`
-            : 'No term differs from the version in force yet.'}
+          back to its default.{' '}
+          {moved && 'fields' in moved && (moved.fields.length
+            ? `Terms that differ from the version in force: ${moved.fields.join(', ')}.`
+            : 'No term differs from the version in force yet.')}
+          {moved && 'refused' in moved && <span className="refusal">{moved.refused}</span>}
         </div>
       )}
       <Declared said={said} />
