@@ -1750,6 +1750,34 @@ def with_overrides(document, overrides):
     document['Calc']['Calculation'] = calculation
 
 
+#: What a what-if says where the quote it prices pins a deal type the book holds to a spot model
+#: other than the book's own for it (`pin_notes`).
+REPINNED = ("the quote pins {0} to {1}, where the book prices it {2}: the run with the candidate "
+            "re-marks the book's {3} standing {0} under {1} as well, so the change in the book's "
+            "total is not the candidate's alone")
+
+
+def spot_models(document):
+    """`{deal type: (spot model, count)}` - each deal type `document` holds and does not ignore,
+    the spot model its `Valuation Configuration` prices the type on, None where it pins none, and
+    how many trades of the type it holds."""
+    pins = market_of(document)['Valuation Configuration']
+    held = Counter(node['Instrument']['.Deal'].get('Object') for _, node in walk_job_deals(
+        document, lambda node: not ignored(node)) if not ignored(node))
+    return {kind: ((pins.get(kind) or {}).get('SpotModel'), count) for kind, count in held.items()}
+
+
+def pin_notes(standing, pinned):
+    """`[sentence]` a what-if answers beside its run: for each deal type `pinned`, the quote's pins,
+    puts on another spot model than the book's `standing` (`spot_models`) where the book holds the
+    type, that the run re-marks the book's trades of it too (`REPINNED`)."""
+    return [REPINNED.format(kind, entry['SpotModel'], 'under ' + standing[kind][0]
+                            if standing[kind][0] else 'lognormal, pinning no spot model',
+                            standing[kind][1])
+            for kind, entry in pinned.items()
+            if kind in standing and entry.get('SpotModel') != standing[kind][0]]
+
+
 @app.post('/book/price', summary='Price the book, with an optional candidate deal - writes nothing')
 def book_price(request: dict):
     """The what-if verb: `{deal?, parent_reference?, quote_id?, calculation_overrides?,
@@ -1760,6 +1788,9 @@ def book_price(request: dict):
     (`with_overrides`), and `xva_increment` answers under `stats.Increment` what the candidate - or
     the trade the book holds at `deal_path`, `reference` naming the deal read there - does to its
     netting set's CVA, FVA, peaks and credit limits (`xva_pair`, `IncrementJob`, `limits_against`).
+    Beside a what-if asking no increment `notes` says, where the quote it prices pins a deal type
+    the book holds to another spot model than the book's, that the run re-marks those trades too
+    (`pin_notes`).
 
     Refused 422: an override its calculation does not declare, a quote already booked, a candidate
     the booking would refuse in the booking's own words, a `deal` beside a `quote_id`, and a
@@ -1781,6 +1812,8 @@ def book_price(request: dict):
     baseline = live.baseline(document, etag) if candidate else None
     overrides, increment = request.get('calculation_overrides') or {}, request.get('xva_increment')
     document = priced(document, 'CreditMonteCarlo' if increment else overrides.get('Object'))
+    pinned = (pending['quote'].get('valuation_configuration') if pending else None) or {}
+    standing = spot_models(document) if pinned and not increment else {}
     deal_path = request.get('deal_path')
     with refusals():
         if deal_path is not None:
@@ -1799,7 +1832,9 @@ def book_price(request: dict):
             deal_path = outcome['deal_path']
         with_overrides(document, overrides)
         jobs, terms = xva_pair(document, deal_path) if increment else ([document], None)
-    return what_if(jobs, request.get('actor'), book_name(document), terms)
+    notes = pin_notes(standing, pinned)
+    answer = what_if(jobs, request.get('actor'), book_name(document), terms)
+    return dict(answer, notes=notes) if notes else answer
 
 
 def what_if(jobs, actor, book, terms=None):

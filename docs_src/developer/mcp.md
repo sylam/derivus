@@ -300,6 +300,13 @@ tier wanting a second seat books the trade pending until `approve_ticket` names 
 `test_structures.py::test_a_quote_is_an_act_not_a_lookup`,
 `test_service.py::test_a_quote_is_firm_only_for_the_window_the_book_declares`.
 
+A what-if of a quote prices the book with the quote's trade and the spot models it pinned, and a
+pin is per deal TYPE: where it puts a type the book holds on another model than the book's,
+`price_candidate` answers `notes` saying the run re-marks the book's trades of that type too, the
+model each side prices on and how many, so the change in the book's total is not the candidate's
+alone (`service.pin_notes`, the two `Valuation Configuration` entries read as they stand). **Held
+by** `test_service.py::test_a_what_if_of_a_quote_pinning_a_model_the_book_does_not_says_it_re_marks_the_book`.
+
 ### A waiting tool speaks while it waits {#progress}
 
 A desktop host cuts a call that stays quiet for about a minute and resets that clock on every

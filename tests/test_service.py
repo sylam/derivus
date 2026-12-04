@@ -6448,6 +6448,41 @@ def test_a_leg_quoted_under_a_model_books_into_a_book_that_marks_it(quoting):
         'the book marks under a model the leg was not quoted under')
 
 
+def test_a_what_if_of_a_quote_pinning_a_model_the_book_does_not_says_it_re_marks_the_book(quoting):
+    """A pin is per deal TYPE, so a what-if of a quote pinning LogVar2FJ on its accumulator leg
+    prices every accumulator the book holds under that model, where the book prices them
+    lognormal. The answer says so beside its run: the type, the model each side prices on, how many
+    standing trades it re-marks, and that the change in the book's total is not the candidate's
+    alone. The same trade asked as a plain deal pins nothing and says nothing.
+
+    Killing mutation: the book's models read after the quote's pins are merged in, which finds the
+    type already under the quote's model and says nothing.
+    """
+    document = json.loads(quoting.read_text())
+    document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
+        'LogVar2FJModelParameters.ZAR'] = json.loads(dump(CALIBRATED))
+    document['Calc']['Calculation']['MCMC_Simulations'] = structures.declared_paths()
+    quoting.write_text(json.dumps(document, indent=2), newline='\n')
+    service.BOOK = service.Book(str(quoting))
+    quote = quote_of('Accumulator', ACCUMULATOR)
+    trade = structures.mirror(CLIENT.get('/book/quote/{}'.format(quote['quote_id'])).json()['deal'])
+    standing = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': trade}),
+                           headers=JSON).json()
+    assert standing['written'] is True, standing
+
+    def notes(**body):
+        answer = CLIENT.post('/book/price', content=dump(body), headers=JSON).json()
+        service.EXECUTOR.queue.join()
+        return answer.get('notes')
+
+    assert notes(quote_id=quote['quote_id']) == [
+        'the quote pins FXAccumulatorOptionDeal to LogVar2FJ, where the book prices it lognormal, '
+        "pinning no spot model: the run with the candidate re-marks the book's 1 standing "
+        "FXAccumulatorOptionDeal under LogVar2FJ as well, so the change in the book's total is not "
+        "the candidate's alone"]
+    assert notes(deal=trade) is None
+
+
 def test_a_quote_with_no_map_prices_on_the_book_and_names_the_spot_it_used(quoting, tmp_path):
     """A quote prices on the LIVE spot when the terminal is up; the fallback when it is not IS the
     old path, said float for float.

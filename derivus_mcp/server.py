@@ -810,12 +810,16 @@ async def price_candidate(deal: dict | None = None, parent_reference: str | None
     surface's own nodes beside it), one backward pass however many factors. Waits up to
     `wait_seconds` for the run; the answer carries `tables` and `stats`, and `deal_values`
     projects per-deal values from it. Content-addressed: the same what-if twice is one run.
-    `actor` is the seat reading.
+    `actor` is the seat reading. Where the quote pins a deal type the book holds to another spot
+    model than the book's, `notes` says the run re-marks the book's trades of that type under the
+    quote's model too: read it out with the numbers, the change in the book's total then not being
+    the candidate's alone.
     """
     request = _stated(deal=deal, parent_reference=parent_reference, quote_id=quote_id,
                       calculation_overrides=calculation_overrides or None, actor=actor)
     submitted = await asyncio.to_thread(service().call, 'POST', '/book/price', json=request)
-    return await _await_result(submitted['result_id'], wait_seconds, ctx)
+    answer = await _await_result(submitted['result_id'], wait_seconds, ctx)
+    return dict(answer, notes=submitted['notes']) if 'notes' in submitted else answer
 
 
 @MCP.tool()
