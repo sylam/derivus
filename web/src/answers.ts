@@ -449,7 +449,7 @@ export type Explain = {
   carry: number | null;
   /** The sum of the factors' first-order parts, a factor whose end level is not known left out */
   market: number | null;
-  /** What the held positions made less the carry and the market, what the first-order reading leaves unexplained */
+  /** What the held positions made less the carry and the market: everything the first-order terms do not hold - second order in spot and vol, their cross effects and the trades' own non-linearity */
   residual: number | null;
   /** Reserves, which the explain does not work out and shows blank */
   reserves: number | null;

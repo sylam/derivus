@@ -2533,8 +2533,9 @@ class Explain(Answer):
           description="The sum of the factors' first-order parts, a factor whose end level is not "
                       'known left out'),
         F('residual', 'Float',
-          description='What the held positions made less the carry and the market, what the '
-                      'first-order reading leaves unexplained'),
+          description='What the held positions made less the carry and the market: everything '
+                      'the first-order terms do not hold - second order in spot and vol, their '
+                      "cross effects and the trades' own non-linearity"),
         F('reserves', 'Float',
           description='Reserves, which the explain does not work out and shows blank'),
         F('factors', 'Table', parts=FactorMove,
