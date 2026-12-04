@@ -27,14 +27,13 @@ cx.load_json('fxfwd.json')
 
 (The alias is arbitrary: these pages use `rf`, the README `dv`.)
 
-A context can hold *multiple* loaded configurations — `cx.parsed` holds one `Config` per content
-of a `MergeMarketData.MarketDataFile` a job referenced, keyed by the sha256 of the file's bytes and
-parsed only on a miss for those bytes, and `cx.digests` the digest each named file last read;
-`cx.held` maps a name to the bytes it is read as in place of its path's, which a replay fills
-with the content the record holds for a run.
-`cx.load_json(job, parses=store)` takes each parse from a `utils.LRUCache` outliving the context,
-pickled there under its digest and unpickled into the context's own copy, which is how the
-service's live book parses a file once for every request over it. A job
+A context can hold *multiple* loaded configurations — `cx.parsed` holds `(parse, digest)` per
+normalised resolved path (`os.path.normpath(cx.parse_path(name))`) of every file a job referenced
+(market data, calendar, or calculation document), read and hashed once on a miss and reused by
+reference on every later `load_json` naming that path. Passing `parsed=store` to `Context(...)`
+shares an existing dict or `utils.LRUCache` across contexts, which is how the service's live book
+(`service.Book.parses`) parses a file once for every request over it without pickling; `cx.fork()`
+creates a fresh context sharing `cx.parsed` and path maps. A job
 carrying only inline `ExplicitMarketData` builds a fresh `Config` that is never cached, and a job
 with no `MergeMarketData` block reuses `cx.current_cfg` and mutates it in place. The most recently
 loaded config is always `cx.current_cfg`. All
@@ -48,7 +47,7 @@ The active configuration exposes:
   loaded market data.
 - `cx.current_cfg.deals` — the deal hierarchy (`'Calculation'`, `'Deals'`, `'Attributes'`).
 - `cx.current_cfg.holidays` — the calendar definitions parsed from the XML calendar file the job
-  named, kept in `cx.parsed` by the file's sha256 like a market data file, since calendars are
+  named, kept in `cx.parsed` by resolved path like a market data file, since calendars are
   shared across configurations.
 
 ## Running a calculation

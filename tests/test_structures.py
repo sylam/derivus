@@ -2014,12 +2014,13 @@ def test_each_pricing_of_a_quote_loads_the_market_its_file_holds(book, tmp_path)
     """A two-way collar on a book naming a calendar file and a market FILE whose vol quotes moved
     after its surface was fitted - a quote patch does not refit: every leg's premium is the base
     valuation a new context reads of it, to the bit. The legs' vega runs refit the surface from
-    those quotes, while the second pass prices on the file's own. A context made for a later load
-    carries the calendar's parse, the very object, and nothing of the market.
+    those quotes, while the second pass prices on the file's own. A context forked for a later
+    load shares the parse store (both market and calendar, the very objects), while each load's
+    `Config.job` keeps its mutations off the shared parses.
 
-    Killing mutations: every load of a quote on its one context (`Context.reading` answering
-    itself), so the second pass prices on the surface a vega run refitted; a context made carrying
-    no parse, so every load reads the calendar file again.
+    Killing mutations: every load of a quote on one `Config` without `Config.job`, so the second
+    pass prices on the surface a vega run refitted; `Context.fork` not sharing `parsed`, so
+    every load parses the market and calendar files again.
     """
     document = two_way(book)
     market = document['Calc']['MergeMarketData']['ExplicitMarketData']
@@ -2039,8 +2040,10 @@ def test_each_pricing_of_a_quote_loads_the_market_its_file_holds(book, tmp_path)
         assert row['premium'] == structures.run_price(document, child['Instrument']['.Deal'])
 
     loaded = derivus.Context().load_json((json.dumps(document), 'read'))
-    calendar, made = loaded.current_cfg.files['CalendDataFile'], loaded.reading().parsed
-    assert list(made) == [calendar] and made[calendar] is loaded.parsed[calendar]
+    forked = loaded.fork()
+    assert forked.parsed is loaded.parsed
+    assert set(forked.parsed) == {
+        os.path.normpath(str(path)), os.path.normpath(CALENDAR_FILE)}
 
 
 def test_a_daily_strip_fixes_once_on_each_weekday():

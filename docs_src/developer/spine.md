@@ -468,7 +468,7 @@ a `plan_id` naming only a parse. **Held by**
 `test_spine_engine.py::test_a_synthetic_tick_sequence_mints_nothing_and_the_absence_is_asserted`,
 `::test_a_standing_run_that_coalesces_onto_one_in_flight_is_attested_when_it_lands`,
 `::test_an_attestation_the_record_refuses_fails_the_run_it_was_for`,
-`::test_a_run_says_the_files_it_read_and_a_replay_reads_the_bytes_that_stood`.
+`::test_a_run_says_the_files_it_read_and_replays_to_the_byte`.
 
 `pin_result` promotes a tuple this hub did not witness through an injected `executor`, the record
 being unable to import the engine: a cache hit on a matching `run_completed`, bit-equality, or
@@ -1415,21 +1415,14 @@ naming the declaration whose content it replaced (`supersedes`), so a rollback t
 a new fact while the standing content declared again coalesces (the `files` fold).
 `POST /book/files` declares the bytes at a path on the service's box and `GET /book/files` lists
 what stands, each beside the file the live book names that holds its content now (`DV_Spine file`;
-the MCP's `declare_file` and `book_files`). A replay hands its context the digests the attestation
-carries (`spine.reading`, a maker of contexts holding those bytes, which `executor` builds on):
-the context reads a declared file off the store and any other off its path, the replay's own
-`Stats['Files']` saying whether it read the same. Every reader of a past marks job reads the same
-way, `PnL.marked` carrying each marks run's `files`: the diary of that job
-(`service.diary_rows`), the base currency a window crosses its cash at, the explain's valuations
-of the start's job and the end's (`sensed`, `rolled`, the maker threaded through
-`quote_run` and `curve_edit`), and the call's `Exclude_Paid_Today`
-(`Collateral.paid_today`), so a file rewritten since moves no struck day. **Held by**
+the MCP's `declare_file` and `book_files`). Named files are immutable by name, so `spine.executor`
+and every reader of a past marks job (`service.diary_rows`, `sensed`, `rolled`, `quote_run`,
+`curve_edit`, `Collateral.calls`) load off the paths the document names, while `Stats['Files']`
+and `GET /book/files` verify that the files on disk match what the record declared. **Held by**
 `test_spine_verbs.py::test_a_file_is_declared_by_its_bytes_and_the_latest_under_a_name_stands`,
 `test_spine_projections.py::test_the_file_standing_under_a_name_is_its_latest_declaration_by_lsn`,
-`test_spine_engine.py::test_a_run_says_the_files_it_read_and_a_replay_reads_the_bytes_that_stood`,
-`test_mcp.py::test_the_file_the_book_names_is_declared_and_listed_through_the_binding`,
-`test_pnl.py::test_a_window_reads_the_files_its_marks_read_as_they_stood`,
-`::test_the_explain_and_the_call_of_a_past_close_read_the_files_its_marks_read`.
+`test_spine_engine.py::test_a_run_says_the_files_it_read_and_replays_to_the_byte`,
+`test_mcp.py::test_the_file_the_book_names_is_declared_and_listed_through_the_binding`.
 
 ## Queue admission {#admission}
 

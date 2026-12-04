@@ -1141,30 +1141,9 @@ def read_values(values):
     return Config().read_json((bytes(values).decode('utf-8'), 'values'))
 
 
-def reading(document, files, kind=None):
-    """A maker of new `kind` contexts (a `Context` by default), each reading every file `document`
-    names as the bytes the record's store holds for the content `files` - a run's `Stats['Files']`
-    - says the run read, so a reader at a point in the record reads what stood. A file whose
-    content the store does not hold is read off its path as ever, the reader's own `Stats['Files']`
-    saying whether that is what was read. The bytes are read once, for every context it makes."""
-    named = Context.named(document)
-    held = folded(lambda log: {named[key]: log.store.get(digest) for key, digest in files.items()
-                               if digest and log.store.has(digest)}) \
-        if configured() and files else {}
-
-    def make():
-        context = (kind or Context)()
-        context.held = held
-        return context
-
-    return make
-
-
-def executor(kind=None, files=None):
+def executor(kind=None):
     """The callable `pin_result` re-executes a claim through: `(job, values, version)` in,
-    `(version, result bytes)` out. `kind` overrides the `Context` class it runs on, and `files`,
-    the claim's `Stats['Files']`, is the content each file its job names is read as where the
-    record holds it (`reading`).
+    `(version, result bytes)` out. `kind` overrides the `Context` class it runs on.
 
     The injection seam: the spine cannot import a pricer, so re-execution arrives as a function over
     real documents. The version is checked here before anything runs, so a claim at another build
@@ -1178,7 +1157,7 @@ def executor(kind=None, files=None):
                 'file the run this build produces as its own attestation'.format(
                     __version__, engine_version, engine_version))
         text = bytes(job).decode('utf-8')
-        context = reading(json.loads(text), files, kind)().load_json((text, 'pinned'))
+        context = (kind or Context)().load_json((text, 'pinned'))
         context.patch_market(read_values(values))
         # a replay that skipped part of its book pins nothing, as the queue attests nothing of one
         _, out = utils.run_whole(context.run_job)
@@ -1894,7 +1873,7 @@ def pin_result(claim, job, values, result, actor_name=None, book_name=None, effe
     verbs = package().verbs
     with writing() as log:
         return verbs.pin_result(log, actor(actor_name, log), claim, job, values, result,
-                                execute or executor(files=files), book=book_name,
+                                execute or executor(), book=book_name,
                                 effective_time=effective_time, files=files)
 
 
@@ -3607,8 +3586,7 @@ class Collateral:
         currency the terms state none of - is named under `unknown`, and the call is null over it.
         """
         record, rates, answer = package().projections.CSA, close['rates'], []
-        market = market_of(close['document'], context=reading(close['document'], close['files'])()) \
-            if market is None else market
+        market = market_of(close['document']) if market is None else market
         balances = record.held(movements, until)
         for declared in agreements:
             netting_set = cls.agreement(declared['terms'], market)

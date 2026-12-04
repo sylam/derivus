@@ -166,11 +166,15 @@ Job = namedtuple('Job', 'result_id context replay lane evidence actor book ran',
                  defaults=(None, None, None, None, None))
 
 
+def book_context():
+    """A new Context sharing the live book's parse cache by reference where a book is served."""
+    return Context(parsed=BOOK and BOOK.parses)
+
+
 def load(job, context=None):
-    """`job` loaded onto `context`, a new Context by default, by the decoder that reads a job file,
-    each file it names taken from the live book's parses where a book is served."""
-    return (context or Context()).load_json((json.dumps(job), 'posted'),
-                                            parses=BOOK and BOOK.parses)
+    """`job` loaded onto `context`, a new Context sharing the live book's parses by default, by the
+    decoder that reads a job file."""
+    return (context or book_context()).load_json((json.dumps(job), 'posted'))
 
 
 def stamp(document, *sections):
@@ -196,27 +200,23 @@ def market_key(document):
 
 def market_of(document, context=None, stamp=None):
     """`structures.market_of` the document, each file it names taken from the live book's parses
-    where a book is served, loaded on `context` where one is handed (`spine.reading`). Cached
-    pickled on `Book.markets` under `stamp` (or `market_key(document)` when no custom `context`
-    is handed) and unpickled into a copy of the reader's own."""
+    where a book is served. Cached pickled on `Book.markets` under `stamp` (or
+    `market_key(document)` when no custom `context` is handed) and unpickled into a copy of the
+    reader's own."""
     if BOOK is None or (context is not None and stamp is None):
-        return structures.market_of(document, BOOK and BOOK.parses, context)
+        return structures.market_of(document, context or book_context())
     stamp = stamp or market_key(document)
     kept = BOOK.markets.get(stamp)
     if kept is None:
         kept = BOOK.markets.put(stamp, pickle.dumps(
-            structures.market_of(document, BOOK.parses, context)))
+            structures.market_of(document, context or book_context())))
     return pickle.loads(kept)
 
 
 def close_market(marks_of):
-    """The market a stored close (`PnL.loaded`) was marked on, its files read as its marks run read
-    them (`spine.reading`), kept on `Book.markets` under its job, which names those files, and the
-    digests the run reported: a file the job names is a read-only input, so none is read for the
-    stamp (`stamp`)."""
-    return market_of(marks_of['document'], context=spine.reading(
-        marks_of['document'], marks_of['files'])(), stamp=content_hash(
-        {'job': marks_of['job'], 'files': marks_of['files']}))
+    """The market a stored close (`PnL.loaded`) was marked on, kept on `Book.markets` under its
+    job, which names its files (`stamp`)."""
+    return market_of(marks_of['document'], stamp=content_hash({'job': marks_of['job']}))
 
 
 def evidence_for(document, context):
@@ -343,7 +343,11 @@ class PlanCache(utils.LRUCache):
 
     def get(self, plan_id):
         kept = super().get(plan_id)
-        return None if kept is None else deepcopy(kept)
+        if kept is None:
+            return None
+        cloned = kept.fork()
+        cloned.current_cfg = deepcopy(kept.current_cfg)
+        return cloned
 
 
 def missing_factor(error):
@@ -370,8 +374,7 @@ class ComputeExecutor:
     A result a replay tuple names is kept while the service runs, rows and marks citing it; one
     whose job states none is an act's - a tick, a quote, a set-up - read by the caller it answered,
     and the latest `ACTS` read are kept. Each keeps the lane and book its job was queued under,
-    which a reader is admitted by (`kept_result`). It also keeps the xVA tab's long-lived context
-    (`session_for`), which its worker alone touches.
+    which a reader is admitted by (`kept_result`).
     """
 
     def __init__(self):
@@ -393,24 +396,10 @@ class ComputeExecutor:
         self.queue = queue.PriorityQueue()
         # arrival order breaks ties within a cost class, so the queue never compares two Jobs
         self.arrival = count()
-        self.session, self.keyed = Context(), None
         # `(monotonic stamp, note)` of the last live-spot attempt that REACHED the terminal and
         # failed, which the quotes this worker runs skip the terminal on (`live_spot_crosses`)
         self.spot_failure = (0.0, None)
         threading.Thread(target=self.work, daemon=True).start()
-
-    def session_for(self, document, files):
-        """The xVA tab's long-lived context, worker thread only: it keeps the files a set's
-        document names parsed, and each document's explicit block merges over them. Built anew
-        where `files`, the hash of `Context.files` the job was stamped with, or the explicit market
-        less the factors' contents moved - a value restated merges over the last, a block withdrawn
-        must not stay behind - and a new one takes each file from the book's parses (`load`)."""
-        stated = dict(document['Calc']['MergeMarketData'].get('ExplicitMarketData') or {})
-        stated['Price Factors'] = sorted(stated.get('Price Factors') or {})
-        key = (files, content_hash(stated))
-        if key != self.keyed:
-            self.session, self.keyed = Context(), key
-        return self.session
 
     def submit(self, job, cost):
         """File and enqueue `job` unless its `result_id` is already known, answering the status
@@ -608,10 +597,10 @@ class Book:
         # the diary of each deal tree by `diary_etag` (`diary_of`), the explain's three runs by
         # what they read (`explaining`) and each marks job's day (`PnL.marked`)
         self.diaries, self.explains, self.days = utils.LRUCache(8), utils.LRUCache(8), {}
-        # each file the book names parsed once per content, for every context a request builds
-        # over it (`load`): the newest of the market data and the calendar and the ones before
+        # each file the book names parsed once per resolved path, shared by reference across every
+        # context a request or worker builds over it (`book_context`)
         self.parses = utils.LRUCache(4)
-        # the market a document prices on by `market_key`, pickled as the parses are, what netting
+        # the market a document prices on by `market_key` (pickled wire copy), what netting
         # sets' terms read in it (`terms_read`) by its `market_stamp` and the terms, and who
         # supplies the factors failed runs wanted (`suppliers`) by its key and the vocabulary's
         self.markets, self.sets, self.supplies = (utils.LRUCache(4) for _ in range(3))
@@ -2032,7 +2021,7 @@ def quote_blocks(market, universe):
         market, bootstrappers.bootstrap_writers(market['Market Prices'], set(universe)))
 
 
-def connected_run(run, blocks, universe, carried, reading=Context):
+def connected_run(run, blocks, universe, carried):
     """`(context, output)`: `run` valued with its `blocks` refitted, `carried` saying of each one
     whose family declares `Quote_Sensitivity` whether it is on, so one backward leaves `dV/dq` on
     every carried quote beside `dV/dtheta` on every factor. The switch is worth zero forward, so
@@ -2043,12 +2032,12 @@ def connected_run(run, blocks, universe, carried, reading=Context):
         merged, ExplicitMarketData=dict(merged['ExplicitMarketData'], **{'Market Prices': {
             name: dict(block, instrument=dict(block['instrument'], Quote_Sensitivity=carried[name]))
             if name in carried else block for name, block in sorted(blocks.items())}}))))
-    context = load(quoted, reading())
+    context = load(quoted)
     context.current_cfg.bootstrap(wanted=universe)
     return context, utils.run_whole(context.run_job)[1]
 
 
-def calibrated(run, blocks, universe, loaded, reading=Context):
+def calibrated(run, blocks, universe, loaded):
     """`(context, output, note)`: `run` valued with every block that can carry a quote derivative
     carrying one (`connected_run`), and the sentence naming each block read on its factors instead.
     WHERE THAT REFUSES, the book is valued on its factors as written (`loaded`), so one that will
@@ -2059,15 +2048,14 @@ def calibrated(run, blocks, universe, loaded, reading=Context):
                 if 'Quote_Sensitivity' in declared.get(utils.check_rate_name(name)[0], {})]
     refused, failed = {}, None
     try:
-        context, output = connected_run(run, blocks, universe, dict.fromkeys(switched, 'Yes'),
-                                        reading)
+        context, output = connected_run(run, blocks, universe, dict.fromkeys(switched, 'Yes'))
     except Exception as refusal:
         context, output, carried, failed = loaded, utils.run_whole(loaded.run_job)[1], [], refusal
         for name in switched:
             try:
                 context, output = connected_run(run, blocks, universe, {
                     other: 'Yes' if other in carried or other == name else 'No'
-                    for other in switched}, reading)
+                    for other in switched})
                 carried.append(name)
             except Exception as refusal:
                 refused[name] = refusal
@@ -2086,17 +2074,17 @@ def calibrated(run, blocks, universe, loaded, reading=Context):
     return context, output, '; '.join(said) or None
 
 
-def quote_run(run, reading=Context):
+def quote_run(run):
     """`(output, quotes, quoted, note)`: `run` valued with the book's own quotes CONNECTED - the
     blocks its factors are built from refitted with `Quote_Sensitivity` on (`calibrated`), its risk
     read in the quotes as quoted (`quote_rows`) - and `note` naming each block read on its factors
-    instead, and why. `reading` makes the contexts it loads on (`spine.reading`).
+    instead, and why.
 
     THE REFIT IS THE MARKET'S, NOT THE BOOK'S: kept on the live book (`Book.calibrations`) by the
     hash of all a fit reads - the market and the digests of the files it loaded, the calendar its
     benchmarks roll on among them - and the blocks refitted, a later run over that market - a
     booking, a second reader - values its own deals on it, one at a time from a zero gradient."""
-    loaded = load(run, reading())
+    loaded = load(run)
     prices = loaded.current_cfg.params['Market Prices']
     universe = set(loaded.current_cfg.factor_universe()['resolved']) if prices else set()
     blocks = sorted(quote_blocks(loaded.current_cfg.params, universe))
@@ -2115,7 +2103,7 @@ def quote_run(run, reading=Context):
             output = utils.run_whole(context.run_job)[1]
             return (output,) + quote_rows(context.current_cfg) + (note,)
     context, output, note = calibrated(
-        run, as_json({name: prices[name] for name in blocks}), universe, loaded, reading)
+        run, as_json({name: prices[name] for name in blocks}), universe, loaded)
     # read before it is kept, as a run on the kept refit resets what this one left on its quotes
     answer = (output,) + quote_rows(context.current_cfg) + (note,)
     if BOOK:
@@ -4302,9 +4290,9 @@ def explaining(first, last, document):
     """`quantities -> (opened, closed, rolled, note)` - the runs `PnL.explain` asks for: the
     positions valued on the start's close with first-order sensitivities in its quotes, the same
     positions on the end's close for the levels their factors stand at there, and the start's
-    close rolled onto the end's day at its own quotes (`rolled`). Each close's job reads the files
-    its marks run read (`spine.reading`) and the record where its marks stand - the start at its
-    `lsn`, the end and the roll at the end's, the head a live end was read at."""
+    close rolled onto the end's day at its own quotes (`rolled`). Each close's job reads the record
+    where its marks stand - the start at its `lsn`, the end and the roll at the end's, the head a
+    live end was read at."""
     def run(quantities):
         key = content_hash({'start': first['job'], 'end': last.get('job') or risk_etag(document),
                             'quantities': quantities, 'lsn': [first['lsn'], last['lsn']]})
@@ -4312,13 +4300,11 @@ def explaining(first, last, document):
         if kept is None:
             terms = PnL.held_terms(document, set(quantities))
             start, ending = first['document'], last.get('document') or document
-            reading = spine.reading(start, first['files'])
             opening = held_job(start, terms, quantities)
-            opened, note = sensed(opening, reading, first['lsn'])
-            closed, _ = sensed(held_job(ending, terms, quantities),
-                               spine.reading(ending, last.get('files')), last['lsn'])
+            opened, note = sensed(opening, first['lsn'])
+            closed, _ = sensed(held_job(ending, terms, quantities), last['lsn'])
             kept = live_book().explains.put(key, (opened, closed, rolled(
-                opening, last['day'], reading, last['lsn']), note))
+                opening, last['day'], last['lsn']), note))
         return kept
 
     return run
@@ -4332,30 +4318,30 @@ def held_job(market, terms, quantities):
                          for node in job_children(job)))
 
 
-def sensed(job, reading, lsn):
+def sensed(job, lsn):
     """`(valued, note)` - `job` compiled as the record stood at `lsn` and valued with first-order
     sensitivities, in the quotes its factors are built from where they refit (`quote_run`): its
     value, `{block, quote, value, level}` per quote, the factors those stand for, and `{factor,
-    tenor?, value, level}` per factor. `reading` makes the contexts it loads on (`spine.reading`)."""
+    tenor?, value, level}` per factor."""
     run = spine.compiled_job(dict(job, Calc=dict(job['Calc'], Calculation=dict(
         job['Calc']['Calculation'], Greeks='First'))), lsn=lsn, strict=False, folds=folds())
-    out, quotes, quoted, note = quote_run(run, reading)
+    out, quotes, quoted, note = quote_run(run)
     gradient = out['Results'].get('Greeks_First')
     return {'value': sum(PnL.unit_marks(as_json(out['Results'])).values()), 'quotes': quotes,
             'quoted': quoted, 'greeks': [] if gradient is None else greek_rows(gradient)}, note
 
 
-def rolled(job, day, reading, lsn):
+def rolled(job, day, lsn):
     """What `job` is worth rolled onto `day` at its own quotes, as `POST /book/date` rolls a book,
     compiled as the record stood at `lsn`; refused in the bootstrap's own words where that
-    complains. `reading` makes the contexts it loads on (`spine.reading`)."""
+    complains."""
     job = deepcopy(job)
-    write, outcome = curve_edit(job, {}, read_stamp(day), stated=True, reading=reading)
+    write, outcome = curve_edit(job, {}, read_stamp(day), stated=True)
     if not write:
         raise ValueError('the start would not roll onto {}: {}'.format(
             day, '; '.join(outcome['refused'])))
     _, out = utils.run_whole(load(spine.compiled_job(
-        job, lsn=lsn, strict=False, folds=folds()), reading()).run_job)
+        job, lsn=lsn, strict=False, folds=folds())).run_job)
     return sum(PnL.unit_marks(as_json(out['Results'])).values())
 
 
@@ -4400,12 +4386,11 @@ def window_payments(first, last, fills, amended, document, marks, movements):
         job = next((marks[day]['job'] for day in sorted(marks)
                     if marks[day]['lsn'] >= dealt[address]), last.get('job'))
         units.setdefault(job, []).append(PnL.unit_node(address, terms[address]))
-    read = {row['job']: row['files'] for row in marks.values()}
     rows = []
     for job, nodes in units.items():
         marked = {'Calc': (jobs.get(job) or spine.stored(job))['Calc']}
         for group in PnL.apart(nodes):
-            rows.extend(diary_rows(around(marked, *group), last['lsn'], read.get(job)))
+            rows.extend(diary_rows(around(marked, *group), last['lsn']))
     keys, earlier = {row['key'] for row in rows}, {}
     for movement in movements:
         if movement['kind'] != 'payment' or movement['subject'] in keys:
@@ -4413,8 +4398,7 @@ def window_payments(first, last, fills, amended, document, marks, movements):
         for day in sorted((day for day in marks if day < first['day']
                            and day <= movement['effective_time'][:10]), reverse=True):
             if day not in earlier:
-                earlier[day] = diary_rows(spine.stored(marks[day]['job']), last['lsn'],
-                                          marks[day]['files'])
+                earlier[day] = diary_rows(spine.stored(marks[day]['job']), last['lsn'])
             hits = [row for row in earlier[day] if row['key'] == movement['subject']]
             if hits:
                 rows.extend(hits)
@@ -4430,14 +4414,12 @@ def window_payments(first, last, fills, amended, document, marks, movements):
     return found, last_days
 
 
-def diary_rows(job, lsn, files=None):
+def diary_rows(job, lsn):
     """The diary of a marks job's units as the record stood at `lsn`, every row keyed as the book's
     own diary keys it and filed under the unit that holds it, a structure's leg under the
-    structure. `files` is what the job's marks run read (`Stats['Files']`), which the diary reads
-    as it stood where the record holds it (`spine.reading`)."""
+    structure."""
     units = [node['Instrument']['.Deal']['Reference'] for node in job_children(job)]
-    context = load(spine.compiled_job(job, lsn=lsn, strict=False, folds=folds()),
-                   spine.reading(job, files)())
+    context = load(spine.compiled_job(job, lsn=lsn, strict=False, folds=folds()))
     legs = PnL.held_legs(job_children(job), set(units))
     return [dict(row, instrument=legs.get(row['instrument'], row['instrument'])) for row in diary(
         context, dict(booked_instruments(job), **{
@@ -6150,15 +6132,13 @@ class XvaJob:
     own words with the factor it wanted under `missing` (`failed`), and the error still travels to
     the result store.
 
-    It holds the set's documents and the bytes of each file they name as its stamp hashed them, and
-    the worker loads the one over the other onto the executor's long-lived context
-    (`ComputeExecutor.session_for`), so nothing parses on the request thread and the runs price the
-    content its id names."""
+    It holds the set's documents, and the worker loads each onto a context sharing the live book's
+    parse cache (`load`), so nothing parses on the request thread."""
 
-    def __init__(self, documents, reference, terms, result_id, stamp, held):
+    def __init__(self, documents, reference, terms, result_id, stamp):
         self.documents, self.reference = documents, reference
         self.counterparty, self.collateralized = terms
-        self.result_id, self.stamp, self.held = result_id, stamp, held
+        self.result_id, self.stamp = result_id, stamp
 
     def row(self, **fields):
         """The set's row: who it is against, what was run, and what came back - the replay tuple
@@ -6209,9 +6189,7 @@ class XvaJob:
 
     def run_job(self):
         try:
-            session = EXECUTOR.session_for(self.documents[0], self.stamp['values_hash'])
-            session.held = self.held
-            outs = [utils.run_whole(lambda: load(document, session).run_job())[1]
+            outs = [utils.run_whole(lambda: load(document).run_job())[1]
                     for document in self.documents]
             out = dict(outs[0], Results=xva_results([answer['Results'] for answer in outs]))
             landed = dict(exposure(as_json(out['Results']['exposure_profile'])),
@@ -6273,13 +6251,13 @@ def book_xva(request: dict):
     credit block over it: the official run.
 
     NOTHING IS PARSED HERE. A set's stamp is the content hash of each document it runs
-    (`funding_plan`), the sha256 of the market data and calendar files they name, the engine
-    version and the two seeds; the worker loads them over the bytes those digests were taken of, so
-    a file rewritten while the set waits moves nothing its id names.
+    (`funding_plan`), the resolved paths of the market data and calendar files they name, the
+    engine version and the two seeds; no file is read on the request thread.
 
     Answers `{queued: [{reference, result_id, run}]}`, `run` saying in words whether the set runs
     now or stands on an earlier run (`RECALC_SAID`). Content addressing applies: the same set over
-    an unmoved book and unmoved files is one run, and asking twice hands back the id of the first.
+    an unmoved book and unmoved file paths is one run, and asking twice hands back the id of the
+    first.
     """
     document = priced(live_book().read()[0], 'CreditMonteCarlo')
     found = {node['Instrument']['.Deal'].get('Reference'): node
@@ -6293,9 +6271,9 @@ def book_xva(request: dict):
                                                  ', '.join(sorted(found)) or 'none'))
 
     reader = Context()
-    reader.held = {name: reader.digest(name)[0]
-                   for name in Context.named(document).values() if name}
-    queued, files, filed = [], content_hash(reader.files(document)), read_projection()['sets']
+    files = content_hash({key: name and os.path.normpath(reader.parse_path(name))
+                          for key, name in Context.named(document).items()})
+    queued, filed = [], read_projection()['sets']
     for reference in references:
         node = found[reference]
         terms = set_terms(node['Instrument']['.Deal'])
@@ -6304,7 +6282,7 @@ def book_xva(request: dict):
         stamp = dict(plan_hash=plans[0], values_hash=files, engine_version=__version__,
                      **spine.replay_seeds(jobs[0]['Calc']['Calculation']), **funding_plan(plans))
         result_id = content_hash(stamp)
-        run = XvaJob(jobs, reference, terms, result_id, stamp, reader.held)
+        run = XvaJob(jobs, reference, terms, result_id, stamp)
         status = EXECUTOR.submit(
             Job(result_id, run, stamp, spine.CURIOSITY, actor=request.get('actor'),
                 book=book_name(document), ran=jobs), HEAVY)
@@ -7146,8 +7124,7 @@ def bootstrap_selection(market, outcome, patch, families=()):
     return bootstrappers.bootstrap_dependents(market, moved)
 
 
-def market_edit(document, quotes, patch, bootstrap=None, authored=(), reading=Context, retire=(),
-                families=()):
+def market_edit(document, quotes, patch, bootstrap=None, authored=(), retire=(), families=()):
     """The market write as ONE edit closure over a wire document, for `Book.mutate`, the one every
     market verb rides: each path of `retire` deleted from the explicit block (its system date
     first stated back to the file's day, `curve_edit`), the quote blocks installed or value-updated
@@ -7159,8 +7136,7 @@ def market_edit(document, quotes, patch, bootstrap=None, authored=(), reading=Co
     under `bootstrapped` where narrowed, and every block of `families`, whose entries the write
     added (`configure`); a bootstrap that reports an error, or raises one, writes nothing and
     answers its messages under `refused`. The explicit block gains the factors the patch states
-    and the bootstrap changed, and no factor of the file's that stood still. `reading` makes the
-    contexts it loads on (`spine.reading`).
+    and the bootstrap changed, and no factor of the file's that stood still.
     """
     market = explicit(document)
     dated = 'Base_Date' in market.get('System Parameters', {})
@@ -7171,11 +7147,10 @@ def market_edit(document, quotes, patch, bootstrap=None, authored=(), reading=Co
     outcome = {'installed': [], 'updated': []}
     if dated and 'Base_Date' not in market.get('System Parameters', {}):
         # the book carries its date twice and the date verb moves both: here to the file's day
-        write, outcome = curve_edit(document, {}, book_base_date(document), stated=True,
-                                    reading=reading)
+        write, outcome = curve_edit(document, {}, book_base_date(document), stated=True)
         if not write:
             return write, outcome
-    standing = market_of(document, reading())['Market Prices'] if quotes else {}
+    standing = market_of(document)['Market Prices'] if quotes else {}
     # a block authored here is dropped and installed anew, ahead of the blocks a tick moves
     for name in sorted(quotes, key=lambda name: (name not in authored, name)):
         if name in authored:
@@ -7184,7 +7159,7 @@ def market_edit(document, quotes, patch, bootstrap=None, authored=(), reading=Co
             # the market's own block is what a tick moves the values of, the tick replacing it
             market.setdefault('Market Prices', {}).setdefault(name, standing[name])
         outcome[update_market_quote(document, name, quotes[name])].append(name)
-    context = load(document, reading())
+    context = load(document)
     params = context.current_cfg.params
     wants_bootstrap = (bootstrap if bootstrap is not None else (
         'Yes' if quotes or retire and params['Bootstrapper Configuration'] else 'No')) == 'Yes'
@@ -7674,14 +7649,14 @@ def snap_date(rows, as_of):
                                           if ir_curve.asked(row)) if day is not None])
 
 
-def curve_holidays(document, calendar, reading=Context):
+def curve_holidays(document, calendar):
     """The dates a block's `Calendar` names, off the book's own calendar file, taken from the live
-    book's parses - the holiday set the emitter rolls against, read on a context `reading` makes
-    (`spine.reading`). No file, or a location it does not carry, is the weekday rule."""
+    book's parses - the holiday set the emitter rolls against. No file, or a location it does not
+    carry, is the weekday rule."""
     path = document['Calc'].get('CalendDataFile')
     if not (calendar and path and os.path.isfile(path)):
         return ()
-    holidays = reading().cached(path, Config().parse_calendar_file, BOOK and BOOK.parses)
+    holidays, _ = book_context().cached(path, Config().parse_calendar_file)
     return {datetime.date.fromisoformat(day)
             for day in holidays.get(calendar, {}).get('holidays', ())}
 
@@ -7743,7 +7718,7 @@ def authored_curve(document, request):
 
 
 def curve_edit(document, curves, base_date, quotes=None, patch=None, held=(), stated=False,
-               reading=Context, families=()):
+               families=()):
     """Curve blocks installed as ONE edit closure for `Book.mutate`, with `quotes` and the values
     `patch` riding the same write, then bootstrapped through `market_edit` where the book declares
     a `Bootstrapper Configuration`: what moved, every block of the `families` the caller added, and
@@ -7753,8 +7728,7 @@ def curve_edit(document, curves, base_date, quotes=None, patch=None, held=(), st
     alone. `base_date`, the day the blocks were authored on, is stamped onto both of the book's
     dates, and where it moves the book, or is `stated`, every other curve block is re-authored on
     it (`curve_quotes`), one it cannot read named under `held_out` beside `held`. A date behind the
-    book's refuses by name unless `stated`. `reading` makes the contexts it loads on
-    (`spine.reading`).
+    book's refuses by name unless `stated`.
     """
     if not stated:
         standing = book_base_date(document)
@@ -7764,11 +7738,11 @@ def curve_edit(document, curves, base_date, quotes=None, patch=None, held=(), st
                 'of {} - a curve is never dated behind its own book and a snap never rolls one '
                 'back, so post it again'.format(standing.isoformat(), base_date.isoformat()))
     dated = stated or base_date != standing
-    rolled, rolled_held = curve_quotes(None, document, base_date, reading)[:2] if dated else (
+    rolled, rolled_held = curve_quotes(None, document, base_date)[:2] if dated else (
         {}, [])
     curves, held = dict(rolled, **curves), list(dict.fromkeys([*held, *rolled_held]))
     stamp_base_date(document, base_date)
-    market, loaded = explicit(document), market_of(document, reading())
+    market, loaded = explicit(document), market_of(document)
     market.setdefault('Market Prices', {})  # stated, a block in it or none
     reauthored = [name for name in sorted(curves) if name in loaded['Market Prices']
                   and partition_market_price(loaded['Market Prices'][name])[0]['instrument']
@@ -7779,7 +7753,7 @@ def curve_edit(document, curves, base_date, quotes=None, patch=None, held=(), st
     configured = loaded['Bootstrapper Configuration']
     outcome = market_edit(document, dict(quotes or {}, **curves), patch or {},
                           'Yes' if configured else 'No',
-                          authored=reauthored, reading=reading, families=[
+                          authored=reauthored, families=[
                               family for family in configured if family != CURVE_BOOTSTRAPPER]
                           if dated else families)[1]
     # the dates stamped above are a write of their own, whatever the market edit moved
@@ -7801,13 +7775,13 @@ def held_rows(name, rows):
             if row.verdict]
 
 
-def curve_quotes(source, document, base_date=None, reading=Context):
+def curve_quotes(source, document, base_date=None):
     """Every `InterestRatePrices` block the book carries, re-authored under its own conventions with
     its used rows re-priced off `source` - `(blocks, held out, date)`: a row the screen refuses
     held out by name, a block this emitter cannot read named and left as it stands, and the blocks
     authored on the latest print where that is later than `base_date`, the book's day unless the
     trip snapped a later one. No `source` re-rolls the rows as they stand onto `base_date`, a day a
-    desk stated. `reading` makes the contexts it loads on (`spine.reading`).
+    desk stated.
     """
     from derivus_bloomberg import ir_curve
     from derivus_bloomberg.errors import BloombergFXError
@@ -7816,7 +7790,7 @@ def curve_quotes(source, document, base_date=None, reading=Context):
     # a day a desk states re-rolls the rows as they stand, the book's own day unread
     dated = base_date if source is None and base_date else book_base_date(document)
     as_of = base_date or dated
-    prices = market_of(document, reading())['Market Prices']
+    prices = market_of(document)['Market Prices']
     for name, curve in curve_names(prices):
         try:
             instrument = prices[name]['instrument']
@@ -7837,7 +7811,7 @@ def curve_quotes(source, document, base_date=None, reading=Context):
             quotes[name] = ir_curve.author_block(
                 {'curve': curve, 'currency': instrument['Currency'], 'conventions': conventions,
                  'rows': rows, 'discount_rate': instrument['Discount_Rate']},
-                as_of, curve_holidays(document, conventions.calendar, reading))[1]
+                as_of, curve_holidays(document, conventions.calendar))[1]
         except BloombergFXError as error:
             held.append('{} left as it stands - {}'.format(name, error))
     return quotes, held, as_of
@@ -9413,9 +9387,8 @@ class Metronome:
 
 class SolveJob:
     """A solve as one unit of queued work: `derivus.solve_deal_field` on the worker, each iterate
-    taking the calendar off one load of the book (`Context.reading`), its answer under the run's
-    `Stats['Solved']` with the `deal` asked, the field set and its margin
-    (`structures.margined`)."""
+    sharing the book's parse cache (`book_context`), its answer under the run's `Stats['Solved']`
+    with the `deal` asked, the field set and its margin (`structures.margined`)."""
 
     def __init__(self, document, deal_path, solve, deal, margin=None):
         self.document, self.deal_path, self.solve = document, deal_path, solve
@@ -9423,7 +9396,7 @@ class SolveJob:
 
     def run_job(self):
         solved, evaluations, residual, out = solve_deal_field(
-            self.document, self.deal_path, reading=load(self.document).reading, **self.solve)
+            self.document, self.deal_path, reading=book_context, **self.solve)
         answer = dict(self.solve, value=solved, evaluations=evaluations, residual=residual,
                       deal=structures.margined(dict(self.deal, **{self.solve['field']: solved}),
                                                self.margin))
@@ -10120,7 +10093,7 @@ class StructureJob(Progressing):
         # against it, and only the thing that files a quote knows when it was given
         quoted_at = as_of()
         # the book loaded before the live spot moves this copy's market: its own pins, and the
-        # calendar every load of the quote takes (`Context.reading`)
+        # parse cache every load of the quote shares (`Context.fork`)
         context = load(self.document)
         pinned = self.pinned(quoted_at, context)
         # the live spot lands BEFORE anything is priced, so `engine_spot`, every solve bracket and
@@ -10130,7 +10103,7 @@ class StructureJob(Progressing):
         # below are the file's, which is what the acceptance re-derives them from
         outcome = structures.quote(priced(self.document, 'BaseValuation'), self.structure,
                                    self.params, spot_source, self.netting_set, self.margin,
-                                   live_book().vol_risk_cache, context.reading)
+                                   live_book().vol_risk_cache, context.fork)
         directory = quote_dir()
         os.makedirs(directory, exist_ok=True)
         path = os.path.join(directory, outcome['quote_id'] + '.json')

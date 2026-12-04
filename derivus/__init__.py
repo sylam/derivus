@@ -20,7 +20,6 @@ __all__ = ['version_info', '__version__', '__author__', '__license__', 'Context'
 import os
 import json
 import torch
-import pickle
 import hashlib
 import numbers
 import pathlib
@@ -139,6 +138,7 @@ def solve_deal_field(document, deal_path, field, target=0.0, bounds=None, tolera
         raise ValueError('bounds is a pair [low, high] of numbers with low below high, '
                          'not {!r}'.format(bounds))
     reference = block.get('Reference')
+    make = reading or Context().fork
     priced = {}
 
     def value(x):
@@ -147,7 +147,7 @@ def solve_deal_field(document, deal_path, field, target=0.0, bounds=None, tolera
             iterate = json.loads(json.dumps(document))
             deal_at(iterate, deal_path)['Instrument']['.Deal'][field] = x
             _, out = utils.run_whole(
-                (reading or Context)().load_json((json.dumps(iterate), 'solve')).run_job)
+                make().load_json((json.dumps(iterate), 'solve')).run_job)
             frame = out['Results']['mtm']
             priced[x] = (float(frame[frame['Reference'] == reference]['Value'].iloc[0]), out)
         return priced[x][0]
@@ -285,19 +285,23 @@ def home_paths():
 
 
 class Context:
-    def __init__(self, path_transform=None, file_transform=None):
+    def __init__(self, path_transform=None, file_transform=None, parsed=None):
         # a map not handed is the workstation's own, so every bare Context reads a named file
         # where this box keeps it, and the job's path is never rewritten
         home = home_paths() if path_transform is None or file_transform is None else {}
         self.path_map = home['path_transform'] if path_transform is None else path_transform
         self.file_map = home['file_transform'] if file_transform is None else file_transform
-        # a named file's parse by the sha256 of its bytes, and the digest each name last read
-        self.parsed, self.digests = {}, {}
-        # the bytes a named file is read as in place of its path's: what a run read, where held
-        self.held = {}
+        # resolved path -> `(parse, sha256)`, shared by reference when `parsed` is handed in
+        self.parsed = {} if parsed is None else parsed
         self.current_cfg = Config()
-        # there may be a stressed config file attached to the context
-        self.stressed_config_file = None
+
+    @property
+    def stressed_config_file(self):
+        return self.current_cfg.stressed_config_file
+
+    @stressed_config_file.setter
+    def stressed_config_file(self, value):
+        self.current_cfg.stressed_config_file = value
 
     def load_config(self, path_name, data):
         """A new `Config` holding the market data file `path_name` as its bytes `data` state it."""
@@ -319,27 +323,20 @@ class Context:
         return os.path.join(self.path_map.get(folder, folder), self.file_map.get(name, name))
 
     def digest(self, name):
-        """The bytes of the file `name` names - the ones `held` holds for it, else its path's - and
-        their sha256, which is the file's identity."""
-        data = self.held[name] if name in self.held else pathlib.Path(
-            self.parse_path(name)).read_bytes()
+        """The bytes of the file `name` names at its mapped path and their sha256."""
+        data = pathlib.Path(self.parse_path(name)).read_bytes()
         return data, hashlib.sha256(data).hexdigest()
 
-    def cached(self, name, parse, parses=None):
-        """`parse(path, bytes)` of the file `name` names, kept by the sha256 of the bytes, which is
-        filed as the digest `name` last read: a file rewritten on disk is parsed anew however soon
-        after, and two holding one content are one parse. `parses`, a `utils.LRUCache` outliving
-        this context, keeps each parse pickled under its digest, so a content another context
-        parsed is unpickled into this one's own copy rather than parsed again."""
-        data, digest = self.digest(name)
-        if digest not in self.parsed:
-            kept = parses and parses.get(digest)
-            self.parsed[digest] = pickle.loads(kept) if kept else parse(self.parse_path(name), data)
-            if parses and not kept:
-                # no load writes a parse, so the copy pickled is the file alone whenever taken
-                parses.put(digest, pickle.dumps(self.parsed[digest]))
-        self.digests[name] = digest
-        return self.parsed[digest]
+    def cached(self, name, parse):
+        """`(parse(path, bytes), digest)` of the file `name` names, read and hashed once per
+        resolved path on this box (`parse_path`)."""
+        resolved = os.path.normpath(self.parse_path(name))
+        entry = self.parsed.get(resolved)
+        if entry is None:
+            data = pathlib.Path(resolved).read_bytes()
+            entry = (parse(resolved, data), hashlib.sha256(data).hexdigest())
+            self.parsed[resolved] = entry
+        return entry
 
     @staticmethod
     def named(document):
@@ -355,20 +352,14 @@ class Context:
 
     def files(self, document):
         """The sha256 of each file `document` names as it stands, by its key in `named`, None
-        where it names none, read and not parsed - what a run of it reports in `Stats['Files']`
-        while the files hold still."""
+        where it names none, read and not parsed."""
         return {key: name and self.digest(name)[1] for key, name in self.named(document).items()}
 
-    def reading(self):
-        """A new Context on this one's maps holding this one's parse of the calendar its last job
-        named and of no market, which each fork reads off the file its job names."""
-        context = Context(self.path_map, self.file_map)
-        digest = self.current_cfg.files.get('CalendDataFile')
-        if digest:
-            context.parsed[digest] = self.parsed[digest]
-        return context
+    def fork(self):
+        """A new Context on this one's maps sharing its parse cache by reference."""
+        return Context(self.path_map, self.file_map, parsed=self.parsed)
 
-    def load_json(self, jobfilename, compress=True, parses=None):
+    def load_json(self, jobfilename, compress=True):
 
         def resolve_deferred_deals(obj, val_config):
             if isinstance(obj, utils.DeferredDeal):
@@ -387,22 +378,29 @@ class Context:
         named = self.named(data)
 
         market_data = data['Calc'].get('MergeMarketData', {})
-        # check if there's a stressed marketdata defined (record but don't load it)
-        self.stressed_config_file = market_data.get('StressedMarketDataFile')
+        files = {}
 
         if named['MarketDataFile']:
             # the job's own config over the file's parse, which no load writes
-            cfg = self.cached(named['MarketDataFile'], self.load_config, parses).job()
+            parsed_cfg, files['MarketDataFile'] = self.cached(
+                named['MarketDataFile'], self.load_config)
+            cfg = parsed_cfg.job()
         else:
             # a job naming no file starts from the declared sections, each empty
+            files['MarketDataFile'] = None
             cfg = Config()
+        cfg.stressed_config_file = market_data.get('StressedMarketDataFile')
         for section, section_data in market_data.get('ExplicitMarketData', {}).items():
             cfg.merge_section(section, section_data)
 
         # the calendars are the file the job names, none where it names none
         cfg.holidays = {}
+        cfg.calendar_file = named['CalendDataFile'] or ''
         if named['CalendDataFile']:
-            cfg.holidays = self.cached(named['CalendDataFile'], cfg.parse_calendar_file, parses)
+            cfg.holidays, files['CalendDataFile'] = self.cached(
+                named['CalendDataFile'], cfg.parse_calendar_file)
+        else:
+            files['CalendDataFile'] = None
 
         if 'Deals' in data['Calc']:
             cfg.deals = {'Attributes': {'Reference': data['Calc']['Deals'].get('Reference')}}
@@ -421,9 +419,12 @@ class Context:
         cfg.deals.update({'Deals': deals})
         cfg.deals.update({'Calculation': data['Calc']['Calculation']})
         # the JSON a calculation's mapping and parameters files hold, by the name the job writes
-        cfg.documents = {name: self.cached(name, lambda path, data: json.loads(data), parses)
-                         for key, name in named.items() if key in ('Mapping', 'Parameters')}
-        cfg.files = {key: name and self.digests[name] for key, name in named.items()}
+        cfg.documents = {}
+        for key, name in named.items():
+            if key in ('Mapping', 'Parameters'):
+                cfg.documents[name], files[key] = self.cached(
+                    name, lambda path, raw: json.loads(raw))
+        cfg.files = files
 
         self.current_cfg = cfg
         return self
@@ -438,8 +439,7 @@ class Context:
         :return: None when a filename is given, otherwise the JSON string
         '''
         cfg = self.current_cfg
-        cal = next((name for name, digest in self.digests.items()
-                    if self.parsed[digest] is cfg.holidays), '')
+        cal = cfg.calendar_file
 
         final_json = {
             "Calc":
@@ -723,7 +723,7 @@ class Context:
         from .spine import executor, pin_result as record
 
         return record(claim, job, values, result, actor_name=actor, book_name=book,
-                      effective_time=effective_time, execute=executor(type(self), files),
+                      effective_time=effective_time, execute=executor(type(self)),
                       files=files)
 
     def run_job(self, overrides=None, **options):
@@ -771,7 +771,7 @@ class StressedContext(Context):
         :param rate_group: Rate group (InterestRate, FxRate etc.)
         :return: a tuple of the price factors and the price models to override
         '''
-        self.stressed_cfg = self.cached(self.stressed_config_file, self.load_config)
+        self.stressed_cfg, _ = self.cached(self.stressed_config_file, self.load_config)
 
         factors_to_override = {}
         models_to_override = {}

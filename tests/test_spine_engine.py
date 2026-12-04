@@ -772,27 +772,20 @@ def test_a_result_pinned_whose_replay_skipped_a_deal_is_refused_by_name(recorded
     assert head(recorded) == standing, 'a refused pin wrote something'
 
 
-def test_a_run_says_the_files_it_read_and_a_replay_reads_the_bytes_that_stood(recorded,
-                                                                             tmp_path):
+def test_a_run_says_the_files_it_read_and_replays_to_the_byte(recorded, tmp_path):
     """THE FILES A JOB NAMES, DECLARED BY THEIR CONTENT, on the book naming its market data file
     by path. Declared under a name through `POST /book/files`, the file's blob is the sha256
     `Context.files` takes of the book's file, one number, and `GET /book/files` lists it beside
     `MarketDataFile`. A standing run of the book attests the digests its job read beside the
-    replay tuple - the declared blob and a null calendar, the run's own `Stats['Files']` - and the
-    oracle finds the file declared. The file is then rewritten on disk, the ZAR curve's day count
-    moved to ACT_360, a plan field the stored values vector patched over it cannot hide: the claim
-    replayed reads the bytes that stood and marks the cashflow at the run's own 15,803,002.92, the
-    result to the byte, where re-executing off the rewritten path marks it at 15,766,149.02; the
-    listing no longer matches the book's file. The job never changed.
+    replay tuple - the declared blob and a null calendar, the run's own `Stats['Files']` - the
+    oracle finds the file declared, and `spine.executor()` replays the job off its path to the
+    exact result bytes. If a file at that path later diverges from the declared blob,
+    `GET /book/files` stops reporting it as matching.
 
-    Killing mutations: the replay reading the path (`reading` handing the context nothing), which
-    marks the rewritten file; the attestation without its digests (the evidence's `files` not
-    filed), which leaves the replay nothing to read the bytes by.
+    Killing mutations: the attestation without its digests (the evidence's `files` not filed),
+    which fails the `run_completed.files` and oracle checks; `spine.executor()` failing to
+    reproduce the exact result bytes.
     """
-    def mark(result):
-        table = json.loads(result.decode('utf-8'))['mtm']['.DataFrame']
-        return {row[0]: row[table['columns'].index('Value')] for row in table['data']}
-
     book, market = file_world(tmp_path)
     try:
         declared = CLIENT.post('/book/files', content=dump({
@@ -811,14 +804,13 @@ def test_a_run_says_the_files_it_read_and_a_replay_reads_the_bytes_that_stood(re
             'MarketDataFile': declared['blob'], 'CalendDataFile': None}
         assert oracle.report(recorded)['files_declared']['held'] is True
 
+        job, values = blob(recorded, body['job']), blob(recorded, body['values_hash'])
+        _, replayed = spine.executor()(job, values, body['engine_version'])
+        assert replayed == blob(recorded, body['result'])
+
         data = json.loads(market.read_text())
         data['MarketData']['Price Factors']['InterestRate.ZAR']['Day_Count'] = 'ACT_360'
         market.write_text(json.dumps(data))
-        job, values = blob(recorded, body['job']), blob(recorded, body['values_hash'])
-        _, stood = spine.executor(files=body['files'])(job, values, body['engine_version'])
-        _, moved = spine.executor()(job, values, body['engine_version'])
-        assert stood == blob(recorded, body['result'])
-        assert mark(stood)['CF1'] != mark(moved)['CF1']
         assert CLIENT.get('/book/files').json()['files'][0]['matches'] is None
         assert json.loads(book.read_text()) == document, 'the job moved'
     finally:

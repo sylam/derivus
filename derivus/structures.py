@@ -236,8 +236,8 @@ class SolveUnknown(object):
 
 class Loads(collections.namedtuple('Loads', 'document context')):
     """The book as a quote loads it: its wire `document`, and `context`, which makes the new Context
-    each load of it is made on - in a quote, one holding the calendar parse of its first load
-    (`Context.reading`), while each reads the market off the file it names."""
+    each load of it is made on - in a quote, one sharing the parse cache of its first load
+    (`Context.fork`)."""
 
     @classmethod
     def of(cls, book):
@@ -1069,18 +1069,16 @@ def pin_models(document, deal, pinned):
         valuation_entry(document, market, deal_type).update(entry)
 
 
-def market_of(document, parses=None, context=None):
+def market_of(document, context=None):
     """The market `document` prices on, in the wire form an explicit block holds: the sections of
     the file it names with its explicit block merged over them, as the loaded config carries them,
-    its deals not loaded and `Correlations` left out. `parses` is a store of the files' parses that
-    outlives the call (`Context.cached`), and `context` a new one to load on - one reading what a
-    recorded run read (`spine.reading`) - where it is not a context of its own."""
+    its deals not loaded and `Correlations` left out. `context` is a Context to load on, a new one
+    by default."""
     from . import Context
     from .config import CustomJsonEncoder, as_json
     calc = {key: value for key, value in document['Calc'].items() if key != 'Deals'}
     params = (context or Context()).load_json(
-        (json.dumps({'Calc': calc}, cls=CustomJsonEncoder), 'market'),
-        parses=parses).current_cfg.params
+        (json.dumps({'Calc': calc}, cls=CustomJsonEncoder), 'market')).current_cfg.params
     # no reader asks the simulation's correlations, a file's largest section by far
     return as_json({name: section for name, section in params.items() if name != 'Correlations'})
 
@@ -2263,8 +2261,8 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
     the mirror UNDER that node, inside the subtree the CVA projection prices. It is checked against
     THIS document before anything is priced; `None` is the root booking.
 
-    `reading` makes the context each pricing loads on, `Context.reading` of one that loaded the
-    book; by default the quote's first load is that one, so the calendar is parsed once a quote.
+    `reading` makes the context each pricing loads on, `Context.fork` of one that loaded the
+    book; by default the quote's first load is that one, so every file is parsed once a quote.
     """
     from . import Context, content_hash
     from .config import CustomJsonEncoder
@@ -2276,7 +2274,7 @@ def quote(document, structure_name, params, spot_source=None, netting_set=None, 
     structure = structure_named(structure_name)
     first = (reading or Context)()
     market = market_of(document, context=first)
-    book = Loads(document, reading or first.reading)
+    book = Loads(document, reading or first.fork)
     # what the BOOK already pinned, so what is reported below is what THIS quote pinned
     already = market['Valuation Configuration']
     margin = margin_value(book, margin)

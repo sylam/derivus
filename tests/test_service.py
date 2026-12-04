@@ -9524,9 +9524,9 @@ def adjustments():
             for reference, row in xva_rows().items()}
 
 
-def kept(session, path):
-    """What `session` parsed the file at `path` into, by the digest it last read there."""
-    return session.parsed[session.digests[str(path)]]
+def kept(path):
+    """What `BOOK.parses` parsed the file at `path` into, by its normalised path."""
+    return service.BOOK.parses.entries[os.path.normpath(str(path))][0]
 
 
 def test_every_netting_set_prices_on_one_kept_context_over_the_files_the_book_names(
@@ -9534,31 +9534,28 @@ def test_every_netting_set_prices_on_one_kept_context_over_the_files_the_book_na
     """THE XVA TAB OVER A NAMED MARKET DATA FILE AND CALENDAR, ten netting sets.
 
     Each set's document names the book's file and calendar and restates the book's whole explicit
-    block - a surface, an implied model's parameters and a model among
-    what it overrides - and loads onto the executor's one long-lived context, which parses the
-    file once and serves every set. Every CVA and FVA is the number a fresh context over the same
-    document reads, to the bit, and so is every one after the book restates the values it
-    overrides, and after it withdraws one - which builds the context anew, taking both files from
-    the book's parses and parsing neither again. Nothing at module level holds a context or a
-    digest.
+    block - a surface, an implied model's parameters and a model among what it overrides - and
+    loads through `Book.parses`, which parses each file once by resolved path and serves every set
+    by reference. Every CVA and FVA is the number a fresh context over the same document reads, to
+    the bit, and so is every one after the book restates the values it overrides, and after it
+    withdraws one - both reusing the exact same parsed objects in `Book.parses` without re-parsing
+    either file. Nothing at module level holds a context or a file cache.
 
-    KILLING MUTATIONS: the context built anew per set; the names the book states left out of the
-    context's key, which goes on reading the withdrawn spot; a module-level cache of the digests;
-    the context loading past the book's parses, which leaves them empty.
+    KILLING MUTATIONS: `Book.parses` bypassed (leaves it empty or builds a new parse per set); a
+    stale override kept across jobs (reads the withdrawn spot); a module-level cache.
     """
     monkeypatch.setenv('DV_HOME', str(tmp_path))
     book, market, calendar = named_book(tmp_path)
     try:
         recalc(['NS_0'])
-        session = service.EXECUTOR.session
-        parsed = kept(session, market)
+        parsed = kept(market)
         recalc()
         before = adjustments()
         assert before == fresh_xva(book)
         assert all(row['cva'] > 0.0 for row in before.values()), 'a CVA of nothing is vacuous'
-        assert service.EXECUTOR.session is session and kept(session, market) is parsed
-        assert str(calendar) in session.digests
-        taken = {id(blob) for blob in service.BOOK.parses.entries.values()}
+        assert kept(market) is parsed
+        assert os.path.normpath(str(calendar)) in service.BOOK.parses.entries
+        taken = {id(entry) for entry in service.BOOK.parses.entries.values()}
         assert len(taken) == 2
 
         document = json.loads(book.read_text())
@@ -9572,38 +9569,39 @@ def test_every_netting_set_prices_on_one_kept_context_over_the_files_the_book_na
         assert after == fresh_xva(book)
         assert {reference for reference in after if after[reference] != before[reference]} == {
             'NS_0', 'NS_1', 'NS_2', 'NS_5', 'NS_6', 'NS_7', 'NS_8'}
-        assert service.EXECUTOR.session is session and kept(session, market) is parsed
+        assert kept(market) is parsed
 
         held = [name for name, value in vars(service).items()
                 if isinstance(value, derivus.Context) or isinstance(value, dict) and (
                     str(market) in value or any(isinstance(v, derivus.Context)
                                                 for v in value.values()))]
-        assert held == [] and str(market) in session.digests
+        assert held == [] and os.path.normpath(str(market)) in service.BOOK.parses.entries
 
         del stated['EquityPrice.EQ_0']
         book.write_text(json.dumps(document, indent=2), newline='\n')
         recalc()
         assert adjustments() == fresh_xva(book), 'a spot the book withdrew was still read'
-        assert service.EXECUTOR.session is not session
-        assert {id(blob) for blob in service.BOOK.parses.entries.values()} == taken
+        assert kept(market) is parsed
+        assert {id(entry) for entry in service.BOOK.parses.entries.values()} == taken
     finally:
         service.BOOK = None
 
 
 def test_a_run_writes_nothing_into_the_kept_context(tmp_path, monkeypatch):
-    """A run writes nothing into the context it runs on: `CDS_Tenors` re-knots the counterparty's
-    survival curve on the run's own copy of the factor, and a collateral valuation adjustment reads
-    the cash collateral each set states, writing no curve of its own. On the kept context a block
-    held only by the FILE is never restated, so a write would stay for the next run; the kept
-    survival curve keeps its two knots and the file's own `USD.FUNDING` its 1% through every run,
-    and each set priced again under a new result id - a value it does not read moved between - is
-    the number a fresh context over the same document reads, to the bit: on CPTY_0, whose curve
-    only the file holds, with the tenors on, again, and off; on CPTY_3, whose curve the book
-    states; and on the sets stating their cash collateral under the adjustment, on, again, and off.
+    """A run writes nothing into the shared parse it runs on: `CDS_Tenors` re-knots the
+    counterparty's survival curve on the run's own copy of the factor, and a collateral valuation
+    adjustment reads the cash collateral each set states, writing no curve of its own. On the
+    shared parse a block held only by the FILE is never restated, so a write would stay for the
+    next run; the kept survival curve keeps its two knots and the file's own `USD.FUNDING` its 1%
+    through every run, and each set priced again under a new result id - a value it does not read
+    moved between - is the number a fresh context over the same document reads, to the bit: on
+    CPTY_0, whose curve only the file holds, with the tenors on, again, and off; on CPTY_3, whose
+    curve the book states; and on the sets stating their cash collateral under the adjustment, on,
+    again, and off.
 
-    KILLING MUTATIONS: the re-knot written onto the context's factor, which the kept context then
-    carries (2 knots to 23) for the run after the tenors go off; a flat funding curve written over
-    the file's `USD.FUNDING`, which NS_2 and NS_4 then read.
+    KILLING MUTATIONS: the re-knot written onto the shared parse's factor, which the next run
+    then carries (2 knots to 23) after the tenors go off; a flat funding curve written over the
+    file's `USD.FUNDING`, which NS_2 and NS_4 then read.
     """
     monkeypatch.setenv('DV_HOME', str(tmp_path))
     book, market, _ = named_book(tmp_path)
@@ -9631,7 +9629,7 @@ def test_a_run_writes_nothing_into_the_kept_context(tmp_path, monkeypatch):
         for reference in references:
             readings.append((step, reference, rows[reference]['status'], {
                 'cva': rows[reference]['cva'], 'fva': rows[reference]['fva']}, fresh[reference]))
-        factors = kept(service.EXECUTOR.session, market).params['Price Factors']
+        factors = kept(market).params['Price Factors']
         writes.append((len(factors['SurvivalProb.CPTY_0']['Curve'].array),
                        factors['InterestRate.USD.FUNDING']['Curve'].array[0, 1] == 0.01))
 
@@ -9656,27 +9654,23 @@ def test_a_run_writes_nothing_into_the_kept_context(tmp_path, monkeypatch):
     assert writes == [(2, True)] * 7
 
 
-def test_an_edit_to_either_named_file_is_a_new_run_and_the_request_parses_neither(
+def test_a_new_named_file_is_a_new_run_and_the_request_parses_neither(
         tmp_path, monkeypatch):
-    """A set's result id is its document, the sha256 of the market data file and of the calendar
-    it names, the engine version and the seed. An unmoved book over unmoved files is one run; the
-    file edited on disk, then the calendar, each gives every set a new id and the number a fresh
-    context reads off the edited files. A file edited while the set waits in the queue moves
-    nothing its id names: the set lands done at the number a fresh context reads off the file as
-    its stamp hashed it, EQ_3 at 130 where the file says 140.25 by the time the worker runs, and
-    with the file put back and the book moved every set reads the fresh context's number. The
-    request parses neither: a market data file that is not JSON still queues every set, each row
-    lands failed in the parser's words, and the read after those writes answers what each set's
-    terms read in the market as it did before the file broke. A deal on an equity nothing carries
-    is skipped by the engine, and its set lands failed naming it, never done at a smaller CVA.
+    """A set's result id is its document, the resolved paths of the market data file and calendar
+    it names, the engine version and the seed. An unmoved book over unmoved file names is one run;
+    pointing the book at a new market data file, then a new calendar file, then remapping the
+    market path via `POST /paths`, each gives every set a new id and the number a fresh context
+    reads off those files. The request parses neither: pointing at a market data file that is not
+    JSON still queues every set, each row lands failed in the parser's words, and the read after
+    those writes answers what each set's terms read in the market as it did before the file broke.
+    A deal on an equity nothing carries is skipped by the engine, and its set lands failed naming
+    it, never done at a smaller CVA.
 
-    KILLING MUTATIONS: either digest dropped from the stamp, which serves the first run's numbers
-    under the first id; the worker reading the files off their paths rather than the bytes its
-    stamp hashed (`session.held` unset), which prices EQ_3 at 140.25 under the id stamped at 130,
-    a CVA of 2,198.56 where the stamped file's is 1,907.27; a load on the request thread, or a
-    set's holding read off the file again on a poll miss, bypassing the book's kept market
-    (`structures.market_of` in place of `service.market_of`), either of which raises on the broken
-    file; the `Stats` check removed, which lands the set done without its deal.
+    KILLING MUTATIONS: resolved file paths dropped from the stamp (fails on `POST /paths` remap);
+    a load on the request thread, or a set's holding read off the file again on a poll miss,
+    bypassing the book's kept market (`structures.market_of` in place of `service.market_of`),
+    either of which raises on the broken file; the `Stats` check removed, which lands the set done
+    without its deal.
     """
     def ids(queued):
         return {entry['result_id'] for entry in queued}
@@ -9688,9 +9682,13 @@ def test_an_edit_to_either_named_file_is_a_new_run_and_the_request_parses_neithe
         assert recalc() == stood({'queued': first}) and xva_rows() == rows, \
             'an unmoved book ran again'
 
+        document = json.loads(book.read_text())
         data = json.loads(market.read_text())
         data['MarketData']['Price Factors']['EquityPrice.EQ_3']['Spot'] = 125.0
-        market.write_text(json.dumps(data))
+        market_v2 = tmp_path / 'market_v2.json'
+        market_v2.write_text(json.dumps(data))
+        document['Calc']['MergeMarketData']['MarketDataFile'] = str(market_v2)
+        book.write_text(json.dumps(document, indent=2), newline='\n')
         moved = recalc()['queued']
         assert not ids(moved) & ids(first)
         edited = adjustments()
@@ -9698,33 +9696,31 @@ def test_an_edit_to_either_named_file_is_a_new_run_and_the_request_parses_neithe
         assert {reference for reference in edited if edited[reference] != before[reference]} == {
             'NS_2', 'NS_3', 'NS_8', 'NS_9'}
 
-        named_calendar(calendar, ('2030-01-01', '2025-06-30', '2025-07-01', '2025-07-02'))
+        calendar_v2 = tmp_path / 'calendar_v2.cal'
+        named_calendar(calendar_v2, ('2030-01-01', '2025-06-30', '2025-07-01', '2025-07-02'))
+        document['Calc']['CalendDataFile'] = str(calendar_v2)
+        book.write_text(json.dumps(document, indent=2), newline='\n')
         rolled = recalc()['queued']
         assert not ids(rolled) & ids(moved)
         assert adjustments() == fresh_xva(book) != edited
 
         data['MarketData']['Price Factors']['EquityPrice.EQ_3']['Spot'] = 130.0
-        market.write_text(json.dumps(data))
-        stamped = market.read_bytes()
-        hold = threading.Event()
-        held = Held('held', [], hold)
-        service.EXECUTOR.submit(service.Job('held-{}'.format(id(held)), held, {}), service.HEAVY)
-        held.started.wait(timeout=30)
-        CLIENT.post('/book/xva', content=json.dumps({'netting_sets': ['NS_3']}), headers=JSON)
-        data['MarketData']['Price Factors']['EquityPrice.EQ_3']['Spot'] = 140.25
-        market.write_text(json.dumps(data))
-        hold.set()
-        service.EXECUTOR.queue.join()
-        priced = xva_rows()['NS_3']
-        market.write_bytes(stamped)
-        assert priced['status'] == 'done', priced['error']
-        assert {'cva': priced['cva'], 'fva': priced['fva']} == fresh_xva(book, ['NS_3'])['NS_3']
-        document = json.loads(book.read_text())
-        document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
-            'SurvivalProb.CPTY_9'] = wire(hazard(0.08))
-        book.write_text(json.dumps(document, indent=2), newline='\n')
-        recalc()
-        assert adjustments() == fresh_xva(book), 'a kept parse priced other bytes than a fresh one'
+        market_v3 = tmp_path / 'market_v3.json'
+        market_v3.write_text(json.dumps(data))
+        assert CLIENT.post('/paths', json={
+            'path_transform': {}, 'file_transform': {market_v2.name: market_v3.name}}).status_code == 200
+        try:
+            remapped = recalc(['NS_3'])['queued']
+            assert not ids(remapped) & ids(rolled)
+            remapped_row = adjustments()['NS_3']
+            assert remapped_row != edited['NS_3']
+            remapped_doc = json.loads(book.read_text())
+            remapped_doc['Calc']['MergeMarketData']['MarketDataFile'] = str(market_v3)
+            ref_book = tmp_path / 'ref_book.json'
+            ref_book.write_text(json.dumps(remapped_doc, indent=2), newline='\n')
+            assert remapped_row == fresh_xva(ref_book, ['NS_3'])['NS_3']
+        finally:
+            assert CLIENT.post('/paths', json={'path_transform': {}, 'file_transform': {}}).status_code == 200
 
         node = deal_at(document, service.netting_sets(document)[9][0])
         node['Children'].append({'Instrument': {'.Deal': wire(dict(
@@ -9737,37 +9733,21 @@ def test_an_edit_to_either_named_file_is_a_new_run_and_the_request_parses_neithe
         assert 'Deals Skipped' in failed['error'] and 'OPT_GONE' in failed['error'], failed['error']
 
         read = {reference: (row['held'], row['lacks']) for reference, row in xva_rows().items()}
-        market.write_text('not a market')
+        market_v2.unlink()
+        assert {reference: (row['held'], row['lacks'])
+                for reference, row in xva_rows().items()} == read
+
+        broken = tmp_path / 'broken.json'
+        broken.write_text('not a market')
+        document['Calc']['MergeMarketData']['MarketDataFile'] = str(broken)
+        book.write_text(json.dumps(document, indent=2), newline='\n')
         answer = CLIENT.post('/book/xva', content=json.dumps({}), headers=JSON)
         assert answer.status_code == 200 and len(answer.json()['queued']) == 10
         service.EXECUTOR.queue.join()
-        assert {row['status'] for row in xva_rows().values()} == {'failed'}
-        assert {reference: (row['held'], row['lacks'])
-                for reference, row in xva_rows().items()} == read
-        assert all('Expecting value' in row['error'] for row in xva_rows().values())
-    finally:
-        service.BOOK = None
-
-
-def test_a_file_rewritten_inside_one_tick_is_a_new_run(tmp_path, monkeypatch):
-    """The XVA tab knows a named file by its bytes, never by its clock: the market data file
-    rewritten with its size and modified time held, EQ_3's spot moved from 115 to 116, gives NS_3
-    a new result id and the number a fresh context reads off the rewritten file.
-
-    KILLING MUTATION: the stamp's digests re-taken only where a file's size or modified time moved,
-    which files the rewrite under the first id and serves the first run's CVA."""
-    monkeypatch.setenv('DV_HOME', str(tmp_path))
-    book, market, _ = named_book(tmp_path)
-    try:
-        first, before = recalc(['NS_3'])['queued'], adjustments()['NS_3']
-        held, text = os.stat(market), market.read_text()
-        assert text.count('"Spot": 115.0') == 1
-        market.write_text(text.replace('"Spot": 115.0', '"Spot": 116.0'))
-        os.utime(market, ns=(held.st_atime_ns, held.st_mtime_ns))
-        assert (os.stat(market).st_size, os.stat(market).st_mtime_ns) == (
-            held.st_size, held.st_mtime_ns)
-        assert recalc(['NS_3'])['queued'] != first
-        assert adjustments()['NS_3'] == fresh_xva(book, ['NS_3'])['NS_3'] != before
+        results = [CLIENT.get('/results/' + entry['result_id']).json()
+                   for entry in answer.json()['queued']]
+        assert {row['status'] for row in results} == {'error'}
+        assert all('Expecting value' in row['error'] for row in results)
     finally:
         service.BOOK = None
 
@@ -10176,7 +10156,7 @@ def test_a_fit_says_which_deal_types_on_its_pair_it_prices_and_which_stay_lognor
 def test_the_book_parses_the_file_it_names_once_per_content(file_book):
     """A request's context is its own and the parse of the file is the BOOK's: three rounds of the
     status, the curve verb and the dependency walk, each read on contexts of its own, leave ONE
-    parse in `Book.parses`, the same bytes after every round.
+    parse in `Book.parses`, the same cached object after every round.
 
     KILLING MUTATION: a parse cache per request, which leaves the book's empty.
     """

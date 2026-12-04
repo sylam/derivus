@@ -454,43 +454,49 @@ def test_re_authoring_a_quote_set_moves_the_plan(case, plan_too, values_too):
         '{} did not land where the plan/values line puts it'.format(case))
 
 
-def test_a_market_data_file_rewritten_inside_one_tick_is_read_anew(tmp_path):
-    """A market data file is known by its bytes, never by its path or its clock. Rewritten between
-    two loads on one context with its size and modified time held, the next load reads what it
-    holds: the ZAR spot moved from 18.5 to 19.5 moves `values_hash` alone and the cashflow's mark
-    by 19.5 / 18.5, a `Bootstrapper Configuration` dial moved from 8 to 9 moves `plan_hash` alone,
-    and each run names the sha256 of the bytes it read in `Stats['Files']`.
+def test_a_market_data_file_is_read_once_by_path_and_a_new_file_name_loads_anew(tmp_path):
+    """A named market data file is read and hashed ONCE per resolved path on a context, and a new
+    market is a new file name: loading `market_a.json` populates `context.parsed` and records its
+    sha256 in `Stats['Files']`; a second load naming the same path reuses the cached parse without
+    touching disk (even after the file is removed); pointing the job at `market_b.json` (ZAR spot
+    18.5 to 19.5) moves `values_hash` alone and the cashflow's mark by 19.5 / 18.5; pointing at
+    `market_c.json` (`Minimum_Contracts` 8 to 9) moves `plan_hash` alone; and each run names the
+    sha256 of the file it read in `Stats['Files']`.
 
-    Killing mutations: the parse kept by the file's path, and the digest re-taken only where the
-    size or the modified time moved - either reads the first file again, both hashes and the mark
-    unmoved at the spot's rewrite."""
+    Killing mutations: reading disk on every load (fails once `market_a.json` is unlinked before
+    the second load); caching under a constant key (fails on `market_b.json` and `market_c.json`).
+    """
     document = job()
     market = dict(document['Calc']['MergeMarketData']['ExplicitMarketData'], **{
         'Bootstrapper Configuration': {'LogVar2FJModelParameters': {'Minimum_Contracts': 8}}})
-    path = tmp_path / 'market.json'
-    path.write_text(dump({'MarketData': market}), encoding='utf-8')
-    held = os.stat(path)
-    document['Calc']['MergeMarketData'] = {'MarketDataFile': str(path), 'ExplicitMarketData': {}}
+    base_text = dump({'MarketData': market})
+    path_a = tmp_path / 'market_a.json'
+    path_b = tmp_path / 'market_b.json'
+    path_c = tmp_path / 'market_c.json'
+    path_a.write_text(base_text, encoding='utf-8')
+    path_b.write_text(base_text.replace('"Spot": 18.5', '"Spot": 19.5', 1), encoding='utf-8')
+    path_c.write_text(base_text.replace('"Spot": 18.5', '"Spot": 19.5', 1).replace(
+        '"Minimum_Contracts": 8', '"Minimum_Contracts": 9', 1), encoding='utf-8')
+    digests = {path: hashlib.sha256(path.read_bytes()).hexdigest()
+               for path in (path_a, path_b, path_c)}
+
     context, runs = derivus.Context(), []
-    for old, new in ((None, None), ('"Spot": 18.5', '"Spot": 19.5'),
-                     ('"Minimum_Contracts": 8', '"Minimum_Contracts": 9')):
-        if old:
-            text = path.read_text(encoding='utf-8')
-            assert text.count(old) == 1 and len(old) == len(new)
-            path.write_text(text.replace(old, new), encoding='utf-8')
-            os.utime(path, ns=(held.st_atime_ns, held.st_mtime_ns))
-            assert (os.stat(path).st_size, os.stat(path).st_mtime_ns) == (
-                held.st_size, held.st_mtime_ns)
+    for idx, path in enumerate((path_a, path_a, path_b, path_c)):
+        if idx == 1:
+            path_a.unlink()
+        document['Calc']['MergeMarketData'] = {'MarketDataFile': str(path),
+                                               'ExplicitMarketData': {}}
         context.load_json((dump(document), 'file'))
         _, out = context.run_job()
         frame = out['Results']['mtm']
         runs.append((context.plan_hash(), context.values_hash(),
                      float(frame.loc[frame['Reference'] == 'CF1', 'Value'].iloc[0]),
-                     out['Stats']['Files'], hashlib.sha256(path.read_bytes()).hexdigest()))
-    (plan, values, mark, *_), (spot_plan, spot_values, moved, *_), (dial_plan, dial_values, *_) = runs
-    assert spot_plan == plan and spot_values != values
-    assert moved / mark == pytest.approx(19.5 / 18.5, rel=1e-12)
-    assert dial_plan != plan and dial_values == spot_values
+                     out['Stats']['Files'], digests[path]))
+    first, cached, spot, dial = runs
+    assert cached == first
+    assert spot[0] == first[0] and spot[1] != first[1]
+    assert spot[2] / first[2] == pytest.approx(19.5 / 18.5, rel=1e-12)
+    assert dial[0] != spot[0] and dial[1] == spot[1]
     assert [run[3] for run in runs] == [
         {'MarketDataFile': run[4], 'CalendDataFile': None} for run in runs]
 
