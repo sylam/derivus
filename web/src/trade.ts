@@ -10,7 +10,7 @@ import { instantMs, plural } from './desk';
 import { type Position } from './positions';
 import { salesNames } from './quote';
 import {
-  currencyOf, fieldLabel, formatNumber,
+  currencyOf, fieldName, formatNumber,
 } from './tokens';
 import type {
   ActivityPage, ActivityRow, BookRisk, DealMark, DealNode, Descriptor, Market, Moved, PositionMark,
@@ -109,9 +109,9 @@ export const recordKey = (questions: unknown[], seat: string, paths = ''): strin
 export const historyOf = (rows: ActivityRow[]): ActivityRow[] =>
   [...rows].sort((a, b) => b.lsn - a.lsn);
 
-/** A restrike's moved fields as the deal's terms read them: each in its declared words - its name
- * where the description is a paragraph, as the terms panel labels it - beside its declaration, and
- * the currency it is in: an amount's by the size's rule, else the one its description names. */
+/** A restrike's moved fields as the deal's terms read them: each by its name in plain words, as the
+ * terms panel labels it, beside its declaration, and the currency it is in: an amount's by the
+ * size's rule, else the one its description names. */
 export function movedTerms(changed: Moved[], deal: Record<string, unknown>,
                            schema: Schema | null):
   (Moved & { words: string; declared?: Descriptor; unit?: string })[] {
@@ -122,7 +122,7 @@ export function movedTerms(changed: Moved[], deal: Record<string, unknown>,
     const unit = declared?.sized ? currencyFor(deal, moved.field, fields)?.value
       : currencyOf(description, Object.keys(fields), (key) => deal[key]);
     return { ...moved, declared, unit: unit === undefined ? undefined : String(unit),
-             words: fieldLabel(moved.field, declared).text };
+             words: fieldName(moved.field) };
   });
 }
 

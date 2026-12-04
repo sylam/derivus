@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { failure } from '../api';
 import { factorNames } from '../desk';
-import { marketOf, useApp, type TermOf } from '../state';
+import { declared, marketOf, useApp, type TermOf } from '../state';
 import {
-  SUPPORT_ROW, currencyOf, curveOf, editRaw, encodeScalar, fieldLabel, formatNumber, isBlank,
+  SUPPORT_ROW, currencyOf, curveOf, editRaw, encodeScalar, fieldName, formatNumber, isBlank,
   isEditableScalar, isObject, kindOf, label, offsetText, onScreen, sharedSections, token, ungrouped,
 } from '../tokens';
 import type { Descriptor, Schema, Section } from '../types';
@@ -132,11 +132,11 @@ export type AmendField = (key: string, wireValue: unknown) => Promise<string[] |
  * `tables` edits a table too, a cell at a time; `currency` reads the currency an amount's
  * description names, a container's children reading their deal's. `beside` is what a top-level
  * field's value carries beside it - how a desk reads it. `of` is what the fields are declared as -
- * a type of a store, or an answer - each top-level declared label carrying its sentence
- * (`Term`). */
+ * a type of a store, or an answer - each label, a container's own fields' under it (`under`, the
+ * dotted path above them), its field's name in plain words with its sentence behind `Term`. */
 export function DescriptorPanel({ title, fields, values, onAmend, editable, aside, beside, ask,
-                                  tables, currency, of }: {
-  title: string;
+                                  tables, currency, of, under = '' }: {
+  title: ReactNode;
   fields?: Record<string, Descriptor>;
   values: Record<string, unknown>;
   onAmend?: AmendField;
@@ -147,7 +147,9 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
   tables?: boolean;
   currency?: (description: string) => string | undefined;
   of?: { store: string; type: string } | { answer: string };
+  under?: string;
 }) {
+  const termOf = (key: string): TermOf | undefined => of && { ...of, name: under + key };
   const declared = Object.entries(fields ?? {});
   const undeclared = Object.keys(values).filter((key) => !(fields ?? {})[key]);
   const rows = [
@@ -170,9 +172,10 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
           return descriptor?.widget === 'Container' ? (
             <div key={key} style={{ gridColumn: '1 / -1' }}>
               <DescriptorPanel
-                title={fieldLabel(key, descriptor).text
-                  + (!descriptor.required && values[key] === undefined ? ' · convention' : '')}
-                fields={descriptor?.sub_fields}
+                title={<>
+                  <Labelled name={key} descriptor={descriptor} term={termOf(key)} />
+                  {!descriptor.required && values[key] === undefined ? ' · convention' : ''}</>}
+                fields={descriptor?.sub_fields} of={of} under={`${under}${key}.`}
                 values={whole} editable={editable} ask={ask} tables={tables} currency={inCurrency}
                 onAmend={onAmend && (!editable || editable(key, descriptor!))
                   ? (field, wire) => onAmend(key, { ...whole, [field]: wire }) : undefined}
@@ -180,7 +183,7 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
             </div>
           ) : (
             <FieldRow key={key} name={key} descriptor={descriptor} value={value}
-                      term={descriptor && of && { ...of, name: key }} stated={!isBlank(values[key])}
+                      term={descriptor && termOf(key)} stated={!isBlank(values[key])}
                       declared={!!descriptor || !undeclared.includes(key)} tables={tables}
                       currency={descriptor && inCurrency(descriptor.description)}
                       onAmend={onAmend && (!descriptor || !editable || editable(key, descriptor))
@@ -228,6 +231,17 @@ export function DealPanels({ deal, schema, own, cut = (fields) => fields, hold, 
   );
 }
 
+/** A field's label: its name in plain words, its declared sentence behind `Term` where `term`
+ * names its declaration - with its link to the documentation - else its descriptor's on the hover.
+ * The sentence is never the label. */
+function Labelled({ name, descriptor, term }: {
+  name: string; descriptor?: Descriptor; term?: TermOf;
+}) {
+  const { schema } = useApp().state;
+  return term && declared(schema, term).says !== null ? <Term of={term}>{fieldName(name)}</Term>
+    : <span title={descriptor?.description}>{fieldName(name)}</span>;
+}
+
 /** `stated` is whether the DOCUMENT says this key, which is not whether the row has a value: a
  * field that must be stated shows what a blank panel shows, and the red `*` is the difference
  * between a term the author wrote and a placeholder standing in for one. A `null` or a blank is
@@ -243,12 +257,11 @@ function FieldRow({ name, descriptor, value, stated, declared, onAmend, aside, b
 }) {
   const editable = onAmend !== undefined && descriptor !== undefined &&
     isEditableScalar(descriptor, value);
-  const { text, title } = fieldLabel(name, descriptor);
   const convention = descriptor !== undefined && !descriptor.required && !stated;
   return (
     <>
-      <div className="k" title={term ? undefined : title}>
-        {term ? <Term of={term}>{text}</Term> : text}
+      <div className="k">
+        <Labelled name={name} descriptor={descriptor} term={term} />
         {descriptor?.required && !stated && <span className="required"> *</span>}
         {currency && <span className="chip">{currency}</span>}
         {convention && <span className="hint">convention</span>}

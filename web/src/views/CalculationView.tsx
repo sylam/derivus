@@ -108,7 +108,7 @@ export function CalculationView() {
     { id: 'book', label: "the book's own", content: (
       <>
         <DescriptorPanel title={`Calculation — ${type}`} fields={schema.Calculation.types[type]}
-                         values={dials(calculation)} />
+                         of={{ store: 'Calculation', type }} values={dials(calculation)} />
         <RunStrip origin="book" submit={() => submit('book', async () =>
           ({ ...await postExecute(doc), document: doc }))} />
       </>
@@ -150,6 +150,7 @@ function NamedCalculation({ schema, name, block, own, scopes, save, submit }: {
     <>
       <DescriptorPanel
         title={`${name} — ${type}`} fields={fields} values={{ ...books, ...dials(block) }}
+        of={{ store: 'Calculation', type }}
         aside={(key) => key in books && (
           <span className="chip" title="not stated here: it runs at the book's own">book</span>
         )}

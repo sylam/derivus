@@ -98,26 +98,18 @@ export function PortfolioView() {
   );
 }
 
-/** A line of a position's card: the words it reads by, which a description this short is, and
- * the form of its value. */
-const line = (words: string, widget: string): Descriptor =>
-  ({ widget, description: words, value: null });
+/** A line of a position's card: the form of its value, its label its key's name and its sentence
+ * the declared `Position`'s. */
+const line = (widget: string): Descriptor => ({ widget, description: '', value: null });
 
 /** What a position's card states, by the key of the declared `Position` each line shows. */
 const HELD: Record<string, Descriptor> = {
-  quantity: line('Quantity', 'Float'),
-  agreement: line('Agreement', 'Text'),
-  counterparty: line('Counterparty', 'Text'),
-  clips: line('Clips', 'Float'),
-  first_fill: line('First fill', 'Text'),
-  last_lsn: line('Last moved', 'Text'),
+  quantity: line('Float'), agreement: line('Text'), counterparty: line('Text'),
+  clips: line('Float'), first_fill: line('Text'), last_lsn: line('Text'),
 };
 
 /** What an expired position still held adds: the day it expired, and the day it settles. */
-const SETTLING: Record<string, Descriptor> = {
-  expired: line('Expired', 'Text'),
-  settles: line('Settles', 'Text'),
-};
+const SETTLING: Record<string, Descriptor> = { expired: line('Text'), settles: line('Text') };
 
 /** Where one position sits and how big it is, as the record says - or that it closed - each line
  * carrying its key's sentence. */

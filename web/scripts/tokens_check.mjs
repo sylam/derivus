@@ -80,13 +80,11 @@ check("a declared field's number is money where the declaration sizes the instru
        tokens.kindOf({ widget: 'Float', description: '', value: 0 })],
       ['money', 'percent', 'plain']);
 
-const LONG = 'Strike price on the ENGINE axis: the reporting currency per unit of '
-  + 'Underlying_Currency, so a level of 17.50 on a USD book is authored as 1/17.50';
-check('a field label is its description when short, else its key in words with the prose on hover',
-      'a paragraph printed in the label column, or its hover dropped',
-      [tokens.fieldLabel('Buy_Amount', { description: 'Buy Amount' }),
-       tokens.fieldLabel('Strike_Price', { description: LONG }),
-       tokens.fieldLabel('Note', undefined)],
-      [{ text: 'Buy Amount' }, { text: 'Strike Price', title: LONG }, { text: 'Note' }]);
+check("a field's label is its name in plain words whatever its sentence says, the sentence being "
+      + "the term's",
+      'a sentence printed in the label column, the row reading as a paragraph; or the name left '
+      + 'with its underscores',
+      [tokens.fieldName('Buy_Amount'), tokens.fieldName('Strike_Price'), tokens.fieldName('Note')],
+      ['Buy Amount', 'Strike Price', 'Note']);
 
 done();

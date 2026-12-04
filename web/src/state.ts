@@ -16,7 +16,7 @@ import { isObject } from './tokens';
 import { readOn, recordKey, tradeAt, type RecordRows } from './trade';
 import type {
   ActivityPage, BookMarket, BookResponse, BookRisk, BookXva, Descriptor, DescribeResult,
-  HeldSpreads, JobDoc,
+  HeldSpreads, JobDoc, Section,
   Market, PathsAnswer, QuoteGiven, Reconcile, RefusalCode, ResultSummary, Schema, SeatGrants,
   SpineBlock, Standing, TablePage, ValidateResult, Worklist,
 } from './types';
@@ -472,9 +472,27 @@ export type Act = 'fill' | 'amendment' | 'quote_filed' | 'approval' | 'entity_de
 
 /** What a term names: a key of an answer the service gives (`answer`, and `name` the key, dotted
  * through the objects and rows it holds), an act, or a field of a declared type (`store`, `type`
- * and `name`). */
+ * and `name`, dotted through a container's own fields) - a store of `/schema`, a section of its
+ * `Configuration`, or `System` and `Structure`, whose types declare their fields whole. */
 export type TermOf = { answer: string; name: string } | { act: string }
   | { store: string; type: string; name: string };
+
+/** The fields `type` of `store` declares, as the sections they are declared in (`TermOf`). */
+function declaredIn(schema: Schema | null, store: string, type: string): (Section | undefined)[] {
+  if (store === 'Instrument') {
+    return (schema?.Instrument.types[type] ?? []).map((name) => schema?.Instrument.sections[name]);
+  }
+  if (store === 'System') return [schema?.System.fields];
+  if (store === 'Structure') {
+    const structure = schema?.Structure?.types[type];
+    return [structure?.fields,
+            ...Object.values(structure?.variations ?? {}).map((one) => one.fields)];
+  }
+  const config = schema?.Configuration?.[store];
+  if (config) return [config.types?.[type]?.fields];
+  return [(schema?.[store as keyof Schema] as { types?: Record<string, Section> } | undefined)
+    ?.types?.[type]];
+}
 
 /** The sentence `GET /schema` declares for what `of` names, and its section of the documentation
  * where the service serves it (`docs`): null where nothing declares it, and no link where nothing
@@ -503,16 +521,14 @@ export function declared(schema: Schema | null, of: TermOf): { says: string | nu
     return { says: found?.description ?? null,
              href: found ? docs && `${docs.answers}#${owner}.${path.join('.')}` : null };
   }
-  const store = schema?.[of.store as keyof Schema] as
-    { types?: Record<string, unknown>; sections?: Record<string, Record<string, Descriptor>> }
-    | undefined;
-  const sections = of.store === 'Instrument'
-    ? ((store?.types?.[of.type] as string[] | undefined) ?? []).map((name) => store?.sections?.[name])
-    : [store?.types?.[of.type] as Record<string, Descriptor> | undefined];
-  const found = sections.map((section) => section?.[of.name]).find(Boolean);
+  // a container's field is documented under the container
+  const [first, ...rest] = of.name.split('.');
+  let found: Descriptor | undefined = declaredIn(schema, of.store, of.type)
+    .map((section) => section?.[first]).find(Boolean);
+  for (const part of rest) found = found?.sub_fields?.[part];
   const page = docs?.types[of.store];
   return { says: found?.description ?? null,
-           href: found && page ? `${page}${of.type.toLowerCase()}/#${of.name.toLowerCase()}` : null };
+           href: found && page ? `${page}${of.type.toLowerCase()}/#${first.toLowerCase()}` : null };
 }
 
 /** What `GET /book/seat` answered for the seat on screen, null until it is read for that seat. */

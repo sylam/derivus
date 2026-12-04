@@ -43,18 +43,19 @@ const read = (terms, collateralized) => {
 const CSA = { Object: SET, Reference: 'CSA-1', Collateralized: 'True', Agreement_Currency: 'EUR',
               Liquidation_Period: 10, Credit_Support_Amounts: {
                 Counterparty: 'ALDER', Minimum_Posted: support([[1, 250000], [2, 500000]]) } };
-const THRESHOLD = "The level of the set's value above which the bank receives collateral";
 
 check("a collateralised set reads every collateral term first, at its convention or stated, then "
       + 'each other term stated, in the currency or unit its description names, the rest apart',
       'a collateral term read only where stated, which drops a zero threshold off a CSA; the '
       + "credit support list's last row read, 500,000 for the 250,000 a run reads; the unit read "
-      + "as its phrase, 'the agreement currency' for EUR; or a term at its convention listed with "
-      + 'the stated ones',
+      + "as its phrase, 'the agreement currency' for EUR; a term at its convention listed with "
+      + 'the stated ones; or a term labelled by the first clause of its sentence rather than its '
+      + 'name',
       read(CSA, true),
       ['EUR',
-       [[THRESHOLD, '0', 'EUR', true], ['Minimum transfer the bank posts', '250,000', 'EUR', false],
-        ['Agreement currency', 'EUR', '', false], ['Liquidation period', '10', 'calendar days', false],
+       [['Received Threshold', '0', 'EUR', true], ['Minimum Posted', '250,000', 'EUR', false],
+        ['Agreement Currency', 'EUR', '', false],
+        ['Liquidation Period', '10', 'calendar days', false],
         ['Counterparty', 'ALDER', '', false]],
        [['Cash Collateral', 'none', '', true]]]);
 
@@ -64,14 +65,14 @@ check('a set whose collateral is off reads only what it states',
       read({ Object: SET, Collateralized: 'False', Agreement_Currency: 'USD',
              Credit_Support_Amounts: { Counterparty: 'KES' } }, false),
       ['USD',
-       [['Agreement currency', 'USD', '', false], ['Counterparty', 'KES', '', false]], []]);
+       [['Agreement Currency', 'USD', '', false], ['Counterparty', 'KES', '', false]], []]);
 
 check('a set reads as the service says a run collateralises it, whatever its flag spells: a set '
       + 'stating "Yes" the service reads uncollateralised reads only what it states',
       'the reading deciding off the flag again, collateralised unless it says "False", which shows '
       + 'the set thresholds no run holds it to',
       read({ ...CSA, Collateralized: 'Yes' }, false)[1].map(([words]) => words),
-      ['Agreement currency', 'Liquidation period', 'Counterparty', 'Minimum transfer the bank posts']);
+      ['Agreement Currency', 'Liquidation Period', 'Counterparty', 'Minimum Posted']);
 
 check('a collateralised set reads as collateralised and no more: its reading names no way its '
       + 'collateral moves',

@@ -50,7 +50,8 @@ function MarketPriceBlock({ schema, name, block, live }: {
   const unladdered = <T,>(record: Record<string, T>) =>
     Object.fromEntries(Object.entries(record).filter(([key]) => key !== quotes?.[0]));
   const settings = (
-    <DescriptorPanel title={name} values={unladdered(instrument)} fields={unladdered(fields)} />
+    <DescriptorPanel title={name} values={unladdered(instrument)} fields={unladdered(fields)}
+                     of={{ store: 'MarketPrices', type: factorFamily(name) }} />
   );
   if (!rows.length) return settings;
   return (

@@ -17,13 +17,9 @@ export const isObject = (value: unknown): value is Record<string, unknown> =>
 export const isBlank = (value: unknown): boolean =>
   value === undefined || value === null || value === '';
 
-/** A field's label: its description where short enough to sit in a label column, else its key in
- * words with the full description kept for hover. */
-export function fieldLabel(name: string, descriptor?: Descriptor): { text: string; title?: string } {
-  const description = descriptor?.description ?? name;
-  return description.length > 64 ? { text: name.replace(/_/g, ' '), title: description }
-    : { text: description };
-}
+/** A field's label: its name in plain words, its declared sentence never the label (`Term` holds
+ * it one hover away). */
+export const fieldName = (name: string): string => name.replace(/_/g, ' ');
 
 /** What one row of a credit support list is, as a run reads the list. */
 export const SUPPORT_ROW = 'Each row is the amount that applies at its credit rating; a run reads '

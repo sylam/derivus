@@ -170,7 +170,7 @@ function sectionPages(schema: Schema, doc: JobDoc, name: string, declared: Confi
         <div className="pager"><Whose path={[name, key]} /></div>
         <Gated hold={hold}>
           <DescriptorPanel
-            title={`${name} — ${key}`} fields={types[key]?.fields}
+            title={`${name} — ${key}`} fields={types[key]?.fields} of={{ store: name, type: key }}
             values={isObject(value) && isObject(value[key]) ? value[key] : {}}
             onAmend={configure && ((field, wire) => configure(key, { [field]: wire }))} />
         </Gated>

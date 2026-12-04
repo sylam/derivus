@@ -281,6 +281,7 @@ function QuoteForm({ draft: initial = EMPTY, from, onQuoted }: {
             <DescriptorPanel
               title="Parameters, in market terms" tables
               fields={ticketFields(declared, draft.variation)} values={draft.values}
+              of={{ store: 'Structure', type: draft.structure }}
               onAmend={async (key, wire) => {
                 edit({ values: { ...draft.values, [key]: wire } });
                 return null;

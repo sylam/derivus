@@ -136,6 +136,7 @@ function CurveCard({ schema, title, block, seeded, fields, panel, declared, fact
       )}
       <DescriptorPanel
         title={title} fields={panel} values={panelValues(fields, form, typeScheme)}
+        of={{ store: 'MarketPrices', type: FAMILY }}
         editable={(key) => key !== 'Near_Interpolation' || near.stated}
         // a curve that wants the scheme every curve of its type takes carries no rule of its own
         onAmend={commits((key, wire) => ({
@@ -180,7 +181,8 @@ function CurveCard({ schema, title, block, seeded, fields, panel, declared, fact
         <>
           <div className="pager"><Whose path={['Price Factors', solved[0]]} /></div>
           <DescriptorPanel title={`${solved[0]} — ${knots} knots`} values={solved[1]}
-                           fields={schema.Factor.types[factorFamily(solved[0])]} />
+                           fields={schema.Factor.types[factorFamily(solved[0])]}
+                           of={{ store: 'Factor', type: factorFamily(solved[0]) }} />
         </>
       )}
     </>

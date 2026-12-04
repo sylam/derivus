@@ -31,6 +31,7 @@ function FactorBlock({ schema, name, block, priceModels, process, live, market }
       <div className="pager"><Whose path={['Price Factors', name]} /></div>
       <DescriptorPanel
         title={name} fields={fields} values={block} onAmend={onPatch}
+        of={{ store: 'Factor', type }}
         editable={(_, descriptor) => descriptor.bind === 'value'}
         beside={(key) => fields?.[key]?.bind === 'value'
           && <ReadAs name={name} value={block[key]} market={market} />} />
@@ -191,5 +192,6 @@ function ProcessPanel({ schema, factorName, process, priceModels }: {
   if (!process) return <div className="pager">static - no process</div>;
   const values = priceModels[`${process}.${factorName.split('.').slice(1).join('.')}`];
   return <DescriptorPanel title={process} fields={schema.Process.types[process]}
+                          of={{ store: 'Process', type: process }}
                           values={isObject(values) ? values : {}} />;
 }

@@ -132,6 +132,13 @@ check("no view says where a write landed on the record as a bare 'LSN' in its ow
       + 'the record strip names the position through Term',
       files.filter(([, text]) => /LSN \$\{[^}]*recorded\.lsn/.test(text)).map(([path]) => path), []);
 
+// --- a field's label is its name in plain words, its sentence one hover away through Term
+check("no panel labels a field with its sentence or a piece of it: the label is the field's name",
+      'a twenty-five word sentence printed as the row\'s label, or its first clause standing in '
+      + 'for the name, the sentence then said twice on the page',
+      files.filter(([, text]) => /description\.(?:length\s*[<>]|split\(|slice\()/.test(text))
+        .map(([path]) => path), []);
+
 // --- every act a tab shows, or holds a control back on, is declared
 const registry = files.find(([path]) => path === 'registry.ts')[1];
 const acts = new Set([...registry.matchAll(/acts:\s*\[([^\]]*)\]/g)]

@@ -13,7 +13,7 @@ import {
 } from './positions';
 import { standing, type Action } from './state';
 import {
-  COLLATERAL, currencyOf, formatNumber, isBlank, label, onScreen, token,
+  COLLATERAL, currencyOf, fieldName, formatNumber, isBlank, label, onScreen, token,
 } from './tokens';
 import { markOf } from './trade';
 import type {
@@ -105,7 +105,7 @@ export const ready = (lines: Line[]): boolean => !lines.some((line) => line.tone
 
 // ---- an agreement as a credit officer says it --------------------------------------------------
 
-/** One term as a credit officer reads it: the words its declaration says it in, its value - a
+/** One term as a credit officer reads it: its name in plain words, its value - a
  * credit support list's first amount, which a run reads - with the currency or unit its description
  * names, whether it stands at its convention, and the side of the bank its description names -
  * what marks a collateral term, and no word on which way a set's collateral moves. */
@@ -129,7 +129,7 @@ function term(key: string, field: Descriptor, value: unknown,
   const amount = Array.isArray(list) ? (list[0] as unknown[])?.[1] : held;
   const phrase = /,\s*in ([^,:;]+)/.exec(field.description)?.[1] ?? '';
   return {
-    key, words: field.description.split(/[,:]/)[0].trim() || key,
+    key, words: fieldName(key.split('.').pop()!),
     value: typeof amount === 'number' ? formatNumber(amount, list ? 'money' : 'plain')
       : field.widget !== 'Table' ? label(amount) || 'none'
         : Array.isArray(held) ? plural(held.length, 'row') : 'none',

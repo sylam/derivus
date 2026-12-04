@@ -53,6 +53,7 @@ function Stated() {
     <>
       {isObject(system) && (
         <DescriptorPanel title="System Parameters" fields={schema.System.fields} values={system}
+                         of={{ store: 'System', type: '' }}
                          aside={(key) => <Whose path={['System Parameters', key]} />} />
       )}
       {others.map(([section, values]) => (
