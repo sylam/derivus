@@ -1765,14 +1765,16 @@ class NettingCollateralSet(Deal):
                       "calculation reads: the collateral adjustment funds at each cash row's own "
                       '`Funding_Rate`'),
         F('Liquidation_Period', 'Integer', default=0,
-          description='The calendar days from a defaulting counterparty\'s last call to the '
-                      'closeout of its trades, over which the exposure moves unmargined, which '
-                      'with Settlement_Period is the margin period of risk the CVA and the FVA '
-                      'alike read the set at, so a run reading the funding FVA states 0'),
+          description='The margin period of risk in calendar days, from a defaulting '
+                      "counterparty's last call to the closeout of its trades - a 10-day margin "
+                      'period of risk is 10 here with Settlement_Period at 0 - which the CVA adds '
+                      'to Settlement_Period, SA-CCR reads alone as its MPOR, and a run reading the '
+                      'funding FVA states 0'),
         F('Settlement_Period', 'Integer', default=0,
-          description='The calendar days a collateral call takes to settle, over which the '
-                      'collateral lags the exposure it was called on, which with '
-                      'Liquidation_Period is the margin period of risk'),
+          description='The calendar days a collateral call takes to settle, which the CVA adds '
+                      'ahead of Liquidation_Period, crediting the least collateral held over them, '
+                      'and SA-CCR does not read - 0 where Liquidation_Period states the whole '
+                      'margin period of risk'),
         F('Post_Regulations', 'Text', default='',
           description='The regulatory regimes initial margin is POSTED under this agreement by, as '
                       'the CRIF carries them (comma-separated where several), blank where none is '

@@ -231,10 +231,13 @@ def test_the_schema_publishes_which_deals_take_children():
 def test_an_agreements_amounts_say_whose_they_are_and_the_currency_they_are_in():
     """A credit officer reads a netting set's terms off `/schema`: each one-sided amount says it is
     the bank's and that it is in the agreement currency, the words the client reads that
-    currency's value by, and each period its unit. The engine reads no description.
+    currency's value by, and each period its unit - the margin period of risk stated whole in
+    `Liquidation_Period`, the settlement lag no SA-CCR read. The engine reads no description.
 
-    Killing mutation: a description left to default to the field name, which reads 'Minimum
-    Received 100,000' with no currency and no side, and 'Liquidation Period 10' with no unit.
+    Killing mutations: a description left to default to the field name, which reads 'Minimum
+    Received 100,000' with no currency and no side, and 'Liquidation Period 10' with no unit; the
+    two periods said only to add up, which leaves a 10-day margin period split between them and
+    SA-CCR reading part of it.
     """
     terms = CLIENT.get('/schema').json()['Instrument']['sections']['NettingCollateralSet.Fields']
     support = terms['Credit_Support_Amounts']['sub_fields']
@@ -245,6 +248,8 @@ def test_an_agreements_amounts_say_whose_they_are_and_the_currency_they_are_in()
         assert 'the bank' in said[key] and 'in the agreement currency' in said[key], key
     assert 'the bank holds, in the balance currency' in said['Opening_Balance']
     assert all('calendar days' in said[key] for key in ('Liquidation_Period', 'Settlement_Period'))
+    assert 'a 10-day margin period of risk is 10 here with Settlement_Period at 0' in said[
+        'Liquidation_Period'] and 'SA-CCR does not read' in said['Settlement_Period']
 
 
 def test_a_done_result_carries_the_run_stats():
