@@ -437,7 +437,11 @@ function LineCells({ line, reads }: { line: CreditLine; reads: Reads }) {
                   {!reads.recording ? 'as its terms state'
                     : call.direction === 'call' ? `calls ${formatNumber(call.call!, 'whole')}`
                       : call.direction === 'post' ? `posts ${formatNumber(-call.call!, 'whole')}`
-                        : 'no call'}</Term></div></>
+                        : 'no call'}</Term>
+                  {call.uncalled && (
+                    <div className="hint" title={call.uncalled}>
+                      <Term of={{ answer: 'CollateralCall', name: 'uncalled' }}>
+                        below its minimum transfer</Term></div>)}</div></>
             ) : <span className="hint" title={reads.collateralError ?? call?.unknown
               ?.map((row) => row.what).join('; ')}>{closeRead(undefined, reads.noClose)}</span>}
       </td>

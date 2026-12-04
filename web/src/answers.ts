@@ -293,6 +293,10 @@ export type CollateralCall = {
   direction: "call" | "post" | null;
   /** The minimum transfer the terms state for the side the call falls on, as they state it */
   minimum_transfer: number | null;
+  /** What the terms ask beyond what the collateral held is worth once the call moves, to the smallest unit the currency moves in, positive where the client owes it and negative where the bank does, nought where nothing stands short */
+  shortfall: number | null;
+  /** Where a shortfall stands and nothing moves, why, in words: what the terms ask, what is held, who is short by how much, and the minimum transfer of the side it falls on that it is below; blank otherwise */
+  uncalled: string | null;
   /** What the call cannot know - a mark, a spot, the currency - beside which the worked figures read blank */
   unknown: Unknown[] | null;
 };

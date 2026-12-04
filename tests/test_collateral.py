@@ -311,6 +311,52 @@ def test_the_call_the_record_states_is_struck_in_minor_units_and_recording_it_le
         name: row['call'] for name, row in asked.items()}
 
 
+def test_a_difference_below_the_minimum_transfer_says_who_is_short_and_why_nothing_moves(
+        recorded):
+    """A CALL THAT MOVES NOTHING SAYS WHY. Under dollar terms with no threshold, a 50,000 minimum
+    received and a 120,000 minimum posted: a call of 147,500.18 moves it all and leaves nothing
+    short; once 118,000.14 of it is moved, the 29,500.04 the client is still short is below the
+    minimum it falls on, so nothing is called and the call says so - what the terms ask, what is
+    held, who is short by how much and which minimum - and an agreement asking the bank to post
+    98,765.43 says the bank is short, below the minimum posted. No figure of the call moves.
+
+    Killing mutations: the shortfall read before the call moves, which says a call that moves it
+    all leaves the whole of it short; the side said as the bank receiving whatever the shortfall's
+    sign, which tells a desk the bank posting is waiting on the client.
+    """
+    def terms(name):
+        return dict(TERMS, Reference=name, Agreement_Currency='USD', Balance_Currency='USD',
+                    Credit_Support_Amounts={'Counterparty': 'LEI-1',
+                                            'Minimum_Received': listed((1, 50_000.0)),
+                                            'Minimum_Posted': listed((1, 120_000.0))})
+
+    spine.declare_entity('LEI-1', 'Client One')
+    for name in ('CSA-SHORT', 'CSA-OWED'):
+        spine.declare_agreement(name, 'LEI-1', 'ISDA 2002 with CSA', terms(name))
+    close = {'day': BASE, 'rates': dict(FX), 'document': engine_job(TERMS), 'files': None}
+    valued = {'rows': [{'instrument': name, 'agreement': name, 'value_end': value,
+                        'quantity_end': 1.0, 'paid_end': 0.0} for name, value in (
+        ('CSA-SHORT', 147_500.18), ('CSA-OWED', -98_765.43))], 'unknown': []}
+
+    def calls():
+        return {row['agreement']: (row['required'], row['balance'], row['call'],
+                                   row['shortfall'], row['uncalled'])
+                for row in Collateral.calls(close, valued, Collateral.collateralised(
+                    spine.agreements()), spine.cash(), BASE)}
+
+    owed = (-98_765.43, 0.0, 0.0, -98_765.43, (
+        'the terms ask the bank to post 98,765.43 USD and it holds nothing, so the bank is '
+        '98,765.43 USD short: below the 120,000 USD minimum transfer for collateral the bank '
+        'posts, nothing is posted'))
+    assert calls() == {'CSA-SHORT': (147_500.18, 0.0, 147_500.18, 0.0, None), 'CSA-OWED': owed}
+    spine.transition('CSA-SHORT', 'settled', amount=118_000.14, asset='USD', kind='collateral',
+                     reference='COL-PART', effective_time=BASE + 'T00:00:00.000000Z')
+    assert calls() == {'CSA-SHORT': (147_500.18, 118_000.14, 0.0, 29_500.04, (
+        'the terms ask the bank to hold 147,500.18 USD and it holds 118,000.14 USD, so the client '
+        'is 29,500.04 USD short: below the 50,000 USD minimum transfer for collateral the bank '
+        'receives, nothing is called')), 'CSA-OWED': owed}
+
+
 def engine_job(terms):
     """A one-date collateralised credit Monte Carlo: 100,000 units of a year's equity forward
     struck near its forward, under the CSA `terms`, on the template's dollar market with the rand

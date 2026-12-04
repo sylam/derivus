@@ -2009,8 +2009,10 @@ def collateral_calls(date: str | None = None, actor: str | None = None) -> dict:
     that close as the netting set's own recursion reads them - the support its terms require, the
     collateral and the margin held per asset as of that day, kept apart, and the `call`, signed
     from the bank's side (received positive), its `direction` `call` where the bank receives and
-    `post` where it posts, none where the difference clears neither minimum transfer; a call nobody
-    can work out is null with `unknown` naming why. Settle one with `file_status` - kind
+    `post` where it posts, none where the difference clears neither minimum transfer - the
+    `shortfall` that leaves standing and, in `uncalled`, why, naming which side's minimum it is
+    below; a call nobody can work out is null with `unknown` naming why. Settle one with
+    `file_status` - kind
     `collateral`, the agreement as subject, the amount the call names - and `worklist` drops it
     once filed, whatever its value date. Refused on a day with no marks. `actor` is the seat
     reading. 404 on a box that records nothing. What each key of a call means is declared under

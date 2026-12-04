@@ -3405,6 +3405,30 @@ class PnL:
         return None
 
 
+#: What a call answers beside the engine's worked figures (`CSA.WORKED`): what stands short once it
+#: moves, and why nothing moves where something does (`uncalled`).
+SHORT = ('shortfall', 'uncalled')
+
+
+def uncalled(worked, short, currency):
+    """Why nothing moves where the `worked` call (`NettingCollateralSet.call`) leaves `short` of
+    `currency` standing: what the terms ask and what is held, who is short by how much, and the
+    minimum transfer of the side it falls on, which it is below."""
+    money = package().verbs.money
+
+    def stated(amount, held, posted):
+        return '{} {}'.format(held if amount >= 0 else posted,
+                              money(abs(amount), currency) if amount else 'nothing')
+
+    return ('the terms ask the bank to {} and it {}, so {} is {} short: below the {} minimum '
+            'transfer for collateral the bank {}, nothing is {}'.format(
+                stated(worked['required'], 'hold', 'post'),
+                stated(worked['balance'], 'holds', 'has posted'),
+                'the client' if short > 0 else 'the bank', money(abs(short), currency),
+                money(worked['minimum_transfer'], currency),
+                'receives' if short > 0 else 'posts', 'called' if short > 0 else 'posted'))
+
+
 class CollateralCall(Answer):
     """One agreement's collateral call on a marked close (`Collateral.calls`), every amount in the
     agreement's currency and the worked figures null over anything unknown."""
@@ -3445,6 +3469,15 @@ class CollateralCall(Answer):
         F('minimum_transfer', 'Float',
           description='The minimum transfer the terms state for the side the call falls on, as '
                       'they state it'),
+        F('shortfall', 'Float',
+          description='What the terms ask beyond what the collateral held is worth once the call '
+                      'moves, to the smallest unit the currency moves in, positive where the '
+                      'client owes it and negative where the bank does, nought where nothing '
+                      'stands short'),
+        F('uncalled', 'Text',
+          description='Where a shortfall stands and nothing moves, why, in words: what the terms '
+                      'ask, what is held, who is short by how much, and the minimum transfer of '
+                      'the side it falls on that it is below; blank otherwise'),
         F('unknown', 'Table', parts=Unknown,
           description='What the call cannot know - a mark, a spot, the currency - beside which '
                       'the worked figures read blank')]
@@ -3509,7 +3542,8 @@ class Collateral:
     @classmethod
     def calls(cls, close, valued, agreements, movements, until, market=None):
         """`[{agreement, entity, currency, exposure, fx, held, margin, required, balance, call,
-        direction, minimum_transfer, unknown}]` - the call of each of the `collateralised`
+        direction, minimum_transfer, shortfall, uncalled, unknown}]` - the call of each of the
+        `collateralised`
         agreements on the marks `close` (`{day, rates, document, files}`), in the agreement's
         currency:
         `valued` is the P&L over that close alone, `movements` the `cash` rows and `until` the value
@@ -3519,10 +3553,11 @@ class Collateral:
 
         `held` and `margin` are the two balances under it per asset, and the call reads the first
         alone, `call` the engine's transfer struck in the agreement currency's minor units
-        (`verbs.struck`); `fx` is the close's spots in the agreement's currency, so with the
-        exposure a call replays off the record. What nobody can know - a mark, a spot the close
-        carries none of, an agreement currency the terms state none of - is named under
-        `unknown`, and the call is null over it.
+        (`verbs.struck`), `shortfall` what the terms ask beyond the balance once it moves, struck
+        the same way, and `uncalled` why nothing moves where something stands short; `fx` is the
+        close's spots in the agreement's currency, so with the exposure a call replays off the
+        record. What nobody can know - a mark, a spot the close carries none of, an agreement
+        currency the terms state none of - is named under `unknown`, and the call is null over it.
         """
         record, rates, answer = package().projections.CSA, close['rates'], []
         market = market_of(close['document'], context=reading(close['document'], close['files'])()) \
@@ -3544,13 +3579,17 @@ class Collateral:
                 {'instrument': None, 'what': 'the terms of {} state no Agreement_Currency'.format(
                     agreement)}] if currency in (None, '') else [])
             value = cls.exposure(agreement, valued, rates, currency, cls.paid_today(netting_set))
-            worked = dict.fromkeys(record.WORKED) if unknown else netting_set.call(
+            worked = dict.fromkeys(record.WORKED + SHORT) if unknown else netting_set.call(
                 value, held['collateral'], fx)
             if not unknown:
                 # the engine's transfer, struck in the minor units it moves in: one that strikes
                 # to nothing moves nothing, either way
                 call = package().verbs.struck(worked['call'], currency)
-                worked = dict(worked, call=call, direction=worked['direction'] if call else None)
+                short = package().verbs.struck(worked['required'] - worked['balance'] - call,
+                                               currency)
+                worked = dict(worked, call=call, direction=worked['direction'] if call else None,
+                              shortfall=short, uncalled=None if call or not short
+                              else uncalled(worked, short, currency))
             answer.append(dict(
                 worked, agreement=agreement, entity=declared['entity'], currency=currency,
                 exposure=value, fx=fx, held=held['collateral'], margin=held['margin'],
