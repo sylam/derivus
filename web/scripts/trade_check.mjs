@@ -209,9 +209,9 @@ check('the confirm says how much of what is held, who pays whom what on which da
        trade.unwindWords(-2, 1, {}, { amount: 300, currency: 'USD', day: '2026-11-18' },
                          'Kestrel')],
       ['Unwind 0.25 (500,000 USD) of the 1 (2,000,000 USD) held, at 15,000 USD a unit: Kestrel '
-        + 'pays the desk 3,750 USD on 2026-11-20, and 0.75 (1,500,000 USD) is left.',
+        + 'pays the bank 3,750 USD on 2026-11-20, and 0.75 (1,500,000 USD) is left.',
        'Unwind 1 of the 1 short held, at 0 USD a unit: no cash moves, and nothing is left.',
-       'Unwind 1 of the 2 short held, at 300 USD a unit: the desk pays Kestrel 300 USD on '
+       'Unwind 1 of the 2 short held, at 300 USD a unit: the bank pays Kestrel 300 USD on '
         + '2026-11-18, and 1 short is left.']);
 check("a mark is said as the desk's side, on a client's page, a trade's and an unwind's line: "
         + 'worth something to the desk is in its favour, and worth nothing is flat',

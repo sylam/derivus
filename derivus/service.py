@@ -5439,13 +5439,12 @@ def book_worklist(actor: str = None):
                     'then held'.format(word, '{:g}'.format(held) if held else 'nothing')}
 
         def pays(fill, client):
-            # who pays whom the fill's consideration, from the desk's side as its premium is booked;
-            # a restrike's amendment moves none
+            # who pays whom the fill's consideration and on which day, from the bank's side as its
+            # premium is booked (`verbs.who_pays`); a restrike's amendment moves none
             moves = -float(fill.get('quantity') or 0.0) * float(fill.get('price') or 0.0)
-            cash = '{} on {}'.format(spine.package().verbs.money(abs(moves), fill.get('currency')),
-                                     fill.get('value_date') or 'a day the fill does not state')
-            return moves and ('{} pays the desk {}' if moves > 0 else 'the desk pays {} {}').format(
-                client, cash) or None
+            return moves and '{} on {}'.format(
+                spine.package().verbs.who_pays(moves, fill.get('currency'), client),
+                fill.get('value_date') or 'a day the fill does not state') or None
 
         return [dict(row, **does(entries[row['lsn']], placed[row['key']]),
                      pays=pays(booked[row['lsn']], row['client']),

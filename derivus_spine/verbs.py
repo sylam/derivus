@@ -83,7 +83,7 @@ WHOLE_KEY = (" - name the whole of it: a row's or a fill's is the `key` its work
              "carries, a fee's its trade's `instrument`")
 #: Which way money moves by the sign of its amount from the bank's side, and who pays whom.
 RECEIVES, PAYS = 'receives', 'pays'
-DIRECTIONS = {RECEIVES: 'the client pays the bank', PAYS: 'the bank pays the client'}
+DIRECTIONS = {RECEIVES: '{} pays the bank', PAYS: 'the bank pays {}'}
 #: ISO 4217's minor units where a currency's are not two: the places its cash moves in.
 MINOR_UNITS = dict(
     dict.fromkeys(('BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', 'RWF', 'UGX',
@@ -151,11 +151,12 @@ def direction(amount):
     return None if not amount else RECEIVES if amount > 0 else PAYS
 
 
-def who_pays(amount, currency):
+def who_pays(amount, currency, client=None):
     """`amount` of `currency`, signed from the bank's side, as who pays whom and how much
-    (`DIRECTIONS`, `money`) - `the client pays the bank 375,969.22 USD`."""
-    return '{} {}'.format(DIRECTIONS[direction(amount)], money(abs(amount), currency)) if amount \
-        else 'no money moves'
+    (`DIRECTIONS`, `money`) - `the client pays the bank 375,969.22 USD`, the client by the name
+    `client` where one is given."""
+    return '{} {}'.format(DIRECTIONS[direction(amount)].format(client or 'the client'),
+                          money(abs(amount), currency)) if amount else 'no money moves'
 
 
 def paid(amount, currency, movements, agreement=None):

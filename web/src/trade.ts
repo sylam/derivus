@@ -214,8 +214,8 @@ export function unwindWords(held: number, units: number, size: Size, price: Pric
     price.day ? ` on ${price.day}` : ''}`;
   return `Unwind ${told(units, false)} of the ${told(held)} held, at `
     + `${formatNumber(price.amount, 'money')} ${price.currency} a unit: ${receives === 0
-      ? 'no cash moves' : receives > 0 ? `${client} pays the desk ${cash}`
-        : `the desk pays ${client} ${cash}`}, and ${left === 0 ? 'nothing is left'
+      ? 'no cash moves' : receives > 0 ? `${client} pays the bank ${cash}`
+        : `the bank pays ${client} ${cash}`}, and ${left === 0 ? 'nothing is left'
       : `${told(left)} is left`}.`;
 }
 

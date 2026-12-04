@@ -4388,11 +4388,11 @@ def test_a_pending_ticket_says_what_it_does_and_a_restrike_the_terms_it_moves(re
     seat signs, then restrikes its amount. The second seat's worklist reads the three as a new
     trade, a close-out leaving nothing held, and a restrike moving `Amount` from what it stated to
     what it states, and the close-out, done at 5,000 rand a unit settling on 2 July, that the
-    client pays the desk that cash on that day.
+    client pays the bank that cash on that day.
 
     Killing mutations: a restrike's two terms read the other way round, which reads the amount it
     moves to as the one it stated; the consideration read from the client's side, which says the
-    desk pays.
+    bank pays.
     """
     with_client(desk)
     declare(recorded, policy.TIERS_POLICY, tiers({'name': 'desk', 'four_eyes': True}))
@@ -4420,7 +4420,7 @@ def test_a_pending_ticket_says_what_it_does_and_a_restrike_the_terms_it_moves(re
     assert read == {
         new['ticket']: ('books a new trade', None, None),
         shut['ticket']: ('closes out the trade, nothing then held', None,
-                         'CPTY_A pays the desk 5,000 ZAR on 2024-07-02'),
+                         'CPTY_A pays the bank 5,000 ZAR on 2024-07-02'),
         amended['ticket']: ('restrikes the trade',
                             [{'field': 'Amount', 'was': AMOUNT, 'became': 300_000.0}], None)}, read
 
