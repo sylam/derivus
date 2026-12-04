@@ -977,6 +977,20 @@ def test_the_increment_tool_asks_of_a_trade_the_book_holds_by_its_path(tmp_path,
         service.BOOK = None
 
 
+def test_what_a_trade_made_today_is_pointed_at_the_p_and_l_to_now():
+    """The book's mark and a set's value leave a premium the record holds as due out of them, so a
+    salesperson reading either for what a trade made today is pointed at the P&L to now: the
+    declared sentence of a mark's value says so, and so do the two tools she meets first.
+
+    Killing mutation: `book_risk_summary`'s pointer at `book_pnl` dropped.
+    """
+    tools = {tool.name: tool.description for tool in asyncio.run(mcp_server.MCP.list_tools())}
+    for name in ('book_risk_summary', 'book_positions'):
+        assert "`book_pnl`'s read to now" in ' '.join(tools[name].split()), name
+    said = derivus.schema.mapping['Answer']['types']['DealMark']['value']['description']
+    assert 'a premium the record holds as due' in said and 'P&L to now' in said
+
+
 def test_the_risk_summary_ranks_by_the_move_each_row_is_read_per(book):
     """`book_risk_summary` leads with what the book moves most per the move a desk reads each
     factor by. On the one-cash-flow book the rand spot's 1% outranks the ZAR curve's basis point,

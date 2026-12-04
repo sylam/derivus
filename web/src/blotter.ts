@@ -645,6 +645,9 @@ export const HEADS = ['Reference', 'Type', 'Desk side', 'On', 'Amount', 'Ccy', '
   'Terms', 'Expiry', 'Next date', 'Days'];
 /** The head of a column of the desk's own mark of a row. */
 export const MARKED = 'Mark';
+/** What the column says where no risk is read on the book as it stands: where each value is read. */
+export const UNMARKED = 'not read: the Risk tab values the book as it stands and fills this '
+  + "column; the day's result, premiums in, is the P&L tab's to now";
 export const RECORD_HEADS = ['Qty', 'Portfolio', 'Client', 'Status', 'Booked by', MARKED];
 
 /** The declared key each head of the blotter and of the marks (`marksHeads`) shows: a node's own,

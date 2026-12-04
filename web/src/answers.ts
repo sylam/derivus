@@ -347,7 +347,7 @@ export type DealMark = {
   reference: string | null;
   /** Where the node sits in the book file, blank where its reference is not unique in the book */
   deal_path: string | null;
-  /** The node's value to the bank in the book's report currency at the book's date, positive where the counterparty owes the bank, a netting set's being the sum of its trades before any collateral */
+  /** The node's value to the bank in the book's report currency at the book's date, positive where the counterparty owes the bank, a netting set's being the sum of its trades before any collateral; a premium the record holds as due and cash dated before the book's date are not in it, settled or not - the day's result, premiums in, is read on the P&L to now */
   value: number | null;
 };
 

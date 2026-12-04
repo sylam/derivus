@@ -1588,6 +1588,9 @@ def book_risk_summary(actor: str | None = None) -> dict:
     per-deal table: `deal_values` on a `price_candidate` run serves that, and the web blotter
     renders the lot.
 
+    The mark is the book's value at its date: a premium the record holds as due is not in it, so
+    what a trade made today, its premium in, is `book_pnl`'s read to now.
+
     Cheap and cached on the book's own content, so asking again after nothing moved costs nothing;
     a booking or a market tick moves the etag and the numbers follow. `actor` is the seat reading.
     What each key of a row means is declared under `RiskView`, `FactorRisk` and `QuoteRisk`,
@@ -2046,8 +2049,9 @@ def book_positions(actor: str | None = None) -> dict:
     check an earlier tier failed on - `size` what its caps read, its largest amount crossed at the
     book's spots (`Ticket`'s `size` says how it is measured), and, while pending,
     `waits_on`, why it waits. `actor` is the seat reading. 404 on a box that records nothing.
-    What each key means is declared under `PositionsView`, `Position` and `Ticket`, which
-    `describe_answer` reads.
+    What a position is worth and made today, its premium in, is `book_pnl`'s read to now, by
+    position. What each key means is declared under `PositionsView`, `Position` and `Ticket`,
+    which `describe_answer` reads.
     """
     return service().call('GET', '/book/positions', params=_stated(actor=actor))
 

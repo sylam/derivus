@@ -2178,7 +2178,9 @@ class DealMark(Answer):
         F('value', 'Float',
           description="The node's value to the bank in the book's report currency at the book's "
                       'date, positive where the counterparty owes the bank, a netting set\'s being '
-                      'the sum of its trades before any collateral')]
+                      'the sum of its trades before any collateral; a premium the record holds as '
+                      "due and cash dated before the book's date are not in it, settled or not - "
+                      "the day's result, premiums in, is read on the P&L to now")]
 
 
 class FactorRisk(Answer):

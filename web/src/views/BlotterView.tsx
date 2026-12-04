@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
-  EXPORTS, HEADS, HEAD_TERMS, MARKED, RECORD_HEADS, WINDOWS, baseDateOf, exported, filterRows,
-  flatten, groupedRows, heldRows, holdsTrades, inWindow, keptRows, markPath, nameOf, quoted,
-  rollingCount, rowsByPath, saveCsv, sizeOf, sortRows, toRows, type BlotterRow,
+  EXPORTS, HEADS, HEAD_TERMS, MARKED, RECORD_HEADS, UNMARKED, WINDOWS, baseDateOf, exported,
+  filterRows, flatten, groupedRows, heldRows, holdsTrades, inWindow, keptRows, markPath, nameOf,
+  quoted, rollingCount, rowsByPath, saveCsv, sizeOf, sortRows, toRows, type BlotterRow,
 } from '../blotter';
 import { DealPanels } from '../components/FieldView';
 import {
@@ -176,6 +176,7 @@ export function BlotterView() {
                   market={market}
                   held={heldOf(row)}
                   mark={markOn(row)}
+                  unmarked={risk.data ? undefined : UNMARKED}
                   entities={paper.entities}
                   selected={row.target !== null && selection.deal === row.target}
                   emphasised={horizon !== null ? inWindow(row, horizon) : inWindow(row, 7)}
@@ -223,7 +224,7 @@ const NUMERIC = ['Amount', 'Strike', 'Barrier', 'Days', 'Qty', MARKED];
 
 function Row(props: {
   row: BlotterRow; schema: Schema | null; market: Market | null; held: Position[] | null;
-  mark?: number;
+  mark?: number; unmarked?: string;
   entities: Paper['entities']; selected: boolean; emphasised: boolean; collapsed: boolean;
   opened: boolean; onToggle: () => void; onOpen: () => void; onSelect: () => void;
   trade?: string;
@@ -269,7 +270,7 @@ function Row(props: {
         <td className="date">{row.next && row.next !== row.expiry ? row.next : ''}</td>
         <Days row={row} />
         {props.held && <Held held={props.held} entities={props.entities} />}
-        {props.held && <Amount value={props.mark ?? null} kind="money" />}
+        {props.held && <Amount value={props.mark ?? null} kind="money" absent={props.unmarked} />}
         <td className="opener">
           <span onClick={(e) => { e.stopPropagation(); props.onOpen(); }}>
             {opened ? '×' : '⋯'}
