@@ -83,8 +83,9 @@ from . import (PATHS_FILE, Context, bootstrappers, content_hash, desk_file, dv_h
                riskfactors, solve_deal_field, spine, structures, utils)
 from .schema import (EXPOSURES, PRICES_KEY, mapping, ancestors, completed, deal_at, declared_block,
                      declared_defaults, declared_factors, declared_fields, declared_settlements,
-                     explicit, ignored, instrument_of, is_set, job_children, live_deals,
-                     netting_sets, partition_market_price, quote_stamps, quote_table, remove_deal,
+                     engine_default, explicit, ignored, instrument_of, is_set, job_children,
+                     live_deals, netting_sets, partition_market_price, quote_stamps, quote_table,
+                     remove_deal,
                      settlement_days, sniff_indent, splice_deal, stated_messages, tables_of,
                      tenor_fields, update_market_quote, validate_instrument, value_message, walk,
                      walk_job_deals, Answer, F, UNSET, emit_answers, holds, read_row, deal_class,
@@ -2665,8 +2666,11 @@ def moved_fields(one, other, fields=None, passed=(), at=''):
 
 def read_term(value, field):
     """What a term reads as: `value` where it is stated (`schema.stated`), else the default `field`
-    declares, a table's `'null'` stating no rows; None where neither says anything."""
-    return next((held for held in (value, UNSET if field is None else field.default)
+    declares, in the form a document states it (`engine_default`, as the wire writes it) so a
+    period or a percent left out equals the same one stated, a table's `'null'` stating no rows;
+    None where neither says anything."""
+    default = UNSET if field is None or field.default is UNSET else as_json(engine_default(field))
+    return next((held for held in (value, default)
                  if held is not UNSET and stated(held) and held != 'null'), None)
 
 
@@ -3423,7 +3427,7 @@ class Moved(Answer):
         F('became', 'Text',
           description='What the term reads after, as the book file writes it, its declared default '
                       'where it is not stated, or the limit after, blank where it was withdrawn'),
-        F('leg', 'Text',
+        F('leg', 'Text', default=None,
           description="The place of the structure's leg the term is on, as a deal path below the "
                       "structure's own, blank for a term of the structure itself")]
 

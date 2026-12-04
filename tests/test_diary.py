@@ -640,7 +640,7 @@ def test_a_premium_with_no_value_date_is_due_on_no_day_and_one_with_no_price_is_
 def test_a_premium_keeps_its_fill_s_currency_when_the_book_s_is_restated(recorded, tmp_path):
     """A price stating no currency is in the book's reporting currency on the day it is booked,
     and the fill files that currency, so restating the book's currency later moves neither the
-    premium the fill announces nor the currency the activity strip shows its price in.
+    premium the fill announces nor the currency the activity strip says its money in.
 
     Killing mutation: the fallback restored, a price in the book's own currency filed with none -
     which the record refuses, the booking written nowhere.
@@ -655,7 +655,7 @@ def test_a_premium_keeps_its_fill_s_currency_when_the_book_s_is_restated(recorde
     assert (row['reference'], row['amount'], row['currency']) == ('RAND', -20_000.0, 'ZAR')
     (told,) = [row for row in CLIENT.get('/book/activity').json()['rows']
                if 'EXEC-RAND' in row['summary']]
-    assert 'at 10,000.00 ZAR' in told['summary'], told
+    assert 'the bank pays the client 20,000 ZAR' in told['summary'], told
 
 
 def test_a_price_in_a_currency_whose_rate_states_no_spot_yet_is_refused_by_name(recorded, tmp_path):
@@ -2121,7 +2121,8 @@ def test_a_close_is_declared_only_on_a_day_the_check_calls_legal(recorded, tmp_p
     stranger = CLIENT.post('/book/close', json={'actor': 'subject-nobody-at-all'})
     assert stranger.status_code == 422, stranger.text
     said = stranger.json()['detail']
-    assert 'subject-nobody-at-all' in said and 'mark' in said, said
+    assert said.startswith('this seat does not declare the close: a seat holding mark over the '
+                           'firm does'), said
     assert not service.BOOK.diaries.entries, 'the box compiled a diary for a close it then refused'
 
 

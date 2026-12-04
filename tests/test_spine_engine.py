@@ -4255,7 +4255,9 @@ def test_a_booker_reads_why_its_ticket_waits_on_the_position(recorded, desk):
                  'fell_past': None if fell_past is None else list(fell_past),
                  'size': size and {'USD': size},
                  'lsn': (by or booked)['recorded']['lsn'], 'actor': actor, 'status': status,
-                 'waits_on': waits_on, 'does': 'restrikes' if by else 'books'}]
+                 'waits_on': waits_on, 'does': 'restrikes' if by else 'books',
+                 'confirmation': {'status': 'unconfirmed', 'lsn': None, 'reason': None,
+                                  'overtaken': None}}]
 
     def capped(dollars):
         return ["the 'auto' tier caps max_notional at 5,000,000 USD and this ticket is {} of it, "
@@ -4335,7 +4337,8 @@ def test_a_signer_reads_the_rejected_trade_it_may_not_close_and_a_close_out_says
     """A SIGNER SEES WHAT STANDS REJECTED WHERE IT SIGNS. Under four eyes the desk's seat books
     CF-OUT, which the second seat signs, then closes it out - a fill of minus one that waits on the
     second seat - and books CF-OFF, which the second seat refuses. CF-OUT's tickets read `books`
-    and `closes out`, and the position stands at nothing while the close-out waits, so the book
+    and `closes out`, and the position stands at nothing while the close-out waits - closed, with
+    the one it waits on pending - so the book
     marks its node at nothing: a pending fill prices all the same. The second seat, which signs and
     books nothing, reads CF-OFF in `elsewhere` with why it may not close it; the desk's seat, which
     books, reads it in `rejected` and not in `elsewhere`.
@@ -4364,7 +4367,7 @@ def test_a_signer_reads_the_rejected_trade_it_may_not_close_and_a_close_out_says
 
     positions = {row['reference']: row for row in CLIENT.get('/book/positions').json()['positions']}
     shut = positions['CF-OUT']
-    assert (shut['quantity'], shut['pending'], shut['status']) == (0.0, -1.0, 'pending'), shut
+    assert (shut['quantity'], shut['pending'], shut['status']) == (0.0, -1.0, 'closed'), shut
     assert [(entry['execution_reference'], entry['status'], entry['does'])
             for entry in shut['tickets']] == [('EXEC-OUT', 'approved', 'books'),
                                               ('EXEC-SHUT', 'pending', 'closes out')]
@@ -6088,14 +6091,16 @@ def test_the_first_booking_under_a_declared_agreement_brings_its_set(recorded, d
 def test_two_statements_of_terms_differ_on_what_they_read_differently(recorded, desk):
     """WHAT TWO STATEMENTS OF TERMS DIFFER ON IS WHAT THEY READ DIFFERENTLY, each read as its type
     declares it by the one owner every reader asks (`service.moved_fields`). The file's set under a
-    declared agreement, edited by hand, states a convention at its default, two collateral tables
-    of no rows and a minimum transfer moved inside its container: the reconcile names the minimum
-    by its path through the container and nothing else. A trade restruck to state its sales margin
-    at the default says on the strip that no term moved.
+    declared agreement, edited by hand, states a convention at its default, its call frequency at
+    the default as a document writes a period, two collateral tables of no rows and a minimum
+    transfer moved inside its container: the reconcile names the minimum by its path through the
+    container and nothing else. A trade restruck to state its sales margin at the default says on
+    the strip that no term moved.
 
-    Killing mutation: a term left out read as nothing rather than as its declared default
+    Killing mutations: a term left out read as nothing rather than as its declared default
     (`read_term` passing the default over), which names the convention and the collateral tables
-    beside the minimum, and the sales margin as moved from nothing.
+    beside the minimum, and the sales margin as moved from nothing; and the default read as its
+    declaration spells it rather than as a document states it, which names the call frequency.
     """
     surviving(desk, 'CPTY_A')
     agreed('ISDA-A', 'CPTY_A')
@@ -6105,6 +6110,7 @@ def test_two_statements_of_terms_differ_on_what_they_read_differently(recorded, 
     (path, node), = service.netting_sets(document)
     written = node['Instrument']['.Deal']
     written.update(Apply_Closeout_When_Uncollateralized='No',
+                   Collateral_Call_Frequency={'.DateOffset': '1D'},
                    Collateral_Assets={'Cash_Collateral': [], 'Bond_Collateral': []})
     written['Credit_Support_Amounts']['Minimum_Posted'] = {
         '.CreditSupportList': [[0.0, 250_000.0]]}
@@ -8113,7 +8119,13 @@ ANSWERED = {
     'test_the_job_a_result_ran_is_handed_out_whole_and_prices_its_numbers_alone': ('ResultJob',)}
 
 #: Declared keys no gate's book carries, each with why: one a book comes to carry is struck off.
-UNREACHED = {}
+UNREACHED = dict(
+    dict.fromkeys(
+        ('TermsMoved.changed.leg', 'AgreementDeclared.changed.leg', 'LimitsDeclared.changed.leg'),
+        'an agreement and a limit hold no legs: a leg is named on a restruck structure alone'),
+    **dict.fromkeys(
+        ('RiskView.vegas.surface', 'RiskView.vegas.expiry', 'RiskView.vegas.vega'),
+        "the back office gate's book holds no option, so no surface carries a vega"))
 
 
 def unheld(produced):

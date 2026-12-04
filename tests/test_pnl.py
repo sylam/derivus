@@ -1563,9 +1563,9 @@ def test_a_row_says_whose_it_is_where_it_stands_and_which_restrike_it_is_one_end
                                                                                       desk):
     """A P&L ROW SAYS WHOSE IT IS, WHERE IT STANDS AND WHAT RESTRUCK IT, none of which moves a
     figure: the name the record declares for its client, where its tickets stood at the end's
-    marks - a rejected trade standing all the same, and the terms a restrike replaced unticketed,
-    their clips' ticket now the restrike's - and on each end of a restrike in the window the
-    reference of the other.
+    marks - a rejected trade standing all the same, and the terms a restrike replaced closed,
+    holding nothing, their clips' ticket now the restrike's - and on each end of a restrike in the
+    window the reference of the other.
 
     Killing mutation: the restrike's two ends swapped, which says the terms replaced were restruck
     from the terms that replaced them.
@@ -1591,7 +1591,7 @@ def test_a_row_says_whose_it_is_where_it_stands_and_which_restrike_it_is_one_end
     assert [tuple(rows[(address, BOOK + '/Rates')].get(key) for key in (
         'reference', 'client', 'status', 'restruck_to', 'restruck_from'))
         for address in (old, instrument_of('CF-G2'), instrument_of('CF-A'))] == [
-        ('CF-G', 'Acme Ltd', 'unticketed', 'CF-G2', None),
+        ('CF-G', 'Acme Ltd', 'closed', 'CF-G2', None),
         ('CF-G2', 'Acme Ltd', 'pending', None, 'CF-G'),
         ('CF-A', 'Acme Ltd', 'rejected', None, None)]
 
@@ -2401,7 +2401,7 @@ def test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands(r
 
     everything = worklist()
     assert everything['counts'] == {name: len(rows) for name, rows in everything.items()
-                                    if name not in ('date', 'counts', 'seat')}
+                                    if name not in ('date', 'as_of', 'counts', 'seat')}
     grants = [{'subject': ACTOR, 'verb': verb, 'book': '*'} for verb in ('admin', 'validate')] + [
         {'subject': FX_READER, 'verb': 'validate', 'book': BOOK + '/FX'},
         {'subject': APPROVER, 'verb': 'approve', 'book': BOOK + '/Rates'}] + [
@@ -2779,8 +2779,8 @@ def test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement(r
         ('CSA-A', a['call'], 'USD', ['collateral', 'margin']),
         ('CSA-B', b['call'], 'ZAR', ['collateral', 'margin'])]
     assert [row['what'] for row in worklist()['calls']] == [
-        'CSA-A calls ' + verbs.money(a['call'], 'USD'),
-        'CSA-B posts ' + verbs.money(-b['call'], 'ZAR')], 'a call states its money its own way'
+        'CSA-A: the bank calls ' + verbs.money(a['call'], 'USD'),
+        'CSA-B: the bank posts ' + verbs.money(-b['call'], 'ZAR')], 'a call states its money its own way'
 
     risk = CLIENT.get('/book/risk').json()
     cached = service.BOOK.risk_cache.get(risk['etag'])
@@ -2891,7 +2891,8 @@ def test_every_back_office_answer_carries_what_its_declaration_names(recorded, d
     """WHAT THE DESK'S SCREENS SHOW IS WHAT THEIR DECLARATIONS NAME. Two clients trade under
     collateralised agreements, under four eyes and a fixings policy, on a curve solved from its
     quotes. Over two marked closes a fill is booked with no price, a payment settles at another
-    amount than its diary's, another settles, a fee is filed, a trade is restruck, collateral
+    amount than its diary's, another settles, a fee is filed, a trade and a structure's leg are
+    restruck, a confirmation is disputed, collateral
     moves and the two-year quote and the rand move; the book then rolls a day on to a payment due
     and paid in part and one the bank owes under an agreement whose payments are held, and the
     second day's close is declared again on the moved market. Every screen is read: the positions,
@@ -2921,6 +2922,9 @@ def test_every_back_office_answer_carries_what_its_declaration_names(recorded, d
             (PAYING, 'EXEC-G', 1_850_000.0, 'CSA-A'), (tomorrow, 'EXEC-T', 180_000.0, 'CSA-B')):
         booked(deal, 1.0, reference, BOOK + '/FX', price, parent=None, agreement=agreement)
     booked(NEW, -1.0, 'EXEC-B', BOOK + '/Rates', 9_000_000.0, parent=None, agreement='CSA-B')
+    booked(structure('PAIR', [cashflow('LEG-X', 40_000.0, START + pd.DateOffset(years=2)),
+                              cashflow('LEG-Y', 60_000.0, START + pd.DateOffset(years=3))]),
+           1.0, 'EXEC-S', BOOK + '/Rates', parent=None, agreement='CSA-B')
     closed_and_marked()
 
     booked(SPLIT, 1.0, 'EXEC-D', BOOK + '/Rates', None, parent=None, agreement='CSA-B')
@@ -2937,6 +2941,10 @@ def test_every_back_office_answer_carries_what_its_declaration_names(recorded, d
         'action': 'amend', 'deal_path': held()['CF-B']['deal_paths'][0],
         'fields': {'Amount': 600_000.0}, 'reference': 'CF-B'}), headers=JSON).json()
     assert amended['written'] is True, amended
+    leg = CLIENT.post('/book/deals', content=dump({
+        'action': 'amend', 'deal_path': held()['PAIR']['deal_paths'][0] + '/0',
+        'fields': {'Amount': 45_000.0}}), headers=JSON).json()
+    assert leg['written'] is True, leg
     moved('CSA-A', 50_000.0, 'USD', 'collateral', 'COL-A1', '2024-07-01')
     closed_and_marked()
 
@@ -2945,6 +2953,10 @@ def test_every_back_office_answer_carries_what_its_declaration_names(recorded, d
         assert answer.status_code == 200, (path, answer.text)
         return answer.json()
 
+    disputed = CLIENT.post('/book/transition', content=dump({
+        'subject': read('/book/worklist')['unconfirmed'][0]['key'], 'status': 'disputed',
+        'reason': 'the client confirms another amount', 'actor': ACTOR}), headers=JSON)
+    assert disputed.status_code == 200, disputed.text
     produced = {
         'PositionsView': [read('/book/positions')], 'ActivityPage': [read('/book/activity')],
         'EntitiesView': [read('/book/entities')], 'AgreementsView': [read('/book/agreements')],
@@ -2952,7 +2964,7 @@ def test_every_back_office_answer_carries_what_its_declaration_names(recorded, d
         'CashView': [read('/book/cash')], 'CollateralView': [read('/book/collateral')],
         'WorklistView': [read('/book/worklist')], 'MarkedDays': [read('/book/marks')],
         'PnlView': [read('/book/pnl', start='2024-06-28', end='2024-07-01', explain=True),
-                    read('/book/pnl', start='2024-07-01')],
+                    read('/book/pnl', start='2024-07-01'), read('/book/pnl', end='2024-06-28')],
         'RiskView': [read('/book/risk', actor=ACTOR)]}
 
     rolled(desk, THIRD, 17.5)

@@ -273,7 +273,8 @@ def test_a_booking_s_value_date_reaches_the_record_and_the_diary_announces_its_p
         recorded, tmp_path, monkeypatch):
     """`book_deal` carries the day a booking's consideration settles, and `book_diary` announces
     the premium due that day: one row of the shape every diary row has, the consideration from the
-    bank's side in the currency it was agreed in.
+    bank's side in the currency it was agreed in, and on a desk keeping a record the client it is
+    with and which way the money moves.
 
     Killing mutation: `book_deal` not sending the `value_date` it takes, which leaves the premium
     due on no day.
@@ -301,7 +302,7 @@ def test_a_booking_s_value_date_reaches_the_record_and_the_diary_announces_its_p
     assert set(row) == {'key', 'instrument', 'reference', 'deal_path', 'leg', 'schedule_index',
                         'kind', 'due_date', 'currency', 'amount', 'determined', 'notional',
                         'index', 'source', 'observed', 'needs', 'reason', 'state',
-                        'netting_set', 'agreement'}
+                        'netting_set', 'agreement', 'counterparty', 'client', 'direction'}
 
 
 #: The record's tools, which a desk that keeps none lacks.

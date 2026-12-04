@@ -647,7 +647,7 @@ export type Moved = {
   /** What the term reads after, as the book file writes it, its declared default where it is not stated, or the limit after, blank where it was withdrawn */
   became: string | null;
   /** The place of the structure's leg the term is on, as a deal path below the structure's own, blank for a term of the structure itself */
-  leg: string | null;
+  leg?: string | null;
 };
 
 export type Movement = {
