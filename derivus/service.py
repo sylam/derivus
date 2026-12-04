@@ -4370,8 +4370,8 @@ class AgreementsView(Answer):
                           'state')]),
         F('filled', 'Container',
           description="The terms the service fills from an agreement's declaration, each by its "
-                      'path through the set to the key it is filled from, which paper need not '
-                      'state'),
+                      'path through the set and the part of the declaration it is filled from, '
+                      'which paper need not state'),
         F('lacks_refused', 'Table',
           description="Why the book's calculation would not work out which price factors the "
                       "agreements' terms lack, in its words, blank where it did or no book is "
