@@ -277,6 +277,11 @@ export const restruckWords = (changed: Moved[], deal: Record<string, unknown>,
     .map((value) => cellText(levelOf(deal, moved.field, value, market, schema).value))
     .join(' → ')}`).join(', ');
 
+/** The service's clock at `here` on this browser's: its stamp at a read (`asOf`), run on by what
+ * this browser counted since it took the read at `read`, so a wait is measured on one clock. */
+export const serviceNow = (asOf: string, read: number, here: number): number =>
+  (instantMs(asOf) ?? read) + Math.max(0, here - read);
+
 /** How long a ticket has waited for its signature at `now`, in words: minutes within the hour, then
  * hours on the day it was booked, then since yesterday, then days - every count floored, and the
  * days this browser's calendar ones. */

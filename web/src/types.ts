@@ -693,6 +693,8 @@ export type Decided = Recorded & { ticket: string; portfolio: string; status: st
  * where none was named and they are what waits on anyone. */
 export type Worklist = {
   date: string;
+  /** When the lists were read, on the service's clock. */
+  as_of: string;
   seat: string | null;
   counts: { pending: number; payments: number; unconfirmed: number; calls: number;
             unmarked: number; rejected: number; elsewhere: number };

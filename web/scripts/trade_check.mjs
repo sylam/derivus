@@ -374,5 +374,13 @@ check('a wait reads the service\'s own stamps - microseconds and an offset - and
       [waited('2026-11-19T07:00:00.123456+02:00', Date.parse('2026-11-19T05:01:30Z')),
        waited('2026-11-19T07:00:00Z', Date.parse('2026-11-19T06:58:00Z')), waited(null, 0)],
       ['1 minute', 'under a minute', '']);
+const ahead = Date.parse('2026-11-19T05:30:00Z');
+check('a wait runs on the service\'s clock: its stamp at the read, on by what this browser counted '
+        + 'since, whatever this browser\'s own clock says',
+      'the wait read against this browser\'s clock, ten minutes ahead of the service\'s, so a '
+        + 'ticket waiting 20 minutes reads 30 here and 20 on the next browser',
+      waited('2026-11-19T07:00:00+02:00', trade.serviceNow('2026-11-19T07:20:00+02:00', ahead,
+                                                            ahead + 60_000)),
+      '21 minutes');
 
 done();

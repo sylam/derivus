@@ -17,7 +17,7 @@ import {
 } from '../state';
 import { formatNumber, ungrouped } from '../tokens';
 import {
-  restruckWords, structureWords, ticketWords, tradeAt, tradeName, waitedText,
+  restruckWords, serviceNow, structureWords, ticketWords, tradeAt, tradeName, waitedText,
 } from '../trade';
 import type { CloseVerdict, Decided, PendingQuote, WorkRow, Worklist } from '../types';
 import { TicketCard } from '../components/TicketCard';
@@ -113,8 +113,9 @@ function Tickets({ worklist }: { worklist: Worklist }) {
                                                doc ? baseDateOf(doc, market) : undefined)),
                        [children, schema, doc, market]);
   const [said, setSaid] = useState<Said | null>(null);
-  // how long each has waited is read against this browser's clock, again every half minute
+  // how long each has waited is read on the service's clock (`serviceNow`), again every half minute
   const [now, setNow] = useState(Date.now());
+  const read = useMemo(() => Date.now(), [worklist]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
@@ -134,7 +135,8 @@ function Tickets({ worklist }: { worklist: Worklist }) {
     const at = row.deal_path ? tradeAt(children, row.deal_path) : undefined;
     const quote = given(row);
     return (
-      <Signing key={row.key} row={row} trade={at && rows.get(at.path)} now={now} hold={hold}
+      <Signing key={row.key} row={row} trade={at && rows.get(at.path)}
+               now={serviceNow(worklist.as_of, read, now)} hold={hold}
                repeated={repeated} execution={executions.get(row.key)}
                quote={!desk.data ? undefined : quote ? quotes.data?.[quote.quote_id] : null}
                onSaid={setSaid} />

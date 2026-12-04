@@ -4980,6 +4980,9 @@ class WorklistView(Answer):
     stands."""
     fields = [
         F('date', 'Date', description="The book's date the lists are read on"),
+        F('as_of', 'Text',
+          description="When the lists were read, on the service's clock, which a row's wait since "
+                      'its booking is measured to'),
         F('seat', 'Text',
           description='The seat the lists are read for, blank where none was named and they are '
                       'what waits on anyone'),
@@ -5191,7 +5194,7 @@ def book_worklist(actor: str = None):
             demands['approval'], 'rejected', 'was rejected and still stands', ticket, stands),
             rejected)}
     return dict({name: sorted(found, key=lambda row: (row['since'] or '', row['lsn'] or 0))[
-        -WORKLIST_ROWS:] for name, found in lists.items()}, date=day,
+        -WORKLIST_ROWS:] for name, found in lists.items()}, date=day, as_of=as_of(),
         counts={name: len(found) for name, found in lists.items()}, seat=spine.reader(actor))
 
 

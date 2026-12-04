@@ -1282,6 +1282,8 @@ export type WorkRow = {
 export type WorklistView = {
   /** The book's date the lists are read on */
   date: string | null;
+  /** When the lists were read, on the service's clock, which a row's wait since its booking is measured to */
+  as_of: string | null;
   /** The seat the lists are read for, blank where none was named and they are what waits on anyone */
   seat: string | null;
   /** How many rows each list holds before it is cut to its newest 200 */
