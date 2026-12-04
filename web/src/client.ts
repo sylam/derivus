@@ -311,8 +311,9 @@ export const paperText = ({ paper, collateralised }: Pick<CreditLine, 'paper' | 
 
 /** The paper a ticket books under in a line: the agreement and the document it is, and what its
  * paper reads (`paperText`) - collateral in the currency its balance is kept in; an agreement the
- * record never declared says so. */
-export function paperLine(set: string, agreements: Agreement[]): string {
+ * record never declared says so, and one whose `agreements` are not read yet (null) is its name. */
+export function paperLine(set: string, agreements: Agreement[] | null): string {
+  if (!agreements) return set;
   const paper = agreements.find((row) => row.agreement === set);
   if (!paper) return `${set}, which the record declares no agreement for`;
   const currency = paper.collateralized && paper.balance_currency;

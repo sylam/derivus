@@ -267,7 +267,8 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
         <dt><Term of={{ answer: 'PendingQuote', name: 'quote' }}>quoted</Term></dt>
         <dd>{quoted()}</dd>
         <dt><Term of={{ answer: 'WorkRow', name: 'agreement' }}>paper</Term></dt>
-        <dd>{row.agreement ? paperLine(row.agreement, paper.agreements) : ''}</dd>
+        <dd>{row.agreement ? paperLine(row.agreement, state.paper.data?.agreements ?? null) : ''}
+        </dd>
       </dl>
       {showing && quote && <TicketCard pending={quote} />}
       <div className="statusrow">

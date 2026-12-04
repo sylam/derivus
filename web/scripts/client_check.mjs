@@ -601,6 +601,11 @@ check("the paper says its agreement and kind, and collateral as the service read
       ['ISDA-CSA (ISDA 2002 with CSA), collateralised in EUR', 'ISDA-K (ISDA 2002), uncollateralised',
        'ISDA-SAYS-CSA (ISDA 2002 with CSA), uncollateralised', 'CSA-USD (CSA), collateralised in USD',
        'ISDA-X, which the record declares no agreement for']);
+check('paper not read yet says nothing of the agreement but its name',
+      'the agreements read as none while their read is in flight, which tells the seat signing a '
+        + 'ticket that the record declares no agreement for paper it does declare',
+      [client.paperLine('ISDA-K', null), client.paperLine('ISDA-K', [])],
+      ['ISDA-K', 'ISDA-K, which the record declares no agreement for']);
 
 check("a set's overdue money is said as its row states it: each amount in its currency, the "
         + 'currencies in order; nothing where nothing is overdue',
