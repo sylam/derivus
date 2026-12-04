@@ -330,13 +330,13 @@ export type CreditLimit = {
   stale: number | null;
   /** The sum of each drawing set's peak potential future exposure at the highest percentile its last run reports, a negative peak counting as nought, in the limit's currency, blank where no peak is counted or the peaks are in other currencies or at different percentiles */
   usage: number | null;
-  /** The limit less the usage, negative where the limit is breached, a stale set counted at its last run's peak, blank while any drawing set is unrun or the usage is not known */
+  /** The limit less the usage, negative where the limit is breached, a stale set counted at its last run's peak, blank while any drawing set is unrun or the usage is not known; on a credit charge, the limit less the usage with the trade, its set's peak read off the charge's run on the dates of the set with the trade in it, so it is not the XVA view's headroom less the increment */
   headroom: number | null;
   /** True where the usage exceeds the limit, blank where the usage is not known */
   breached: boolean | null;
   /** Why no usage is stated where a set's exposure is reported in another currency than the limit's or at another percentile than another set's, blank where they are comparable */
   not_comparable: string | null;
-  /** On a credit charge, the usage without the trade asked about, in the limit's currency, blank where it is not known */
+  /** On a credit charge, the usage without the trade asked about, its set's peak read off the charge's run without it on the dates of the set with the trade in it rather than off the set's row, in the limit's currency, blank where it is not known */
   usage_without?: number | null;
   /** On a credit charge, whether the usage without the trade asked about exceeds the limit, blank where it is not known */
   breached_without?: boolean | null;
@@ -537,7 +537,7 @@ export type Increment = {
   paths: {
     /** The random seed both runs drew */
     seed: number | null;
-    /** How many simulation dates each run priced on */
+    /** How many simulation dates each run priced on, the set's and the trade's together */
     dates: number | null;
     /** The price factors both runs simulated */
     factors: unknown[] | null;
@@ -546,23 +546,23 @@ export type Increment = {
   } | null;
   /** The set's credit valuation adjustment, a positive cost to the bank, with the trade, without it and the increment */
   cva: {
-    /** The set's number with the trade, in the charge's currency */
+    /** The set's number with the trade, in the charge's currency, run on the dates of the set with the trade in it */
     with: number | null;
-    /** The set's number without the trade, in the charge's currency */
+    /** The set's number without the trade, in the charge's currency, run on the same dates and paths as the number with it, those of the set with the trade in it, so it is read against that number alone and is not the set's row on the XVA view, which runs on the set's own dates */
     without: number | null;
-    /** The number with the trade less the number without it, positive where the trade adds to it */
+    /** The number with the trade less the number without it, positive where the trade adds to it: the charge is read as this difference */
     increment: number | null;
   } | null;
   /** The set's funding valuation adjustment, a positive net cost to the bank, with the trade, without it and the increment */
   fva: {
-    /** The set's number with the trade, in the charge's currency */
+    /** The set's number with the trade, in the charge's currency, run on the dates of the set with the trade in it */
     with: number | null;
-    /** The set's number without the trade, in the charge's currency */
+    /** The set's number without the trade, in the charge's currency, run on the same dates and paths as the number with it, those of the set with the trade in it, so it is read against that number alone and is not the set's row on the XVA view, which runs on the set's own dates */
     without: number | null;
-    /** The number with the trade less the number without it, positive where the trade adds to it */
+    /** The number with the trade less the number without it, positive where the trade adds to it: the charge is read as this difference */
     increment: number | null;
   } | null;
-  /** The set's largest expected positive exposure (EE) and largest potential future exposure at each percentile the runs report (PFE 95 at the 95th) over their dates, each the peak's value and the day it first falls on with the trade and without it, beside the increment between the two values */
+  /** The set's largest expected positive exposure (EE) and largest potential future exposure at each percentile the runs report (PFE 95 at the 95th) over their dates, each the peak's value and the day it first falls on with the trade and without it, beside the increment between the two values: both sides run on the dates of the set with the trade in it, so the side without it is not the XVA view's peak */
   peaks: Record<string, unknown> | null;
   /** Each credit limit the set draws on, its usage read with the trade, absent where no limit covers the counterparty */
   limits: CreditLimit[] | null;

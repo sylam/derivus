@@ -841,7 +841,10 @@ async def xva_increment(deal: dict | None = None, parent_reference: str | None =
     number off the first. `cva`, `fva` and, under `peaks`, the `EE` and
     every `PFE_` column each come back `with`, `without` and `increment`, each side of a column
     its peak and the day it falls, `{value, day}`, in the `currency` named; `paths` says what both
-    runs drew. Nothing is booked or recorded. A trade under no netting set, or one the booking
+    runs drew. BOTH SIDES RUN ON THE DATES OF THE SET WITH THE TRADE IN IT, the set's and the
+    trade's, so the answer is read as a difference: `without` is not the set's row on `xva_view`,
+    which runs on the set's own dates, and `headroom` is not the view's headroom less the
+    increment. Nothing is booked or recorded. A trade under no netting set, or one the booking
     would refuse, is refused by name; a set whose counterparty has no credit curve fails in the
     engine's words, as `recalc_xva` does. `calculation_overrides` merges into the run's credit
     Monte Carlo (`{"Object": "CreditMonteCarlo", "Random_Seed": 7}`). Waits up to `wait_seconds`.

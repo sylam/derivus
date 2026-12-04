@@ -6030,7 +6030,10 @@ class CreditLimit(Answer):
         F('headroom', 'Float',
           description='The limit less the usage, negative where the limit is breached, a stale '
                       "set counted at its last run's peak, blank while any drawing set is unrun "
-                      'or the usage is not known'),
+                      'or the usage is not known; on a credit charge, the limit less the usage '
+                      "with the trade, its set's peak read off the charge's run on the dates of "
+                      'the set with the trade in it, so it is not the XVA view\'s headroom less '
+                      'the increment'),
         F('breached', 'Bool',
           description='True where the usage exceeds the limit, blank where the usage is not known'),
         F('not_comparable', 'Text',
@@ -6038,8 +6041,10 @@ class CreditLimit(Answer):
                       "currency than the limit's or at another percentile than another set's, "
                       'blank where they are comparable'),
         F('usage_without', 'Float', default=None,
-          description="On a credit charge, the usage without the trade asked about, in the "
-                      "limit's currency, blank where it is not known"),
+          description="On a credit charge, the usage without the trade asked about, its set's "
+                      "peak read off the charge's run without it on the dates of the set with the "
+                      "trade in it rather than off the set's row, in the limit's currency, blank "
+                      'where it is not known'),
         F('breached_without', 'Bool', default=None,
           description='On a credit charge, whether the usage without the trade asked about '
                       'exceeds the limit, blank where it is not known')]
@@ -6313,12 +6318,16 @@ class XvaView(Answer):
 #: and the first less the second.
 STEPPED = [
     F('with', 'Float',
-      description="The set's number with the trade, in the charge's currency"),
+      description="The set's number with the trade, in the charge's currency, run on the dates "
+                  'of the set with the trade in it'),
     F('without', 'Float',
-      description="The set's number without the trade, in the charge's currency"),
+      description="The set's number without the trade, in the charge's currency, run on the same "
+                  'dates and paths as the number with it, those of the set with the trade in it, '
+                  "so it is read against that number alone and is not the set's row on the XVA "
+                  "view, which runs on the set's own dates"),
     F('increment', 'Float',
       description='The number with the trade less the number without it, positive where the '
-                  'trade adds to it')]
+                  'trade adds to it: the charge is read as this difference')]
 
 
 class Increment(Answer):
@@ -6337,7 +6346,8 @@ class Increment(Answer):
         F('paths', 'Container', description='The simulation both runs drew on', parts=[
             F('seed', 'Integer', description='The random seed both runs drew'),
             F('dates', 'Integer',
-              description='How many simulation dates each run priced on'),
+              description="How many simulation dates each run priced on, the set's and the "
+                          "trade's together"),
             F('factors', 'Table',
               description='The price factors both runs simulated'),
             F('count', 'Integer', description='How many paths each run priced')]),
@@ -6351,7 +6361,9 @@ class Increment(Answer):
           description="The set's largest expected positive exposure (EE) and largest potential "
                       'future exposure at each percentile the runs report (PFE 95 at the 95th) '
                       "over their dates, each the peak's value and the day it first falls on with "
-                      'the trade and without it, beside the increment between the two values'),
+                      'the trade and without it, beside the increment between the two values: '
+                      'both sides run on the dates of the set with the trade in it, so the side '
+                      "without it is not the XVA view's peak"),
         F('limits', 'Table', parts=CreditLimit,
           description='Each credit limit the set draws on, its usage read with the trade, absent '
                       'where no limit covers the counterparty')]

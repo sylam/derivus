@@ -418,7 +418,10 @@ for the CVA, the FVA and, under `peaks`, the peak of each exposure column, each 
 on the same paths with the trade and with the trade beside its mirror, held short as the record
 holds a short - a pair worth nothing on every path.
 Against the set's row the difference would carry the set's own Monte Carlo noise, a trade dated
-where the set's grid has no row reshaping every path the run draws.
+where the set's grid has no row reshaping every path the run draws. Both sides therefore run on
+the dates of the set with the trade in it and are read as a difference: the side without the trade
+is not the set's row, which runs on the set's own dates, and a limit's headroom on the charge is not
+the row's headroom less the increment.
 
 WHAT A CREDIT RUN RUNS AT is its calculation: the book file's `Calculation` block and, on a desk
 that records, the `calculation` policy's `CreditMonteCarlo` block laid over it key by key, a
