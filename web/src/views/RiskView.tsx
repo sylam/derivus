@@ -4,10 +4,10 @@ import {
   OPEN_FILE, QUOTE_HEADS, bucketAxes, factorFamily, lagsBook, markHolds, marksExport,
   marksHeads, offBook, onPair, perOf, perUnitText, placeText, plural, positionsUnder,
   quoteView, quotesExport, readingExport, riskOf, riskReading, sharedPer, sortGreeks,
-  stampText, tenorText, unpriced, valuationDay, type GreekKey, type Ladder,
+  stampText, tenorText, unpriced, valuationDay, waitingText, type GreekKey, type Ladder,
 } from '../desk';
 import { EmptyState } from '../components/EmptyState';
-import { closed, positionName, type Position } from '../positions';
+import { positionName, type Position } from '../positions';
 import { bookRisk, clockOf, openTrade, useApp } from '../state';
 import { axisText, formatNumber } from '../tokens';
 import { tradeAt } from '../trade';
@@ -350,12 +350,11 @@ function Marks({ risk, currency }: { risk: BookRisk; currency: string }) {
   const { state, dispatch } = useApp();
   const recording = state.record.spine !== null;
   const positions = state.paper.data?.positions;
-  // a position netted to nothing is inside no mark
-  const under = positionsUnder(risk.per_deal, (positions ?? [])
-    .filter((position) => !closed(position.quantity)));
+  const under = positionsUnder(risk.per_deal, positions ?? []);
   const holds = (path: string | null) => markHolds(
     (path === null ? undefined : under.get(path)) ?? [], state.paper.data?.entities ?? []);
   const waiting = risk.per_deal.flatMap((row) => holds(row.deal_path).pending);
+  const refused = risk.per_deal.flatMap((row) => holds(row.deal_path).rejected);
   const nodes = state.doc?.Calc.Deals.Deals.Children ?? [];
 
   return (
@@ -372,12 +371,12 @@ function Marks({ risk, currency }: { risk: BookRisk; currency: string }) {
           </div>
         </div>
         {recording && (
-          <div className={`stat${waiting.length ? ' warn' : ''}`}>
+          <div className={`stat${waiting.length || refused.length ? ' warn' : ''}`}>
             <div className="label">
-              <Term of={{ answer: 'Position', name: 'status' }}>Pending approval</Term></div>
+              <Term of={{ answer: 'Position', name: 'status' }}>Pending or rejected</Term></div>
             <div className="value">
               {positions ? waiting.length : '…'}<span className="unit">
-                {positions ? `${waiting.length === 1 ? 'trade' : 'trades'} inside these marks`
+                {positions ? `pending, ${refused.length} rejected and standing, inside these marks`
                   : 'reading the record'}</span>
             </div>
           </div>
@@ -407,7 +406,7 @@ function Marks({ risk, currency }: { risk: BookRisk; currency: string }) {
           </thead>
           <tbody>
             {risk.per_deal.map((row, position) => {
-              const { clients, pending: held } = holds(row.deal_path);
+              const { clients, pending: held, rejected } = holds(row.deal_path);
               return (
                 <tr
                   key={`${row.deal_path ?? '?'}:${position}`}
@@ -429,7 +428,7 @@ function Marks({ risk, currency }: { risk: BookRisk; currency: string }) {
                       </span>
                     )}
                   </td>
-                  {recording && <td><PendingCell held={held} /></td>}
+                  {recording && <td><PendingCell held={held} rejected={rejected} /></td>}
                   <Amount value={row.value} kind="money" />
                 </tr>
               );
@@ -450,14 +449,23 @@ function Marks({ risk, currency }: { risk: BookRisk; currency: string }) {
   );
 }
 
-function PendingCell({ held }: { held: Position[] }) {
-  if (!held.length) return <span className="hint">—</span>;
+function PendingCell({ held, rejected }: { held: Position[]; rejected: Position[] }) {
+  if (!held.length && !rejected.length) return <span className="hint">—</span>;
   return (
-    <span className="badge pending">
-      {plural(held.length, 'trade')}{' '}
-      <Term of={{ answer: 'Position', name: 'status' }}>pending</Term>
-      : {held.map(positionName).join(', ')}
-    </span>
+    <>
+      {held.length > 0 && (
+        <span className="badge pending">
+          {plural(held.length, 'trade')}{' '}
+          <Term of={{ answer: 'Position', name: 'status' }}>pending</Term>
+          : {held.map(waitingText).join(', ')}
+        </span>)}{' '}
+      {rejected.length > 0 && (
+        <span className="badge pending">
+          {plural(rejected.length, 'trade')}{' '}
+          <Term of={{ answer: 'Position', name: 'status' }}>rejected</Term> and standing:{' '}
+          {rejected.map(positionName).join(', ')}
+        </span>)}
+    </>
   );
 }
 

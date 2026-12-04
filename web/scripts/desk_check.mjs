@@ -270,28 +270,39 @@ check('a file a desk that records will not open is a read-only copy said in the 
       [`${RECORDED} Press "back to book" at the top to leave it.`, null]);
 
 // --- pending approval inside the marks, off `GET /book/positions`
-const position = (reference, paths, pending) => ({ reference, deal_paths: paths, pending,
-  instrument: reference, status: pending ? 'pending' : 'approved' });
+const position = (reference, paths, pending, quantity = 1, status = pending ? 'pending' : 'approved',
+                  tickets = [{ status, does: 'books' }]) => ({
+  reference, deal_paths: paths, pending, quantity, instrument: reference, status, tickets });
 const MARKS = [{ reference: 'ISDA-KESTREL', deal_path: '0', value: 1 },
                { reference: 'NDF-TOP', deal_path: '1', value: 1 },
                { reference: 'SPARE', deal_path: '10', value: 1 }];
+// a close-out waiting on a second seat nets its position to nothing while it waits
+const CLOSING = position('CLOSING', ['0/3'], -1, 0, 'pending', [
+  { status: 'approved', does: 'books' }, { status: 'pending', does: 'closes out' }]);
 const held = desk.positionsUnder(MARKS, [
-  position('GBPZAR-NDF', ['0/1'], 1), position('USDZAR-CALL', ['0/0'], 0),
-  position('NDF-TOP', ['1'], 2), position('X', ['10/0'], 1)]);
-check('a marked row holds the positions beneath it or on itself, and only those',
-      'a path matched on its prefix alone, which files 10/0 under 1',
+  position('GBPZAR-NDF', ['0/1'], 1), position('USDZAR-CALL', ['0/0'], 0), CLOSING,
+  position('GONE', ['0/4'], 0, 0), position('NDF-TOP', ['1'], 2), position('X', ['10/0'], 1)]);
+check('a marked row holds the positions beneath it or on itself, and only those, one netted to '
+      + 'nothing only while a ticket on it waits',
+      'a path matched on its prefix alone, which files 10/0 under 1; or a close-out waiting on a '
+      + 'second seat dropped with the position it nets to nothing, which the marks then count '
+      + 'nothing waiting in',
       [...held].map(([path, rows]) => [path, rows.map((row) => row.reference)]),
-      [['0', ['GBPZAR-NDF', 'USDZAR-CALL']], ['1', ['NDF-TOP']], ['10', ['X']]]);
+      [['0', ['GBPZAR-NDF', 'USDZAR-CALL', 'CLOSING']], ['1', ['NDF-TOP']], ['10', ['X']]]);
 const ENTITIES = [{ entity: 'KESTREL', name: 'Kestrel Mining Ltd', parent: null }];
 const holds = desk.markHolds([
   ...held.get('0').map((row) => ({ ...row, counterparty: 'KESTREL' })),
-  { ...position('Y', ['0/2'], 0), counterparty: 'NONAME' }], ENTITIES);
-check('a marked row names its clients by name and id, once each, and the trades waiting in it',
+  { ...position('Y', ['0/2'], 0), counterparty: 'NONAME' },
+  position('REFUSED', ['0/5'], 0, 1, 'rejected'), position('REFUSED-SHUT', ['0/6'], 0, 0, 'rejected')],
+  ENTITIES);
+check('a marked row names its clients by name and id, once each, the trades waiting in it by '
+      + 'their status, each by what its waiting ticket does, and those rejected that still stand',
       'the client by id alone, `KESTREL`, which a credit officer reads as a code; a client named '
-      + 'once per trade; or a position counted pending for its status with nothing awaiting a '
-      + 'second seat',
-      [holds.clients, holds.pending.map((row) => row.reference)],
-      [['Kestrel Mining Ltd (KESTREL)', 'NONAME'], ['GBPZAR-NDF']]);
+      + 'once per trade; a rejected trade netted to nothing counted standing; or a signed ticket\'s '
+      + 'word read beside the waiting one, `books closes out CLOSING`',
+      [holds.clients, holds.pending.map(desk.waitingText), holds.rejected.map((row) => row.reference)],
+      [['Kestrel Mining Ltd (KESTREL)', 'NONAME'], ['books GBPZAR-NDF', 'closes out CLOSING'],
+       ['REFUSED']]);
 check('an entity reads as its name with its id, and a file as its name off any server path',
       "the counterparty's id shown bare; a null entity list throwing; or the XVA file's whole path",
       [desk.entityText(ENTITIES, 'KESTREL'), desk.entityText(ENTITIES, 'ALDERBY'),

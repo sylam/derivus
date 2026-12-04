@@ -9,7 +9,7 @@
 // module has no vocabulary for one on purpose.
 
 import { MARKED, levelOnAxis, rowsByPath, toRows } from './blotter';
-import { clientName, positionName, under, type Entity, type Position } from './positions';
+import { clientName, closed, positionName, under, type Entity, type Position } from './positions';
 import {
   axisText, formatNumber, isObject, label, tenorLabel, token, ungrouped,
 } from './tokens';
@@ -269,25 +269,34 @@ export function riskReading(rows: GreekRow[], schema: Schema | null, vegas: Book
   return { spots, curves, surfaces, units };
 }
 
-/** What a marked row holds, off the positions inside it: the clients it is against, each by name
- * and id, and the trades in it that wait on a second seat. */
+/** What a marked row holds, off the positions inside it and their status: the clients it is
+ * against, each by name and id, the trades in it whose tickets wait on a second seat, and those
+ * rejected that still stand. */
 export function markHolds(held: Position[], entities: Entity[]):
-  { clients: string[]; pending: Position[] } {
+  { clients: string[]; pending: Position[]; rejected: Position[] } {
   return {
     clients: [...new Set(held.flatMap((position) => position.counterparty ?? []))]
       .map((id) => entityText(entities, id)),
-    pending: held.filter((position) => position.pending !== 0),
+    pending: held.filter((position) => position.status === 'pending'),
+    rejected: held.filter((position) => position.status === 'rejected' && !closed(position.quantity)),
   };
 }
 
+/** A waiting trade by what its pending tickets do to it, in the service's words: `closes out
+ * FXO-2`, `books FXO-3`; by its name alone where none waits. */
+export const waitingText = (position: Position): string => [...new Set(position.tickets
+  .filter((ticket) => ticket.status === 'pending').map((ticket) => ticket.does)),
+  positionName(position)].join(' ');
+
 /** The positions inside each marked row, by its deal path: a position the row's node holds, or one
- * any node beneath it does. */
+ * any node beneath it does - one netted to nothing only while a ticket on it waits. */
 export function positionsUnder(marks: DealMark[], positions: Position[]): Map<string, Position[]> {
   const inside = new Map<string, Position[]>();
   for (const mark of marks) {
     if (mark.deal_path === null) continue;
     const path = mark.deal_path;
-    const held = positions.filter((position) => position.deal_paths.some((at) => under(at, path)));
+    const held = positions.filter((position) => (!closed(position.quantity)
+      || position.status === 'pending') && position.deal_paths.some((at) => under(at, path)));
     if (held.length) inside.set(path, held);
   }
   return inside;

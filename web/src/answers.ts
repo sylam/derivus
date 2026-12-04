@@ -1215,6 +1215,8 @@ export type Ticket = {
   fill: number | null;
   /** Where the ticket stands: unticketed, no tiers policy stood when it landed; approved, the last verdict counted signs it; rejected, the last verdict counted refuses it and the trade still stands; pending, no verdict counts yet, the booker's own never counting under four eyes */
   status: "unticketed" | "approved" | "rejected" | "pending" | null;
+  /** What the ticket does to the position: books it where nothing was held before its clip, adds to it, reduces it, closes it out to nothing, or restrikes it onto other terms */
+  does: "books" | "adds to" | "reduces" | "closes out" | "restrikes" | null;
   /** Who the ticket waits on, in the words of its tier, blank unless it is pending */
   waits_on: string | null;
 };
@@ -1265,7 +1267,7 @@ export type WorkRow = {
   size?: Record<string, unknown> | null;
   /** Who a pending ticket waits on, in the words of its tier */
   waits_on?: string | null;
-  /** On a pending ticket, blank where the asking seat may sign it, else why it may not */
+  /** On a pending ticket, blank where the asking seat may sign it, else why it may not; on a rejected trade shown a seat that signs where it stands, why that seat may not close it */
   may?: string | null;
   /** On a call, what the call cannot know */
   unknown?: Unknown[] | null;
@@ -1292,7 +1294,7 @@ export type WorklistView = {
   unmarked: WorkRow[] | null;
   /** Rejected trades still standing */
   rejected: WorkRow[] | null;
-  /** Tickets the asking seat is shown waiting on another seat, each saying why it may not sign */
+  /** Tickets the asking seat is shown waiting on another seat, each saying why it may not act: a pending one it may not sign, and a rejected trade still standing where it signs, which a seat that books there closes */
   elsewhere: WorkRow[] | null;
 };
 

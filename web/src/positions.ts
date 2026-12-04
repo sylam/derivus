@@ -46,6 +46,8 @@ export type Ticket = {
   ticket: string; lsn: number; fill: number; actor: string; at: string;
   execution_reference: string; quantity: number; status: string; tier: string | null;
   fell_past: string[] | null; waits_on: string | null;
+  /** What it does to the position, in the service's words: `books`, `closes out`, `restrikes`. */
+  does: string;
 };
 
 export type Entity = { entity: string; name: string; parent: string | null };

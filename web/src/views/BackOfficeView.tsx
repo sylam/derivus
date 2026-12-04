@@ -251,7 +251,8 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
           {typeof row.price === 'number' && `, done at ${formatNumber(row.price, 'money')} ${
             row.currency ?? ''}`} · <b>waiting {waitedText(row.since, now)}</b></dd>
         <dt><Term of={{ answer: 'WorkRow', name: 'waits_on' }}>waits</Term></dt>
-        <dd>{row.tier ? <><Term of={{ answer: 'WorkRow', name: 'tier' }}>tier</Term>{' '}
+        <dd>{row.kind === 'rejected' ? <Term of={{ answer: 'WorkRow', name: 'kind' }}>{row.what}</Term>
+          : row.tier ? <><Term of={{ answer: 'WorkRow', name: 'tier' }}>tier</Term>{' '}
           <b>{row.tier}</b>: {row.waits_on}</> : 'on a second seat'}</dd>
         {row.size && amountsText(row.size) && (
           <>
@@ -273,7 +274,7 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
       </dl>
       {showing && quote && <TicketCard pending={quote} />}
       <div className="statusrow">
-        <span className="editcell">
+        {row.kind === 'rejected' ? <span className="held">{hold}</span> : <span className="editcell">
           <Gated hold={hold} repeated={repeated}>
             <button className="ghost" disabled={filing}
                     onClick={() => decide(() => approveTicket(row.key))}>
@@ -289,7 +290,7 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
             </Gated>
           </Gated>
           {refused && <span className="refusal">{refused}</span>}
-        </span>
+        </span>}
       </div>
     </div>
   );

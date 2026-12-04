@@ -3158,6 +3158,10 @@ class Ticket(Answer):
                       'approved, the last verdict counted signs it; rejected, the last verdict '
                       'counted refuses it and the trade still stands; pending, no verdict counts '
                       'yet, the booker\'s own never counting under four eyes'),
+        F('does', 'Text', values=list(spine.DOES),
+          description='What the ticket does to the position: books it where nothing was held '
+                      'before its clip, adds to it, reduces it, closes it out to nothing, or '
+                      'restrikes it onto other terms'),
         F('waits_on', 'Text',
           description='Who the ticket waits on, in the words of its tier, blank unless it is '
                       'pending')]
@@ -4957,7 +4961,8 @@ class WorkRow(Answer):
           description='Who a pending ticket waits on, in the words of its tier'),
         F('may', 'Text', default=None,
           description='On a pending ticket, blank where the asking seat may sign it, else why it '
-                      'may not'),
+                      'may not; on a rejected trade shown a seat that signs where it stands, why '
+                      'that seat may not close it'),
         F('unknown', 'Table', default=None, parts=spine.Unknown,
           description='On a call, what the call cannot know'),
         F('settles_as', 'Table', default=None,
@@ -4989,7 +4994,8 @@ class WorklistView(Answer):
           description='Rejected trades still standing'),
         F('elsewhere', 'Table', parts=WorkRow,
           description='Tickets the asking seat is shown waiting on another seat, each saying why '
-                      'it may not sign')]
+                      'it may not act: a pending one it may not sign, and a rejected trade still '
+                      'standing where it signs, which a seat that books there closes')]
 
 
 @app.get('/book/worklist', summary='What waits on somebody - tickets, payments, confirmations, '
@@ -5037,6 +5043,8 @@ def book_worklist(actor: str = None):
     not sign - why: where the verdict is filed (`filed_at`) the seat holds no grant to sign, in the
     act's own words as `/book/seat` says it (`who_does`), else its tier's four eyes
     (`tiers.refuses`). So a maker reads its own ticket waiting on a checker, never as its to sign.
+    A seat that signs where a rejected trade stands and books nothing there reads it in `elsewhere`
+    too, `may` why it may not close it (`who_does`).
     """
     document, _ = recording().read()
     book, seat, sight = book_name(document), spine.reader(actor), spine.sight(actor)
@@ -5123,6 +5131,21 @@ def book_worklist(actor: str = None):
 
     shown = waiting(ticketed(None, 'pending', 'awaits a second seat\'s approval', ticket,
                              lambda position, entry, at: entry['status'] == 'pending'))
+
+    def stands(position, entry, at):
+        return entry['status'] == 'rejected' and spine.decides(entry) and position['quantity']
+
+    def unclosed(found, closes):
+        # a rejected trade standing where the seat signs and books nothing: why it may not close it
+        found = [row for row in found if row['key'] not in {row['key'] for row in closes}]
+        nodes = {row['key']: filed_at([position for position in rows if row['key'] in {
+            entry['ticket'] for entry in position['tickets']}]) for row in found}
+        granted = {} if sight is None or not found else who_does({'fill': spine.may(
+            actor, sorted(set(nodes.values())), {})['fill']}, demands)['fill']
+        return [dict(row, may=granted.get(nodes[row['key']])) for row in found]
+
+    rejected = ticketed(demands['fill'], 'rejected', 'was rejected and still stands', ticket,
+                        stands)
     lists = {
         'pending': [found for found in shown if found['may'] is None],
         'payments': [dict(row(entry['kind'], waiting_on(entry), entry['key'], None,
@@ -5139,10 +5162,10 @@ def book_worklist(actor: str = None):
             close['date'], market['name']), close['date'], close['lsn'], close['date'])
             for close in {close['date']: close for close in closes}.values()
             if spine.reaches(sight, book, vocabulary.MARK) and owes_marks(close, marks, book)],
-        'rejected': ticketed(demands['fill'], 'rejected', 'was rejected and still stands', ticket,
-                             lambda position, entry, at: entry['status'] == 'rejected'
-                             and spine.decides(entry) and position['quantity']),
-        'elsewhere': [found for found in shown if found['may'] is not None]}
+        'rejected': rejected,
+        'elsewhere': [found for found in shown if found['may'] is not None] + unclosed(ticketed(
+            demands['approval'], 'rejected', 'was rejected and still stands', ticket, stands),
+            rejected)}
     return dict({name: sorted(found, key=lambda row: (row['since'] or '', row['lsn'] or 0))[
         -WORKLIST_ROWS:] for name, found in lists.items()}, date=day,
         counts={name: len(found) for name, found in lists.items()}, seat=spine.reader(actor))

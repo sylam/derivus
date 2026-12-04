@@ -871,7 +871,11 @@ tier, booked price and the tier's sentence for why it waits. Its `pending` are t
 seat may sign; those it is shown and may not are `elsewhere`, each with `may`, why - where the
 verdict is filed (`service.filed_at`) that the seat does not sign a ticket there and who does, as
 `GET /book/seat` says it (`service.who_does`), else its tier's four eyes (`tiers.refuses`) - so a
-maker reads its own ticket waiting on a checker, never as its to sign. **Held by**
+maker reads its own ticket waiting on a checker, never as its to sign. A seat that signs where a
+rejected trade still stands and books nothing there reads it in `elsewhere` too, `may` saying who
+closes it. Each position's ticket says what it `does` to the position (`spine.DOES`): books it,
+adds to it, reduces it, closes it out or restrikes it. **Held by**
+`test_spine_engine.py::test_a_signer_reads_the_rejected_trade_it_may_not_close_and_a_close_out_says_so`,
 `test_pnl.py::test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement`,
 `test_spine_engine.py::test_a_page_walks_the_record_forward_one_event_at_a_time`,
 `::test_what_the_file_lost_is_drift_under_a_pin_that_has_seen_every_position`,

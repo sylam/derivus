@@ -4224,7 +4224,7 @@ def test_a_booker_reads_why_its_ticket_waits_on_the_position(recorded, desk):
                  'fell_past': None if fell_past is None else list(fell_past),
                  'size': size and {'USD': size},
                  'lsn': (by or booked)['recorded']['lsn'], 'actor': actor, 'status': status,
-                 'waits_on': waits_on}]
+                 'waits_on': waits_on, 'does': 'restrikes' if by else 'books'}]
 
     def capped(dollars):
         return ["the 'auto' tier caps max_notional at 5,000,000 USD and this ticket is {} of it, "
@@ -4297,6 +4297,58 @@ def test_a_rejected_ticket_holding_no_quantity_decides_nothing_about_its_positio
             for name in ('CF-HELD', 'CF-OFF')] == [(1.0, 'approved'), (1.0, 'rejected')]
     assert [row['key'] for row in CLIENT.get('/book/worklist').json()['rejected']] == [
         off['ticket']]
+
+
+def test_a_signer_reads_the_rejected_trade_it_may_not_close_and_a_close_out_says_so(recorded,
+                                                                                   desk):
+    """A SIGNER SEES WHAT STANDS REJECTED WHERE IT SIGNS. Under four eyes the desk's seat books
+    CF-OUT, which the second seat signs, then closes it out - a fill of minus one that waits on the
+    second seat - and books CF-OFF, which the second seat refuses. CF-OUT's tickets read `books`
+    and `closes out`, and the position stands at nothing while the close-out waits, so the book
+    marks its node at nothing: a pending fill prices all the same. The second seat, which signs and
+    books nothing, reads CF-OFF in `elsewhere` with why it may not close it; the desk's seat, which
+    books, reads it in `rejected` and not in `elsewhere`.
+
+    Killing mutations: the rejected trade read for a seat that books alone, which shows the signer
+    nothing standing where it signs; or a ticket's `does` read off its own clip alone, which reads
+    the close-out as a booking.
+    """
+    with_client(desk)
+    declare(recorded, policy.TIERS_POLICY, tiers({'name': 'desk', 'four_eyes': True}))
+    entitle(recorded, [(ACTOR, 'admin', '*'), (ACTOR, 'validate', '*'), (ACTOR, 'book', '*'),
+                       (DESK_TWO, 'approve', '*')])
+
+    def ruled(answer, verb):
+        assert answer['written'] is True, answer
+        assert CLIENT.post('/book/' + verb, json={'ticket': answer['ticket'], 'actor': DESK_TWO,
+                                                  'reason': 'over the line'}).status_code == 200
+        return answer
+
+    out = ruled(booked(dict(CASHFLOW, Reference='CF-OUT'), 'EXEC-OUT'), 'approve')
+    closing = CLIENT.post('/book/deals', content=dump({
+        'action': 'fill', 'deal_path': out['deal_path'], 'reference': 'CF-OUT', 'quantity': -1.0,
+        'execution_reference': 'EXEC-SHUT', 'actor': ACTOR}), headers=JSON).json()
+    assert closing['written'] is True, closing
+    off = ruled(booked(dict(CASHFLOW, Reference='CF-OFF'), 'EXEC-OFF'), 'reject')
+
+    positions = {row['reference']: row for row in CLIENT.get('/book/positions').json()['positions']}
+    shut = positions['CF-OUT']
+    assert (shut['quantity'], shut['pending'], shut['status']) == (0.0, -1.0, 'pending'), shut
+    assert [(entry['execution_reference'], entry['status'], entry['does'])
+            for entry in shut['tickets']] == [('EXEC-OUT', 'approved', 'books'),
+                                              ('EXEC-SHUT', 'pending', 'closes out')]
+    risk = CLIENT.get('/book/risk', params={'actor': ACTOR}).json()
+    marked = {row['reference']: row['value'] for row in risk.get('in_sets', [])}
+    assert marked.get('CF-OUT', 0.0) == 0.0 and marked.get('CF-OFF', 0.0) != 0.0, risk
+
+    signer, booker = (CLIENT.get('/book/worklist', params={'actor': seat}).json()
+                      for seat in (DESK_TWO, ACTOR))
+    assert signer['rejected'] == [] and [
+        (row['kind'], row['key'], row['may']) for row in signer['elsewhere']
+        if row['kind'] == 'rejected'] == [('rejected', off['ticket'], (
+            'this seat does not book a trade: a seat holding book over spine-desk does'))]
+    assert [row['key'] for row in booker['rejected']] == [off['ticket']]
+    assert off['ticket'] not in {row['key'] for row in booker['elsewhere']}
 
 
 def test_a_booking_s_own_answer_says_what_its_ticket_fell_past(recorded, quoting):

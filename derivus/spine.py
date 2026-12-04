@@ -1623,11 +1623,15 @@ def fills(book, after=None, until=None):
 #: What a position's tickets read together, the first a desk acts on first: one rejected, one
 #: awaiting a second seat, every one signed, none under a workflow.
 STATUSES = ('rejected', 'pending', 'approved', 'unticketed')
+#: What a ticket does to its position: opens it, adds to it, reduces it, closes it out to nothing,
+#: or restrikes it onto other terms.
+DOES = ('books', 'adds to', 'reduces', 'closes out', 'restrikes')
 
 
 def standing(lsn=None, folds=None):
     """Every position the record holds at `lsn` with what its tickets read: each ticket its own
-    `status` (`status_of`) and, where pending, `waits_on` - its tier's own sentence for the seat
+    `status` (`status_of`), what it `does` to the position (`DOES`, off the clips filled before
+    its own) and, where pending, `waits_on` - its tier's own sentence for the seat
     it wants - the position the first of `STATUSES` among the tickets that decide it (`decides`),
     `pending` the quantity awaiting a second seat and `judged_at` the node an act on its
     instrument is judged at (`capability.judged_at`), null where nothing of it is held. The
@@ -1639,13 +1643,21 @@ def standing(lsn=None, folds=None):
         return None if status != 'pending' else spine.tiers.standing_approval(
             pending_tier(entry), entry['actor'], decisions['plans'].get(entry['ticket'], []))[1]
 
+    def does(row, entry):
+        # a restruck clip keeps the terms it was filled on; any other moves what was held before it
+        before = sum(other['quantity'] for other in row['tickets'] if other['fill'] < entry['fill'])
+        after = before + entry['quantity']
+        return DOES[4 if entry['instrument'] != row['instrument'] else 0 if not before
+                    else 3 if not after else 1 if abs(after) > abs(before) else 2]
+
     def read(log):
         projections = spine.projections
         decisions = _state(log, projections.PROJECTORS['decisions'], lsn, folds)
         held = _state(log, projections.PROJECTORS['positions'], lsn, folds)
         rows = deepcopy(projections.PROJECTORS['positions'].rows(held))
         for row in rows:
-            row['tickets'] = [dict(entry, status=status, waits_on=waits_on(entry, status, decisions))
+            row['tickets'] = [dict(entry, status=status, waits_on=waits_on(entry, status, decisions),
+                                   does=does(row, entry))
                               for entry, status in zip(row['tickets'],
                                                        status_of(row['tickets'], decisions))]
             said = {entry['status'] for entry in row['tickets'] if decides(entry)}
