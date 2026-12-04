@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
-  approveTicket, failure, getBookCollateral, getCloseCheck, getDiary, postClose, postTransition,
-  rejectTicket, saveBlob, strikeSettlements,
+  approveTicket, failure, getBookCollateral, getCloseCheck, getDiary, postClose, postMarks,
+  postTransition, rejectTicket, saveBlob, strikeSettlements,
 } from '../api';
 import { baseDateOf, rowsByPath, toRows, type BlotterRow } from '../blotter';
 import { amountsText, paperLine } from '../client';
@@ -13,7 +13,7 @@ import { NO_PAPER } from '../positions';
 import { clientText, pricingNotes, quoteAt, spreadText } from '../quote';
 import { closeMarks, coming, noWork, weekAhead } from '../spine';
 import {
-  type Act, clearsNone, heldBack, marketOf, opened, useApp, useQuoteList, useQuotes,
+  type Act, clearsNone, heldBack, marketOf, opened, useApp, useQueued, useQuoteList, useQuotes,
   useRead,
 } from '../state';
 import { formatNumber, ungrouped } from '../tokens';
@@ -621,17 +621,23 @@ function Strike({ day }: { day: string }) {
   );
 }
 
-/** The book's day's close behind the check's own verdict: legal, and declaring it is one act; not,
- * and what it waits on is listed - days the record never carried in the service's own sentence.
- * A seat that may not declare it is told which seat does, over the firm whose fact a close is
- * (`clearsNone`); the close refuses an illegal day in its own words. */
+/** The book's day's close behind the check's own verdict: legal, and declaring it is one act asked
+ * once more in words - the day, the market it lands on and what the check lists outstanding and
+ * unsettled - before it files; not, and what it waits on is listed - days the record never carried
+ * in the service's own sentence. A close waiting on its marks is marked here through the route the
+ * chat's tool takes, by the act that runs it (`standing`). A seat that may not do either is told
+ * which seat does (`clearsNone`); the close and the marks refuse in their own words. */
 function CloseCheck({ check }: { check: CloseVerdict }) {
-  const hold = clearsNone(useApp().state, 'official_close_declared');
+  const { state } = useApp();
+  const hold = clearsNone(state, 'official_close_declared');
+  const marking = useQueued(postMarks, 'marks', () => undefined);
   const marks = closeMarks(check);
   const [refused, setRefused] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   async function close() {
+    setAsking(false);
     setClosing(true);
     try {
       await postClose(check.date);
@@ -663,13 +669,33 @@ function CloseCheck({ check }: { check: CloseVerdict }) {
           <span className={`chip ${check.owes ? '' : 'done'}`}>
             <Term of={{ answer: 'CloseVerdict', name: marks.name }}>{marks.said}</Term></span></>}
         <Gated hold={hold}>
-          <button className="ghost" disabled={!check.legal || closing} onClick={close}>
+          <button className="ghost" disabled={!check.legal || closing || asking}
+                  onClick={() => setAsking(true)}>
             <Term of={{ act: 'official_close_declared' }}>
               {marks ? 'declare it again' : 'declare the close'}</Term>
           </button>
         </Gated>
+        {check.owes && (
+          <Gated hold={clearsNone(state, 'standing')}>
+            <button className="ghost" disabled={marking.run !== null}
+                    onClick={() => void marking.start(null)}>
+              <Term of={{ act: 'standing' }}>mark the book</Term></button>
+          </Gated>)}
+        {marking.run && <span className="hint">marking the book: {marking.run.status}</span>}
       </div>
+      {asking && (
+        <div className="banner">
+          Declare the official close of <b>{check.date}</b> on{' '}
+          <Term of={{ answer: 'CloseVerdict', name: 'market' }}><b>{check.market}</b></Term>:{' '}
+          {check.outstanding.length ? `${check.outstanding.length} rows outstanding`
+            : 'nothing outstanding'}, {check.unsettled.length}{' '}
+          <Term of={{ answer: 'CloseVerdict', name: 'unsettled' }}>unsettled</Term>, which the
+          close carries until the money moves.
+          <button className="ghost" onClick={close}>declare it</button>
+          <button className="ghost" onClick={() => setAsking(false)}>not now</button>
+        </div>)}
       {refused && <div className="error-box">{refused}</div>}
+      {marking.error && <div className="error-box">{marking.error}</div>}
       {check.uncarried && <div className="error-box">{check.uncarried}</div>}
       {check.outstanding.length > 0 && (
         <div className="tablewrap">

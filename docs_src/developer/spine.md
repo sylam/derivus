@@ -699,7 +699,11 @@ through the declaration's own owner (`service.official_market`), the one designa
 was declared again, blank where none stands, whether it is `marked` and whether it `owes` its marks
 (`service.owes_marks`), which the Back Office's close panel says beside the control that declares
 the day again (`closeMarks` in `web/src/spine.ts`); the XVA and P&L screens read `owes` too, a book
-holding nothing owing no marks (`unmarked` in `web/src/client.ts`). **Held by**
+holding nothing owing no marks (`unmarked` in `web/src/client.ts`). The panel declares a day only
+once asked again in words - the day, the market it lands on, what the check lists outstanding and
+unsettled - and marks a close that owes its marks through the route the chat's tool takes
+(`POST /book/marks`, `postMarks` in `web/src/api.ts`), a seat that may not run it told who may
+(`CloseCheck` in `web/src/views/BackOfficeView.tsx`). **Held by**
 `test_pnl.py::test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_something`,
 `::test_the_close_check_reads_the_close_on_the_market_the_declaration_lands_it`,
 `web/scripts/client_check.mjs`,

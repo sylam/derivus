@@ -314,7 +314,8 @@ export function creditLines(id: string, reads: CreditReads): CreditLine[] {
  * designates for its P&L, which the marks and the P&L read. */
 export const declaredOn = (label?: string): string =>
   `A close is declared on the Back Office${label ? ` (${label})` : ''}, on the `
-  + 'market the desk designates for its P&L. The book is then marked at it through the chat';
+  + 'market the desk designates for its P&L. The book is then marked at it there or through the '
+  + 'chat';
 
 /** Why no close stands to read, and where it is put right: no market designated for the P&L,
  * none declared under that name, no marks for the day asked - or none owed, a book holding and
@@ -324,7 +325,7 @@ const UNMARKED = {
     + 'designates for its P&L.'],
   undeclared: ['No close stands on the market designated for the P&L.', `${declaredOn()}.`],
   unmarked: ['The book is not marked for the day asked.',
-    'The book is marked at a close through the chat.'],
+    'The book is marked at a close on the Back Office or through the chat.'],
   owesNone: ['The book owes no marks for the day asked.',
     'A book holding nothing and trading nothing since its last marks owes none, so none are read.'],
 };
