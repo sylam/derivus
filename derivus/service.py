@@ -5177,6 +5177,17 @@ def book_diary(due_before: str = None, actor: str = None):
 
 #: How many rows a worklist list answers - the strip's cap: the newest, beside the count of all.
 WORKLIST_ROWS = 200
+#: The worklist's lists, each once and in the order a screen reads them: the acts that clear a row
+#: of it, the verb a seat clears it under read off the first, the title a screen heads it with, and
+#: the noun and words a banner counts its rows in.
+WORKLIST = {
+    'pending': (('approval', 'rejection'), 'Tickets to sign', 'ticket', 'to sign'),
+    'payments': (('status_transition',), 'Payments due', 'payment', 'due unsettled'),
+    'unconfirmed': (('confirmed',), 'Trades to confirm', 'fill', 'to confirm'),
+    'disputed': (('confirmed',), 'Disputed confirmations', 'disputed confirmation', 'to resolve'),
+    'calls': (('collateral',), 'Collateral calls', 'collateral call', 'due'),
+    'unmarked': (('standing',), 'Closes to mark', 'close', 'to mark'),
+    'rejected': (('fill',), 'Rejected trades standing', 'rejected trade', 'standing')}
 
 
 class WorkRow(Answer):
@@ -5261,9 +5272,19 @@ class WorkRow(Answer):
           description='On a call, the kinds of movement the call may be settled as')]
 
 
+class ListDeclared(Answer):
+    """One list of the worklist as the service declares it (`WORKLIST`)."""
+    fields = [
+        F('name', 'Text', description='The list, as the answer files its rows under it'),
+        F('acts', 'Table', description='The acts that clear a row of the list'),
+        F('title', 'Text', description='What a screen heads the list with'),
+        F('noun', 'Text', description='What a screen calls one row of the list where it counts them'),
+        F('words', 'Text', description='What a screen says of the rows it counts')]
+
+
 class WorklistView(Answer):
     """`GET /book/worklist`: eight lists of what waits on the seat asking, each read off what
-    stands."""
+    stands, and how each is declared."""
     fields = [
         F('date', 'Date', description="The book's date the lists are read on"),
         F('as_of', 'Text',
@@ -5274,6 +5295,10 @@ class WorklistView(Answer):
                       'what waits on anyone'),
         F('counts', 'Container',
           description='How many rows each list holds before it is cut to its newest 200'),
+        F('lists', 'Table', parts=ListDeclared,
+          description='Each list of what waits on a seat, in the order a screen reads them, with '
+                      'the acts that clear a row of it and the words a screen heads and counts it '
+                      'in'),
         F('pending', 'Table', parts=WorkRow,
           description='Tickets waiting on a second seat that the asking seat may sign'),
         F('payments', 'Table', parts=WorkRow,
@@ -5299,7 +5324,7 @@ class WorklistView(Answer):
 @app.get('/book/worklist', summary='What waits on somebody - tickets, payments, confirmations, '
                                     'marks, rejected trades')
 def book_worklist(actor: str = None):
-    """`{date, counts, pending, payments, unconfirmed, disputed, calls, unmarked, rejected,
+    """`{date, counts, lists, pending, payments, unconfirmed, disputed, calls, unmarked, rejected,
     elsewhere, seat}` - seven lists of what waits on THIS seat and the tickets it is shown waiting
     on another, each row
     `{kind, what, key, lsn, since}` with `key` what the fact that
@@ -5309,11 +5334,13 @@ def book_worklist(actor: str = None):
     `amount`, `currency` and the kinds of
     money held under an agreement it is settled as (`settles_as`) - `counts`
     how many each list holds and each list the newest `WORKLIST_ROWS` of them. Nothing here is
-    filed: every list is read off what stands, so a row leaves the moment its fact lands.
+    filed: every list is read off what stands, so a row leaves the moment its fact lands. `lists`
+    is how the seven are declared (`WORKLIST`), each with the acts that clear it and the words a
+    screen heads and counts it in, which every screen reads.
 
-    Each list is what one act clears, where the seat holds the verb the map in force has that act
-    demand (`spine.demands`), the vocabulary's named here: `pending` the tickets awaiting a
-    second seat's approval - a fill's or a restrike's, one row each (`spine.standing`) - that the
+    Each list is what one act clears (`WORKLIST`), where the seat holds the verb the map in force
+    has that act demand (`spine.demands`), the vocabulary's named here: `pending` the tickets
+    awaiting a second seat's approval - a fill's or a restrike's, one row each (`spine.standing`) - that the
     seat may sign, for `approve`; `payments` the payments and premiums due by the book's own day
     the record does not read settled, each row's `kind` its own (`close_verdict`'s `unsettled`,
     listed on every later day until what is outstanding has moved - a fee settles nothing), and a
@@ -5351,14 +5378,17 @@ def book_worklist(actor: str = None):
     """
     document, _ = recording().read()
     book, seat, sight = book_name(document), spine.reader(actor), spine.sight(actor)
-    vocabulary, confirmed = spine.package().vocabulary, spine.package().verbs.CONFIRMED
     demands = spine.demands()
+    # the act clearing each list, and the verb a seat clears it under, a run's as the queue admits it
+    act = {name: acts[0] for name, (acts, *_) in WORKLIST.items()}
+    clears = {name: demands.get(first) or spine.admission(RUNS[first])[0]
+              for name, first in act.items()}
     day = spine.base_day(document)
     rows = [row for row in spine.standing(folds=folds()) if row['book'] == book]
     names = named_trades(document, {row['instrument'] for row in rows if row['tickets']})
     clients = client_names()
     market, closes, marks = pnl_marks(document, designated=False)
-    see = sighted(document, sight, demands['status_transition'], rows)
+    see = sighted(document, sight, clears['payments'], rows)
 
     def row(kind, what, key, lsn, when):
         return {'kind': kind, 'what': what, 'key': key, 'lsn': lsn, 'since': when}
@@ -5423,8 +5453,8 @@ def book_worklist(actor: str = None):
                 entries[entry['lsn']] = entry
                 placed.setdefault(entry['ticket'], []).append(position)
         nodes = {row['key']: filed_at(placed[row['key']]) for row in found}
-        granted = {} if sight is None else who_does({'approval': spine.may(
-            actor, sorted(set(nodes.values())), {})['approval']}, demands)['approval']
+        granted = {} if sight is None else who_does({act['pending']: spine.may(
+            actor, sorted(set(nodes.values())), {})[act['pending']]}, demands)[act['pending']]
         # a restrike's terms as written before and after it, where this box's store holds them
         moved = {address for row in found if entries[row['lsn']]['does'] == spine.DOES[4]
                  for address in (entries[row['lsn']]['instrument'],
@@ -5461,9 +5491,8 @@ def book_worklist(actor: str = None):
                 for row in found]
 
     # a seat that posts collateral nowhere pays nothing for calls it cannot see
-    due = [] if day not in marks or sight is not None and sight[demands['collateral']] == [] else (
-        collateral_calls(document, marks, day, closes, sight, demands['collateral'], rows)[
-            'calls'])
+    due = [] if day not in marks or sight is not None and sight[clears['calls']] == [] else (
+        collateral_calls(document, marks, day, closes, sight, clears['calls'], rows)['calls'])
 
     def called(call):
         # a call nobody can work out is listed with what is not known, never dropped
@@ -5487,11 +5516,11 @@ def book_worklist(actor: str = None):
         found = [row for row in found if row['key'] not in {row['key'] for row in closes}]
         nodes = {row['key']: filed_at([position for position in rows if row['key'] in {
             entry['ticket'] for entry in position['tickets']}]) for row in found}
-        granted = {} if sight is None or not found else who_does({'fill': spine.may(
-            actor, sorted(set(nodes.values())), {})['fill']}, demands)['fill']
+        granted = {} if sight is None or not found else who_does({act['rejected']: spine.may(
+            actor, sorted(set(nodes.values())), {})[act['rejected']]}, demands)[act['rejected']]
         return [dict(row, may=granted.get(nodes[row['key']])) for row in found]
 
-    rejected = ticketed(demands['fill'], 'rejected', 'was rejected and still stands', ticket,
+    rejected = ticketed(clears['rejected'], 'rejected', 'was rejected and still stands', ticket,
                         still_stands)
     lists = {
         'pending': [found for found in shown if found['may'] is None],
@@ -5501,20 +5530,23 @@ def book_worklist(actor: str = None):
                          **({'held': entry['held']} if entry.get('held') else {}))
             for entry in close_verdict(announced(document), day)['unsettled']
             if see(entry['instrument'])],
-        'unconfirmed': confirmations('unconfirmed', 'is not confirmed', (demands[confirmed],)),
-        'disputed': confirmations('disputed', 'is disputed', (demands[confirmed], demands['fill'])),
+        'unconfirmed': confirmations('unconfirmed', 'is not confirmed', (clears['unconfirmed'],)),
+        # the seat that books a disputed trade reads it too
+        'disputed': confirmations('disputed', 'is disputed', (clears['disputed'], demands['fill'])),
         'calls': [called(call) for call in due if call['direction'] or call['unknown']],
         'unmarked': [row('unmarked', 'the close of {} on {} is not marked'.format(
             close['date'], market['name']), close['date'], close['lsn'], close['date'])
             for close in {close['date']: close for close in closes}.values()
-            if spine.reaches(sight, book, vocabulary.MARK) and owes_marks(close, marks, book)],
+            if spine.reaches(sight, book, clears['unmarked']) and owes_marks(close, marks, book)],
         'rejected': rejected,
         'elsewhere': [found for found in shown if found['may'] is not None] + unclosed(ticketed(
-            demands['approval'], 'rejected', 'was rejected and still stands', ticket, still_stands),
+            clears['pending'], 'rejected', 'was rejected and still stands', ticket, still_stands),
             rejected)}
     return dict({name: sorted(found, key=lambda row: (row['since'] or '', row['lsn'] or 0))[
         -WORKLIST_ROWS:] for name, found in lists.items()}, date=day, as_of=as_of(),
-        counts={name: len(found) for name, found in lists.items()}, seat=spine.reader(actor))
+        counts={name: len(found) for name, found in lists.items()}, seat=spine.reader(actor),
+        lists=[{'name': name, 'acts': list(acts), 'title': title, 'noun': noun, 'words': words}
+               for name, (acts, title, noun, words) in WORKLIST.items()])
 
 
 #: The runs the queue admits that a seat's `may` answers for, by the lane `spine.admit` judges each

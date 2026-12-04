@@ -21,7 +21,7 @@ import {
   restruckWords, serviceNow, structureWords, ticketWords, tradeAt, tradeName, waitedText,
 } from '../trade';
 import type {
-  CloseVerdict, Decided, PendingQuote, SettlementFile, WorkRow, Worklist,
+  CloseVerdict, Decided, ListDeclared, PendingQuote, SettlementFile, WorkRow, Worklist,
 } from '../types';
 import { TicketCard } from '../components/TicketCard';
 
@@ -41,21 +41,12 @@ function useTrades() {
   };
 }
 
-/** The lists this seat clears, each by the act that clears a row of it - a dispute by matching the
- * confirmation that clears it. */
-type List = 'payments' | 'unconfirmed' | 'disputed' | 'calls';
-const LISTS: { list: List; title: string; act: Act }[] = [
-  { list: 'payments', title: 'Payments due', act: 'status_transition' },
-  { list: 'unconfirmed', title: 'Trades to confirm', act: 'confirmed' },
-  { list: 'disputed', title: 'Disputed confirmations', act: 'confirmed' },
-  { list: 'calls', title: 'Collateral calls waiting on this seat', act: 'collateral' },
-];
-
-/** What waits on this seat: the tickets it signs, the payments due, the trades unconfirmed and the
- * collateral the day's marks call, each row beside the fact that clears it, and the book's day's
- * close behind the check's own verdict. Read off the ONE worklist the banner reads, so the two
- * never count apart, and nothing kept here - a row leaves when its fact lands. A refusal is the
- * service's own sentence. */
+/** What waits on this seat: every list the service declares (`lists`), in its order, under its
+ * title and the acts that clear it - the tickets it signs, the payments due, the trades
+ * unconfirmed, the collateral the day's marks call and the rest - each row beside the fact that
+ * clears it, and the book's day's close behind the check's own verdict. Read off the ONE worklist
+ * the banner reads, so the two never count apart, and nothing kept here - a row leaves when its
+ * fact lands. A refusal is the service's own sentence. */
 export function BackOfficeView() {
   const { state } = useApp();
   const { spine, worklist, worklistError } = state.source?.kind === 'book'
@@ -78,15 +69,20 @@ export function BackOfficeView() {
       <div className="panel">
         {error && <div className="error-box">{error}</div>}
         {check && <CloseCheck check={check} />}
-        <Tickets key={worklist.seat ?? ''} worklist={worklist} />
-        {LISTS.map(({ list, title, act }) => {
+        {worklist.lists.map((declared) => {
+          const { name: list, title, acts } = declared;
+          if (list === 'pending') {
+            return <Tickets key={`${list}/${worklist.seat ?? ''}`} worklist={worklist}
+                            declared={declared} />;
+          }
           // the list says once that the seat clears none of it, each row's control on its hover;
           // a count of what waits on a seat that clears none would read as nothing due
+          const act = acts[0] as Act;
           const hold = clearsNone(state, act);
           return (
             <section className="card" key={list}>
               <h3><Term of={{ answer: 'WorklistView', name: list }}>{title}</Term>
-                {!hold && ` (${worklist.counts[list]})`}<Clears acts={[act]} /></h3>
+                {!hold && ` (${worklist.counts[list]})`}<Clears acts={acts} /></h3>
               {list === 'payments' && <Coming worklist={worklist} />}
               {list === 'calls' && <Agreements worklist={worklist} />}
               {worklist[list].length > 0 && (
@@ -95,7 +91,7 @@ export function BackOfficeView() {
                     <tbody>
                       {worklist[list].map((row, position) => (
                         <Clearing key={`${row.key}/${row.agreement ?? ''}/${position}`}
-                                  list={list} act={act} hold={hold} row={row} day={worklist.date}
+                                  act={act} hold={hold} row={row} day={worklist.date}
                                   trade={trades(row.deal_path)} />
                       ))}
                     </tbody>
@@ -114,7 +110,7 @@ export function BackOfficeView() {
 }
 
 /** The acts that clear a list, each by its declared label in a chip apart from the list's title. */
-const Clears = ({ acts }: { acts: Act[] }) => (
+const Clears = ({ acts }: { acts: string[] }) => (
   <>{acts.map((act) => <span key={act} className="chip clears"><Term of={{ act }} /></span>)}</>
 );
 
@@ -129,8 +125,9 @@ type Said = { status: string | null; text: string };
 /** The tickets waiting for a second seat: those this seat signs, each with its two verdicts, then
  * those it is shown waiting on another seat, each with its verdicts held by the record's sentence
  * why, which it reads and never clears. What a verdict answered stays after its row leaves, which
- * it does when the record's head moves past it. */
-function Tickets({ worklist }: { worklist: Worklist }) {
+ * it does when the record's head moves past it. Titled and held as the list is declared, by its
+ * first act. */
+function Tickets({ worklist, declared }: { worklist: Worklist; declared: ListDeclared }) {
   const { state } = useApp();
   const trades = useTrades();
   const [said, setSaid] = useState<Said | null>(null);
@@ -163,13 +160,14 @@ function Tickets({ worklist }: { worklist: Worklist }) {
     );
   };
   // what holds this seat from signing: the book's verdict, else each row's own
-  const hold = heldBack(state, 'approval');
-  const signsNone = clearsNone(state, 'approval');
+  const act = declared.acts[0] as Act;
+  const hold = heldBack(state, act);
+  const signsNone = clearsNone(state, act);
   return (
     <>
       <section className="card">
-        <h3><Term of={{ answer: 'WorklistView', name: 'pending' }}>Tickets to sign</Term>
-          {!signsNone && ` (${worklist.counts.pending})`}<Clears acts={['approval', 'rejection']} />
+        <h3><Term of={{ answer: 'WorklistView', name: declared.name }}>{declared.title}</Term>
+          {!signsNone && ` (${worklist.counts[declared.name]})`}<Clears acts={declared.acts} />
         </h3>
         <div className="nested">
           {(desk.error ?? quotes.error) && (
@@ -326,27 +324,30 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
   );
 }
 
-/** One row and the fact that clears it: a payment `settled` with its money, under the agreement
- * the row carries; a fill - its trade's ticket line (`ticketWords`) and its reference opening its
- * page - `confirmed`, or `disputed` with the reason the client's confirmation
- * differs, and a disputed one `confirmed`; a call `settled` as a kind the row says it settles as,
- * its agreement the subject. The amount and the value date start at the row's own, the reference
- * is the settlement system's to state, and the whole key is offered to copy. Held where its list
- * is (`hold`), which says why once. */
-function Clearing({ list, act, hold, row, day, trade }: {
-  list: List; act: Act; hold: string | null; row: WorkRow; day: string; trade?: BlotterRow;
+/** One row and the fact that clears it, by the act its list declares: a payment `settled` with its
+ * money, under the agreement the row carries; a fill - its trade's ticket line (`ticketWords`) and
+ * its reference opening its page - `confirmed`, or `disputed` with the reason the client's
+ * confirmation differs, and a disputed one `confirmed`; a call `settled` as a kind the row says it
+ * settles as, its agreement the subject; a row whose act has no control here - a close to mark, a
+ * trade to close out - read as it stands, a trade's opening its page. The amount and the value
+ * date start at the row's own, the reference is the settlement system's to state, and the whole
+ * key is offered to copy. Held where its list is (`hold`), which says why once. */
+function Clearing({ act, hold, row, day, trade }: {
+  act: Act; hold: string | null; row: WorkRow; day: string; trade?: BlotterRow;
 }) {
   const { state, dispatch } = useApp();
   const { schema } = state;
   const [amount, setAmount] = useState(row.amount === null || row.amount === undefined
     ? '' : String(row.amount));
-  const [valueDate, setValueDate] = useState(list === 'payments' ? row.since ?? day : day);
+  const paying = act === 'status_transition';
+  const [valueDate, setValueDate] = useState(paying ? row.since ?? day : day);
   const [reference, setReference] = useState('');
   const [kind, setKind] = useState(row.settles_as?.[0] ?? '');
   const [reason, setReason] = useState('');
   const [refused, setRefused] = useState<string | null>(null);
   const [filing, setFiling] = useState(false);
-  const moves = list === 'payments' || list === 'calls';
+  const moves = paying || act === 'collateral';
+  const control = moves || act === 'confirmed';
 
   async function file(status?: 'disputed') {
     setFiling(true);
@@ -354,7 +355,7 @@ function Clearing({ list, act, hold, row, day, trade }: {
       await postTransition(moves ? {
         subject: row.key, status: 'settled', amount: Number(ungrouped(amount.trim())),
         asset: row.currency,
-        kind: list === 'payments' ? row.kind : kind, reference, value_date: valueDate,
+        kind: paying ? row.kind : kind, reference, value_date: valueDate,
         ...(row.agreement ? { agreement: row.agreement } : {}),
       } : status ? { subject: row.key, status, reason: reason.trim() }
         : { subject: row.key, status: 'confirmed' });
@@ -371,13 +372,13 @@ function Clearing({ list, act, hold, row, day, trade }: {
       <td>
         {row.held && <span className="chip error">
           <Term of={{ answer: 'WorkRow', name: 'held' }}>held</Term></span>}
-        {list === 'disputed' && <span className="chip error">
+        {row.kind === 'disputed' && <span className="chip error">
           <Term of={{ answer: 'WorkRow', name: 'reason' }}>disputed</Term></span>} {row.what}
         {typeof row.amount === 'number' && row.age !== undefined && (
           <div className="hint">{formatNumber(Math.abs(row.amount), 'money')} {row.currency ?? ''}{' '}
             <Term of={{ answer: 'WorkRow', name: 'amount' }}>outstanding</Term>,{' '}
             <Term of={{ answer: 'WorkRow', name: 'age' }}>{pastDue(row.age)}</Term></div>)}
-        {(list === 'unconfirmed' || list === 'disputed') && (
+        {row.reference !== undefined && (
           <div className="ticketline">
             <span>{trade ? ticketWords(trade, tradeName(trade, undefined, schema), marketOf(state),
                                        schema)
@@ -422,12 +423,12 @@ function Clearing({ list, act, hold, row, day, trade }: {
         </>
       ) : <td colSpan={4} />}
       <td>
-        <span className="editcell">
+        {control && <span className="editcell">
           <Gated hold={hold} repeated>
             <button className="ghost" disabled={filing} onClick={() => file()}>
               <Term of={{ act }}>{moves ? 'settled' : 'confirmed'}</Term>
             </button>
-            {list === 'unconfirmed' && <>
+            {row.kind === 'unconfirmed' && <>
               <input type="text" className="reason" placeholder="reason"
                      title="what the client's confirmation states otherwise - the record keeps it"
                      value={reason} onChange={(event) => setReason(event.target.value)} />
@@ -436,7 +437,7 @@ function Clearing({ list, act, hold, row, day, trade }: {
                 <Term of={{ answer: 'WorkRow', name: 'reason' }}>dispute</Term></button></>}
           </Gated>
           {refused && <span className="refusal">{refused}</span>}
-        </span>
+        </span>}
       </td>
     </tr>
   );

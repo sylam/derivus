@@ -2347,15 +2347,18 @@ def test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands(r
     approver at a node reads the tickets waiting there, a seat holding `settle` the payments - which
     it then settles - and one holding `confirm` the confirmations, each withheld from the seat
     holding the other two back-office verbs, and a seat that only reads acts on nothing; under a
-    map whose confirmation demands `settle` the confirmations are the settling seat's.
+    map whose confirmation demands `settle` the confirmations are the settling seat's. The answer
+    declares each list once with the acts that clear it, which every screen reads.
 
     Killing mutations: a fee's movement filed as the status of what it names, which clears a
     payment nobody paid; the last marked day's close left unread against the values its marks
     were taken on, which leaves its restatement unmarked or its marks waiting; the lists narrowed
     by `validate` alone, which shows an approver nothing to approve; the back office's lists
     narrowed by `settle` alone, which shows the confirming seat nothing and the paying seat the
-    fills; and the lists narrowed by the vocabulary's verbs, which shows a confirming seat the
-    confirmations the map in force has another seat clear.
+    fills; the lists narrowed by the vocabulary's verbs, which shows a confirming seat the
+    confirmations the map in force has another seat clear; and the unconfirmed list declared as
+    cleared by `status_transition` (`WORKLIST`), which serves the screens an act that does not
+    clear it and lists the fills to the paying seat.
     """
     designated(recorded, fixings=False)
     booked(EXPIRING, 1.0, 'EXEC-W', BOOK + '/FX', 1_000.0)
@@ -2400,8 +2403,12 @@ def test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands(r
     assert waiting(worklist())['pending'] == [closing['ticket']]
 
     everything = worklist()
-    assert everything['counts'] == {name: len(rows) for name, rows in everything.items()
-                                    if name not in ('date', 'as_of', 'counts', 'seat')}
+    declared = {entry['name']: entry['acts'] for entry in everything['lists']}
+    assert declared == {'pending': ['approval', 'rejection'], 'payments': ['status_transition'],
+                        'unconfirmed': ['confirmed'], 'disputed': ['confirmed'],
+                        'calls': ['collateral'], 'unmarked': ['standing'], 'rejected': ['fill']}
+    assert everything['counts'] == {name: len(everything[name])
+                                    for name in [*declared, 'elsewhere']}
     grants = [{'subject': ACTOR, 'verb': verb, 'book': '*'} for verb in ('admin', 'validate')] + [
         {'subject': FX_READER, 'verb': 'validate', 'book': BOOK + '/FX'},
         {'subject': APPROVER, 'verb': 'approve', 'book': BOOK + '/Rates'}] + [

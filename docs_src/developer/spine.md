@@ -886,9 +886,13 @@ an automatic signature came from - and `deal_path`, `agreement` and `entity` are
 restruck deal opening the terms the file holds now. The web banner (`web/src/spine.ts`) follows
 reconcile's lists, never the behind counts, because every write re-pins the file at the head, a
 delete included, and names each disagreement's trade, what is wrong and what to do.
-`GET /book/worklist` lists what waits on the asking seat, `seat` null where none was named, each
-row keyed by what its clearing fact is filed against, a call's naming the kinds of money it
-settles as (`settles_as`, the record's `HELD`), and a ticket's row naming its trade, booker,
+`GET /book/worklist` lists what waits on the asking seat, `seat` null where none was named. Its
+lists are declared once (`service.WORKLIST`): each with the acts that clear a row of it, the
+first the one a seat clears it under, and the words a screen heads it with and counts its rows
+in, served beside them as `lists` in the order a screen reads them, so no screen spells a list,
+its act or its words. Each row is keyed by what its clearing fact is filed against, a call's
+naming the kinds of money it settles as (`settles_as`, the record's `HELD`), and a ticket's row
+naming its trade, booker,
 tier, booked price and the tier's sentence for why it waits. A fill's confirmation is one of two
 declared states filed against its key under the act of confirming (`verbs.CONFIRMATION`):
 `confirmed`, or `disputed` with the `reason` the client's confirmation differs, refused by name
@@ -942,17 +946,17 @@ history showing a restrike's by it too). **Held by**
 The web client reads the worklist ONCE per head and seat into its store (`worklistAt` keys both),
 and the banner, the Back Office and the approval queue count from that one answer. The Back
 Office workspace (`web/src/views/BackOfficeView.tsx`) is the seat that signs, pays, confirms and
-posts: the `pending` tickets with approve and refuse-with-a-reason, those `elsewhere` read only
-beside the row's sentence for why this seat does not sign them, then the `payments`,
-`unconfirmed`, `disputed` and `calls` lists - each the list of its own verb, the act that clears
-it a chip of its declared label apart from the title (`Clears`) - every row beside the fact that
-clears it, a
-fill to confirm offering `disputed` with its reason beside `confirmed`, a fill's row, confirmed or
-disputed, reading its trade's ticket line as the Tickets list does (`ticketWords` in
+posts, and draws every list the worklist declares (`lists`), in its order, under its title: the
+`pending` tickets with approve and refuse-with-a-reason, those `elsewhere` read only beside the
+row's sentence for why this seat does not sign them, then each other list - the acts that clear
+it each a chip of its declared label apart from the title (`Clears`) - every row beside the
+control of the act that clears it where the Back Office files that act (`Clearing`), a
+fill to confirm offering `disputed` with its reason beside `confirmed`, a trade's row reading its
+trade's ticket line as the Tickets list does (`ticketWords` in
 `web/src/trade.ts`) and its reference opening the trade's page, and every row its whole key to
-copy, with the day's close check and the close behind its verdict; the banner counts disputes
-apart (`WAITING` in `web/src/spine.ts`). A list the seat clears at
-no node (every `may` of its act refused) counts nothing, its worklist holding none of it whatever
+copy, with the day's close check and the close behind its verdict; the banner counts each list in
+the words `lists` declares, disputes apart (`worklistLine` in `web/src/spine.ts`). A list the seat
+clears at no node (every `may` of its act refused) counts nothing, its worklist holding none of it whatever
 is due, and says so in the service's sentence at the book (`clearsNone`), and so do the close card
 and the Paper workspace's entity and agreement forms, a seat that may not declare them told which
 verb does over the firm; the client builds no sentence of its own. A list of rows held for one

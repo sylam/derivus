@@ -273,21 +273,13 @@ export function wantsWorklist(spine: SpineBlock | null, seat: string,
   return spine !== null && heldAt !== worklistAt(spine, seat);
 }
 
-/** The worklist's lists, in the order the banner reads them and as the words it counts them in. */
-export const WAITING: [keyof Worklist['counts'], string, string][] = [
-  ['pending', 'ticket', 'to sign'], ['payments', 'payment', 'due unsettled'],
-  ['unconfirmed', 'fill', 'to confirm'], ['disputed', 'disputed confirmation', 'to resolve'],
-  ['calls', 'collateral call', 'due'],
-  ['unmarked', 'close', 'to mark'], ['rejected', 'rejected trade', 'standing'],
-];
-
-/** The banner's one line: every list that holds anything, by its count - the rows are the newest
- * of them, a dispute counted apart from a fill to confirm - and nothing where all are empty. A row
- * is a thing somebody has to do: this seat, or - where no seat was named - anybody, which the line
- * says. */
+/** The banner's one line: every list that holds anything, by its count, in the order and the
+ * words the service declares them in (`lists`) - the rows are the newest of them, a dispute
+ * counted apart from a fill to confirm - and nothing where all are empty. A row is a thing
+ * somebody has to do: this seat, or - where no seat was named - anybody, which the line says. */
 export function worklistLine(worklist: Worklist | null): string {
-  const line = worklist === null ? '' : WAITING.filter(([list]) => worklist.counts[list])
-    .map(([list, noun, rest]) => `${plural(worklist.counts[list], noun)} ${rest}`).join(' · ');
+  const line = worklist === null ? '' : worklist.lists.filter(({ name }) => worklist.counts[name])
+    .map(({ name, noun, words }) => `${plural(worklist.counts[name], noun)} ${words}`).join(' · ');
   return line && worklist?.seat === null
     ? `no seat is named, so this is what waits on anyone: ${line}` : line;
 }

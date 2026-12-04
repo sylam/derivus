@@ -328,20 +328,36 @@ check('another seat named asks again at the same head',
        spine.wantsWorklist(PINNED, 'risk', spine.worklistAt(PINNED))],
       [true, false, true]);
 const ROW = (kind, key) => ({ kind, what: `${key} waits`, key, lsn: 7, since: '2024-06-28' });
-const NOTHING = { date: '2024-06-28', seat: ACTOR, pending: [], payments: [], unconfirmed: [],
-                  disputed: [], calls: [], unmarked: [], rejected: [],
-                  counts: { pending: 0, payments: 0, unconfirmed: 0, disputed: 0, calls: 0,
-                            unmarked: 0, rejected: 0 } };
-check('the banner counts what each list holds and says nothing where none waits',
+// the lists as the service declares them (`service.WORKLIST`), in its order and words
+const LISTS = [
+  ['pending', ['approval', 'rejection'], 'Tickets to sign', 'ticket', 'to sign'],
+  ['payments', ['status_transition'], 'Payments due', 'payment', 'due unsettled'],
+  ['unconfirmed', ['confirmed'], 'Trades to confirm', 'fill', 'to confirm'],
+  ['disputed', ['confirmed'], 'Disputed confirmations', 'disputed confirmation', 'to resolve'],
+  ['calls', ['collateral'], 'Collateral calls', 'collateral call', 'due'],
+  ['unmarked', ['standing'], 'Closes to mark', 'close', 'to mark'],
+  ['rejected', ['fill'], 'Rejected trades standing', 'rejected trade', 'standing'],
+].map(([name, acts, title, noun, words]) => ({ name, acts, title, noun, words }));
+const NOTHING = { date: '2024-06-28', seat: ACTOR, lists: LISTS,
+                  ...Object.fromEntries(LISTS.map(({ name }) => [name, []])),
+                  counts: Object.fromEntries(LISTS.map(({ name }) => [name, 0])) };
+check('the banner counts what each list holds, in the words and the order the service declares '
+      + 'them, and says nothing where none waits',
       'the line built from every list whatever it holds, which lights a banner reading `0 tickets '
       + 'to sign` over a desk with nothing to do; the rows counted in place of the counts, which '
-      + 'says 200 where 2,000 wait; the plural spelled into the words; or the collateral calls '
-      + 'left out of the line, which hides a call due from the seat that settles it',
+      + 'says 200 where 2,000 wait; the plural spelled into the words; the collateral calls '
+      + 'left out of the line, which hides a call due from the seat that settles it; or a list '
+      + 'the service declares read in words of the client\'s own',
       [spine.worklistLine(NOTHING), spine.worklistLine(null), spine.worklistLine({
         ...NOTHING, pending: [ROW('pending', 't1'), ROW('pending', 't2')],
         calls: [ROW('call', 'CSA-A')], rejected: [ROW('rejected', 't3')],
-        counts: { ...NOTHING.counts, pending: 2037, calls: 1, rejected: 1 } })],
-      ['', '', '2037 tickets to sign · 1 collateral call due · 1 rejected trade standing']);
+        counts: { ...NOTHING.counts, pending: 2037, calls: 1, rejected: 1 } }),
+       spine.worklistLine({ ...NOTHING, lists: [{ ...LISTS[4], noun: 'margin call', words: 'open' },
+                                                ...LISTS.slice(0, 4)],
+                            calls: [ROW('call', 'CSA-A')], counts: { ...NOTHING.counts, calls: 1,
+                                                                     pending: 2 } })],
+      ['', '', '2037 tickets to sign · 1 collateral call due · 1 rejected trade standing',
+       '1 margin call open · 2 tickets to sign']);
 check('a dispute is counted apart from the fills to confirm',
       'the disputed list left out of the line, which shows the booker of a trade its client disputes '
       + 'nothing and counts the confirming seat\'s disputes as nothing to resolve',

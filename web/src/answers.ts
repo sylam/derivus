@@ -625,6 +625,19 @@ export type LimitsDeclared = {
   changed: Moved[] | null;
 };
 
+export type ListDeclared = {
+  /** The list, as the answer files its rows under it */
+  name: string | null;
+  /** The acts that clear a row of the list */
+  acts: unknown[] | null;
+  /** What a screen heads the list with */
+  title: string | null;
+  /** What a screen calls one row of the list where it counts them */
+  noun: string | null;
+  /** What a screen says of the rows it counts */
+  words: string | null;
+};
+
 export type MarkedDay = {
   /** The day of the close marked */
   day: string | null;
@@ -1398,6 +1411,8 @@ export type WorklistView = {
   seat: string | null;
   /** How many rows each list holds before it is cut to its newest 200 */
   counts: Record<string, unknown> | null;
+  /** Each list of what waits on a seat, in the order a screen reads them, with the acts that clear a row of it and the words a screen heads and counts it in */
+  lists: ListDeclared[] | null;
   /** Tickets waiting on a second seat that the asking seat may sign */
   pending: WorkRow[] | null;
   /** Payments and premiums due by the book's date with no settlement filed */

@@ -2147,8 +2147,10 @@ def worklist(actor: str | None = None) -> dict:
     booked at and `waits_on`, why
     it waits. `seat` is the seat the
     lists wait on, null where none was named and they are everything waiting on anyone. 404 on a
-    box that records nothing. What each key means is declared under `WorklistView` and
-    `WorkRow`, which `describe_answer` reads.
+    box that records nothing. `lists` declares the seven in the order a screen reads them, each
+    with the acts that clear a row of it and the words a screen heads and counts it in. What each
+    key means is declared under `WorklistView`, `WorkRow` and `ListDeclared`, which
+    `describe_answer` reads.
     """
     return service().call('GET', '/book/worklist', params=_stated(actor=actor))
 

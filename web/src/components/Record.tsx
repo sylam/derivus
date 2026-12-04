@@ -3,7 +3,7 @@ import { SEAT, TOKEN, failure, getBookReconcile, getWorklist, stored } from '../
 import { stampText } from '../desk';
 import { positionId } from '../positions';
 import {
-  WAITING, divergences, reconcileAt, reconcileVerdict, wantsReconcile, wantsWorklist, worklistAt,
+  divergences, reconcileAt, reconcileVerdict, wantsReconcile, wantsWorklist, worklistAt,
   worklistLine,
 } from '../spine';
 import { grantsRead, noneShown, opened, spineOf, unread, useApp } from '../state';
@@ -64,7 +64,8 @@ export function ReconcileBanner() {
 }
 
 /** What waits on this seat, beside the reconcile banner, read ONCE for every screen that counts
- * it: six lists read off what stands, so a row leaves the moment its fact lands, held in the store
+ * it: the lists the service declares, read off what stands, so a row leaves the moment its fact
+ * lands, held in the store
  * and asked again where the record's head or the seat moved (`wantsWorklist`), never on the beat
  * or the file alone - the answer compiles the diary. Nothing at all where nothing waits; a read
  * that failed says so. A row opens where it is cleared - the Back Office, the P&L, the trade. */
@@ -105,7 +106,7 @@ export function WorklistBanner() {
         <div className="rows">
           <table className="data">
             <tbody>
-              {WAITING.flatMap(([list]) => worklist[list].map((row) => (
+              {worklist.lists.flatMap(({ name: list }) => worklist[list].map((row) => (
                 <tr key={`${row.kind}/${row.key}/${row.lsn}`} className="pick"
                     onClick={() => (list === 'rejected' ? opened(dispatch, state.doc, row.deal_path)
                       : dispatch({ type: 'TAB', tab: clearedOn[list] ?? 'backoffice' }))}>

@@ -702,17 +702,28 @@ export type Recorded = { recorded: { lsn: number } };
 /** What a verdict on a ticket answers: where it landed and what the trade reads now. */
 export type Decided = Recorded & { ticket: string; portfolio: string; status: string | null };
 
-/** `GET /book/worklist` - seven lists of what waits on the seat asking, read off what stands, so a
+/** A list of the worklist by the name its rows are filed under: every key of the answer but what
+ * it says of them all. */
+export type ListName = Exclude<keyof answers.WorklistView, 'date' | 'as_of' | 'seat' | 'counts'
+  | 'lists'>;
+
+/** One list as the service declares it: the acts that clear a row of it, and the words a screen
+ * heads it with and counts its rows in. */
+export type ListDeclared = { name: ListName; acts: string[]; title: string; noun: string;
+                             words: string };
+
+/** `GET /book/worklist` - the lists of what waits on the seat asking, read off what stands, so a
  * row leaves when its fact lands, and `elsewhere`, the tickets it is shown waiting on another
- * seat: how many each holds, and the newest of them. `seat` is the seat they are read for, null
- * where none was named and they are what waits on anyone. */
+ * seat: how many each holds, the newest of them, and how each is declared (`lists`), in the order
+ * a screen reads them. `seat` is the seat they are read for, null where none was named and they
+ * are what waits on anyone. */
 export type Worklist = {
   date: string;
   /** When the lists were read, on the service's clock. */
   as_of: string;
   seat: string | null;
-  counts: { pending: number; payments: number; unconfirmed: number; disputed: number;
-            calls: number; unmarked: number; rejected: number; elsewhere: number };
+  counts: Record<ListName, number>;
+  lists: ListDeclared[];
   pending: WorkRow[];
   payments: WorkRow[];
   unconfirmed: WorkRow[];
