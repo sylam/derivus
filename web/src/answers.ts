@@ -649,7 +649,7 @@ export type PendingQuote = {
   policy_refused: string | null;
   /** Where the quote stands: booked, its trade is in the book; accepted, the client took it and no tier admitted the fill; refused, the book's quote policy will not read; firm, inside its window; lapsed, past it; quoted, no window is declared */
   stands: "booked" | "accepted" | "refused" | "firm" | "lapsed" | "quoted" | null;
-  /** When the firm window closes, blank where the quote is held, no window is declared or it has no stamp */
+  /** When the firm window closes, blank where the quote is held, no window is declared or the time it was given does not read as a time */
   firm_until: string | null;
 };
 
@@ -935,7 +935,7 @@ export type QuoteGiven = {
   quoted_by?: string | null;
   /** Where the quote stands: booked, its trade is in the book; accepted, the client took it and no tier admitted the fill; refused, the book's quote policy will not read; firm, inside its window; lapsed, past it; quoted, no window is declared */
   stands?: "booked" | "accepted" | "refused" | "firm" | "lapsed" | "quoted" | null;
-  /** When the firm window closes, blank where the quote is held, no window is declared or it has no stamp */
+  /** When the firm window closes, blank where the quote is held, no window is declared or the time it was given does not read as a time */
   firm_until?: string | null;
 };
 

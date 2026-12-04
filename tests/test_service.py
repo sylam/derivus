@@ -10658,10 +10658,13 @@ def test_a_quote_is_firm_only_for_the_window_the_book_declares(quoting, tmp_path
 
     A pending file lacking what the runner files on every quote - here its `quoted_at`, so no age
     can be shown inside any window - is refused by name whatever the window, read or accepted; one
-    whose stamp does not read as a time is of no age, which is none inside the window.
+    whose stamp does not read as a time is of no age, which is none inside the window: it reads
+    lapsed, with no time its window closes at.
 
     Killing mutations: the desk's firm window unread, which books a quote past the window it was
-    firm for; the unreadable stamp's own refusal dropped, a 500 formatting an age nobody has.
+    firm for; the unreadable stamp's own refusal dropped, a 500 formatting an age nobody has; the
+    file's stamp no longer required, which shows a quote with no stamp; the window's close read
+    off a stamp that is no time, which shows its words as when it closes.
     """
     quote = quote_of('ZeroCostCollar', COLLAR)
     pending = tmp_path / 'tmp' / (quote['quote_id'] + '.json')
@@ -10692,6 +10695,8 @@ def test_a_quote_is_firm_only_for_the_window_the_book_declares(quoting, tmp_path
     garbled = dict(stale, quoted_at='this morning', quote=dict(stale['quote'], quote_id='garbled'))
     (tmp_path / 'tmp' / 'garbled.json').write_text(json.dumps(garbled, indent=2), newline='\n')
     windowed = quoting.read_bytes()
+    shown = CLIENT.get('/book/quote/garbled').json()
+    assert (shown['stands'], shown['firm_until']) == ('lapsed', None), shown
     refused = CLIENT.post('/book/quote', json={'quote_id': 'garbled'})
     assert (refused.status_code, refused.json()['detail'].split(',')[0]) == (
         422, 'quote garbled carries a quoted_at that does not read as a time'), refused.text

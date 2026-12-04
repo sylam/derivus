@@ -8722,7 +8722,7 @@ STANDS = [
                   'declared'),
     F('firm_until', 'Text',
       description='When the firm window closes, blank where the quote is held, no window is '
-                  'declared or it has no stamp')]
+                  'declared or the time it was given does not read as a time')]
 
 #: An acceptance as filed: where the quote landed on the record and the ticket it books.
 ACCEPTED = F('accepted', 'Container', default=None,
