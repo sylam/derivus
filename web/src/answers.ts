@@ -256,6 +256,12 @@ export type CloseVerdict = {
   unsettled: DiaryRow[] | null;
   /** The days the record never carried the book's unpaid money over and what a seat does about them, as the record block of the status says it, which hold every close until they are carried, blank where none stand */
   uncarried: string | null;
+  /** The record's position of the close standing for the day on the market designated for the P&L, the latest where the day was declared again, blank where none stands */
+  close: number | null;
+  /** Whether marks stand for the day on that market */
+  marked: boolean | null;
+  /** Whether the close standing for the day waits on its marks: none stand on it and the book holds something or traded since its last marks, a book holding nothing owing none */
+  owes: boolean | null;
 };
 
 export type CollateralCall = {

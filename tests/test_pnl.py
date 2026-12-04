@@ -2221,10 +2221,12 @@ def test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_someth
     """A CLOSE OWES MARKS ONLY WHERE THERE IS SOMETHING TO MARK, the marks' own rule. On a recorded
     book holding nothing, the close of its day declared on the market designated for P&L lists
     nothing unmarked and the status says it owes none, while the marks refuse with nothing to
-    mark; one booking later the close waits on its marks in both; marked, on nothing.
+    mark; one booking later the close waits on its marks in both; marked, on nothing. The close
+    check says the same of the day, beside where its close stands on the record - none before it.
 
-    Killing mutation: the predicate dropped from the worklist row, which lists the empty book's
-    close unmarked while the marks refuse it.
+    Killing mutations: the predicate dropped from the worklist row, which lists the empty book's
+    close unmarked while the marks refuse it; the check's `owes` read as "not marked", which tells
+    the Back Office the empty book's close waits on marks.
     """
     def close():
         return CLIENT.get('/book/status').json()['spine']['close']
@@ -2233,18 +2235,27 @@ def test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_someth
         listed = worklist()
         return [row['key'] for row in listed['unmarked']], listed['counts']['unmarked']
 
+    def checked():
+        verdict = CLIENT.get('/book/close/check', params={'date': '2024-06-28'}).json()
+        return verdict['close'], verdict['marked'], verdict['owes']
+
     designated(recorded, fixings=False)
-    closed()
+    assert checked() == (None, False, False)
+    declared = CLIENT.post('/book/close', content=dump({'actor': ACTOR}), headers=JSON).json()
+    lsn = declared['recorded']['lsn']
     assert unmarked() == ([], 0), 'a close over a book holding nothing waits on marks'
     assert close() == {'market': 'official', 'stands': True, 'marked': False, 'owes': False}
+    assert checked() == (lsn, False, False), 'the check says an empty book waits on marks'
     refused = CLIENT.post('/book/marks', content=dump({'actor': ACTOR}), headers=JSON)
     assert refused.status_code == 422 and 'holds nothing and traded nothing' in refused.json()[
         'detail'], refused.text
     booked(EXPIRING, 1.0, 'EXEC-O', BOOK + '/FX', 1_000.0)
     assert unmarked() == (['2024-06-28'], 1) and close()['owes'] is True
+    assert checked() == (lsn, False, True)
     marked()
     assert unmarked() == ([], 0)
     assert close() == {'market': 'official', 'stands': True, 'marked': True, 'owes': False}
+    assert checked() == (lsn, True, False)
 
 
 def test_a_seat_reading_a_node_is_answered_that_node_s_p_and_l_summed_over_it(recorded, desk):

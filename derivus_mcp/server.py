@@ -1750,7 +1750,9 @@ def close_check(date: str) -> dict:
     date - carried, aged and shown until it moves. What does hold every close is `uncarried`, the
     sentence the record block of `desk_status` says where the book's day was moved past what the
     record carried: say it to the desk as written, since only moving the day back and rolling it
-    forward mends it.
+    forward mends it. `close` is where the close already standing for the day sits on the record,
+    null where none does, beside whether it is `marked` and whether it `owes` marks - never over a
+    book holding nothing.
 
     THIS DECLARES NOTHING. Declaring the close is a separate act; this says whether the record is
     ready for one. 404 on a box that records nothing. The verdict is declared under

@@ -4,12 +4,13 @@ import {
 } from '../api';
 import { baseDateOf, rowsByPath, toRows, type BlotterRow } from '../blotter';
 import { amountsText, paperLine } from '../client';
+import { Declared } from '../components/AgreementForm';
 import { Gated, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import { pastDue, stampText } from '../desk';
 import { NO_PAPER } from '../positions';
 import { clientText, quoteAt, spreadText } from '../quote';
-import { noWork } from '../spine';
+import { closeMarks, noWork } from '../spine';
 import {
   type Act, clearsNone, heldBack, marketOf, opened, useApp, useQuoteList, useQuotes,
   useRead,
@@ -387,6 +388,7 @@ function Clearing({ list, act, hold, row, day }: {
  * (`clearsNone`); the close refuses an illegal day in its own words. */
 function CloseCheck({ check }: { check: CloseVerdict }) {
   const hold = clearsNone(useApp().state, 'official_close_declared');
+  const marks = closeMarks(check);
   const [refused, setRefused] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
 
@@ -417,9 +419,14 @@ function CloseCheck({ check }: { check: CloseVerdict }) {
           <Term of={{ answer: 'CloseVerdict', name: 'due' }}>due by the day</Term>,{' '}
           {check.unsettled.length}{' '}
           <Term of={{ answer: 'CloseVerdict', name: 'unsettled' }}>unsettled</Term></span>
+        {marks && <>
+          <Declared said={{ lsn: marks.lsn }} inline />
+          <span className={`chip ${check.owes ? '' : 'done'}`}>
+            <Term of={{ answer: 'CloseVerdict', name: marks.name }}>{marks.said}</Term></span></>}
         <Gated hold={hold}>
           <button className="ghost" disabled={!check.legal || closing} onClick={close}>
-            <Term of={{ act: 'official_close_declared' }}>declare the close</Term>
+            <Term of={{ act: 'official_close_declared' }}>
+              {marks ? 'declare it again' : 'declare the close'}</Term>
           </button>
         </Gated>
       </div>

@@ -363,6 +363,20 @@ check("a desk keeping no record is told so in the Paper tab's voice, and what a 
       [null, 'This desk keeps no record, so nothing waits on a second seat.', true,
        'A file opened here has no record, so nothing waits on anyone for it.', false, false]);
 
+// --- closeMarks: the close standing for the day, as the check answers it
+const VERDICT = { date: '2026-11-30', legal: true, due: 0, outstanding: [], unsettled: [],
+                  uncarried: null, close: null, marked: false, owes: false };
+check('a close standing for the day is said where it stands and how it stands with its marks, as '
+      + 'the check answers it; none standing says nothing',
+      "the check's verdict on the marks dropped, which tells a desk whose book holds something "
+      + 'that a close owes no marks, or one marked that it waits on them; or the position read '
+      + 'where no close stands',
+      [null, { close: 41 }, { close: 41, owes: true }, { close: 43, marked: true }]
+        .map((standing) => spine.closeMarks({ ...VERDICT, ...standing })),
+      [null, { lsn: 41, name: 'owes', said: 'owes no marks' },
+       { lsn: 41, name: 'owes', said: 'waits on marks' },
+       { lsn: 43, name: 'marked', said: 'marked' }]);
+
 // --- the store's two transitions, which are this module's and answer the SAME OBJECT
 const held = { spine: PINNED, rows: HELD, reconcile: AHEAD, reconciledAt: ETAG };
 check('a beat that moved neither the rows nor the pin answers the record it was handed',

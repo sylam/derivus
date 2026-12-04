@@ -646,6 +646,9 @@ export type CloseVerdict = {
   /** The service's sentence for days the record never carried, which hold every close; null
    * where none stand. */
   uncarried: string | null;
+  /** The record's position of the close standing for the day on the market designated for the
+   * P&L, null where none stands; whether marks stand for the day, and whether it waits on them. */
+  close: number | null; marked: boolean; owes: boolean;
 };
 
 /** One agreement's call on a marked close, `GET /book/collateral`, every amount in its `currency`:

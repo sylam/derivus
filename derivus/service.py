@@ -3771,7 +3771,7 @@ def owes_marks(close, marks, book):
     """Whether `close` waits on the marks of `book`, `marks` those it has on its market's closes:
     none stand on the close's values, its day is not behind the last marked - marks run forward -
     and the book has something to mark (`owed_marks`, where the marks refuse it holds nothing):
-    what the worklist and the status each say of a close."""
+    what the worklist, the status and the close check each say of a close."""
     return (close['date'] >= max(marks, default='') and close['values_hash'] != marks.get(
         close['date'], {}).get('values_hash') and bool(owed_marks(book, marks)))
 
@@ -5129,7 +5129,7 @@ def waiting_on(row):
 
 class CloseVerdict(Answer):
     """`GET /book/close/check`: whether a close on a day is legal, the diary rows it waits on and
-    the money due by it that is not settled (`close_verdict`)."""
+    the money due by it that is not settled (`close_verdict`), and the close standing for it."""
     fields = [
         F('date', 'Date', description='The day a close is asked about'),
         F('legal', 'Bool',
@@ -5148,17 +5148,32 @@ class CloseVerdict(Answer):
         F('uncarried', 'Text',
           description="The days the record never carried the book's unpaid money over and what a "
                       'seat does about them, as the record block of the status says it, which hold '
-                      'every close until they are carried, blank where none stand')]
+                      'every close until they are carried, blank where none stand'),
+        F('close', 'Integer',
+          description="The record's position of the close standing for the day on the market "
+                      'designated for the P&L, the latest where the day was declared again, '
+                      'blank where none stands'),
+        F('marked', 'Bool',
+          description='Whether marks stand for the day on that market'),
+        F('owes', 'Bool',
+          description='Whether the close standing for the day waits on its marks: none stand on '
+                      'it and the book holds something or traded since its last marks, a book '
+                      'holding nothing owing none')]
 
 
 @app.get('/book/close/check', summary='Whether a close on this date is legal, and what it waits on')
 def book_close_check(date: str):
     """`?date=YYYY-MM-DD` - `CloseVerdict`, the catch-up rule as a read: whether a close on the day
-    is legal over the book's own diary (`close_verdict`), and the money due by it and not settled.
-    Nothing is declared here. 404 where no home is configured."""
+    is legal over the book's own diary (`close_verdict`), and the money due by it and not settled;
+    and the close standing for the day on the market designated for the P&L, whether it is marked
+    and whether it `owes_marks`. Nothing is declared here. 404 where no home is configured."""
     day = read_day(date)
     document, etag = recording().read()
-    return close_verdict(announced(document, book_etag=etag), day, uncarried(document))
+    _, closes, marks = pnl_marks(document, designated=False)
+    close = {row['date']: row for row in closes}.get(day)
+    return dict(close_verdict(announced(document, book_etag=etag), day, uncarried(document)),
+                close=close and close['lsn'], marked=day in marks,
+                owes=close is not None and owes_marks(close, marks, book_name(document)))
 
 
 @app.post('/book/close', summary='Declare the official close - behind the check\'s own verdict')

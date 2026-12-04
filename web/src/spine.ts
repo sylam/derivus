@@ -13,6 +13,7 @@ import type { Source } from './state';
 import { formatNumber } from './tokens';
 import type {
   ActivityPage, ActivityRow, BookMarkets, Doorbell, MarketClose, Reconcile, SpineBlock, Worklist,
+  CloseVerdict,
 } from './types';
 
 /** How many strip rows a client holds. The service caps a page at 200 and this caps what has been
@@ -283,6 +284,17 @@ export function noWork(recording: boolean, live: boolean): { title: string; hint
       + 'waits to be signed, and no payment, confirmation or collateral call is tracked. A desk '
       + 'that keeps a record lists them here.',
   };
+}
+
+/** What the Back Office says of the close standing for the day it checks, as the check answers it:
+ * where it stands on the record, and the key whose sentence says how it stands with its marks in
+ * the words shown - null where no close stands. */
+export function closeMarks(check: CloseVerdict):
+  { lsn: number; name: 'owes' | 'marked'; said: string } | null {
+  if (check.close === null) return null;
+  return check.owes ? { lsn: check.close, name: 'owes', said: 'waits on marks' }
+    : check.marked ? { lsn: check.close, name: 'marked', said: 'marked' }
+      : { lsn: check.close, name: 'owes', said: 'owes no marks' };
 }
 
 /** A close with what it stands over said out loud: a close is superseded by a NEW close rather

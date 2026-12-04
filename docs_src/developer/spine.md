@@ -664,7 +664,13 @@ prints knocked out owes its rebate and nothing after. `GET /book/close/check?dat
 and `POST /book/close` refuses an illegal day
 with nothing appended, naming what each row waits on in the sentence the worklist reads a payment
 by (`service.waiting_on`) and the verb a seat holds to file it; a second close for a day
-supersedes the first. A close naming no market is
+supersedes the first. The check names the `close` standing for the day on the market designated
+for `pnl` - its position, the latest where the day was declared again, blank where none stands -
+whether it is `marked` and whether it `owes` its marks (`service.owes_marks`), which the Back
+Office's close panel says beside the control that declares the day again (`closeMarks` in
+`web/src/spine.ts`). **Held by**
+`test_pnl.py::test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_something`,
+`web/scripts/spine_check.mjs`. A close naming no market is
 declared on the one the `tiers` policy designates for `pnl`, which the marks and the P&L read - a
 desk has one official close - and on `official` where it designates none. `POST /book/settlements`
 takes only `due_before`, a file being struck for a day, on the market the `tiers` policy
