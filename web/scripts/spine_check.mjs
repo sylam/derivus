@@ -384,6 +384,18 @@ check('a close standing for the day is said where it stands and how it stands wi
        { lsn: 41, name: 'owes', said: 'waits on marks' },
        { lsn: 43, name: 'marked', said: 'marked' }]);
 
+// --- the week ahead: how far the Back Office asks the diary, and the money it lists from it
+check("the week ahead is the seventh day after the book's, across a month's end",
+      "the day read in the browser's own zone, which asks a day short west of the meridian; or "
+      + 'seven rows rather than seven days',
+      ['2026-11-30', '2024-06-28'].map(spine.weekAhead), ['2026-12-07', '2024-07-05']);
+const diaryRow = (kind, state, key) => ({ kind, state, key });
+check('the money still to move is every payment and premium not read settled, in the order given',
+      'a settled row listed, which tells a desk to pay what it paid; or a fixing listed as money',
+      spine.coming([diaryRow('payment', 'settled', 'a'), diaryRow('fixing', 'due', 'b'),
+                    diaryRow('premium', 'due', 'c'), diaryRow('payment', 'due', 'd')])
+        .map((row) => row.key), ['c', 'd']);
+
 // --- the store's two transitions, which are this module's and answer the SAME OBJECT
 const held = { spine: PINNED, rows: HELD, reconcile: AHEAD, reconciledAt: ETAG };
 check('a beat that moved neither the rows nor the pin answers the record it was handed',

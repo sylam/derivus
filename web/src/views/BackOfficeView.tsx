@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  approveTicket, failure, getCloseCheck, postClose, postTransition, rejectTicket,
+  approveTicket, failure, getCloseCheck, getDiary, postClose, postTransition, rejectTicket,
+  saveBlob, strikeSettlements,
 } from '../api';
 import { baseDateOf, rowsByPath, toRows, type BlotterRow } from '../blotter';
 import { amountsText, paperLine } from '../client';
@@ -10,7 +11,7 @@ import { EmptyState } from '../components/EmptyState';
 import { pastDue, stampText } from '../desk';
 import { NO_PAPER } from '../positions';
 import { clientText, pricingNotes, quoteAt, spreadText } from '../quote';
-import { closeMarks, noWork } from '../spine';
+import { closeMarks, coming, noWork, weekAhead } from '../spine';
 import {
   type Act, clearsNone, heldBack, marketOf, opened, useApp, useQuoteList, useQuotes,
   useRead,
@@ -19,7 +20,9 @@ import { formatNumber, ungrouped } from '../tokens';
 import {
   restruckWords, serviceNow, structureWords, ticketWords, tradeAt, tradeName, waitedText,
 } from '../trade';
-import type { CloseVerdict, Decided, PendingQuote, WorkRow, Worklist } from '../types';
+import type {
+  CloseVerdict, Decided, PendingQuote, SettlementFile, WorkRow, Worklist,
+} from '../types';
 import { TicketCard } from '../components/TicketCard';
 
 /** The lists this seat clears, each by the act that clears a row of it - a dispute by matching the
@@ -67,6 +70,7 @@ export function BackOfficeView() {
             <section className="card" key={list}>
               <h3><Term of={{ answer: 'WorklistView', name: list }}>{title}</Term>
                 {!hold && ` (${worklist.counts[list]})`}<Clears acts={[act]} /></h3>
+              {list === 'payments' && <Coming worklist={worklist} />}
               {worklist[list].length > 0 && (
                 <div className="tablewrap">
                   <table className="data">
@@ -81,6 +85,7 @@ export function BackOfficeView() {
               )}
               {(hold || !worklist[list].length) && (
                 <div className="nested">{nothing(hold, 'nothing waits on this seat')}</div>)}
+              {list === 'payments' && <Strike day={worklist.date} />}
             </section>
           );
         })}
@@ -407,6 +412,133 @@ function Clearing({ list, act, hold, row, day }: {
         </span>
       </td>
     </tr>
+  );
+}
+
+/** A table's heads, each one's words through the key of `answer` it heads. */
+const heads = (answer: string, named: [string, string][]) => named.map(([name, words]) => (
+  <th key={name}><Term of={{ answer, name }}>{words}</Term></th>));
+
+/** What falls due in the week ahead, to every seat that reads the book: each payment and premium
+ * the diary answers by then that the record does not read settled (`coming`) - its day, which way
+ * the money moves and how much, the client, the trade opening its page, and a hold standing over
+ * it. Read again at every read of what waits, which is every head move; the seat that settles
+ * clears them in the list below. */
+function Coming({ worklist }: { worklist: Worklist }) {
+  const { state, dispatch } = useApp();
+  const until = weekAhead(worklist.date);
+  const read = useRead(() => getDiary(until), [worklist]);
+  const rows = coming(read.data?.rows ?? []);
+  return (
+    <div className="nested">
+      <div className="hint">
+        <Term of={{ answer: 'DiaryView', name: 'rows' }}>due on or before</Term> {until}
+        {read.data && !rows.length && ': nothing'}</div>
+      {read.error && <div className="error-box">{read.error}</div>}
+      {rows.length > 0 && (
+        <div className="tablewrap">
+          <table className="data">
+            <thead><tr>{heads('DiaryRow', [['due_date', 'due'], ['direction', 'the bank'],
+              ['amount', 'amount'], ['client', 'client'], ['reference', 'trade'],
+              ['held', 'held']])}</tr></thead>
+            <tbody>
+              {rows.map((row, position) => {
+                const owed = row.outstanding ?? row.amount;
+                return (
+                  <tr key={`${row.key ?? ''}/${row.agreement ?? ''}/${position}`}>
+                    <td>{row.due_date}</td>
+                    <td>{row.direction ?? ''}</td>
+                    <td className="num">{owed === null
+                      ? <Term of={{ answer: 'DiaryRow', name: 'determined' }}>not determined</Term>
+                      : `${formatNumber(Math.abs(owed), 'money')} ${row.currency ?? ''}`}</td>
+                    <td>{row.client ?? ''}</td>
+                    <td>{row.deal_path ? (
+                      <button className="tradelink ref" title="open the trade's page"
+                              onClick={() => opened(dispatch, state.doc, row.deal_path)}>
+                        {row.reference} ›</button>) : row.reference}</td>
+                    <td>{row.held && `since ${row.held.since}: ${row.held.reason}`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The day's settlement file, struck where the seat may (`settlement_export`): its rows - the
+ * trade, the client, which way and how much - its totals, the rows a hold keeps out of it, and the
+ * answer as it came, to save. A seat that may not is told who may, in the service's words
+ * (`clearsNone`); a refusal is the service's sentence. */
+function Strike({ day }: { day: string }) {
+  const hold = clearsNone(useApp().state, 'settlement_export');
+  const [struck, setStruck] = useState<{ text: string; file: SettlementFile } | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [striking, setStriking] = useState(false);
+
+  async function strike() {
+    setStriking(true);
+    try {
+      const text = await strikeSettlements(day);
+      setStruck({ text, file: JSON.parse(text) as SettlementFile });
+      setRefused(null);
+    } catch (error) {
+      setRefused(failure(error).error);
+    } finally {
+      setStriking(false);
+    }
+  }
+
+  const file = struck?.file;
+  const listed = [...(file?.rows ?? []), ...(file?.held ?? [])];
+  return (
+    <div className="nested">
+      <div className="statusrow">
+        <Gated hold={hold}>
+          <button className="ghost" disabled={striking} onClick={strike}>
+            <Term of={{ act: 'settlement_export' }}>strike the settlement file</Term> for {day}
+          </button>
+        </Gated>
+        {struck && (
+          <button className="ghost" onClick={() => saveBlob(`settlements ${day}.json`,
+            new Blob([struck.text], { type: 'application/json' }))}>
+            download it as it came</button>)}
+        {file && (
+          <span className="hint">{file.count}{' '}
+            <Term of={{ answer: 'SettlementFile', name: 'count' }}>instructed</Term>,{' '}
+            <Term of={{ answer: 'SettlementFile', name: 'totals' }}>totals</Term>{' '}
+            {Object.entries(file.totals ?? {}).map(([currency, total]) =>
+              `${formatNumber(total as number, 'money')} ${currency}`).join(', ') || 'none'}
+          </span>)}
+      </div>
+      {refused && <div className="error-box">{refused}</div>}
+      {listed.length > 0 && (
+        <div className="tablewrap">
+          <table className="data">
+            <thead><tr>{heads('SettlementRow', [['due_date', 'due'], ['kind', 'kind'],
+              ['direction', 'the bank'], ['amount', 'amount'], ['client', 'client'],
+              ['reference', 'trade'], ['agreement', 'agreement'], ['held', 'held']])}</tr></thead>
+            <tbody>
+              {listed.map((row, position) => (
+                <tr key={`${row.key ?? ''}/${row.agreement ?? ''}/${position}`}>
+                  <td>{row.due_date}</td>
+                  <td>{row.kind}</td>
+                  <td>{row.direction ?? ''}</td>
+                  <td className="num">
+                    {formatNumber(Math.abs(row.amount ?? 0), 'money')} {row.currency ?? ''}</td>
+                  <td>{row.client ?? ''}</td>
+                  <td>{row.reference ?? ''}</td>
+                  <td>{row.agreement ?? ''}</td>
+                  <td>{row.held && `since ${row.held.since}: ${row.held.reason}`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 

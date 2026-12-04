@@ -1422,6 +1422,45 @@ def test_a_settlement_row_names_its_trade_its_client_and_who_pays_whom(recorded,
         'execution EXEC-PREM'.format(CLIENT_SET)]
 
 
+def test_a_seat_that_does_not_settle_reads_the_week_ahead_and_is_told_who_strikes_the_file(
+        recorded, desk):
+    """THE WEEK AHEAD IS A READ, THE FILE AN ACT. A seat holding `book` and no `settle` reads the
+    diary due on or before a week past the book's day - the coupon the bank receives, its client
+    and which way it moves - and its view says at the book that it does not strike the settlement
+    file and which seat does, while the settling seat's says nothing and that seat strikes it.
+
+    Killing mutation: the strike left out of a seat's view (`book_seat`), which leaves a screen
+    offering a control the verb refuses.
+    """
+    designated(recorded, fixings=False, processes=('pnl', 'settlement_export'))
+    spine.declare_entity('CPTY_A', 'Client A Ltd')
+    booked(PAYS_THIRD, 1.0, 'EXEC-WEEK', BOOK)
+    closed()
+    log = SpineLog(recorded)
+    try:
+        blob = log.store.put(canonical_document({'grants': [
+            {'subject': ACTOR, 'verb': verb, 'book': '*'} for verb in ('book', 'validate')] + [
+            {'subject': SETTLER, 'verb': 'settle', 'book': '*'}], 'read': []}))
+        log.append('policy_declared', {'policy': CAPABILITIES_POLICY, 'blob': blob}, actor=ACTOR,
+                   blob_refs=(blob,))
+    finally:
+        log.close()
+    week = CLIENT.get('/book/diary', params={'due_before': '2024-07-05', 'actor': ACTOR}).json()
+    assert [(row['reference'], row['due_date'], row['direction'], row['client'], row['amount'])
+            for row in week['rows'] if row['kind'] == verbs.PAYMENT] == [
+        ('CF-DUE', '2024-07-02', verbs.RECEIVES, 'Client A Ltd', 40_000.0)]
+
+    def strikes(seat):
+        return CLIENT.get('/book/seat', params={'actor': seat}).json()['may'][
+            service.EXPORT][BOOK]
+
+    assert strikes(ACTOR) == ('this seat does not strike the settlement file: a seat holding '
+                              'settle over {} does'.format(BOOK))
+    assert strikes(SETTLER) is None
+    struck = CLIENT.post('/book/settlements', json={'due_before': '2024-07-02', 'actor': SETTLER})
+    assert struck.status_code == 200 and struck.json()['count'] == 1, struck.text
+
+
 PAYING = cashflow('CF-G', 100_000.0, END)
 DUE_MONDAY = cashflow('CF-J', 10_000.0, END)
 

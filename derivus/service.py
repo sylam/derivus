@@ -5343,14 +5343,22 @@ RUN_MEANING = {
                    'stands, valuing the book now'),
     'pnl_explain': ('explain the P&L', 'Reads why the positions a window started with made what '
                     'they made, valuing the book again on both of its closes')}
+#: The settlement file's strike, as a seat's `may` asks it and its verb refuses it (`EXPORT`):
+#: what it is called and does, and what is not done where the seat holds no `settle` over the book.
+EXPORT, EXPORT_REFUSED = 'settlement_export', 'no settlement file is struck'
+EXPORT_MEANING = {EXPORT: ('strike the settlement file', "Strikes a day's settlement file, the "
+                           'payments and premiums it instructs on the market the desk designates, '
+                           'which files nothing')}
 
 
 def acts():
     """`{act: {label, description}}` - every act a seat's `may` is keyed by, the record's own
-    beside the runs and the market's writes, each in the few words a screen names it by and its one
-    sentence: the `Act` section `/schema` serves on a desk keeping a record."""
+    beside the runs, the market's writes and the settlement file's strike, each in the few words a
+    screen names it by and its one sentence: the `Act` section `/schema` serves on a desk keeping a
+    record."""
     return {act: {'label': label, 'description': said} for act, (label, said) in dict(
-        spine.package().capability.ACT_MEANING, **RUN_MEANING, **MARKET_MEANING).items()}
+        spine.package().capability.ACT_MEANING, **RUN_MEANING, **MARKET_MEANING,
+        **EXPORT_MEANING).items()}
 
 
 class SeatView(Answer):
@@ -5426,8 +5434,9 @@ def book_seat(actor: str = None):
     shown (`spine.reaches`), and `may`: act -> node -> null where the seat may perform it there
     (`spine.may`), else why not in the act's own words (`who_does`), for every act the map has a
     seat's verb do and every run in `RUNS` at the book, each node declared or holding a position
-    and each node above one, and every write of `MARKET_WRITES` where it is judged (`written`),
-    the firm keyed `*` - kept on the served book under the poll's key. A request naming no seat
+    and each node above one, every write of `MARKET_WRITES` where it is judged (`written`) and the
+    settlement file's strike (`EXPORT`) at the book served, the firm keyed `*` - kept on the served
+    book under the poll's key. A request naming no seat
     is refused as each of its acts would be. 404 where no home is configured.
     """
     recorded()
@@ -5442,7 +5451,8 @@ def book_seat(actor: str = None):
         runs = {name: spine.admission(lane) for name, lane in RUNS.items()}
         asks = dict({name: (verb, refused, anywhere, None)
                      for name, (verb, _, refused, anywhere) in runs.items()},
-                    **{name: written(name) for name in MARKET_WRITES})
+                    **{name: written(name) for name in MARKET_WRITES},
+                    **{EXPORT: (spine.SETTLE, EXPORT_REFUSED, False, [book_served()])})
         return who_does(spine.may(seat, sorted(nodes), asks),
                         dict(demands, **{name: ask[0] for name, ask in asks.items()}))
 
@@ -5661,8 +5671,8 @@ def book_settlements(request: dict):
     compiled where no market is designated or the name designated stands nowhere, and where a row's
     amount is not determined or it names no currency. 404 where no home is configured."""
     document, etag = recording().read()
-    spine.entitled(spine.SETTLE, request.get('actor'), book_name(document), 'settlement_export',
-                   'no settlement file is struck')
+    spine.entitled(spine.SETTLE, request.get('actor'), book_name(document), EXPORT,
+                   EXPORT_REFUSED)
     if request.get('due_before') is None:
         raise HTTPException(422, 'a settlement file is struck FOR a day, so due_before has no '
                                  'default: post it as YYYY-MM-DD - a file carrying every payment '

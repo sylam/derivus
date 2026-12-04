@@ -484,7 +484,7 @@ export type Act = 'fill' | 'amendment' | 'quote_filed' | 'approval' | 'entity_de
   | 'market_configuration' | 'curve' | 'survival_curve' | 'ticker_vocabulary' | 'security_map'
   | 'paths' | 'rejection' | 'standing' | 'election' | 'portfolio_declared' | 'policy_declared'
   | 'margin' | 'base_date' | 'market_setup' | 'spot_model' | 'file_declared'
-  | 'market_declared' | 'fixing_observed';
+  | 'market_declared' | 'fixing_observed' | 'settlement_export';
 
 /** What a term names: a key of an answer the service gives (`answer`, and `name` the key, dotted
  * through the objects and rows it holds), an act, or a field of a declared type (`store`, `type`

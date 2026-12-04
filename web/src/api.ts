@@ -8,7 +8,8 @@ import type {
   Acceptance, ActivityPage, BookCollateral, BookMarket, BookMarkets, BookResponse, BookRisk,
   BookStatus, BookXva,
   CalculationOutcome, ChargeAsk, PendingQuote, QuoteGiven, QuoteRead,
-  CalculationsAnswer, CloseVerdict, CurveOutcome, CurvesAnswer, Decided, DescribeResult, JobDoc,
+  CalculationsAnswer, CloseVerdict, CurveOutcome, CurvesAnswer, Decided, DescribeResult,
+  DiaryView, JobDoc,
   PathMaps,
   PathsAnswer, Reconcile, Recorded, RefusalCode, ResultSummary, Schema, SeatGrants,
   SecuritiesAnswer,
@@ -188,6 +189,12 @@ export const postTransition = (fact: Record<string, unknown>) =>
 export const getBookCollateral = () => call<BookCollateral>('GET', '/book/collateral');
 export const getCloseCheck = (date: string) =>
   call<CloseVerdict>('GET', `/book/close/check?date=${date}`);
+// what falls due on or before a day, as the diary answers it to every seat that reads the book;
+// and that day's settlement file, struck under a seat holding settle, as the text it came as
+export const getDiary = (dueBefore: string) =>
+  call<DiaryView>('GET', `/book/diary?due_before=${dueBefore}`);
+export const strikeSettlements = async (dueBefore: string) =>
+  (await send('POST', '/book/settlements', signed({ due_before: dueBefore }))).text();
 export const postClose = (date: string) => call<Recorded>('POST', '/book/close', signed({ date }));
 // a verdict on a ticket under the acting seat: signed, or refused with the reason on the row
 export const approveTicket = (ticket: string) =>

@@ -675,6 +675,13 @@ export type CloseVerdict = {
   close: number | null; marked: boolean; owes: boolean;
 };
 
+/** `GET /book/diary` - the book's own schedule as rows, each with what the record answers of it. */
+export type DiaryView = answers.DiaryView;
+export type DiaryRow = answers.DiaryRow;
+
+/** `POST /book/settlements` - the payments and premiums one day's settlement file instructs. */
+export type SettlementFile = answers.SettlementFile;
+
 /** One agreement's call on a marked close, `GET /book/collateral`, every amount in its `currency`:
  * the exposure its CSA reads, what is held per asset and what that is worth (`balance`, what the
  * bank posted negative), the support required and the call - received positive - with whether the

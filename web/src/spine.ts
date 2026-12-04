@@ -13,7 +13,7 @@ import type { Source } from './state';
 import { formatNumber } from './tokens';
 import type {
   ActivityPage, ActivityRow, BookMarkets, Doorbell, MarketClose, Reconcile, SpineBlock, Worklist,
-  CloseVerdict,
+  CloseVerdict, DiaryRow,
 } from './types';
 
 /** How many strip rows a client holds. The service caps a page at 200 and this caps what has been
@@ -282,8 +282,9 @@ export const WAITING: [keyof Worklist['counts'], string, string][] = [
 ];
 
 /** The banner's one line: every list that holds anything, by its count - the rows are the newest
- * of them, a dispute counted apart from a fill to confirm - and nothing where all are empty. A row is a thing somebody has to do: this seat,
- * or - where no seat was named - anybody, which the line says. */
+ * of them, a dispute counted apart from a fill to confirm - and nothing where all are empty. A row
+ * is a thing somebody has to do: this seat, or - where no seat was named - anybody, which the line
+ * says. */
 export function worklistLine(worklist: Worklist | null): string {
   const line = worklist === null ? '' : WAITING.filter(([list]) => worklist.counts[list])
     .map(([list, noun, rest]) => `${plural(worklist.counts[list], noun)} ${rest}`).join(' · ');
@@ -302,6 +303,16 @@ export function noWork(recording: boolean, live: boolean): { title: string; hint
       + 'that keeps a record lists them here.',
   };
 }
+
+/** The day a week after the book's `day`, in its calendar: how far ahead the Back Office asks the
+ * diary what falls due. */
+export const weekAhead = (day: string): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
+
+/** The money a diary answer says is still to move: its payments and premiums the record does not
+ * read settled, in the diary's order - a fixing or an expiry moves none. */
+export const coming = (rows: DiaryRow[]): DiaryRow[] => rows.filter(
+  (row) => (row.kind === 'payment' || row.kind === 'premium') && row.state !== 'settled');
 
 /** What the Back Office says of the close standing for the day it checks, as the check answers it:
  * where it stands on the record, and the key whose sentence says how it stands with its marks in

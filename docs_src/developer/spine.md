@@ -920,9 +920,19 @@ in `web/src/desk.ts`), and the hold over one the bank pays, its reason and since
 as its row states it, added into nothing (`XvaRow.overdue`, its amounts each in its currency by
 `amountsText` in `web/src/client.ts`). A ticket's paper is its agreement, the document it is and
 its collateral, an agreement the record never declared said so, and only its name while the
-agreements are still being read (`paperLine` in `web/src/client.ts`). **Held by**
-`web/scripts/desk_check.mjs`, `web/scripts/client_check.mjs`, `web/scripts/spine_check.mjs`,
-`web/scripts/positions_check.mjs`. The Paper workspace
+agreements are still being read (`paperLine` in `web/src/client.ts`). Under the head of the
+`payments` list, every seat that reads the book reads the week ahead off the diary
+(`GET /book/diary` due on or before `weekAhead` in `web/src/spine.ts`, its rows still to move
+`coming`): each row's day, which way the money moves and how much, its client, its trade and a
+hold over it, as the diary's row states them (`Coming`); the list's own rows and acts stay the
+settling seat's. Below it a seat that may strike the day's settlement file (`settlement_export`,
+`settle` over the book served, `service.EXPORT`, which the seat's view answers for) strikes it
+(`POST /book/settlements`) and reads its rows, its totals and the rows a hold keeps out, and saves
+the answer as it came; a seat that may not is told which seat does in the service's sentence
+(`Strike`). **Held by** `web/scripts/desk_check.mjs`, `web/scripts/client_check.mjs`,
+`web/scripts/spine_check.mjs`, `web/scripts/positions_check.mjs`,
+`test_pnl.py::test_a_seat_that_does_not_settle_reads_the_week_ahead_and_is_told_who_strikes_the_file`.
+The Paper workspace
 (`web/src/views/PaperView.tsx`) lists the entities and the agreements with their terms and
 declares both, an agreement's terms the netting set rendered off the `NettingCollateralSet`
 declaration `/schema` publishes, and opens on what a row of the strip names. A term the service
