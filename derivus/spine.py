@@ -761,7 +761,8 @@ def compiled_job(document, lsn=None, strict=True, runs=None, folds=None, market=
     A netting set materialising a declared agreement - its `Reference` the agreement's id - whose
     paper is not the terms standing at `lsn` (`paper`) is written those terms, keeping its children,
     its balance and its holdings' amounts, so a corrected agreement reaches every run from the event
-    that recorded it; the file keeps its copy, which `/book/reconcile` names.
+    that recorded it; a restatement brings the served file's copy with it
+    (`service.book_agreement_declared`), and a copy edited off it is what `/book/reconcile` names.
 
     `official` is the caller's word that this compile is the served book's own run, which
     `service.priced` gives and nothing else: such a job running as a type the `calculation` policy
@@ -795,7 +796,7 @@ def compiled_job(document, lsn=None, strict=True, runs=None, folds=None, market=
         for _, node in netting_sets(filled):
             deal = node['Instrument']['.Deal']
             if deal.get('Reference') in papers:
-                node['Instrument']['.Deal'] = deal = _papered(deal, papers[deal['Reference']])
+                node['Instrument']['.Deal'] = deal = on_paper(deal, papers[deal['Reference']])
             if deal.get('Reference') in balances:
                 deal['Opening_Balance'] = balances[deal['Reference']]
         observing = _observing(filled)
@@ -892,7 +893,7 @@ def off_paper(document, lsn=None):
             if deal.get('Reference') in declared and paper(deal) != declared[deal['Reference']]}
 
 
-def _papered(deal, terms):
+def on_paper(deal, terms):
     """The netting set `deal` on the paper `terms`, keeping what paper never says: its balance, and
     the amount of the holding at each collateral row's position."""
     papered = dict(terms, **{key: deal[key] for key in AGREEMENT_STATE if key in deal})

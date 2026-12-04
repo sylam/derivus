@@ -4394,15 +4394,31 @@ def book_agreement_declared(request: dict):
     appends (`agreement_terms`), and the act is `document`, enforced by the record. A second
     declaration under one id restates the agreement, and a read before it still answers the terms
     it answered; an id standing under another entity is refused in the record's words, a 422: an
-    agreement's id belongs to one entity. 404 where no home is configured.
+    agreement's id belongs to one entity. The served file's set under the id is written the terms
+    in the same act under the book lock, keeping its children, balance and holdings
+    (`spine.on_paper`), so a restatement leaves the file on the paper. 404 where no home is
+    configured.
     """
     recorded()
     agreement, entity = request.get('agreement'), request.get('entity')
     spine.declared_entities('entity', [entity])
     terms = agreement_terms(request.get('terms'), agreement, entity)
-    filed = spine.declare_agreement(agreement, entity, request.get('kind'), terms,
-                                    actor_name=request.get('actor'))
-    return recorded_at(filed, agreement=agreement, terms=filed['terms'])
+
+    def declare(document, _):
+        filed = spine.declare_agreement(agreement, entity, request.get('kind'), terms,
+                                        actor_name=request.get('actor'))
+        held = [] if document is None else [
+            node for _, node in netting_sets(document)
+            if node['Instrument']['.Deal'].get('Reference') == agreement]
+        for node in held:
+            node['Instrument']['.Deal'] = spine.on_paper(node['Instrument']['.Deal'],
+                                                         spine.paper(terms))
+        return bool(held), recorded_at(filed, agreement=agreement, terms=filed['terms'])
+
+    if BOOK is None:
+        return declare(None, None)[1]
+    answer = BOOK.transact(declare)
+    return {key: answer[key] for key in ('recorded', 'agreement', 'terms')}
 
 
 @app.get('/book/agreements', summary="The record's agreements, each with its terms")

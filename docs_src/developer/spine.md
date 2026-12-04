@@ -561,8 +561,10 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
 - **Paper.** A netting set materialising a declared agreement, its `Reference` the agreement's id,
   whose paper (`spine.paper`) is not the terms standing at the compile's LSN is written those terms,
   its children, balance and holdings' amounts kept, so a correction prices from the event that
-  recorded it and a job compiled before it prices the earlier paper. The file keeps its copy, which
-  reconcile names. **Held by**
+  recorded it and a job compiled before it prices the earlier paper. A restatement writes the
+  served file's set onto the new paper in the same act, under the book lock and by the same writer
+  (`spine.on_paper`, `service.book_agreement_declared`), so the file is left on the paper and
+  reconcile names only a copy edited off it. **Held by**
   `test_spine_engine.py::test_a_corrected_agreement_is_the_paper_every_run_prices_from_the_event_that_recorded_it`.
 - **Collateral balances**, for a run that reads one: [Collateral](#collateral).
 - **The calculation**, for the served book's own credit run (`official`): the `calculation`

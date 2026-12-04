@@ -5959,13 +5959,15 @@ def test_a_corrected_agreement_is_the_paper_every_run_prices_from_the_event_that
     the file; legal then corrects the received threshold from out of reach to nothing, and the
     set's CVA falls with it - every run compiles the paper standing at its own position in the
     record over the file's copy, the set's children, balance and holdings' amounts kept, a book
-    holding nothing under it included - while the file keeps the paper it was spliced with, which
-    `/book/reconcile` names. The book compiled at the position before the correction is the first
-    paper's: its xVA job is the first run's and values to the first number.
+    holding nothing under it included - and the correction writes the served file's set onto the
+    new paper in the same act, so `/book/reconcile` names nothing. The book compiled at the position
+    before the correction is the first paper's: its xVA job is the first run's and values to the
+    first number. A copy edited off the paper by hand is still compiled onto it.
 
-    Killing mutations: the paper not written over the file's set, under which the second CVA is the
-    first; the compile returning the file where only the paper moved, which hands the book holding
-    nothing the first paper.
+    Killing mutations: the paper not written over the file's set, under which the pinned book is the
+    second paper's; the compile returning the file where only the paper moved, which hands the book
+    holding nothing the hand-edited paper; and the correction leaving the file's set on the paper it
+    was spliced with, which reconcile names.
     """
     desk.write_text(json.dumps(json.loads(dump(job(factors=dict(FACTORS, **EQUITY), sections={
         'Price Models': {'GBMAssetPriceModel.EQ': {'Vol': 0.25, 'Drift': 0.0}},
@@ -6001,10 +6003,10 @@ def test_a_corrected_agreement_is_the_paper_every_run_prices_from_the_event_that
     declared(0.0)
     second = xva()
     assert 0.0 < second['cva'] < first['cva'], (first['cva'], second['cva'])
-    assert CLIENT.get('/book/reconcile').json()['terms_mismatch'] == [{
-        'agreement': 'ISDA-A', 'deal_path': '1', 'fields': ['Credit_Support_Amounts']}]
-
+    assert CLIENT.get('/book/reconcile').json()['terms_mismatch'] == []
     document = json.loads(desk.read_text())
+    assert deal_at(document, '1')['Instrument']['.Deal']['Credit_Support_Amounts'][
+        'Received_Threshold'] == {'.CreditSupportList': [[1, 0.0]]}
     pinned = spine.compiled_job(document, lsn=before, strict=False, runs='CreditMonteCarlo')
     (_, node), = service.netting_sets(pinned)
     run = service.xva_document(pinned, node, 'LEI-A')
@@ -6014,6 +6016,7 @@ def test_a_corrected_agreement_is_the_paper_every_run_prices_from_the_event_that
     written = deal_at(document, '1')['Instrument']['.Deal']
     written['Opening_Balance'] = 5.0
     written['Collateral_Assets']['Cash_Collateral'][0]['Amount'] = 3.0
+    written['Credit_Support_Amounts']['Received_Threshold'] = {'.CreditSupportList': [[1, 1e9]]}
     unheld = dict(document, Calc=dict(document['Calc'], Deals=dict(
         document['Calc']['Deals'], Reference='another-desk')))
     for compiled in (service.priced(document), spine.compiled_job(unheld)):
