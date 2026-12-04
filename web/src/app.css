@@ -653,6 +653,9 @@ table.desk tr.pending td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 table.desk .badge.pending {
   margin-left: 0; background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn);
 }
+table.desk .badge.rejected {
+  margin-left: 0; background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad);
+}
 table.data th .sub { font-size: 10.5px; font-weight: 400; text-transform: none; letter-spacing: 0; }
 table.desk td .unit { margin-left: 2px; color: var(--text-muted); font-size: 11px; }
 

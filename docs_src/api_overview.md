@@ -554,8 +554,9 @@ amount settles it whole. Money a party has not paid holds no close: `/book/close
 under `unsettled` with what is `outstanding` and its `age` in days, and it stays on the diary -
 the official close carrying it once the book's day has passed it - on the worklist and in every
 later day's settlement file until it moves, each `/book/xva` row carrying what its
-client owes overdue (`overdue`) beside its exposure, and the positions standing under its set and
-those waiting on a second seat (`trades`, `waiting`), counted for every seat alike. A `held` status
+client owes overdue (`overdue`) beside its exposure, and the positions standing under its set,
+those waiting on a second seat and those rejected and still standing (`trades`, `waiting`,
+`rejected`), counted for every seat alike. A `held` status
 filed against a declared
 agreement with a `reason` holds the bank's payments under it - `/book/settlements` lists them
 apart under `held` and instructs none of them - until `released`, with its own reason, lets them

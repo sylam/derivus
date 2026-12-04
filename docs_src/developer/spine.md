@@ -792,11 +792,13 @@ asks for no agreement or credit curve (`groupLimit`).
 Who may act is the service's sentence on any screen (`clearsNone`, `heldBack`), and where a close is
 declared names the act by its declared label (`declaredOn`). A set a row answers `never run` is
 among what the XVA table has a credit officer act on whatever is booked under it (`wrongWith`), so
-the table says nothing is to act on only where every set's run is done. Each row's `trades` and
-`waiting` are what stands under its set on the record and what waits on a second seat, counted off
-the positions' own tickets for every seat alike (`service.tickets_under`), never the positions a
-seat is shown; a waiting trade is flagged to every seat and is a seat's to act on only where its
-worklist lists one under the set for it to sign, and where nothing is to act on the table counts
+the table says nothing is to act on only where every set's run is done. Each row's `trades`,
+`waiting` and `rejected` are what stands under its set on the record, what waits on a second seat
+and what stands on a rejected ticket, counted off the positions' own tickets for every seat alike
+(`service.tickets_under`), never the positions a seat is shown; a waiting or rejected trade is
+flagged to every seat on its set's trades and among what is wrong, the waiting one a seat's to act
+on only where its worklist lists one under the set for it to sign and the rejected one where it
+lists one for it to close, and where nothing is to act on the table counts
 the sets booked, those with a run that is done and the trades waiting (`nothingWrong`). **Held by**
 `web/scripts/paper_check.mjs`, `web/scripts/client_check.mjs`, `web/scripts/terms_check.mjs`,
 `test_spine_engine.py::test_the_xva_read_counts_each_set_s_trades_and_those_waiting_for_every_seat`,

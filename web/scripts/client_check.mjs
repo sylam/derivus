@@ -605,6 +605,24 @@ check("trades waiting on a second seat are said whoever reads them, and are the 
        [[false, 'another seat signs on the Back Office']],
        ['failed', 'unpapered', 'unrun'], ['failed', 'unpapered', 'pending', 'unrun']]);
 
+const REFUSED = RUNS.map((set) => (set.reference === 'ISDA-KES' ? { ...set, rejected: 1 } : set));
+const closing = (rejected) => client.wrongWith([{ ...KES_LINES[0], rejected: 1 }],
+                                               { pending: [], rejected });
+check("trades rejected and still standing are a set's XVA row's, flagged ahead of those waiting "
+        + 'whoever reads them, and are the seat\'s to act on only where its worklist lists one '
+        + 'under the set for it to close',
+      'the count read off anything but the row, which prices a refused trade with no flag; or '
+        + "every refused trade counted as the reading seat's to close, whatever its worklist lists",
+      [client.creditLines('KES', { ...CREDIT, sets: REFUSED }).map((line) => line.rejected),
+       closing([{ agreement: 'ISDA-KES' }]).map((wrong) => [wrong.kind, wrong.acts, wrong.who]),
+       closing([{ agreement: 'CSA-KES' }]).filter((wrong) => wrong.kind === 'rejected')
+         .map((wrong) => [wrong.acts, wrong.who, wrong.text])],
+      [[1, 0, 0, 0, 0],
+       [['rejected', true, 'this seat closes it out on its trade'],
+        ['pending', false, 'another seat signs on the Back Office']],
+       [[false, 'a seat that books closes it out on its trade',
+         '1 trade under it refused by a second seat, priced all the same']]]);
+
 const OVER = client.limitOf('OVER', LIMITS);
 check('clients with something to act on - a client over its credit limit among them - come first, '
       + 'then the largest exposure after collateral, an unread one last, then by name',
@@ -633,21 +651,25 @@ check("the table's head counts what the clients have to act on kind by kind, wor
 const ran = (status, extra = {}) => ({ run: { ...RUNS[0], status, ...extra }, pending: 0 });
 check('an XVA table with nothing to act on says how many of the sets booked have a run that is '
         + 'done, or that none is booked, and on a desk that records how many trades wait on a '
-        + 'second seat - the same for every seat',
+        + 'second seat and how many rejected still stand - the same for every seat',
       "one sentence whatever the lines hold, which tells a desk with nothing booked, or with sets "
-        + "never run, that every client's sets have a run that is done; or no trade said to wait "
-        + 'where trades wait on a seat other than this one',
+        + "never run, that every client's sets have a run that is done; no trade said to wait "
+        + 'where trades wait on a seat other than this one; or a refused trade left unsaid',
       [client.nothingWrong([], true), client.nothingWrong([{ run: null, pending: 0 }], false),
        client.nothingWrong([ran('never run'), ran('never run')], true),
        client.nothingWrong([ran('done'), ran('never run')], true),
        client.nothingWrong([ran('done'), { ...ran('done'), pending: 2 }], true),
-       client.nothingWrong([ran('done'), ran('failed', { note: 'left the book' })], false)],
+       client.nothingWrong([ran('done'), ran('failed', { note: 'left the book' })], false),
+       client.nothingWrong([{ ...ran('done'), rejected: 1 }, { ...ran('done'), rejected: 2 }],
+                           true)],
       ['No netting set is booked, so no set has a run to read, and no trade waits on a second seat',
        'No netting set is booked, so no set has a run to read',
        '0 of the 2 sets booked have a run that is done, and no trade waits on a second seat',
        '1 of the 2 sets booked has a run that is done, and no trade waits on a second seat',
        'All 2 sets booked have a run that is done, and 2 trades wait on a second seat',
-       'The one set booked has a run that is done']);
+       'The one set booked has a run that is done',
+       'All 2 sets booked have a run that is done, and no trade waits on a second seat; 3 rejected '
+         + 'trades still stand']);
 
 // ---- the credit table's export: a row per set, every number as itself ---------------------------
 

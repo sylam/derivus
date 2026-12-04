@@ -1297,6 +1297,8 @@ export type XvaRow = {
   trades: number | null;
   /** How many positions under the set have a clip waiting on a second seat, off their own tickets and counted alike for every seat reading, blank where the desk keeps no record */
   waiting: number | null;
+  /** How many positions stand under the set at a quantity their tickets read rejected, counted alike for every seat reading, blank where the desk keeps no record */
+  rejected: number | null;
   /** Why the row stands with no set in the book - the set has left it and the row keeps its last run's numbers - blank on every other row */
   note: string | null;
   /** What the set's terms in the book file say the bank holds as collateral, blank where they collateralise nothing or the set has left the book */

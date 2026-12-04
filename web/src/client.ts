@@ -253,14 +253,15 @@ export const bookedText = (count: number): string => `${plural(count, 'trade')} 
 /** One netting set a client trades under: where the book holds it, the paper it is under - its
  * agreement's kind, null where none is in force - and whether a run collateralises it, its paper's
  * verdict where it has one and else its row's, its last
- * run, its trades and those waiting on a second seat - its run's count of the record's, the same
- * for every seat, where the desk records - its value to the desk now in the risk's
+ * run, its trades, those waiting on a second seat and those rejected and still standing - its run's
+ * count of the record's, the same for every seat, where the desk records - its value to the desk
+ * now in the risk's
  * currency, its call on the marked close - on a desk keeping no record, what its terms state it
  * holds (`XvaSet.held`) - and how many trades were booked under it since its run - null where the
  * record's positions are not read. */
 export type CreditLine = {
   reference: string; path: string | null; paper: string | null; collateralised: boolean;
-  run: XvaSet | null; trades: number; pending: number; value: number | null;
+  run: XvaSet | null; trades: number; pending: number; rejected: number; value: number | null;
   call: Holding | null; booked: number | null;
 };
 
@@ -292,6 +293,7 @@ export function creditLines(id: string, reads: CreditReads): CreditLine[] {
       trades: run?.trades
         ?? heldUnder(path, reads.rows, held || null).filter((trade) => !trade.closed).length,
       pending: run?.waiting ?? 0,
+      rejected: run?.rejected ?? 0,
       value: path === null ? (run ? null : 0) : markOf(reads.marks, path).own?.value ?? null,
       call: reads.calls?.find((call) => call.agreement === reference) ?? null,
       booked: run && reads.positions ? bookedSince(run, reads.positions) : null,
@@ -405,7 +407,8 @@ export function creditExport(
  * reported. */
 export const WRONG = {
   failed: 'run failed', unpapered: 'trading with no agreement in force',
-  pending: 'waiting on a second seat', unrun: 'never run', breached: 'over its limit',
+  rejected: 'rejected and still standing', pending: 'waiting on a second seat', unrun: 'never run',
+  breached: 'over its limit',
 } as const;
 
 /** One thing to act on under a set, in business words, who puts it right, and whether that is the
@@ -509,18 +512,24 @@ export function fixedBy(missing: XvaSet['missing']): string {
 /** What is wrong under a client's lines, worst first - a set that has left the book reads its last
  * run and asks for nothing, and a set the service says never ran asks for its run whatever is on
  * it; an agreement with no set asks only where the record holds trades under it. Trades waiting
- * are the seat's to act on where its `worklist` lists one under the set for it to sign. */
+ * are the seat's to act on where its `worklist` lists one under the set for it to sign, and
+ * trades rejected and still standing where it lists one for it to close. */
 export function wrongWith(lines: CreditLine[], worklist: Worklist | null = null): Wrong[] {
   const order = Object.keys(WRONG);
   const signs = (reference: string) =>
     !!worklist?.pending.some((row) => row.agreement === reference);
+  const closes = (reference: string) =>
+    !!worklist?.rejected.some((row) => row.agreement === reference);
   return lines.filter((line) => !line.run?.note).flatMap(({
-    reference, paper, run, trades, pending }) => [
+    reference, paper, run, trades, pending, rejected }) => [
     run?.status === 'failed' && { kind: 'failed' as const, reference, acts: true,
       text: run.error ?? 'its last run failed', who: fixedBy(run.missing) },
     trades > 0 && paper === null && { kind: 'unpapered' as const, reference, acts: true,
       who: 'its agreement is declared on Paper',
       text: `${plural(trades, 'trade')} under ${reference}, which no agreement in force covers` },
+    rejected > 0 && { kind: 'rejected' as const, reference, acts: closes(reference),
+      who: `${closes(reference) ? 'this seat' : 'a seat that books'} closes it out on its trade`,
+      text: `${plural(rejected, 'trade')} under it refused by a second seat, priced all the same` },
     pending > 0 && { kind: 'pending' as const, reference, acts: signs(reference),
       who: `${signs(reference) ? 'this' : 'another'} seat signs on the Back Office`,
       text: `${plural(pending, 'trade')} under it waiting on a second seat` },
@@ -538,17 +547,21 @@ export const actsOf = (client: { wrong: Wrong[]; limit?: LimitRead }): (keyof ty
 
 /** What the XVA table says where nothing is the seat's to act on, counted off every client's
  * `lines` alike for every seat: how many of the sets booked have a run that is done, or that none
- * is booked, and on a desk that records how many trades wait on a second seat. */
+ * is booked, and on a desk that records how many trades wait on a second seat and how many
+ * rejected stand. */
 export function nothingWrong(lines: CreditLine[], recording: boolean): string {
   const sets = lines.filter((line) => line.run && !line.run.note);
   const done = sets.filter((line) => line.run!.status === 'done').length;
   const waiting = lines.reduce((sum, line) => sum + line.pending, 0);
+  const rejected = lines.reduce((sum, line) => sum + line.rejected, 0);
   const runs = !sets.length ? 'No netting set is booked, so no set has a run to read'
     : `${done < sets.length ? `${done} of the ${plural(sets.length, 'set')}`
       : sets.length === 1 ? 'The one set' : `All ${done} sets`} booked ${
       done === 1 ? 'has' : 'have'} a run that is done`;
   return !recording ? runs : `${runs}, and ${!waiting ? 'no trade waits'
-    : `${plural(waiting, 'trade')} ${waiting === 1 ? 'waits' : 'wait'}`} on a second seat`;
+    : `${plural(waiting, 'trade')} ${waiting === 1 ? 'waits' : 'wait'}`} on a second seat${
+    rejected ? `; ${plural(rejected, 'rejected trade')} still ${
+      rejected === 1 ? 'stands' : 'stand'}` : ''}`;
 }
 
 /** What the clients have to act on (`actsOf`), counted kind by kind in `WRONG`'s order, each in its

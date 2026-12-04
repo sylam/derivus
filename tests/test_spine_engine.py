@@ -7923,13 +7923,14 @@ def unheld(produced):
 
 def test_the_xva_read_counts_each_set_s_trades_and_those_waiting_for_every_seat(recorded, desk):
     """WHAT STANDS UNDER A SET IS THE RECORD'S, counted once by the service off the positions' own
-    tickets: three trades booked under four eyes, one signed by a second seat, read three on and
-    two waiting on their set's XVA row, and a second set's one trade is its own - while a seat
-    acting only at another node is shown none of those positions, so a screen counting what a seat
-    is shown would tell it nothing waits.
+    tickets: three trades booked under four eyes, one signed by a second seat and one refused by
+    it, read three on, one waiting and one rejected and still standing on their set's XVA row, and
+    a second set's one trade is its own - while a seat acting only at another node is shown none of
+    those positions, so a screen counting what a seat is shown would tell it nothing waits.
 
-    Killing mutation: the count taken over every set's positions, which reads the second set's
-    trade under the first.
+    Killing mutations: the count taken over every set's positions, which reads the second set's
+    trade under the first; and the rejected counted as every trade not signed, which reads the
+    trade still waiting as refused.
     """
     with_client(desk)
     document = json.loads(desk.read_text())
@@ -7940,13 +7941,16 @@ def test_the_xva_read_counts_each_set_s_trades_and_those_waiting_for_every_seat(
     assert ticketed('EXEC-B', parent_reference='CLIENT_B').json()['written'] is True
     assert CLIENT.post('/book/approve', json={'ticket': tickets[0], 'actor': DESK_TWO}).json()[
         'status'] == 'approved'
+    assert CLIENT.post('/book/reject', json={'ticket': tickets[1], 'actor': DESK_TWO,
+                                             'reason': 'over the line'}).json()[
+        'status'] == 'rejected'
     entitle(recorded, [(ACTOR, verb, '*') for verb in VERBS] + [
         (CREDIT, 'document', 'spine-desk/PAPER')])
     shown = CLIENT.get('/book/positions', params={'actor': CREDIT}).json()
     assert shown.get('positions') == [], shown
     rows = {row['reference']: row for row in CLIENT.get('/book/xva').json()['sets']}
-    assert [(rows[name]['trades'], rows[name]['waiting']) for name in (CLIENT_SET, 'CLIENT_B')] == [
-        (3, 2), (1, 1)]
+    assert [(rows[name]['trades'], rows[name]['waiting'], rows[name]['rejected'])
+            for name in (CLIENT_SET, 'CLIENT_B')] == [(3, 1, 1), (1, 1, 0)]
 
 
 def test_every_xva_answer_carries_what_its_declaration_names(recorded, tmp_path):

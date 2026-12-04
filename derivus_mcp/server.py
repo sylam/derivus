@@ -1639,10 +1639,11 @@ def xva_view(reference: str | None = None) -> dict:
     usage. Each row's `overdue` is what that set's client owes the bank past its due date on the
     book's day - `amounts` by currency and the oldest age in `days`, `amounts` empty where nothing
     is - shown beside the exposure and the limit usage and added to neither; null until the
-    book's diary has compiled, so ask again. Its `trades` and `waiting` count the positions
-    standing under the set on the record and those waiting on a second seat, the same whichever
-    seat asks, null where the desk keeps no record. What each key means is declared under `XvaView`,
-    `XvaRow`, `CreditLimit` and `XvaProfile`, which `describe_answer` reads.
+    book's diary has compiled, so ask again. Its `trades`, `waiting` and `rejected` count the
+    positions standing under the set on the record, those waiting on a second seat and those
+    rejected and still standing, the same whichever seat asks, null where the desk keeps no record.
+    What each key means is declared under `XvaView`, `XvaRow`, `CreditLimit` and `XvaProfile`,
+    which `describe_answer` reads.
     """
     if reference is None:
         return service().call('GET', '/book/xva')

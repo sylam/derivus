@@ -22,6 +22,7 @@ import { Amount, LimitLine, Money, OnStrip, Term } from '../components/Desk';
 const WRONG_OF: Partial<Record<Wrong['kind'], TermOf>> = {
   failed: { answer: 'XvaRow', name: 'status' }, unrun: { answer: 'XvaRow', name: 'status' },
   pending: { answer: 'Position', name: 'pending' },
+  rejected: { answer: 'Position', name: 'status' },
 };
 
 /** A client as the screen holds it: its lines, what is wrong under them, its sums, and the credit
@@ -287,7 +288,10 @@ function ClientRows({ client, reads, opened, onOpen }: {
             <td className="n">{own.reduce((sum, line) => sum + line.trades, 0)}
               {own.some((line) => line.pending) && <span className="badge pending">
                 {own.reduce((sum, line) => sum + line.pending, 0)}{' '}
-                <Term of={{ answer: 'Position', name: 'pending' }}>waiting</Term></span>}</td>
+                <Term of={{ answer: 'Position', name: 'pending' }}>waiting</Term></span>}
+              {own.some((line) => line.rejected) && <span className="badge rejected">
+                {own.reduce((sum, line) => sum + line.rejected, 0)}{' '}
+                <Term of={WRONG_OF.rejected!}>{WRONG.rejected}</Term></span>}</td>
             <Amount value={client.value} absent={reads.riskError ?? 'a set is unread'} />
             {by}
             <Amount value={after.value} currency={after.currency}
@@ -390,7 +394,9 @@ function LineCells({ line, reads }: { line: CreditLine; reads: Reads }) {
           )}</span></td>
       <td className="n">{line.trades}
         {line.pending > 0 && <span className="badge pending">{line.pending}{' '}
-          <Term of={{ answer: 'Position', name: 'pending' }}>waiting</Term></span>}</td>
+          <Term of={{ answer: 'Position', name: 'pending' }}>waiting</Term></span>}
+        {line.rejected > 0 && <span className="badge rejected">{line.rejected}{' '}
+          <Term of={WRONG_OF.rejected!}>{WRONG.rejected}</Term></span>}</td>
       <Amount value={line.value} absent={reads.riskError ?? 'the risk marks top-level sets only'} />
       <td className="n">
         {!line.collateralised ? <span className="hint">
