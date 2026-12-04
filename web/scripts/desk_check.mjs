@@ -951,6 +951,17 @@ check("a credit limit's line draws a negative figure in the loss colour, as a ti
         .match(/<b[^>]*>/g),
       ['<b>', '<b class="neg">']);
 
+// whose a market entry is, as the chip beside it draws it
+const whose = await drawer('Whose');
+const chip = (block) => /^<span class="(chip[^"]*)" title="([^"]*)">([^<]*)<\/span>$/
+  .exec(whose('WhoseChip', { block, file: 'market.json' })).slice(1);
+check("a market entry's chip says whose it is in words - set in the book, or from the market file, "
+      + 'which its hover names - and no word a reader takes for a control',
+      "the chip saying 'block', which a credit officer presses as a control that does nothing; or "
+      + "the file's name dropped from its hover",
+      [chip(true)[2], chip(false)[2], chip(false)[1].startsWith('market.json states this')],
+      ['set in the book', 'from the market file', true]);
+
 // a table whose second column a screen replaces, every cell asked for once
 const replacing = [];
 const replaced = (await drawer('DataTable'))('DataTable', { columns: ['a', 'b'], index: [],

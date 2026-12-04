@@ -69,7 +69,7 @@ export function MarketDataView() {
             {live
               ? <>This book prices on the market data file{' '}
                 <b title={marketFile}>{fileName(marketFile)}</b> with its own block
-                merged over it: an entry the block states is marked <b>block</b>.</>
+                merged over it: an entry the block states is marked <b>set in the book</b>.</>
               : <>This document overlays a server-side market data file (
                 <b title={marketFile}>{fileName(marketFile)}</b>) —
                 only the overlay is shown here.</>}

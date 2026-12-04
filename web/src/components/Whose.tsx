@@ -26,11 +26,9 @@ export function Whose({ path }: { path: string[] }) {
     }
   }
 
-  const title = block ? "the book's own explicit block states this"
-    : `${file} states this, or the engine's own value stands`;
   return (
     <span className="editcell">
-      <span className={block ? 'chip on' : 'chip'} title={title}>{block ? 'block' : 'file'}</span>
+      <WhoseChip block={!!block} file={file} />
       {block && file && state.source?.kind === 'book' && (
         <Gated hold={hold} repeated>
           {/* held, the record's sentence Gated puts on the control is the one it carries */}
@@ -42,5 +40,16 @@ export function Whose({ path }: { path: string[] }) {
       )}
       {refused?.map((message, i) => <span key={i} className="refusal">{message}</span>)}
     </span>
+  );
+}
+
+/** Whose an entry is, in words rather than a word a reader takes for a control: set in the book's
+ * own explicit block, or read from the market `file`, which its hover names. */
+export function WhoseChip({ block, file }: { block: boolean; file?: string }) {
+  return (
+    <span className={block ? 'chip on' : 'chip'} title={block
+      ? "the book's own explicit block states this, over the market file"
+      : `${file} states this, or the engine's own value stands`}>
+      {block ? 'set in the book' : 'from the market file'}</span>
   );
 }
