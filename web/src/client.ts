@@ -39,7 +39,8 @@ export function agreementsOf(id: string, declared: Agreement[] | null,
   if (declared) return declared.filter((row) => row.entity === id);
   return sets.filter((set) => set.counterparty === id && set.deal_path !== null).map((set) => ({
     agreement: set.reference, entity: id, kind: '', terms: rows.get(set.deal_path!)?.deal ?? {},
-    collateralized: set.collateralized, lacks: set.lacks, balance_currency: set.held?.currency ?? null,
+    collateralized: set.collateralized, lacks: set.lacks,
+    balance_currency: set.held?.currency ?? null,
   }));
 }
 

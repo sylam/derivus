@@ -112,7 +112,8 @@ export type QuotedLeg = {
   spread_source: 'surface' | 'lognormal reading' | null; spread: unknown[] | null;
 };
 
-/** The quote a structure answers with, every money in `currency`. */
+/** The quote a structure answers with, every money in the book's `currency` but what the client
+ * pays (`premium`) and the sales margin, each in the currency it states. */
 export type Quote = {
   quote_id: string; structure: string; params: Record<string, unknown>;
   variation: string | null; client: { buys: string; sells: string } | null;

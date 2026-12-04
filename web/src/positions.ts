@@ -40,8 +40,8 @@ export type Position = {
 /** One ticket a position is booked by: a fill's, or a restrike's in place of the clip it restruck
  * - `fill` the LSN of the fill, `lsn` the ticket's own, `actor` and `at` the ticket's, the `tier`
  * it fell in, the sentence of each check an earlier tier failed it on (`fell_past`: none where it
- * fell in the first, null where it was filed before the record kept them) and, while pending, what
- * it `waits_on` - every one in the service's words. */
+ * fell in the first, null where no tier routed it) and, while pending, what it `waits_on` - every
+ * one in the service's words. */
 export type Ticket = {
   ticket: string; lsn: number; fill: number; actor: string; at: string;
   execution_reference: string; quantity: number; status: string; tier: string | null;
