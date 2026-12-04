@@ -7025,18 +7025,23 @@ def test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_eith
     `market_written` at the book under the seat that wrote it: its act, what it moved by name -
     the rand's rate; the date, which the system and the calculation both carry, once - never a
     value, and the market's stamp before and after, the second write starting where the first
-    left off, and the date's carrying to the day before its new one, nothing being unpaid. A patch
-    to the value standing moves nothing and files nothing, a seat the record
+    left off, and the date's carrying to the day before its new one, nothing being unpaid - each
+    write answering its trail's position. A patch
+    to the value standing moves nothing, files nothing and answers none, a seat the record
     refuses files its denial and no trail, the strip tells each write by what it did and what it
     moved, and the oracle holds every trail inside its seat.
 
     Killing mutations: the trail not filed where the write lands, which leaves the spot moved
     before any declaration with nothing on the record; and the strip not telling a write
-    (`telling`'s branch dropped), which reads it as the fold's bare sentence.
+    (`telling`'s branch dropped), which reads it as the fold's bare sentence; and the trail's
+    position not answered, which tells a seat the record moved by nothing it can find.
     """
+    answered = []
+
     def posted(path, **body):
         answer = CLIENT.post(path, content=dump(dict(body, actor=ACTOR)), headers=JSON)
         assert answer.status_code == 200, answer.text
+        answered.append(answer.json().get('recorded'))
         return service.market_stamp(json.loads(desk.read_text()))
 
     stamps = [service.market_stamp(json.loads(desk.read_text())),
@@ -7055,8 +7060,9 @@ def test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_eith
          'date': '2024-06-30'}]
     log = opened(recorded)
     try:
-        assert [(frame['actor'], frame['book']) for frame in log.frames()
-                if frame['event_type'] == 'market_written'] == [(ACTOR, 'spine-desk')] * 2
+        trails = [frame for frame in log.frames() if frame['event_type'] == 'market_written']
+        assert [(frame['actor'], frame['book']) for frame in trails] == [(ACTOR, 'spine-desk')] * 2
+        assert answered == [{'lsn': frame['lsn']} for frame in trails] + [None], answered
     finally:
         log.close()
     assert [row['summary'] for row in CLIENT.get('/book/activity').json()['rows']

@@ -1256,7 +1256,8 @@ of the explicit market's sections, the file the merge names, each field of the c
 (`service.market_entries`) - never a value, and the market's stamp before and after it
 (`service.market_stamp`, the hash of the `Calc` less its deals, a file it names standing for its
 content), so who moved a spot before any declaration is on the record; one moving the book's day
-carries what it leaves unpaid ([the diary](#the-diary)). A write moving nothing
+carries what it leaves unpaid ([the diary](#the-diary)). The write answers that trail's
+position, `recorded: {lsn}`, as a declaration does. A write moving nothing
 files nothing, and with no home nothing is filed. The path remap, the security map and the ticker
 vocabulary are desk files no write of the book passes, and leave none. **Held by**
 `test_spine_engine.py::test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_either_side`,

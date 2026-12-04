@@ -2215,7 +2215,8 @@ def declare_survival_curve(counterparty: str, spread: float | list[dict], curren
     and `recovery` the share recovered on default, the convention where unstated. The curve's last
     hazard runs on past its last quote. Never look a spread up or guess one: it is the desk's
     number. On a recorded desk the counterparty is a declared legal entity and the seat holds
-    `mark`. Answers `{written, block, factor}`; a solve that fails writes nothing and answers
+    `mark`. Answers `{written, block, factor}`, and on a recorded desk `recorded: {lsn}`, the
+    record's trail of the write; a solve that fails writes nothing and answers
     `{written: false, refused}` in the engine's words; `recalc_xva` then prices the set.
     """
     return service().call('POST', '/book/survival', json=dict(
