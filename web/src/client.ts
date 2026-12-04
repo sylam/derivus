@@ -18,7 +18,7 @@ import {
 import { markOf } from './trade';
 import type {
   ActivityRow, CollateralCall, CreditLimit, DealMark, Descriptor, Funding, JobDoc,
-  Reconcile, Schema, SpineBlock, XvaSet,
+  Reconcile, Schema, SpineBlock, Worklist, XvaSet,
 } from './types';
 
 /** The screen a client's page is, and the store's pick of which client it shows. */
@@ -253,7 +253,8 @@ export const bookedText = (count: number): string => `${plural(count, 'trade')} 
 /** One netting set a client trades under: where the book holds it, the paper it is under - its
  * agreement's kind, null where none is in force - and whether a run collateralises it, its paper's
  * verdict where it has one and else its row's, its last
- * run, its trades and those waiting on a second seat, its value to the desk now in the risk's
+ * run, its trades and those waiting on a second seat - its run's count of the record's, the same
+ * for every seat, where the desk records - its value to the desk now in the risk's
  * currency, its call on the marked close - on a desk keeping no record, what its terms state it
  * holds (`XvaSet.held`) - and how many trades were booked under it since its run - null where the
  * record's positions are not read. */
@@ -288,8 +289,9 @@ export function creditLines(id: string, reads: CreditReads): CreditLine[] {
     return {
       reference, path, run, paper: signed ? signed.kind || 'its own terms' : null,
       collateralised: signed ? signed.collateralized : !!run?.collateralized,
-      trades: heldUnder(path, reads.rows, held || null).filter((trade) => !trade.closed).length,
-      pending: (held || []).filter((position) => position.pending !== 0).length,
+      trades: run?.trades
+        ?? heldUnder(path, reads.rows, held || null).filter((trade) => !trade.closed).length,
+      pending: run?.waiting ?? 0,
       value: path === null ? (run ? null : 0) : markOf(reads.marks, path).own?.value ?? null,
       call: reads.calls?.find((call) => call.agreement === reference) ?? null,
       booked: run && reads.positions ? bookedSince(run, reads.positions) : null,
@@ -406,8 +408,11 @@ export const WRONG = {
   pending: 'waiting on a second seat', unrun: 'never run', breached: 'over its limit',
 } as const;
 
-/** One thing to act on under a set, in business words, and who puts it right. */
-export type Wrong = { kind: keyof typeof WRONG; reference: string; text: string; who: string };
+/** One thing to act on under a set, in business words, who puts it right, and whether that is the
+ * seat reading (`acts`): a ticket only a seat that may sign it acts on. */
+export type Wrong = {
+  kind: keyof typeof WRONG; reference: string; text: string; who: string; acts: boolean;
+};
 
 const RECALC = 'a recalc asked for through the chat';
 
@@ -503,28 +508,48 @@ export function fixedBy(missing: XvaSet['missing']): string {
 
 /** What is wrong under a client's lines, worst first - a set that has left the book reads its last
  * run and asks for nothing, and a set the service says never ran asks for its run whatever is on
- * it; an agreement with no set asks only where the record holds trades under it. */
-export function wrongWith(lines: CreditLine[]): Wrong[] {
+ * it; an agreement with no set asks only where the record holds trades under it. Trades waiting
+ * are the seat's to act on where its `worklist` lists one under the set for it to sign. */
+export function wrongWith(lines: CreditLine[], worklist: Worklist | null = null): Wrong[] {
   const order = Object.keys(WRONG);
+  const signs = (reference: string) =>
+    !!worklist?.pending.some((row) => row.agreement === reference);
   return lines.filter((line) => !line.run?.note).flatMap(({
     reference, paper, run, trades, pending }) => [
-    run?.status === 'failed' && { kind: 'failed' as const, reference,
+    run?.status === 'failed' && { kind: 'failed' as const, reference, acts: true,
       text: run.error ?? 'its last run failed', who: fixedBy(run.missing) },
-    trades > 0 && paper === null && { kind: 'unpapered' as const, reference,
+    trades > 0 && paper === null && { kind: 'unpapered' as const, reference, acts: true,
       who: 'its agreement is declared on Paper',
       text: `${plural(trades, 'trade')} under ${reference}, which no agreement in force covers` },
-    pending > 0 && { kind: 'pending' as const, reference, who: 'another seat signs on the Back Office',
+    pending > 0 && { kind: 'pending' as const, reference, acts: signs(reference),
+      who: `${signs(reference) ? 'this' : 'another'} seat signs on the Back Office`,
       text: `${plural(pending, 'trade')} under it waiting on a second seat` },
     (run ? run.status === 'never run' : trades > 0) && {
-      kind: 'unrun' as const, reference, text: 'no XVA run yet', who: RECALC },
+      kind: 'unrun' as const, reference, acts: true, text: 'no XVA run yet', who: RECALC },
   ].filter((wrong): wrong is Exclude<typeof wrong, false> => !!wrong))
     .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 }
 
-/** What a client's row has to act on (`WRONG`): what is wrong under its sets (`wrongWith`), then
- * its credit limit where usage is over it. */
+/** What a client's row has to act on (`WRONG`): what is wrong under its sets that the seat reading
+ * puts right (`wrongWith`), then its credit limit where usage is over it. */
 export const actsOf = (client: { wrong: Wrong[]; limit?: LimitRead }): (keyof typeof WRONG)[] =>
-  [...client.wrong.map((wrong) => wrong.kind), ...(client.limit?.flag ? ['breached' as const] : [])];
+  [...client.wrong.filter((wrong) => wrong.acts).map((wrong) => wrong.kind),
+   ...(client.limit?.flag ? ['breached' as const] : [])];
+
+/** What the XVA table says where nothing is the seat's to act on, counted off every client's
+ * `lines` alike for every seat: how many of the sets booked have a run that is done, or that none
+ * is booked, and on a desk that records how many trades wait on a second seat. */
+export function nothingWrong(lines: CreditLine[], recording: boolean): string {
+  const sets = lines.filter((line) => line.run && !line.run.note);
+  const done = sets.filter((line) => line.run!.status === 'done').length;
+  const waiting = lines.reduce((sum, line) => sum + line.pending, 0);
+  const runs = !sets.length ? 'No netting set is booked, so no set has a run to read'
+    : `${done < sets.length ? `${done} of the ${plural(sets.length, 'set')}`
+      : sets.length === 1 ? 'The one set' : `All ${done} sets`} booked ${
+      done === 1 ? 'has' : 'have'} a run that is done`;
+  return !recording ? runs : `${runs}, and ${!waiting ? 'no trade waits'
+    : `${plural(waiting, 'trade')} ${waiting === 1 ? 'waits' : 'wait'}`} on a second seat`;
+}
 
 /** What the clients have to act on (`actsOf`), counted kind by kind in `WRONG`'s order, each in its
  * own words: '2 run failed · 1 over its limit'. */

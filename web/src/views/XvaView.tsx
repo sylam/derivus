@@ -3,8 +3,8 @@ import { getBookCollateral, getXvaProfile } from '../api';
 import { EXPORTS, rowsByPath, saveCsv, toRows } from '../blotter';
 import {
   RUNS, WRONG, actionFirst, actsOf, actsText, agreementsOf, bookedText, closeRead,
-  amountsText, creditExport, creditLines, fundedAt, limitOf, openClient, paperText, runSum,
-  summed, unmarked, wrongWith, type CreditLine, type LimitRead, type Wrong,
+  amountsText, creditExport, creditLines, fundedAt, limitOf, nothingWrong, openClient, paperText,
+  runSum, summed, unmarked, wrongWith, type CreditLine, type LimitRead, type Wrong,
 } from '../client';
 import { EmptyState } from '../components/EmptyState';
 import { TimeSeriesChart } from '../components/TimeSeriesChart';
@@ -13,7 +13,7 @@ import {
   peaks, plural, replayRows, stampText, valuationDay, xvaTotals, type Peak,
 } from '../desk';
 import {
-  bookRisk, clockOf, heldSpreads, nothingWrong, spineOf, unread, useApp, useRead, type TermOf,
+  bookRisk, clockOf, heldSpreads, spineOf, unread, useApp, useRead, type TermOf,
 } from '../state';
 import { formatNumber } from '../tokens';
 import { Amount, LimitLine, Money, OnStrip, Term } from '../components/Desk';
@@ -108,7 +108,8 @@ export function XvaView() {
             </span>
           ) : (
             <span className="hint">
-              <b>Nothing to act on.</b> {nothingWrong(state)}.
+              <b>Nothing to act on.</b>{' '}
+              {nothingWrong(clients.flatMap((client) => client.lines), recording)}.
             </span>
           )}
           <span className="spacer" />
@@ -184,7 +185,8 @@ export function useCredit() {
     const first = heldSpreads(state, `${SURVIVAL}.${id}`)?.rows
       .find((row) => row.type === 'Par_Spread' && row.quote !== null);
     return {
-      id, name: entityText(paper?.entities ?? null, id), lines, wrong: wrongWith(lines),
+      id, name: entityText(paper?.entities ?? null, id), lines,
+      wrong: wrongWith(lines, state.record.worklist),
       spread: first && [first.tenor, first.quote!], value: summed(own.map((line) => line.value)),
       after: runSum(lines, 'after_collateral').value,
       limit: limitOf(id, view.limits),

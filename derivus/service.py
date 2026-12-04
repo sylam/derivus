@@ -3103,6 +3103,13 @@ class PositionsView(Answer):
                             'seat is shown, an expired one until its last payment')]
 
 
+def positions_standing():
+    """Every position standing on the record at its head (`spine.standing`): one netted to nothing
+    stands, and one amended onto other terms, which carry its quantity, does not."""
+    return [row for row in spine.standing(folds=folds())
+            if row['quantity'] or row['amended_to'] is None]
+
+
 @app.get('/book/positions', summary="The record's positions, each where the book file holds it")
 def book_positions(actor: str = None):
     """`{positions}` - every position standing on the record at its head, as the fold keys it:
@@ -3134,8 +3141,7 @@ def book_positions(actor: str = None):
     own tickets' waits among them. 404 where no home is configured.
     """
     document, _ = recording().read()
-    standing = spine.visible([row for row in spine.standing(folds=folds())
-                              if row['quantity'] or row['amended_to'] is None], spine.sight(actor))
+    standing = spine.visible(positions_standing(), spine.sight(actor))
     wanted = {row['instrument'] for row in standing}
     held, legs = held_at(document, wanted), PnL.held_legs(job_children(document), wanted)
     diaried = [dict(row, instrument=legs.get(row['instrument'], row['instrument']))
@@ -5774,19 +5780,33 @@ def book_xva_view():
     (`moved_since`), `held` and `lacks` what its terms read in the book's market (`terms_read`),
     `recalc` a recalc still queued or running (`recalc_of`) and `overdue` what its client owes past
     its due date, null until the book's diary has compiled, which this read queues and never waits
-    on (`overdue`). Beside the rows, `funding` is what the next run funds at (`funded`), `limits`
-    each credit limit held against these rows (`limit_usage`) and `lacks_refused` why the book's
-    calculation would not walk the sets' gaps.
+    on (`overdue`), and `trades` and `waiting` what stands under it on the record for every seat
+    alike (`tickets_under`). Beside the rows, `funding` is what the next run funds at (`funded`),
+    `limits` each credit limit held against these rows (`limit_usage`) and `lacks_refused` why the
+    book's calculation would not walk the sets' gaps.
 
     A poll with nothing moved is a lookup (`xva_polled`), the overdue money kept under the book's
-    own poll key once read and each set's `recalc` read on every poll."""
+    own poll key once read and each set's `recalc` and tickets read on every poll."""
     view, owed = xva_polled(), polled(live_book(), 'overdue', overdue)
+    standing = positions_standing() if spine.configured() else None
     sets = [dict(entry, recalc=recalc_of(entry['reference']), overdue=None if owed is None else
-                 owed.get(entry['reference'], {'amounts': {}, 'days': None}))
+                 owed.get(entry['reference'], {'amounts': {}, 'days': None}),
+                 **tickets_under(entry['reference'], standing))
             for entry in view['sets']]
     return {'as_of': as_of(), 'sets': sets, 'funding': view['funding'],
             'limits': [limit_usage(limit, draws_on(limit, sets)) for limit in view['limits']],
             'lacks_refused': view['lacks_refused']}
+
+
+def tickets_under(reference, standing):
+    """`{trades, waiting}` under the set `reference` off the record's `standing` positions, never
+    the ones a seat is shown: those at a quantity and those with a clip waiting on a second seat;
+    nulls where the desk keeps no record (`standing` None)."""
+    if standing is None:
+        return {'trades': None, 'waiting': None}
+    held = [row for row in standing if row['agreement'] == reference]
+    return {'trades': sum(1 for row in held if row['quantity']),
+            'waiting': sum(1 for row in held if row['pending'])}
 
 
 def overdue(document, etag):
@@ -6085,6 +6105,13 @@ class XvaRow(Answer):
           description="Which way collateral moves under the set's terms, a threshold at a level no "
                       'value reaches closing its side - a one-way annex - blank where they '
                       'collateralise nothing'),
+        F('trades', 'Integer',
+          description='How many positions stand under the set at a quantity on the record, counted '
+                      'alike for every seat reading, blank where the desk keeps no record'),
+        F('waiting', 'Integer',
+          description='How many positions under the set have a clip waiting on a second seat, off '
+                      'their own tickets and counted alike for every seat reading, blank where the '
+                      'desk keeps no record'),
         F('note', 'Text',
           description='Why the row stands with no set in the book - the set has left it and the '
                       "row keeps its last run's numbers - blank on every other row"),

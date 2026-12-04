@@ -343,7 +343,7 @@ const run = (reference, deal_path, extra = {}) => ({
   reference, deal_path, counterparty: 'KES', collateralized: false, note: null, status: 'done',
   cva: 10, fva: 1, after_collateral: 900, currency: 'USD', as_of: '2026-11-19T22:27:28.743+02:00',
   result_id: reference, error: null, recalc: null, ...extra });
-const RUNS = [run('ISDA-KES', '0'),
+const RUNS = [run('ISDA-KES', '0', { waiting: 1 }),
               run('CSA-KES', '1/0', { status: 'never run', as_of: null, collateralized: true,
                                       after_collateral: null }),
               run('KES-OLD', '2', { status: 'failed', cva: null, fva: null, after_collateral: null,
@@ -370,11 +370,13 @@ const CREDIT = {
 const lined = (lines) => lines.map((line) => [line.reference, line.paper, line.collateralised,
   line.trades, line.pending, line.value, line.call?.agreement ?? null]);
 const PLAIN = { ...CREDIT, agreements: client.agreementsOf('KES', null, CREDIT_ROWS, RUNS),
-                positions: null, calls: null };
+                positions: null, calls: null,
+                sets: RUNS.map((set) => ({ ...set, trades: null, waiting: null })) };
 check("a client's lines are every set naming it, under its own agreement where one is in force, then "
       + 'each agreement nothing is booked under, worth nothing; on a desk keeping no record each set '
       + 'its own agreement, its trades as the file writes them',
-      'a trade the record holds nothing of counted, or a ticket that is not pending; a set the risk '
+      "a trade the record holds nothing of counted, or the waiting read off anything but the set's "
+      + 'row; a set the risk '
       + "marks only inside its top-level node given that node's value; a set no agreement covers "
       + 'read through the record, which counts its trades as none; an agreement nothing is booked '
       + "under read as unvalued, which blanks the client's total; or another client's set taken",
@@ -388,6 +390,14 @@ check("a client's lines are every set naming it, under its own agreement where o
         ['CSA-KES', 'its own terms', true, 1, 0, null, null],
         ['KES-OLD', 'its own terms', false, 1, 0, -200, null],
         ['KES-GONE', null, false, 0, 0, null, null]]]);
+
+check("a set's trades and those waiting on a second seat are its XVA row's, the record's for every "
+        + 'seat alike, so a seat shown none of its positions reads them as the booker does',
+      'the counts read off the positions the reading seat is shown, which tells a credit seat '
+        + 'shown none of them that nothing is on and nothing waits under a set worth 1,000',
+      lined(client.creditLines('KES', { ...CREDIT, positions: [],
+                                         sets: [{ ...RUNS[0], trades: 3, waiting: 2 }] }))[0],
+      ['ISDA-KES', 'ISDA 2002', false, 3, 2, 1000, null]);
 
 check("a run set's line counts the trades booked under it since its run off the record's positions; "
         + 'a set with no run counts none, and a desk keeping no record nothing',
@@ -580,6 +590,21 @@ check('trades booked under a set since its run are a fact of its run, never some
       client.wrongWith([{ reference: 'S', paper: 'ISDA', run: RUNS[0], trades: 1, pending: 0,
                           booked: 3 }]), []);
 
+const signing = (pending) => client.wrongWith(KES_LINES, { pending });
+check("trades waiting on a second seat are said whoever reads them, and are the seat's to act on "
+        + 'only where its worklist lists one under the set for it to sign',
+      "every waiting trade counted as the reading seat's to act on, which tells a seat that "
+        + 'cannot sign that a client waits on it, or tells it that it signs',
+      [signing([{ agreement: 'ISDA-KES' }]).filter((wrong) => wrong.kind === 'pending')
+        .map((wrong) => [wrong.acts, wrong.who]),
+       signing([{ agreement: 'CSA-KES' }]).filter((wrong) => wrong.kind === 'pending')
+        .map((wrong) => [wrong.acts, wrong.who]),
+       client.actsOf({ wrong: signing([]) }),
+       client.actsOf({ wrong: signing([{ agreement: 'ISDA-KES' }]) })],
+      [[[true, 'this seat signs on the Back Office']],
+       [[false, 'another seat signs on the Back Office']],
+       ['failed', 'unpapered', 'unrun'], ['failed', 'unpapered', 'pending', 'unrun']]);
+
 const OVER = client.limitOf('OVER', LIMITS);
 check('clients with something to act on - a client over its credit limit among them - come first, '
       + 'then the largest exposure after collateral, an unread one last, then by name',
@@ -587,7 +612,8 @@ check('clients with something to act on - a client over its credit limit among t
       + 'which sorts a client over its limit among those with nothing to do; or an unread exposure '
       + 'read as the largest',
       client.actionFirst([{ name: 'B', wrong: [], after: 10 }, { name: 'A', wrong: [], after: null },
-                          { name: 'C', wrong: [{}], after: 0 }, { name: 'D', wrong: [], after: 50 },
+                          { name: 'C', wrong: [{ acts: true }], after: 0 },
+                          { name: 'D', wrong: [], after: 50 },
                           { name: 'F', wrong: [], after: 0, limit: OVER },
                           { name: 'E', wrong: [], after: 10, limit: client.limitOf('WITHIN', LIMITS) }])
         .map((row) => row.name),
@@ -597,10 +623,31 @@ check("the table's head counts what the clients have to act on kind by kind, wor
       'a breach left out of the count, which tells a credit officer there is nothing to act on '
       + 'while a client is over its limit; or the kinds counted in the order the clients come',
       [client.actsText([{ wrong: [], limit: OVER },
-                        { wrong: [{ kind: 'unrun' }, { kind: 'failed' }], limit: OVER },
-                        { wrong: [{ kind: 'failed' }], limit: client.limitOf('WITHIN', LIMITS) }]),
+                        { wrong: [{ kind: 'unrun', acts: true }, { kind: 'failed', acts: true }],
+                          limit: OVER },
+                        { wrong: [{ kind: 'failed', acts: true }],
+                          limit: client.limitOf('WITHIN', LIMITS) }]),
        client.actsText([{ wrong: [], limit: client.limitOf('OTHER', LIMITS) }])],
       ['2 run failed · 1 never run · 2 over its limit', '']);
+
+const ran = (status, extra = {}) => ({ run: { ...RUNS[0], status, ...extra }, pending: 0 });
+check('an XVA table with nothing to act on says how many of the sets booked have a run that is '
+        + 'done, or that none is booked, and on a desk that records how many trades wait on a '
+        + 'second seat - the same for every seat',
+      "one sentence whatever the lines hold, which tells a desk with nothing booked, or with sets "
+        + "never run, that every client's sets have a run that is done; or no trade said to wait "
+        + 'where trades wait on a seat other than this one',
+      [client.nothingWrong([], true), client.nothingWrong([{ run: null, pending: 0 }], false),
+       client.nothingWrong([ran('never run'), ran('never run')], true),
+       client.nothingWrong([ran('done'), ran('never run')], true),
+       client.nothingWrong([ran('done'), { ...ran('done'), pending: 2 }], true),
+       client.nothingWrong([ran('done'), ran('failed', { note: 'left the book' })], false)],
+      ['No netting set is booked, so no set has a run to read, and no trade waits on a second seat',
+       'No netting set is booked, so no set has a run to read',
+       '0 of the 2 sets booked have a run that is done, and no trade waits on a second seat',
+       '1 of the 2 sets booked has a run that is done, and no trade waits on a second seat',
+       'All 2 sets booked have a run that is done, and 2 trades wait on a second seat',
+       'The one set booked has a run that is done']);
 
 // ---- the credit table's export: a row per set, every number as itself ---------------------------
 

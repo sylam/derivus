@@ -408,6 +408,10 @@ export type XvaSet = {
   /** Which way collateral moves under the set's terms, in the service's words; null where they
    * collateralise nothing. */
   moves: string | null;
+  /** The positions standing under the set at a quantity and those waiting on a second seat, the
+   * record's for every seat alike; null where the desk keeps no record. */
+  trades: number | null;
+  waiting: number | null;
   /** Null except on an ORPHAN row - a row whose set has left the book, which keeps its last
    * numbers and says so here. */
   note: string | null;

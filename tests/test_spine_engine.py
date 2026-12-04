@@ -7921,6 +7921,34 @@ def unheld(produced):
     return wrong
 
 
+def test_the_xva_read_counts_each_set_s_trades_and_those_waiting_for_every_seat(recorded, desk):
+    """WHAT STANDS UNDER A SET IS THE RECORD'S, counted once by the service off the positions' own
+    tickets: three trades booked under four eyes, one signed by a second seat, read three on and
+    two waiting on their set's XVA row, and a second set's one trade is its own - while a seat
+    acting only at another node is shown none of those positions, so a screen counting what a seat
+    is shown would tell it nothing waits.
+
+    Killing mutation: the count taken over every set's positions, which reads the second set's
+    trade under the first.
+    """
+    with_client(desk)
+    document = json.loads(desk.read_text())
+    document['Calc']['Deals']['Deals']['Children'].append(netting_set('CLIENT_B', 'CPTY_B'))
+    desk.write_text(json.dumps(document, indent=2), newline='\n')
+    declare(recorded, policy.TIERS_POLICY, tiers({'name': 'desk', 'four_eyes': True}))
+    tickets = [ticketed('EXEC-{}'.format(at)).json()['ticket'] for at in range(3)]
+    assert ticketed('EXEC-B', parent_reference='CLIENT_B').json()['written'] is True
+    assert CLIENT.post('/book/approve', json={'ticket': tickets[0], 'actor': DESK_TWO}).json()[
+        'status'] == 'approved'
+    entitle(recorded, [(ACTOR, verb, '*') for verb in VERBS] + [
+        (CREDIT, 'document', 'spine-desk/PAPER')])
+    shown = CLIENT.get('/book/positions', params={'actor': CREDIT}).json()
+    assert shown.get('positions') == [], shown
+    rows = {row['reference']: row for row in CLIENT.get('/book/xva').json()['sets']}
+    assert [(rows[name]['trades'], rows[name]['waiting']) for name in (CLIENT_SET, 'CLIENT_B')] == [
+        (3, 2), (1, 1)]
+
+
 def test_every_xva_answer_carries_what_its_declaration_names(recorded, tmp_path):
     """WHAT THE XVA SCREEN AND A CREDIT CHARGE SHOW IS WHAT THEIR DECLARATIONS NAME. A recording
     desk holds a parent and a child counterparty under limits, one in dollars and one in euros,

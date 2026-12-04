@@ -578,16 +578,6 @@ check('a read of the record not answered yet is said as being read and a refused
       ['reading the record…', 'reading the record…', 'the record did not answer: refused', null,
        null]);
 
-const DONE = "Every client's sets have a run that is done";
-check('an XVA table with nothing to act on says every run is done, and on a desk that records '
-      + 'that no trade waits, to a seat shown the whole book; a seat shown none of it is told that',
-      'the sentence said whatever the seat is shown, which tells a seat shown no trade that sets '
-      + 'never run have a run that is done; or the second seat named on a desk that has none',
-      [state.nothingWrong(seated({})),
-       state.nothingWrong(seated(null, 'sales-1', { record: { spine: null } })),
-       state.nothingWrong(seated({ sees: ['HARBOURLINE/FX'] }, 'sales-9'))],
-      [`${DONE}, and no trade waits on a second seat`, DONE,
-       'sales-9 is shown none of it, seeing only what sits under HARBOURLINE/FX']);
 check('a P&L answering no row says in its table\'s place that no position stood in the window and '
       + 'scope, to a seat shown the whole book; a seat shown none of it is told that',
       'the sentence said whatever the seat is shown, which tells a seat shown no position that '
