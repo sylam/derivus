@@ -316,16 +316,22 @@ export function heldAt(fields: Section, key: string, under = ''): string | undef
   return undefined;
 }
 
-/** Every term two statements of a deal differ on, a container's by `Container.Term`: a blank or
- * a null is no statement, and a wire token is one value. */
+/** Every term two statements of a deal differ on, a container's by `Container.Term`, both read
+ * as `fields` declares them: a blank, a null or no rows states nothing and reads as the declared
+ * default, so a default left out is the default stated; a wire token is one value. */
 export function termsMoved(held: Record<string, unknown>, edited: Record<string, unknown>,
-                           at = ''): string[] {
-  const said = (value: unknown) => (isBlank(value) ? undefined : value);
+                           fields: Record<string, Descriptor> = {}, at = ''): string[] {
+  const none = (value: unknown) => isBlank(value) || value === 'null'
+    || (Array.isArray(value) && !value.length);
+  const said = (value: unknown, field?: Descriptor) => (!none(value) ? value
+    : field && !none(field.value) ? field.value : undefined);
   const plain = (value: unknown): value is Record<string, unknown> | undefined =>
     value === undefined || (isObject(value) && !Object.keys(value).some((key) => key.startsWith('.')));
   return [...new Set([...Object.keys(held), ...Object.keys(edited)])].sort().flatMap((key) => {
-    const [was, now] = [said(held[key]), said(edited[key])];
-    if (plain(was) && plain(now)) return termsMoved(was ?? {}, now ?? {}, `${at}${key}.`);
+    const [was, now] = [said(held[key], fields[key]), said(edited[key], fields[key])];
+    if (plain(was) && plain(now)) {
+      return termsMoved(was ?? {}, now ?? {}, fields[key]?.sub_fields ?? {}, `${at}${key}.`);
+    }
     return JSON.stringify(was) === JSON.stringify(now) ? [] : [`${at}${key}`];
   });
 }

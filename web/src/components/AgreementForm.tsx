@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { declareAgreement, failure } from '../api';
-import { SET } from '../blotter';
+import { SET, fieldsOf } from '../blotter';
 import { entityText } from '../desk';
 import type { Agreement, Entity } from '../positions';
 import { clearsNone, useApp } from '../state';
@@ -66,7 +66,9 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
   const card = useRef<HTMLElement>(null);
   useEffect(() => { if (from) card.current?.scrollIntoView({ block: 'start' }); }, [from]);
   const held = agreements.find((row) => row.agreement === named.agreement);
-  const moved = held ? termsMoved(held.terms, terms) : [];
+  // what stands against what is filed, each read off the declaration, the terms filled aside
+  const moved = held ? termsMoved(held.terms, terms, fieldsOf(schema, SET))
+    .filter((path) => !(path in (state.paper.data?.filled ?? {}))) : [];
 
   async function declare() {
     try {

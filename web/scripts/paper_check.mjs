@@ -125,6 +125,16 @@ check('a restatement names each term it moves, a container by the term inside it
        ['Agreement_Currency', 'Collateralized', 'Credit_Support_Amounts.Counterparty',
         'Credit_Support_Amounts.Minimum_Received', 'Liquidation_Period', 'Reference'],
        []]);
+check('a restatement reads what stands and what it files alike, off the declaration: a default '
+      + 'left out is the default stated, and a table stating no rows states nothing',
+      'the declaration not read, which names a term the standing terms state at its default and the '
+      + 'form leaves out; or no rows read as a statement, which names a collateral table the form '
+      + 'added a row to and dropped it',
+      [tokens.termsMoved({ ...CSA, Netted: 'True', Collateral_Assets: { Cash_Collateral: 'null' } },
+                         { ...CSA, Collateral_Assets: { Cash_Collateral: [] } }, SET),
+       tokens.termsMoved({ ...CSA, Netted: 'True' }, { ...CSA, Netted: 'False' }, SET),
+       tokens.termsMoved(CSA, { ...CSA, Liquidation_Period: undefined }, SET)],
+      [[], ['Netted'], ['Liquidation_Period']]);
 
 const DOC = { Calc: { Deals: { Deals: { Children: [
   node({ Object: 'FXForwardDeal', Reference: 'CSA-2' }),

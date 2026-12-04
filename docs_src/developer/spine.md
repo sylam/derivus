@@ -875,7 +875,9 @@ declares both, an agreement's terms the netting set rendered off the `NettingCol
 declaration `/schema` publishes, and opens on what a row of the strip names. A term the service
 fills from the declaration - the set's `Reference` its agreement, its counterparty its entity
 (`service.AGREEMENT_FILLED`, `filled` on the read) - the form shows filled rather than asking for,
-and a collateral table or the bank's curve left out means none, so no form asks for it. What a
+and a collateral table or the bank's curve left out means none, so no form asks for it. A
+restatement names only the terms that differ from those in force, both read off the declaration,
+a default left out being the default stated (`termsMoved` in `web/src/tokens.ts`). What a
 set's terms
 mean outside a calculation is the record's reading (`CSA.collateralised`, `CSA.balance_currency`):
 `Collateralized` stated `'True'` alone collateralises a set, and its balance is kept in its stated
