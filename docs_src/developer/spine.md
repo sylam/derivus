@@ -876,7 +876,10 @@ acting seat and shows a refusal in the service's own words. **Held by** what the
 `::test_each_set_row_names_the_factors_its_terms_name_that_the_market_lacks`,
 `web/scripts/paper_check.mjs`, `web/scripts/client_check.mjs` and `web/scripts/trade_check.mjs`
 for what no screen shows, and
-the web's type check; the rest of the rendering is **Not gated**.
+the web's type check; the rest of the rendering is **Not gated**. The declare form names the
+settlement state its terms leave out (`AgreementsView.settlement_state`) each through `Term`, a
+collateral column under the first of the set's tables declaring it (`heldAt` in
+`web/src/tokens.ts`). **Held by** `web/scripts/terms_check.mjs`.
 
 ## Policies {#policies}
 

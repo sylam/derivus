@@ -1,13 +1,13 @@
 // Legal agreement terms display and declaration / restatement form.
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { declareAgreement, failure } from '../api';
 import { SET } from '../blotter';
 import { entityText } from '../desk';
 import type { Agreement, Entity } from '../positions';
 import { clearsNone, useApp } from '../state';
-import { COLLATERAL, onPaper, statedOnly, termsMoved } from '../tokens';
-import type { Schema, SettlementState } from '../types';
+import { COLLATERAL, fieldName, heldAt, onPaper, statedOnly, termsMoved } from '../tokens';
+import type { Schema, Section, SettlementState } from '../types';
 import { Gated, Term } from './Desk';
 import { DealPanels } from './FieldView';
 
@@ -71,7 +71,13 @@ export function AgreementForm({ schema, entities, agreements, unstated, from }: 
     }
   }
 
-  const words = (keys: string[]) => keys.map((key) => key.replace(/_/g, ' ')).join(', ');
+  // each settlement-state key by its name, its sentence behind Term where the set declares it
+  const declared: Section = Object.assign({}, ...(schema.Instrument.types[SET] ?? [])
+    .map((section) => schema.Instrument.sections[section]));
+  const words = (keys: string[]) => keys.map((key, at) => (
+    <Fragment key={key}>{at > 0 && ', '}
+      <Term of={{ store: 'Instrument', type: SET, name: heldAt(declared, key) ?? key }}>
+        {fieldName(key)}</Term></Fragment>));
   return (
     <section className="card" ref={card}>
       <h3>{held ? `Restate ${held.agreement}` : 'Declare an agreement'}</h3>

@@ -23,6 +23,7 @@ const schema = JSON.parse(execFileSync('python', ['-X', 'dvjob', '-c', [
 ].join('\n')], { cwd: ROOT, env: { ...process.env, CUDA_VISIBLE_DEVICES: '-1', PYTHONPATH: ROOT },
                  maxBuffer: 1 << 28 }).toString());
 const { declared } = await load('state', SRC);
+const tokens = await load('tokens', SRC);
 const { HEADS, RECORD_HEADS, HEAD_TERMS } = await load('blotter', SRC);
 const { marksHeads } = await load('desk', SRC);
 const { BREAK_HEADS, FACTOR_HEADS, FIGURES } = await load('pnl', SRC);
@@ -137,6 +138,20 @@ check("no view writes a field's sentence of its own: a row it declares for a pan
         .map(([path]) => path)
         .concat(Object.entries(schema.Configuration).filter(([, section]) => section.menu
           && !section.description).map(([name]) => name)), []);
+
+// --- the paper's settlement state is named through Term, a column under its declaring table
+const SET = 'NettingCollateralSet';
+const setFields = Object.assign({}, ...schema.Instrument.types[SET]
+  .map((section) => schema.Instrument.sections[section]));
+check("the paper names each settlement-state field and collateral column through Term, a column "
+        + "by the first of the set's collateral tables declaring it",
+      'the names printed with spaces for underscores, no sentence behind them; or a column read as '
+        + "a field of the set's own, which no declaration covers",
+      ['Opening_Balance', 'Amount', 'Units', 'Principal']
+        .map((key) => tokens.heldAt(setFields, key))
+        .filter((name) => !name || !declared(schema, { store: 'Instrument', type: SET, name }).says)
+        .concat(files.filter(([path, text]) => path === 'components/AgreementForm.tsx'
+          && /replace\(\/_\/g, ' '\)/.test(text)).map(([path]) => path)), []);
 
 // --- why a seat may not act is the service's sentence (`may`), never one built here
 check("no view builds why a seat may not act: the reason is the service's own sentence",

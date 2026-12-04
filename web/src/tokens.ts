@@ -270,6 +270,18 @@ export function onPaper(fields: Section, unstated: SettlementState): Section {
     }));
 }
 
+/** Where a key of a deal's terms is declared, as the dotted name `Term` reads under its type: a
+ * field of `fields`, else a column of the first of its containers' tables declaring one. */
+export function heldAt(fields: Section, key: string, under = ''): string | undefined {
+  if (fields[key]) return under + key;
+  for (const [name, field] of Object.entries(fields)) {
+    const found = field.sub_fields ? heldAt(field.sub_fields, key, `${under}${name}.`)
+      : field.col_names?.includes(key) ? `${under}${name}.${key}` : undefined;
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /** Every term two statements of a deal differ on, a container's by `Container.Term`: a blank or
  * a null is no statement, and a wire token is one value. */
 export function termsMoved(held: Record<string, unknown>, edited: Record<string, unknown>,
