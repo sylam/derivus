@@ -2588,16 +2588,20 @@ def spine_block(document):
     file stands (`behind`), `head` the head it was hydrated at, `head_lsn` where the log stands -
     what a client asks the strip past - `paper` the LSN the paper last moved at (`spine.papered`),
     and `close`: the market the record designates for the P&L, null where it designates none,
-    whether an official close `stands` declared on it and whether the book is `marked` on it for
-    its own base day (`pnl_marks`). NO DIVERGENCE HERE: counting it folds the whole log, linear in
-    the history, on the read every client polls; reconcile pays for it on demand."""
+    whether an official close `stands` declared on it, whether the book is `marked` on it for
+    its own base day (`pnl_marks`) and whether the close standing for that day `owes` its marks
+    (`owes_marks`). NO DIVERGENCE HERE: counting it folds the whole log, linear in the history, on
+    the read every client polls; reconcile pays for it on demand."""
     if not spine.configured():
         return None
     pinned, (market, closes, marks) = pin_of(document), pnl_marks(document, designated=False)
+    day = spine.base_day(document)
+    close = {row['date']: row for row in closes}.get(day)
     return dict({'lsn': None, 'head': pinned and pinned['head'], 'head_lsn': spine.pin()['lsn'],
                  'events_behind': None, 'positions_behind': None, 'paper': spine.papered(),
-                 'close': {'market': market['name'], 'stands': bool(closes),
-                           'marked': spine.base_day(document) in marks}}, **behind(document))
+                 'close': {'market': market['name'], 'stands': bool(closes), 'marked': day in marks,
+                           'owes': close is not None and owes_marks(
+                               close, marks, book_name(document))}}, **behind(document))
 
 
 #: Where the book file stands against the record (`behind`), which the status's record block and
@@ -2638,7 +2642,11 @@ class SpineBlock(Answer):
               F('stands', 'Bool',
                 description='Whether an official close is declared on that market'),
               F('marked', 'Bool',
-                description='Whether the book is marked on that market for its own day')])]
+                description='Whether the book is marked on that market for its own day'),
+              F('owes', 'Bool',
+                description="Whether the close standing for the book's own day waits on its "
+                            'marks: none stand on that close and the book holds something or '
+                            'traded since its last marks, a book holding nothing owing none')])]
 
 
 def answered(rows, lsn=None):
@@ -3687,8 +3695,8 @@ def book_marks(request: dict):
                                  'again'.format(market['name'], close['date'], day, closing, day))
     # the marks close the business day where the book was READ, not where the run is attested:
     # a ticket booked while the run waits on the worker is the next day's
-    head, since = spine.pin()['lsn'], max((row['lsn'] for row in marks.values()), default=0)
-    wanted = marked_instruments(book, since, head)
+    head = spine.pin()['lsn']
+    wanted = owed_marks(book, marks, head)
     if not wanted:
         raise HTTPException(422, 'book {!r} holds nothing and traded nothing since its last marks, '
                                  'so there is nothing to mark'.format(book))
@@ -3750,6 +3758,22 @@ def marked_instruments(book, since, head=None):
     return {row['instrument'] for row in spine.positions_of(book, head, folds())
             if row['quantity']} | {
         fill['instrument'] for fill in spine.fills(book, since, head)}
+
+
+def owed_marks(book, marks, head=None):
+    """What the marks of `book` value at a close, `marks` those it has on the designated market's
+    closes (`pnl_marks`): every instrument it holds at `head` or traded since the last of them,
+    nothing where it holds and traded nothing, so a close owes it no marks."""
+    return marked_instruments(book, max((row['lsn'] for row in marks.values()), default=0), head)
+
+
+def owes_marks(close, marks, book):
+    """Whether `close` waits on the marks of `book`, `marks` those it has on its market's closes:
+    none stand on the close's values, its day is not behind the last marked - marks run forward -
+    and the book has something to mark (`owed_marks`, where the marks refuse it holds nothing):
+    what the worklist and the status each say of a close."""
+    return (close['date'] >= max(marks, default='') and close['values_hash'] != marks.get(
+        close['date'], {}).get('values_hash') and bool(owed_marks(book, marks)))
 
 
 #: How a read off the marks opens its refusal of a day none stand for: the day, the market and
@@ -4757,7 +4781,8 @@ class WorklistView(Answer):
         F('calls', 'Table', parts=WorkRow,
           description="Collateral calls on the book's day's marks, and calls nobody can work out"),
         F('unmarked', 'Table', parts=WorkRow,
-          description='Closes declared on the designated market that no marks stand on'),
+          description='Closes declared on the designated market that wait on the marks of a book '
+                      'holding something or trading since its last marks, none standing on them'),
         F('rejected', 'Table', parts=WorkRow,
           description='Rejected trades still standing'),
         F('elsewhere', 'Table', parts=WorkRow,
@@ -4794,7 +4819,8 @@ def book_worklist(actor: str = None):
     (`collateral_calls`), for `collateral`; `unmarked`
     the closes on the market designated for `pnl` on a DAY after the last one marked, and that
     day's standing close where it is not the one its marks were taken on - marks run forward, so no
-    earlier day is owed - for `mark` over the book; and `rejected` the tickets
+    earlier day is owed - each where the book has something to mark, a book holding nothing
+    owing none (`owes_marks`), for `mark` over the book; and `rejected` the tickets
     rejected that still stand in a position netting to something, one holding no quantity of it
     deciding nothing (`spine.decides`), for `book` - the trade happened, and closing it is
     somebody's act. `seat` is the seat they are read for - every list,
@@ -4910,9 +4936,7 @@ def book_worklist(actor: str = None):
         'unmarked': [row('unmarked', 'the close of {} on {} is not marked'.format(
             close['date'], market['name']), close['date'], close['lsn'], close['date'])
             for close in {close['date']: close for close in closes}.values()
-            if close['date'] >= max(marks, default='')
-            and close['values_hash'] != marks.get(close['date'], {}).get('values_hash')
-            and spine.reaches(sight, book, vocabulary.MARK)],
+            if spine.reaches(sight, book, vocabulary.MARK) and owes_marks(close, marks, book)],
         'rejected': ticketed(demands['fill'], 'rejected', 'was rejected and still stands', ticket,
                              lambda position, entry, at: entry['status'] == 'rejected'
                              and spine.decides(entry) and position['quantity']),

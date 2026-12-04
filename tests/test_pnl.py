@@ -2216,6 +2216,37 @@ def test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands(r
     assert waiting(worklist(actor=CONFIRMER)) == nothing
 
 
+def test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_something(recorded,
+                                                                                    desk):
+    """A CLOSE OWES MARKS ONLY WHERE THERE IS SOMETHING TO MARK, the marks' own rule. On a recorded
+    book holding nothing, the close of its day declared on the market designated for P&L lists
+    nothing unmarked and the status says it owes none, while the marks refuse with nothing to
+    mark; one booking later the close waits on its marks in both; marked, on nothing.
+
+    Killing mutation: the predicate dropped from the worklist row, which lists the empty book's
+    close unmarked while the marks refuse it.
+    """
+    def close():
+        return CLIENT.get('/book/status').json()['spine']['close']
+
+    def unmarked():
+        listed = worklist()
+        return [row['key'] for row in listed['unmarked']], listed['counts']['unmarked']
+
+    designated(recorded, fixings=False)
+    closed()
+    assert unmarked() == ([], 0), 'a close over a book holding nothing waits on marks'
+    assert close() == {'market': 'official', 'stands': True, 'marked': False, 'owes': False}
+    refused = CLIENT.post('/book/marks', content=dump({'actor': ACTOR}), headers=JSON)
+    assert refused.status_code == 422 and 'holds nothing and traded nothing' in refused.json()[
+        'detail'], refused.text
+    booked(EXPIRING, 1.0, 'EXEC-O', BOOK + '/FX', 1_000.0)
+    assert unmarked() == (['2024-06-28'], 1) and close()['owes'] is True
+    marked()
+    assert unmarked() == ([], 0)
+    assert close() == {'market': 'official', 'stands': True, 'marked': True, 'owes': False}
+
+
 def test_a_seat_reading_a_node_is_answered_that_node_s_p_and_l_summed_over_it(recorded, desk):
     """THE P&L BY NODE: a seat granted `validate` at a node reads the rows under it, and every
     total is summed over those rows alone - never the book's total beside a node's rows. Money

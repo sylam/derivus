@@ -495,7 +495,8 @@ export type XvaProfile = {
  * service's sentence for a book day moved past what the record carried, null otherwise. `paper` is
  * the LSN of the last entity or agreement declaration standing, which moves when the paper does
  * and only then. `close` is the market the record designates for the P&L, null where it designates
- * none, whether a close is declared on it, and whether marks stand on it for the book's own day. */
+ * none, whether a close is declared on it, whether marks stand on it for the book's own day, and
+ * whether the close of that day waits on them - never on a book holding nothing. */
 export type SpineBlock = {
   lsn: number | null;
   head: string | null;
@@ -504,7 +505,7 @@ export type SpineBlock = {
   positions_behind: number | null;
   uncarried: string | null;
   paper: number;
-  close: { market: string | null; stands: boolean; marked: boolean };
+  close: { market: string | null; stands: boolean; marked: boolean; owes: boolean };
 };
 
 /** `GET /book/status`. It carries the desk's whole orientation; this client renders the rest off

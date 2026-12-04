@@ -1141,6 +1141,8 @@ export type SpineBlock = {
     stands: boolean | null;
     /** Whether the book is marked on that market for its own day */
     marked: boolean | null;
+    /** Whether the close standing for the book's own day waits on its marks: none stand on that close and the book holds something or traded since its last marks, a book holding nothing owing none */
+    owes: boolean | null;
   } | null;
 };
 
@@ -1242,7 +1244,7 @@ export type WorklistView = {
   unconfirmed: WorkRow[] | null;
   /** Collateral calls on the book's day's marks, and calls nobody can work out */
   calls: WorkRow[] | null;
-  /** Closes declared on the designated market that no marks stand on */
+  /** Closes declared on the designated market that wait on the marks of a book holding something or trading since its last marks, none standing on them */
   unmarked: WorkRow[] | null;
   /** Rejected trades still standing */
   rejected: WorkRow[] | null;

@@ -733,9 +733,10 @@ what a client holding the paper re-reads it on, the web client its entities and 
 (`paperOwed` in `web/src/state.ts`), a booking moving its holdings alone. Its `close`, beside
 `paper`, is the market the `tiers` policy designates for the P&L, null where none is, and whether
 an official close `stands` declared on it (`service.spine_block`), and whether the book is
-`marked` on it for its own base day (`service.pnl_marks`, read only where a close stands):
-what a read of a marked close needs, as fields, so a client tells "no close stands" and "not
-marked" without reading a refusal's words.
+`marked` on it for its own base day (`service.pnl_marks`, read only where a close stands) and
+whether the close standing for that day `owes` its marks (`service.owes_marks`), never over a book
+holding nothing: what a read of a marked close needs, as fields, so a client tells "no close
+stands" and "not marked" without reading a refusal's words.
 `GET /book/xva` keeps its answer under the same key over the XVA file's stamp (`service.xva_view`),
 so a poll with nothing moved parses no file, each set's `recalc` read beside it off the queue
 (`ComputeExecutor.xva_pending`), which a book served anew still reads: the rows, and
@@ -773,7 +774,8 @@ the table says nothing is to act on only where every set's run is done. **Held b
 `::test_a_booking_into_one_set_leaves_another_set_s_xva_run_where_it_was`,
 `test_spine_engine.py::test_a_status_poll_is_answered_anew_once_the_record_moves_and_the_paper_has_its_own_stamp`,
 `::test_the_status_says_which_market_the_p_and_l_reads_and_whether_a_close_stands_on_it`,
-`::test_a_risk_poll_with_nothing_moved_is_a_lookup_and_a_frame_that_moves_no_number_runs_nothing`,
+`test_pnl.py::test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_something`,
+`test_spine_engine.py::test_a_risk_poll_with_nothing_moved_is_a_lookup_and_a_frame_that_moves_no_number_runs_nothing`,
 `::test_the_consolidated_risk_and_the_explain_ask_the_queue_s_question`,
 `::test_a_recalc_in_flight_is_read_while_the_desk_remaps_where_it_reads_its_files`.
 
@@ -1172,14 +1174,20 @@ market stands on its latest close by day, so a past day restated never unseats a
 `test_spine_verbs.py::test_a_private_market_is_declared_by_the_seat_its_name_names`,
 `test_pnl.py::test_a_past_day_restated_after_today_s_close_restates_that_day_alone`.
 
-`POST /book/marks` values one unit of each instrument the book holds or traded since its last marks,
-on the close standing under the market designated for `pnl`, as a standing run named
-`marks:<book>@<cut>`. A day behind the last marked refuses - marks run forward, so a struck day never
+`POST /book/marks` values one unit of each instrument the book holds or traded since its last marks
+(`service.owed_marks`), refusing where it has none, on the close standing under the market
+designated for `pnl`, as a standing run named `marks:<book>@<cut>`. A day behind the last marked
+refuses - marks run forward, so a struck day never
 moves - and the marks close the day where they read the book, so a ticket booked while the run waits
 is the next day's. Every read of the marks - the marks, the P&L, the calls, the worklist, the status
 - takes the designated market, its closes and the book's marks on them from one place
 (`service.pnl_marks`), the closes walked once a request; the market resolves to a position and a
-hash, its vector read only by the one that patches it. **Held by** `test_pnl.py::test_a_ticket_booked_while_the_marks_wait_is_the_next_day_s_and_marks_run_forward`,
+hash, its vector read only by the one that patches it. Whether a close owes marks is one predicate
+(`service.owes_marks`): none stand on its values, its day is not behind the last marked, and the
+book has something to mark - so a close over a book holding nothing, which the marks refuse and the
+oracle's `every_close_marked` excuses, is listed unmarked nowhere and the status says it owes none.
+**Held by** `test_pnl.py::test_a_ticket_booked_while_the_marks_wait_is_the_next_day_s_and_marks_run_forward`,
+`::test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_something`,
 `test_spine_engine.py::test_a_market_resolves_by_name_and_a_private_one_resolves_for_its_owner`.
 
 **The trail of a market write.** Every write of the book's market or its date - a tick, a patch,
