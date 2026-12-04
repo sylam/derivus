@@ -50,6 +50,8 @@ export type ConfigSection = {
   key?: string;
   menu?: string;
   value?: string;
+  /** What one factor's own rule of a section declaring a `menu` is, as a screen setting it says. */
+  description?: string;
 };
 
 export type Schema = {

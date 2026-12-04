@@ -128,6 +128,16 @@ check('no view explains a declared term in its own words beside it',
         .filter(([, , line]) => /<Term\b/.test(line) && /\btitle=(["']|\{["'`])/.test(line))
         .map(([path, at]) => `${path}:${at}`), []);
 
+// --- a row a view declares for a panel reads its sentence off a declaration, never its own
+check("no view writes a field's sentence of its own: a row it declares for a panel says the "
+      + "declaration's",
+      "the sentence of the curve's own scheme written in the Curves view, a second author beside "
+        + 'the section that files the rule; or that section stating none',
+      files.filter(([, text]) => /description:\s*["'`][^"'`\n]*\s[^"'`\n]*\s[^"'`\n]*\s/.test(text))
+        .map(([path]) => path)
+        .concat(Object.entries(schema.Configuration).filter(([, section]) => section.menu
+          && !section.description).map(([name]) => name)), []);
+
 // --- why a seat may not act is the service's sentence (`may`), never one built here
 check("no view builds why a seat may not act: the reason is the service's own sentence",
       'a reason spelled in the client beside the one `GET /book/seat` and the worklist serve, a '

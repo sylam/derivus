@@ -125,4 +125,12 @@ check('a curve or a surface left at its declared blank says so in words, beside 
       ['default blank', 'default blank', '<span class="hint">—</span>',
        '<span class="hint">—</span>', '<span>USD</span>']);
 
+const NEAR = { widget: 'Dropdown', value: '', values: ['', 'HermiteRT', 'Linear'],
+               description: '' };
+check("a menu's blank choice reads blank, among its choices and as an option to pick",
+      'the empty choice joined as it is, which opens the menu hint "( | HermiteRT" and offers an '
+        + 'option saying nothing',
+      [field('FieldView', { value: 'Linear', descriptor: NEAR }), tokens.choiceText('Linear')],
+      ['<span>Linear<span class="hint">(blank | HermiteRT | Linear)</span></span>', 'Linear']);
+
 done();

@@ -21,6 +21,9 @@ export const isBlank = (value: unknown): boolean =>
  * it one hover away). */
 export const fieldName = (name: string): string => name.replace(/_/g, ' ');
 
+/** A menu's choice as a screen says it: the blank one a declaration offers reads `blank`. */
+export const choiceText = (choice: string): string => (choice === '' ? 'blank' : choice);
+
 /** What one row of a credit support list is, as a run reads the list. */
 export const SUPPORT_ROW = 'Each row is the amount that applies at its credit rating; a run reads '
   + 'the first row.';

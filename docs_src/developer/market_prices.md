@@ -381,6 +381,10 @@ knots, and an RT method's rate times tenor is nothing at a knot at tenor zero. *
 `test_interest_rate_prices.py::test_the_near_split_is_written_through_and_every_quote_still_reprices`,
 `test_interest_rate_prices.py::test_a_curves_own_rule_builds_it_and_leaves_its_neighbour_on_the_default`,
 `test_service.py::test_a_curve_its_interpolation_cannot_read_or_a_solve_that_does_not_converge_refuses`.
+The Curves screen says a curve's own rule in the sentence the section declares (`description` of
+`mapping['Configuration']['Price Factor Interpolation']`), and a menu's blank choice, as
+`Near_Interpolation` offers, reads `blank` (`choiceText` in `web/src/tokens.ts`). **Held by**
+`web/scripts/terms_check.mjs`, `web/scripts/tokens_check.mjs`.
 
 **The solve** is a damped Newton in float64 on the host [@dennis1996], from the par rates, the
 curve written on its knots returned where it is the root ([warm starts](#warm-starts)), its

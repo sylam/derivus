@@ -3,9 +3,9 @@ import { failure } from '../api';
 import { factorNames } from '../desk';
 import { declared, marketOf, useApp, type TermOf } from '../state';
 import {
-  SUPPORT_ROW, blankShape, currencyOf, curveOf, defaultText, editRaw, encodeScalar, fieldName,
-  formatNumber, inputType, isBlank, isEditableScalar, isObject, kindOf, label, offsetText, onScreen,
-  sharedSections, token, ungrouped,
+  SUPPORT_ROW, blankShape, choiceText, currencyOf, curveOf, defaultText, editRaw, encodeScalar,
+  fieldName, formatNumber, inputType, isBlank, isEditableScalar, isObject, kindOf, label,
+  offsetText, onScreen, sharedSections, token, ungrouped,
 } from '../tokens';
 import type { Descriptor, Schema, Section } from '../types';
 import { quotesNormal } from '../vols';
@@ -112,7 +112,7 @@ export function FieldView({ value, descriptor, normal }: {
     <span>
       {String(value)}
       {descriptor?.values && descriptor.values.length > 1 && (
-        <span className="hint">({descriptor.values.join(' | ')})</span>
+        <span className="hint">({descriptor.values.map(choiceText).join(' | ')})</span>
       )}
     </span>
   );
@@ -385,7 +385,8 @@ export function EditableScalar({ name, descriptor, value, onAmend, ask }: {
               onChange={(e) => { edit(e.target.value); commit(e.target.value); }}>
         {/* what the block states where it is no option - blank where a required menu is unset */}
         {!(descriptor.values ?? []).includes(raw) && <option value={raw}>{raw}</option>}
-        {(descriptor.values ?? []).map((option) => <option key={option}>{option}</option>)}
+        {(descriptor.values ?? []).map((option) => (
+          <option key={option} value={option}>{choiceText(option)}</option>))}
       </select>
     );
   } else if (descriptor.widget === 'Checkbox') {

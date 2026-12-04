@@ -711,8 +711,8 @@ def emit_configuration(module, interpolation_default):
     `Prices`, the stem of the `Market Prices` type it routes on, and every scalar the family
     declares, its tables and containers being its blocks'. `Price Factor Interpolation` names the
     menu beside it, both `ModelParams` halves (`entry`, one method per routed type, and `rules`, one
-    per factor, keyed by `key`) and what a routed factor is built with where the section names
-    neither.
+    per factor, keyed by `key`), what a routed factor is built with where the section names
+    neither, and the sentence a screen setting one factor's rule says (`description`).
     """
     entries = {}
     for cls in module.FAMILIES:
@@ -725,7 +725,11 @@ def emit_configuration(module, interpolation_default):
     return {'Bootstrapper Configuration': {'types': entries},
             'Price Factor Interpolation': {'entry': 'modeldefaults', 'rules': 'modelfilters',
                                            'key': 'id', 'menu': 'Interpolation_factor_map',
-                                           'value': interpolation_default}}
+                                           'value': interpolation_default,
+                                           'description': (
+                                               'The scheme this factor alone is built under, '
+                                               "ahead of its type's; a blank one clears the rule, "
+                                               "so the type's applies again")}}
 
 
 def emit_calibration(module):

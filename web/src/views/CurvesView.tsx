@@ -16,7 +16,7 @@ import {
 import { blockHint, heldBack, marketOf, useApp, useRead, written } from '../state';
 import { curveOf, fieldName } from '../tokens';
 import type {
-  CurveBlock, CurveOutcome, CurveRow, Descriptor, Schema, SeededCurve, Section,
+  ConfigSection, CurveBlock, CurveOutcome, CurveRow, Descriptor, Schema, SeededCurve, Section,
 } from '../types';
 import { CREDIT, CreditCard } from '../components/CreditCard';
 
@@ -39,11 +39,11 @@ const rowCells = (row: CurveRow) => ROW_FIELDS.map(([key]) => row[key]);
 const idle = (form: CurveForm): Editing => ({ form, at: 0, posted: 0, saving: false });
 
 /** The panel's own declarations: the family's, and a menu row for a field it declares none for -
- * the curve's own scheme, which is a rule in a section and so has no column to be declared on. */
-const panelFields = (declared: Section, fields: string[], menu: string[]): Section =>
+ * the curve's own scheme, a rule of the section declaring a menu, whose sentence `rules` says. */
+const panelFields = (declared: Section, fields: string[], menu: string[],
+                     rules?: ConfigSection): Section =>
   Object.fromEntries(fields.map((key) => [key, declared[key] ?? {
-    widget: 'Dropdown', value: '', values: menu,
-    description: "The scheme this curve alone is built under; the type's own clears its rule",
+    widget: 'Dropdown', value: '', values: menu, description: rules?.description ?? '',
   }]));
 
 /** One curve, edited in place: the conventions panel, the benchmark rows and the solved factor
@@ -220,7 +220,8 @@ export function CurvesView() {
 
   const declared = state.schema.MarketPrices.types[FAMILY] ?? {};
   const fields = curveFields(declared, answer);
-  const panel = panelFields(declared, fields, state.schema.Interpolation_factor_map[FACTOR] ?? []);
+  const panel = panelFields(declared, fields, state.schema.Interpolation_factor_map[FACTOR] ?? [],
+                            Object.values(state.schema.Configuration).find((one) => one.menu));
   // the scheme every curve of the type is built under where no rule names one, as the engine
   // answers it - what a card posts BLANK for, so wanting what every curve has writes no rule
   const typeScheme = state.describe?.interpolation[FACTOR] ?? '';
