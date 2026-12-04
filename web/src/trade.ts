@@ -3,8 +3,8 @@
 // on the record, and what an unwind of it files and leaves.
 
 import {
-  SET, cellText, currencyFor, dateOf, fieldsOf, levelOf, quoted, sizeOf, type BlotterRow,
-  type Picked, type Size,
+  SET, cellText, currencyFor, dateOf, fieldsOf, levelOf, quoted, sideWords, sizeOf,
+  type BlotterRow, type Picked, type Size,
 } from './blotter';
 import { instantMs, plural } from './desk';
 import { type Position } from './positions';
@@ -223,9 +223,8 @@ export function tradeName(row: BlotterRow, quote: Pick<QuoteGiven, 'structure' |
     quote.variation ? ` · ${quote.variation}` : ''}`;
 }
 
-/** A side as the desk says it of itself: it buys, it sells, else it is the side its field names. */
-const sideText = (side?: Picked): string | undefined => side && `desk ${
-  { Buy: 'buys', Sell: 'sells' }[String(side.value)] ?? `is ${String(side.value).toLowerCase()}`}`;
+/** A side as the desk says it of itself (`sideWords`). */
+const sideText = (side?: Picked): string | undefined => side && sideWords(side.value, 'desk');
 
 /** A ticket in one line a desk reads aloud: what it is, the desk's side and its size in the
  * currency it is of, what it is on, its levels on the market's axis - a structure's leg by leg with

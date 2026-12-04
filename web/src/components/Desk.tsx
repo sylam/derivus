@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { amendDeal } from '../api';
 import {
-  cellText, describe, quoted, toRows, type Picked, type Quoted, type Size,
+  cellText, describe, quoted, sideWords, toRows, type Picked, type Quoted, type Size,
 } from '../blotter';
 import { LIMIT_USAGE, amountsText, type LimitRead } from '../client';
 import { marketSource, stampText, valuationDay } from '../desk';
@@ -31,14 +31,17 @@ export function Back() {
 export const SIDE = 'the desk\'s side of the trade, as the desk booked it: '
   + 'Sell is the desk selling, whatever the client calls the same trade';
 
-/** Buy or sell chip, whatever field name the family uses: in the desk's frame, else in the one
- * `whose` says. */
-function Side({ side, whose = SIDE }: { side?: Picked; whose?: string }) {
+/** Buy or sell chip, whatever field name the family uses, naming `who` holds the side
+ * (`sideWords`): in the desk's frame, else in the one `whose` says. */
+function Side({ side, whose = SIDE, who = 'desk' }: {
+  side?: Picked; whose?: string; who?: 'desk' | 'client';
+}) {
   const text = side ? cellText(side.value) : undefined;
   if (!text) return null;
   const short = ['Sell', 'Pay', 'Payer', 'Lender'].includes(text) ? 'sell' : 'buy';
   return (
-    <span className={`side ${short}`} title={`${whose} (${side!.title ?? side!.key})`}>{text}</span>
+    <span className={`side ${short}`} title={`${whose} (${side!.title ?? side!.key})`}>
+      {sideWords(text, who)}</span>
   );
 }
 
@@ -58,18 +61,19 @@ export function Value({ picked, object, schema, kind, solved = false }: {
   return <td className={className} title={title}>{text}</td>;
 }
 
-/** A trade's cells as every table reads them: its side (`whose` frame), what it is on with its
- * sense, its amount then the currency it is in, its strike and barrier on the market's axis - a
- * level the recipe `solved` marked - and its terms; a closed trade's side and amount blank. */
-export function TradeCells({ size, read, object, schema, closed = false, solved, whose }: {
+/** A trade's cells as every table reads them: its side (`whose` frame, held by `who`), what it is
+ * on with its sense, its amount then the currency it is in, its strike and barrier on the market's
+ * axis - a level the recipe `solved` marked - and its terms; a closed trade's side and amount
+ * blank. */
+export function TradeCells({ size, read, object, schema, closed = false, solved, whose, who }: {
   size: Size; read: Quoted; object: string; schema: Schema | null; closed?: boolean;
-  solved?: 'strike' | 'barrier'; whose?: string;
+  solved?: 'strike' | 'barrier'; whose?: string; who?: 'desk' | 'client';
 }) {
   const level = (which: 'strike' | 'barrier') => (
     <Value picked={read[which]} object={object} schema={schema} solved={solved === which} />);
   return (
     <>
-      <td>{!closed && <Side side={size.side} whose={whose} />}</td>
+      <td>{!closed && <Side side={size.side} whose={whose} who={who} />}</td>
       <td title={read.on?.title ?? read.on?.key}>
         {read.on ? cellText(read.on.value) : ''}{read.sense && ` ${read.sense}`}</td>
       {closed ? <td className="n" />

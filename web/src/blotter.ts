@@ -197,6 +197,11 @@ export function sizeOf(deal: Record<string, unknown>, object: string, schema: Sc
   return { side, amount, of: currencyFor(deal, amount.key, fields) };
 }
 
+/** A side as a seat says it, naming `who` holds it - the desk on the book, the client on a quote:
+ * it buys, it sells, else it is the side its field names. */
+export const sideWords = (value: unknown, who: 'desk' | 'client'): string => `${who} ${
+  { Buy: 'buys', Sell: 'sells' }[String(value)] ?? `is ${String(value).toLowerCase()}`}`;
+
 /** The currency the amount at `key` is in: the first the deal states among the one a `settles`
  * declaration pays it in, `<Word>_Currency` for a word of its name, and its own `Currency`. */
 export function currencyFor(deal: Record<string, unknown>, key: string,

@@ -255,7 +255,8 @@ function TicketLegRow({ leg, opened, schema, onOpen }: {
         <td className="ref">{leg.leg.role}</td>
         {/* a leg is the client's paper: its side chip says so in the key's declared words */}
         <TradeCells size={leg.size} read={leg.read} object={leg.row.object} schema={schema}
-                    solved={leg.solved} whose={declared(schema, ofLeg('buy_sell')).says ?? ''} />
+                    solved={leg.solved} whose={declared(schema, ofLeg('buy_sell')).says ?? ''}
+                    who="client" />
         <td className="n">{formatNumber(leg.leg.premium, 'money')}</td>
         <td className="opener"><span>{opened ? '×' : '⋯'}</span></td>
       </tr>
