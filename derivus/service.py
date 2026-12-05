@@ -985,7 +985,7 @@ def merged_section(name, filed, stated):
     entry by entry as `Config.merge_section` merges a load's - the correlations by pair and a
     `ModelParams` section by factor - in the wire form both are written in."""
     if not (filed and stated):
-        return stated or filed
+        return filed if not stated and filed is not None else (stated or {})
     if name == 'Correlations':
         return dict(filed, **{rate: dict(filed.get(rate) or {}, **rows)
                               for rate, rows in stated.items()})
@@ -997,13 +997,17 @@ def merged_section(name, filed, stated):
 
 
 def standalone(document):
-    """`document` standing alone: the market data file it names read and laid under its own
-    explicit market (`merged_section`), and named no more, so the document loads as it did with
-    nothing beside it but the calendar it names."""
+    """`document` standing alone: the market data file it names (and any `MarketDataFiles` it
+    references) read and laid under its own explicit market (`merged_section`), and named no more,
+    so the document loads as it did with nothing beside it but the calendar it names."""
     merge = document['Calc'].get('MergeMarketData') or {}
     if not merge.get('MarketDataFile'):
         return document
-    filed = json.loads(Context().digest(merge['MarketDataFile'])[0]).get('MarketData', {})
+    filed = {}
+    for _, raw in Context().market_files(merge['MarketDataFile']):
+        sections = json.loads(raw).get('MarketData') or {}
+        filed = {name: merged_section(name, filed.get(name), sections.get(name))
+                 for name in dict(filed, **sections)}
     stated = merge.get('ExplicitMarketData') or {}
     market = {name: merged_section(name, filed.get(name), stated.get(name))
               for name in dict(filed, **stated)}

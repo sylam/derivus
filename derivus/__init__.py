@@ -303,10 +303,40 @@ class Context:
     def stressed_config_file(self, value):
         self.current_cfg.stressed_config_file = value
 
+    def market_files(self, path_name, data=None, seen=()):
+        """`[(resolved_path, bytes), ...]` in load order for a market data file: any
+        `MarketDataFiles` list it references is resolved recursively (relative paths against the
+        referencing file's folder, mapped through `parse_path`) ahead of the file's own sections,
+        last statement winning. Refuses cycles and non-list entries by name."""
+        resolved = os.path.normpath(self.parse_path(path_name))
+        if resolved in seen:
+            cycle = ' -> '.join(list(seen[seen.index(resolved):]) + [resolved])
+            raise ValueError('MarketDataFiles cycle: {}'.format(cycle))
+        raw = pathlib.Path(resolved).read_bytes() if data is None else data
+        # avoid double-parsing legacy single-file markets that name no section list
+        if b'"MarketDataFiles"' not in raw:
+            return [(resolved, raw)]
+        body = json.loads(raw)
+        refs = body.get('MarketDataFiles') if isinstance(body, dict) else None
+        if refs is None:
+            return [(resolved, raw)]
+        if not isinstance(refs, list) or not all(isinstance(r, str) and r for r in refs):
+            raise ValueError('{}: MarketDataFiles must be a list of file paths'.format(path_name))
+        folder, branch = os.path.dirname(resolved), seen + (resolved,)
+        ordered = []
+        for ref in refs:
+            member = ref if (os.path.isabs(ref) or pathlib.PureWindowsPath(ref).is_absolute()) \
+                else os.path.join(folder, ref)
+            ordered.extend(self.market_files(member, seen=branch))
+        ordered.append((resolved, raw))
+        return ordered
+
     def load_config(self, path_name, data):
-        """A new `Config` holding the market data file `path_name` as its bytes `data` state it."""
+        """A new `Config` holding the market data file `path_name` as its bytes `data` state it,
+        merging any `MarketDataFiles` it references in order underneath its own sections."""
         new_cfg = Config()
-        new_cfg.parse_json(path_name, data)
+        for member_path, member_bytes in self.market_files(path_name, data):
+            new_cfg.parse_json(member_path, member_bytes)
         return new_cfg
 
     @staticmethod

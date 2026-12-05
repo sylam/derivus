@@ -103,7 +103,7 @@ Where the market data comes from. Three attributes:
 
 | Attribute | What it does |
 |---|---|
-| `MarketDataFile` | a market-data JSON file (a `MarketData` object of sections, below), parsed once per content of its bytes - per `Context`, or per live book serving it - and read where the workstation's map in `DV_HOME/paths.json` puts its folder and name |
+| `MarketDataFile` | a market-data JSON file (a `MarketData` object of sections, below, and optionally a `MarketDataFiles` list of ordered section-file paths resolved relative to its folder and merged underneath its own `MarketData`, last statement winning), parsed once per path - per `Context`, or per live book serving it - and read where the workstation's map in `DV_HOME/paths.json` puts its folder and name |
 | `ExplicitMarketData` | sections merged over that file's - or over an empty configuration where no file is named |
 | `StressedMarketDataFile` | recorded, not loaded: a `StressedContext` reads it when asked to stress, replacing the `Price Models` entries and implied parameter factors of the factor types it is given, and restores them after |
 
@@ -154,7 +154,7 @@ The usual split keeps models, correlations and configuration in the file and the
 | Rule | What the code does |
 |---|---|
 | Granularity | per entry: an `ExplicitMarketData` entry replaces the file's entry of the same key whole (a whole price factor, a whole model); `Correlations` merge per pair; `Model Configuration` and `Price Factor Interpolation` replace a type's default and its filter list |
-| Persistence | the merge writes into the cached configuration, so a later job in the same `Context` naming a `MarketDataFile` of the same content starts from this one's overlay |
+| Persistence | none: each job takes its own config over the cached file parse (`Config.job`), so a later job in the same `Context` starts from the file as parsed and sees nothing an earlier job stated, calibrated or patched |
 | An unknown section in `ExplicitMarketData` | fails on load (a `KeyError` naming it) |
 
 `Context.save_json` writes the loaded job back as a self-contained document: every section of the

@@ -9989,6 +9989,133 @@ def test_a_context_is_a_cache_and_carries_no_job_s_market_to_the_next(tmp_path):
     assert not session.load_json(swap_job(3, named=False)).current_cfg.params['Price Factors']
 
 
+def test_a_market_data_file_may_compose_section_files_in_order(tmp_path, monkeypatch):
+    """A market data file named by `MergeMarketData.MarketDataFile` may list ordered section files
+    under `MarketDataFiles` (paths resolved relative to the referencing file's folder), merged
+    underneath its own `MarketData` sections, last statement winning, with no new job key.
+
+    A multi-curve swap job is priced once off a single combined market file and once off a
+    composite file that references a common-sections file and a subdirectory rates file and
+    overrides `InterestRate.USD-3M` in its own `MarketData`: both runs through `POST /execute`
+    produce the exact same `plan_hash`, `values_hash` and MTM bit for bit. A served book naming
+    the composite file prices via `POST /book/price`, and `GET /results/{id}/job` serves a standalone
+    job (`MarketDataFile == ''`) that reproduces the same tuple and MTM after all referenced files
+    are removed. A cycle or a non-list `MarketDataFiles` value is refused by name.
+
+    KILLING MUTATIONS: `Context.load_config` ignoring `MarketDataFiles`, which drops `System
+    Parameters` and `Price Factors` from the member files; `Context.market_files` merging the
+    referencing file before its members, which lets `sub/rates.json` overwrite the composite
+    file's `0.025` curve with `0.01`; `standalone` reading only the top-level file, which fails
+    reproduction once the member files are deleted; dropping the cycle guard.
+    """
+    from rates_world import par_swap
+
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
+    document = curve_book(tmp_path / 'book.json')
+    document['Calc']['Deals']['Deals']['Children'] = [{'Instrument': {'.Deal': wire(par_swap(
+        'SWP', 'USD', 'USD-3M', 'USD-3M', 3, 3.9))}}]
+    market = json.loads(json.dumps(document['Calc']['MergeMarketData']['ExplicitMarketData']))
+    curve_override = dict(market['Price Factors']['InterestRate.USD-3M'],
+                          Curve=wire(utils.Curve([], [[0.0, 0.025], [5.0, 0.025]])))
+    curve_early = dict(market['Price Factors']['InterestRate.USD-3M'],
+                       Curve=wire(utils.Curve([], [[0.0, 0.01], [5.0, 0.01]])))
+    curve_job = dict(market['Price Factors']['InterestRate.USD-3M'],
+                     Curve=wire(utils.Curve([], [[0.0, 0.05], [5.0, 0.05]])))
+
+    combined_market = json.loads(json.dumps(market))
+    combined_market['Price Factors']['InterestRate.USD-3M'] = curve_override
+    combined = tmp_path / 'combined.json'
+    combined.write_text(json.dumps({'MarketData': combined_market}))
+
+    common = tmp_path / 'common.json'
+    common.write_text(json.dumps({'MarketData': {
+        k: v for k, v in market.items() if k != 'Price Factors'}}))
+    sub = tmp_path / 'sub'
+    sub.mkdir()
+    rates = sub / 'rates.json'
+    rates_factors = json.loads(json.dumps(market['Price Factors']))
+    rates_factors['InterestRate.USD-3M'] = curve_early
+    rates.write_text(json.dumps({'MarketData': {'Price Factors': rates_factors}}))
+    composite = tmp_path / 'composite.json'
+    composite.write_text(json.dumps({
+        'MarketDataFiles': ['common.json', 'sub/rates.json'],
+        'MarketData': {'Price Factors': {'InterestRate.USD-3M': curve_override}},
+    }))
+
+    def run(market_file, explicit=None):
+        job = json.loads(json.dumps(document))
+        job['Calc']['MergeMarketData'] = {
+            'MarketDataFile': str(market_file) if market_file else '',
+            'ExplicitMarketData': explicit or {},
+        }
+        posted = CLIENT.post('/execute', content=json.dumps(job), headers=JSON)
+        assert posted.status_code == 200, posted.text
+        result_id = posted.json()['result_id']
+        service.EXECUTOR.queue.join()
+        summary = CLIENT.get('/results/' + result_id).json()
+        return result_id, summary
+
+    def mtm(result_id):
+        table = CLIENT.get('/results/{}/mtm'.format(result_id)).json()
+        rows = [dict(zip(table['columns'], row)) for row in table['data']]
+        return {row['Reference']: row['Value'] for row in rows}['SWP']
+
+    combined_id, combined_res = run(combined)
+    composite_id, composite_res = run(composite)
+    assert combined_res['status'] == composite_res['status'] == 'done'
+    assert composite_res['plan_hash'] == combined_res['plan_hash']
+    assert composite_res['values_hash'] == combined_res['values_hash']
+    assert mtm(composite_id) == mtm(combined_id)
+
+    # job ExplicitMarketData still overrides the composite file's own MarketData
+    explicit = {'Price Factors': {'InterestRate.USD-3M': curve_job}}
+    explicit_comb_id, explicit_comb = run(combined, explicit)
+    explicit_comp_id, explicit_comp = run(composite, explicit)
+    assert explicit_comp['values_hash'] == explicit_comb['values_hash']
+    assert mtm(explicit_comp_id) == mtm(explicit_comb_id) != mtm(composite_id)
+
+    # served book naming the composite file: GET /results/{id}/job flattens all member files
+    book_doc = json.loads(json.dumps(document))
+    book_doc['Calc']['MergeMarketData'] = {'MarketDataFile': str(composite), 'ExplicitMarketData': {}}
+    book_path = tmp_path / 'served.json'
+    with monkeypatch.context() as mp:
+        try:
+            service.BOOK = seed_book(book_path, book_doc, mp, indent=2)
+            started = CLIENT.post('/book/price', content=json.dumps({}), headers=JSON)
+            assert started.status_code == 200, started.text
+            book_run_id = started.json()['result_id']
+            service.EXECUTOR.queue.join()
+            book_mtm = mtm(book_run_id)
+            repro = CLIENT.get('/results/{}/job'.format(book_run_id)).json()['jobs'][0]
+        finally:
+            service.BOOK = None
+    assert repro['Calc']['MergeMarketData']['MarketDataFile'] == ''
+    for f in (common, rates, composite):
+        f.unlink()
+    repro_id, repro_res = run('', repro['Calc']['MergeMarketData']['ExplicitMarketData'])
+    assert repro_res['status'] == 'done'
+    assert repro_res['plan_hash'] == combined_res['plan_hash']
+    assert repro_res['values_hash'] == combined_res['values_hash']
+    assert mtm(repro_id) == mtm(combined_id) == book_mtm
+
+    # cycle and malformed list refuse by name on POST /execute
+    def post_file(market_file):
+        job = json.loads(json.dumps(document))
+        job['Calc']['MergeMarketData'] = {'MarketDataFile': str(market_file), 'ExplicitMarketData': {}}
+        return CLIENT.post('/execute', content=json.dumps(job), headers=JSON)
+
+    a, b = tmp_path / 'a.json', tmp_path / 'b.json'
+    a.write_text(json.dumps({'MarketDataFiles': ['b.json']}))
+    b.write_text(json.dumps({'MarketDataFiles': ['a.json']}))
+    cycle_resp = post_file(a)
+    assert cycle_resp.status_code == 422 and 'MarketDataFiles cycle' in cycle_resp.json()['detail']
+
+    bad = tmp_path / 'bad.json'
+    bad.write_text(json.dumps({'MarketDataFiles': 'a.json'}))
+    bad_resp = post_file(bad)
+    assert bad_resp.status_code == 422 and 'MarketDataFiles' in bad_resp.json()['detail']
+
+
 # --------------------------------------------------------------------------------------------
 # a book naming a market data file is answered off the file
 # --------------------------------------------------------------------------------------------
