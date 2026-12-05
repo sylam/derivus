@@ -239,6 +239,10 @@ def test_schema_publishes_desk_environment_and_brand_from_home_config(tmp_path, 
     assert branded['brand'] == {
         'name': 'Harbour Bank', 'logo_url': '/ui/harbour.svg', 'accent': '#1e6f5c'}
 
+    (tmp_path / 'desk.json').write_text('{damaged', encoding='utf-8')
+    bad = CLIENT.get('/schema')
+    assert bad.status_code == 422 and 'desk identity' in bad.json()['detail']
+
 
 def test_the_schema_publishes_which_deals_take_children():
     """`containers` is `Deal.accepts_children` emitted into the store, so a client answers "may this

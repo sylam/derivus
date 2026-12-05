@@ -364,6 +364,20 @@ def _open_writer(name):
 
 
 @contextlib.contextmanager
+def _locked_log(name, follow=True):
+    """Open `name`'s log under the process writer lock and `translating()`, closing on exit.
+    When `follow=True` and `name` follows a hub, yields a `FollowingLog`; otherwise raw `SpineLog`."""
+    spine = package()
+    with _WRITER:
+        with translating():
+            raw, target = _open_writer(name) if follow else (spine.SpineLog(name), None)
+            try:
+                yield target if follow else raw
+            finally:
+                raw.close()
+
+
+@contextlib.contextmanager
 def writing():
     """The home's log, opened for one act, closed after it, and serialised against this process.
 
@@ -373,34 +387,22 @@ def writing():
     On a home that follows a hub (`follows` at the home's root), yields a `FollowingLog` that
     forwards appends to the hub's `POST /spine/append` and lands the returned frame via `accept`.
     """
-    name = where()
-    with _WRITER:
-        with translating():
-            raw, target = _open_writer(name)
-            try:
-                yield target
-            finally:
-                raw.close()
+    with _locked_log(where()) as target:
+        yield target
 
 
 def write(act, retries=FOLLOW_RETRIES):
     """Run `act(log)` under the home's writer lock, catching up from the hub and retrying up to
     `retries` times when a following home meets `HeadBehind`."""
     spine = package()
-    name = where()
-    with _WRITER:
-        with translating():
-            raw, target = _open_writer(name)
+    with _locked_log(where()) as target:
+        for attempt in range(retries + 1):
             try:
-                for attempt in range(retries + 1):
-                    try:
-                        return act(target)
-                    except spine.HeadBehind:
-                        if attempt == retries or not isinstance(target, spine.replica.FollowingLog):
-                            raise
-                        target.catch_up()
-            finally:
-                raw.close()
+                return act(target)
+            except spine.HeadBehind:
+                if attempt == retries or not isinstance(target, spine.replica.FollowingLog):
+                    raise
+                target.catch_up()
 
 
 def _auto_tier(log, event_type, body, subject, book_name, effective_time, pending=()):
@@ -441,32 +443,27 @@ def hub_append(event_type, body, actor_name=None, book_name=None, effective_time
     automatic-tier approval where `_auto_tier` holds), and returns `{envelope, frame, frames?}`."""
     spine = package()
     name = where()
-    with _WRITER:
-        with translating():
-            log = spine.SpineLog(name)
-            try:
-                if spine.log.follows_url(name) is not None:
-                    raise spine.ReplicaWriteRefused(
-                        '{} follows a hub and does not accept forwarded appends'.format(name))
-                log._claim()
-                if expected_head is not None and log.head()[0] != expected_head:
-                    raise spine.HeadBehind(log.head()[0], expected_head)
-                subject = actor(actor_name, log)
-                refs = tuple(blob_refs) if isinstance(blob_refs, list) else blob_refs
-                approval = log.own(
-                    'approval', {'plan_hash': body['ticket']}, book=book_name) if _auto_tier(
-                        log, event_type, body, subject, book_name, effective_time, pending) else None
-                envelope = log.append(
-                    event_type, body, subject, book=book_name, effective_time=effective_time,
-                    blob_refs=refs, pending=pending)
-                frame = log.frame_at(envelope['lsn'])
-                if approval is not None:
-                    return {'envelope': dict(envelope, approval_lsn=approval['lsn']),
-                            'frame': frame,
-                            'frames': [log.frame_at(approval['lsn']), frame]}
-                return {'envelope': envelope, 'frame': frame}
-            finally:
-                log.close()
+    with _locked_log(name, follow=False) as log:
+        if spine.log.follows_url(name) is not None:
+            raise spine.ReplicaWriteRefused(
+                '{} follows a hub and does not accept forwarded appends'.format(name))
+        log._claim()
+        if expected_head is not None and log.head()[0] != expected_head:
+            raise spine.HeadBehind(log.head()[0], expected_head)
+        subject = actor(actor_name, log)
+        refs = tuple(blob_refs) if isinstance(blob_refs, list) else blob_refs
+        approval = log.own(
+            'approval', {'plan_hash': body['ticket']}, book=book_name) if _auto_tier(
+                log, event_type, body, subject, book_name, effective_time, pending) else None
+        envelope = log.append(
+            event_type, body, subject, book=book_name, effective_time=effective_time,
+            blob_refs=refs, pending=pending)
+        frame = log.frame_at(envelope['lsn'])
+        if approval is not None:
+            return {'envelope': dict(envelope, approval_lsn=approval['lsn']),
+                    'frame': frame,
+                    'frames': [log.frame_at(approval['lsn']), frame]}
+        return {'envelope': envelope, 'frame': frame}
 
 
 def catch_up_once(whole=False):
@@ -477,15 +474,10 @@ def catch_up_once(whole=False):
     if url is None:
         return None
     spine = package()
-    with _WRITER:
-        with translating():
-            log = spine.SpineLog(name)
-            try:
-                reader = spine.replica.Hub(url, actor=hub(), token=BEARER_TOKEN.get())
-                blobs = (log.keys.keys / spine.seal.FIRM).is_file()
-                return spine.replica.catch_up(log, reader, blobs=blobs, whole=whole)
-            finally:
-                log.close()
+    with _locked_log(name, follow=False) as log:
+        reader = spine.replica.Hub(url, actor=hub(), token=BEARER_TOKEN.get())
+        blobs = (log.keys.keys / spine.seal.FIRM).is_file()
+        return spine.replica.catch_up(log, reader, blobs=blobs, whole=whole)
 
 
 class Follower:
@@ -1497,10 +1489,16 @@ def declare_limits(limits, actor_name=None, effective_time=None):
                           actor_name, effective_time)
 
 
+def _policy_section(name, section, lsn=None):
+    """Read one policy's declared `section` standing at `lsn`, empty where none is declared."""
+    return folded(lambda log: package().policy.section_in_force(log, name, section, lsn))
+
+
 def limits(lsn=None):
     """`{legal entity: {amount, currency}}` - the credit limits the `limits` policy standing in the
     record at `lsn` declares, empty where this home declared none."""
-    return folded(lambda log: package().policy.limits_in_force(log, lsn))
+    policy = package().policy
+    return _policy_section(policy.LIMITS_POLICY, policy.LIMITS_SECTION, lsn)
 
 
 def blob_path(digest):
@@ -1561,7 +1559,8 @@ def declare_books(books, actor_name=None, effective_time=None):
 def books(lsn=None):
     """`{book: {calculation, ...}}` - the books policy standing at `lsn`, empty where none is
     declared."""
-    return folded(lambda log: package().policy.books_in_force(log, lsn))
+    policy = package().policy
+    return _policy_section(policy.BOOKS_POLICY, policy.BOOKS_SECTION, lsn)
 
 
 def hydrate(book, lsn=None, date=None, market_overlay=None, strict=True, folds=None,
@@ -2163,8 +2162,7 @@ def tolerances(lsn=None):
     """`{result class: epsilon}` the tolerance policy standing at `lsn` declares, or nothing where
     none stands - every difference then a departure (`policy.compare`)."""
     policy = package().policy
-    return folded(lambda log: policy.section_in_force(
-        log, policy.TOLERANCE_POLICY, policy.TOLERANCE_SECTION, lsn))
+    return _policy_section(policy.TOLERANCE_POLICY, policy.TOLERANCE_SECTION, lsn)
 
 
 def quote_at(lsn, quote_id):

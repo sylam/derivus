@@ -51,10 +51,6 @@ LOG = logging.getLogger(__name__)
 TIME_FORMAT = '%Y-%m-%dT%H:%M:%S.%fZ'
 #: What the first event chains onto. Sixty-four zeros is not a hash of anything - it is the edge.
 GENESIS_PREV = '0' * 64
-#: The one class phase 1 has. The envelope asks `vocabulary.classify` for a frame's class rather
-#: than stamping this in: the class is derived from provenance, and this names what that derivation
-#: can answer so far.
-ENTITLEMENT_CLASS = FIRM_CLASS
 EVENT_VERSION = 1
 #: Roll past 64 MiB. Segments are an operational convenience - the chain does not know they exist.
 SEGMENT_LIMIT = 64 * 1024 * 1024

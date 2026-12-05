@@ -390,6 +390,15 @@ async def _await_result(result_id, wait_seconds, ctx=None, stat=None):
         await asyncio.sleep(1.0 if waited >= 2.0 else 0.25)
 
 
+async def _post_and_await(path, payload, wait_seconds, ctx=None, stat=None, carry=()):
+    """POST `payload` to `path` on a worker thread, await its queued result, and carry any named
+    keys from the submission response onto the settled answer."""
+    submitted = await asyncio.to_thread(service().call, 'POST', path, json=payload)
+    outcome = await _await_result(submitted['result_id'], wait_seconds, ctx, stat=stat)
+    extra = {key: submitted[key] for key in carry if key in submitted}
+    return dict(outcome, **extra) if extra else outcome
+
+
 def _booking(outcome):
     """A booking outcome trimmed to what happened to this deal, plus a count of anything else
     outstanding in the book. The whole verdict is `validate_book`'s to serve."""
@@ -810,9 +819,7 @@ async def price_candidate(deal: dict | None = None, parent_reference: str | None
     """
     request = _stated(deal=deal, parent_reference=parent_reference, quote_id=quote_id,
                       calculation_overrides=calculation_overrides or None, actor=actor)
-    submitted = await asyncio.to_thread(service().call, 'POST', '/book/price', json=request)
-    answer = await _await_result(submitted['result_id'], wait_seconds, ctx)
-    return dict(answer, notes=submitted['notes']) if 'notes' in submitted else answer
+    return await _post_and_await('/book/price', request, wait_seconds, ctx, carry=('notes',))
 
 
 @MCP.tool()
@@ -861,9 +868,8 @@ async def xva_increment(deal: dict | None = None, parent_reference: str | None =
                       deal_path=deal_path, execution_reference=execution_reference,
                       agreement=agreement, instrument=instrument, reference=reference,
                       calculation_overrides=calculation_overrides or None, actor=actor)
-    submitted = await asyncio.to_thread(service().call, 'POST', '/book/price',
-                                        json=dict(request, xva_increment=True))
-    return await _await_result(submitted['result_id'], wait_seconds, ctx, stat='Increment')
+    return await _post_and_await('/book/price', dict(request, xva_increment=True),
+                                 wait_seconds, ctx, stat='Increment')
 
 
 @MCP.tool(annotations=READ_ONLY)
@@ -901,8 +907,7 @@ async def run_calculation(name: str, deal_path: str | None = None, actor: str | 
     `wait_seconds`; the answer carries `tables` and `stats` as `price_candidate`'s does, and a
     credit Monte Carlo is minutes - past the wait the answer is the result id to poll."""
     request = dict({'name': name}, **_stated(deal_path=deal_path, actor=actor))
-    submitted = await asyncio.to_thread(service().call, 'POST', '/calculations/run', json=request)
-    return await _await_result(submitted['result_id'], wait_seconds, ctx)
+    return await _post_and_await('/calculations/run', request, wait_seconds, ctx)
 
 
 @MCP.tool()
@@ -1105,9 +1110,7 @@ async def tick_market_from_bloomberg(pairs: list = None, expiries: list = None,
     next move is to fix that one thing and call again. `actor` is the seat the run is queued under.
     """
     request = _stated(pairs=pairs, expiries=expiries, pillars=pillars, actor=actor)
-    submitted = await asyncio.to_thread(
-        service().call, 'POST', '/book/bloomberg', json=request)
-    return await _await_result(submitted['result_id'], wait_seconds, ctx, stat='Bloomberg')
+    return await _post_and_await('/book/bloomberg', request, wait_seconds, ctx, stat='Bloomberg')
 
 
 @MCP.tool(annotations=READ_ONLY)
@@ -1180,9 +1183,8 @@ async def verify_securities(block: str = None, key: str = None, securities: list
     carries a verdict in `used`. Past `wait_seconds` the id and the way forward travel in `hint`
     and the verification carries on service-side. `actor` is the seat the run is queued under."""
     request = _stated(block=block, key=key, securities=securities, actor=actor)
-    submitted = await asyncio.to_thread(
-        service().call, 'POST', '/book/securities/verify', json=request)
-    return await _await_result(submitted['result_id'], wait_seconds, ctx, stat='Securities')
+    return await _post_and_await('/book/securities/verify', request, wait_seconds, ctx,
+                                 stat='Securities')
 
 
 @MCP.tool(annotations=READ_ONLY)
@@ -1263,8 +1265,7 @@ async def setup_market(pair: str = None, deal: dict = None, parent_reference: st
     seat the run is queued under."""
     request = _stated(pair=pair, deal=deal, parent_reference=parent_reference,
                       deal_path=deal_path, actor=actor)
-    submitted = await asyncio.to_thread(service().call, 'POST', '/book/setup', json=request)
-    return await _await_result(submitted['result_id'], wait_seconds, ctx, stat='Setup')
+    return await _post_and_await('/book/setup', request, wait_seconds, ctx, stat='Setup')
 
 
 @MCP.tool()
@@ -1315,10 +1316,9 @@ async def calibrate_spot_model(pair: str, family: str = '', actor: str | None = 
     A pair the book carries no built surface for refuses BY NAME - tick the market first. `actor` is
     the seat the run is queued under.
     """
-    submitted = await asyncio.to_thread(service().call, 'POST', '/book/model', json=dict(
-        {'pair': pair, 'family': family}, **_stated(actor=actor)))
-    outcome = await _await_result(submitted['result_id'], wait_seconds, ctx, stat='SpotModel')
-    return dict(outcome, factor=submitted['factor'])
+    return await _post_and_await(
+        '/book/model', dict({'pair': pair, 'family': family}, **_stated(actor=actor)),
+        wait_seconds, ctx, stat='SpotModel', carry=('factor',))
 
 
 @MCP.tool()
@@ -1351,8 +1351,7 @@ async def solve_deal(deal: dict, field: str, target: float | dict = 0.0,
     """
     request = dict({'deal': deal, 'field': field, 'target': target}, **_stated(
         bounds=bounds, calculation_overrides=calculation_overrides or None, actor=actor))
-    submitted = await asyncio.to_thread(service().call, 'POST', '/book/solve', json=request)
-    return await _await_result(submitted['result_id'], wait_seconds, ctx, stat='Solved')
+    return await _post_and_await('/book/solve', request, wait_seconds, ctx, stat='Solved')
 
 
 @MCP.tool()
@@ -1446,11 +1445,10 @@ The BOOK IS NOT TOUCHED. What is written is the pending trade:
     `portfolio` the node the trade books into once accepted - a path under the book, the book's
     own where none is named - stated with the price.
     """
-    submitted = await asyncio.to_thread(
-        service().call, 'POST', '/book/structure',
-        json=dict({'structure': structure, 'params': params}, **_stated(
-            netting_set=netting_set, margin=margin, actor=actor, portfolio=portfolio)))
-    quote = await _await_result(submitted['result_id'], wait_seconds, ctx, stat='Quote')
+    quote = await _post_and_await(
+        '/book/structure', dict({'structure': structure, 'params': params}, **_stated(
+            netting_set=netting_set, margin=margin, actor=actor, portfolio=portfolio)),
+        wait_seconds, ctx, stat='Quote')
     if 'legs' not in quote:
         return quote
     # a leg's spread is one row per quoted pillar, most of them at no vega: the answer keeps the
@@ -2003,10 +2001,8 @@ async def mark_book(actor: str | None = None, wait_seconds: float = 120.0,
     the run's replay tuple, stats and table shapes beside the `market`, `close_lsn` and the count
     of `instruments` marked.
     """
-    submitted = await asyncio.to_thread(service().call, 'POST', '/book/marks',
-                                        json=_stated(actor=actor))
-    outcome = await _await_result(submitted['result_id'], wait_seconds, ctx)
-    return dict(outcome, **{key: submitted[key] for key in ('market', 'close_lsn', 'instruments')})
+    return await _post_and_await('/book/marks', _stated(actor=actor), wait_seconds, ctx,
+                                 carry=('market', 'close_lsn', 'instruments'))
 
 
 @MCP.tool(annotations=READ_ONLY)

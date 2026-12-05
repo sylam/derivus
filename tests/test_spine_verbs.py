@@ -1368,8 +1368,8 @@ def test_a_limits_policy_is_a_credit_limit_per_legal_entity_and_the_record_check
     head = log.head()[0]
     with pytest.raises(CapabilityDenied) as refusal:
         policy.declare(log, STRANGER, policy.LIMITS_POLICY, {'limits': {}})
-    assert STRANGER in str(refusal.value) and 'admin' in str(refusal.value)
-    assert denials(log)[-1] == (head + 1, {'subject': STRANGER, 'verb': 'admin', 'book': '*',
+    assert STRANGER in str(refusal.value) and 'document' in str(refusal.value)
+    assert denials(log)[-1] == (head + 1, {'subject': STRANGER, 'verb': 'document', 'book': '*',
                                            'attempted_type': 'policy_declared'})
     assert policy.limits_in_force(log) == policy.limits_in_force(log, second['lsn'])
     log.close()

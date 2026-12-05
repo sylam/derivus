@@ -55,7 +55,6 @@ doorbell carry an ID token that set verifies, whose subject IS the seat; narrow 
 import asyncio
 import base64
 import contextlib
-import contextvars
 import datetime
 import hashlib
 import json
@@ -774,7 +773,8 @@ DESK_CONFIG = 'desk.json'
 
 def desk_identity():
     """`{environment, brand}` for `GET /schema`, combining honest runtime defaults with optional
-    `DV_HOME/desk.json` overrides so a client bank themes its workbench with zero rebuild."""
+    `DV_HOME/desk.json` overrides so a client bank themes its workbench with zero rebuild. A
+    damaged `desk.json` is refused via `desk_file`, never read as none kept."""
     follows = spine.follows()
     recorded = spine.configured()
     scratch = bool(recorded and not follows and os.path.isfile(
@@ -787,15 +787,9 @@ def desk_identity():
         name, tone = 'LOCAL', 'scratch'
     else:
         name, tone = 'LEGACY', 'legacy'
-    saved = {}
-    path = os.path.join(dv_home(), DESK_CONFIG)
-    if os.path.isfile(path):
-        try:
-            loaded = json.loads(open(path, encoding='utf-8').read())
-            if isinstance(loaded, dict):
-                saved = loaded
-        except (OSError, ValueError):
-            pass
+    saved = desk_file(DESK_CONFIG, {}, 'the desk identity')
+    if not isinstance(saved, dict):
+        raise ValueError('the desk identity is damaged: expected a JSON object')
     env_in = saved.get('environment') if isinstance(saved.get('environment'), dict) else {}
     brand_in = saved.get('brand') if isinstance(saved.get('brand'), dict) else {}
     tone = str(env_in.get('tone') or tone)
@@ -815,7 +809,9 @@ def desk_identity():
 @app.get('/schema', summary='Every declaration a front end renders from')
 def schema():
     """Every declaration in the engine, and the version that emitted them."""
-    return dict(as_json(mapping), engine_version=__version__, docs=documented(), **desk_identity(),
+    with refusals():
+        identity = desk_identity()
+    return dict(as_json(mapping), engine_version=__version__, docs=documented(), **identity,
                 **({'Act': acts()} if spine.configured() else {}))
 
 
@@ -3352,35 +3348,37 @@ def book_marks(request: dict):
     close_lsn, instruments}`."""
     document, _ = recording().read()
     book = book_name(document)
-    market, closes, marks = pnl_marks(document)
-    close = next((row for row in closes if row['lsn'] == market['lsn']), None)
-    closing = spine.demands()['official_close_declared']
-    if close is None:
-        raise HTTPException(422, 'the market designated for {} is {!r} and it stands on a '
-                                 'declaration that is not a close, so nothing is marked: a book is '
-                                 'marked at a close, which a seat holding {} declares on it before '
-                                 'the book is marked again'.format(spine.PNL, market['name'],
-                                                                   closing))
-    day = spine.base_day(document)
-    if marks and day < max(marks):
-        raise HTTPException(422, 'the book was last marked for {} and stands at {} - marks run '
-                                 'forward, a day already struck never moves, and a day behind the '
-                                 'last one marked is not marked'.format(max(marks), day))
-    if close['date'] != day:
-        raise HTTPException(422, 'the close standing on {!r} is for {} and the book stands at {}, '
-                                 'so nothing is marked: a day is marked on its own close, which a '
-                                 'seat holding {} declares for {} before the book is marked '
-                                 'again'.format(market['name'], close['date'], day, closing, day))
-    # the marks close the business day where the book was READ, not where the run is attested:
-    # a ticket booked while the run waits on the worker is the next day's
-    head = spine.head()[0]
-    wanted = owed_marks(book, marks, head)
-    if not wanted:
-        raise HTTPException(422, 'book {!r} holds nothing and traded nothing since its last marks, '
-                                 'so there is nothing to mark'.format(book))
-    job = PnL.marks_job(document, PnL.held_terms(document, wanted), head)
+    with spine.one_read(folds(), market_of):
+        market, closes, marks = pnl_marks(document)
+        close = next((row for row in closes if row['lsn'] == market['lsn']), None)
+        closing = spine.demands()['official_close_declared']
+        if close is None:
+            raise HTTPException(422, 'the market designated for {} is {!r} and it stands on a '
+                                     'declaration that is not a close, so nothing is marked: a book is '
+                                     'marked at a close, which a seat holding {} declares on it before '
+                                     'the book is marked again'.format(spine.PNL, market['name'],
+                                                                       closing))
+        day = spine.base_day(document)
+        if marks and day < max(marks):
+            raise HTTPException(422, 'the book was last marked for {} and stands at {} - marks run '
+                                     'forward, a day already struck never moves, and a day behind the '
+                                     'last one marked is not marked'.format(max(marks), day))
+        if close['date'] != day:
+            raise HTTPException(422, 'the close standing on {!r} is for {} and the book stands at {}, '
+                                     'so nothing is marked: a day is marked on its own close, which a '
+                                     'seat holding {} declares for {} before the book is marked '
+                                     'again'.format(market['name'], close['date'], day, closing, day))
+        # the marks close the business day where the book was READ, not where the run is attested:
+        # a ticket booked while the run waits on the worker is the next day's
+        head = spine.head()[0]
+        wanted = owed_marks(book, marks, head)
+        if not wanted:
+            raise HTTPException(422, 'book {!r} holds nothing and traded nothing since its last marks, '
+                                     'so there is nothing to mark'.format(book))
+        job = PnL.marks_job(document, PnL.held_terms(document, wanted), head)
+        patch = spine.stored(close['values_hash'])
     # admitted over the book it marks: the job's own name is the marks', which no grant names
-    answer = executed(dict(job, Patch=spine.stored(close['values_hash']), lane=spine.STANDING,
+    answer = executed(dict(job, Patch=patch, lane=spine.STANDING,
                            actor=request.get('actor')), book)
     return dict(answer, market=market['name'], close_lsn=close['lsn'], instruments=len(wanted))
 
@@ -3583,6 +3581,8 @@ def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreemen
     # a restrike in the window is the record's amendment, linking the terms it replaced to its own
     struck = [(row['instrument'], row['amended_to'])
               for row in spine.amendments(after=first['lsn'], until=last['lsn'])]
+    restruck_to = {old: new for old, new in reversed(struck)}
+    restruck_from = {new: old for old, new in reversed(struck)}
     terms = PnL.held_terms(document, {row['instrument'] for row in answer['rows']}.union(*struck))
     named, clients = (lambda address: terms[address].get('Reference')), client_names()
     stood = {(row['instrument'], row['agreement'], row['portfolio']): row['status']
@@ -3591,8 +3591,8 @@ def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreemen
         key = (row['instrument'], row['agreement'], row['portfolio'])
         row.update(reference=named(key[0]), status=stood.get(key),
                    client=row['counterparty'] and clients(row['counterparty']),
-                   restruck_to=next((named(new) for old, new in struck if old == key[0]), None),
-                   restruck_from=next((named(old) for old, new in struck if new == key[0]), None))
+                   restruck_to=named(restruck_to[key[0]]) if key[0] in restruck_to else None,
+                   restruck_from=named(restruck_from[key[0]]) if key[0] in restruck_from else None)
     if explain:
         answer['explain'] = PnL.explain(answer['rows'], last_days, first['day'], last['day'],
                                         explaining(first, last, document))
@@ -4566,6 +4566,45 @@ class WorklistView(Answer):
         F('rejected', 'Table', parts=WorkRow, description='Rejected trades still standing')]
 
 
+def waiting_tickets(found, rows, carrying, seat):
+    """Enrich pending worklist rows with booked consideration, tier routing, restrike diffs, and
+    four-eyes sign-off eligibility for `seat`."""
+    if not found:
+        return found
+    booked = spine.bodies([row['lsn'] for row in found])
+    entries = {entry['lsn']: entry for position in rows for entry in position['tickets']}
+    moved = {address for row in found if entries[row['lsn']]['does'] == spine.DOES[4]
+             for address in (entries[row['lsn']]['instrument'],
+                             carrying[row['key']][0]['instrument'])}
+    terms = stored_terms(moved)
+    package = spine.package()
+
+    def does(entry, positions):
+        word, held = entry['does'], sum(position['quantity'] for position in positions)
+        if word == spine.DOES[4]:
+            changed = restrike(terms.get(entry['instrument']),
+                               terms.get(positions[0]['instrument']))[0]
+            return {'does': 'restrikes the trade', 'changed': changed}
+        return {'does': 'books a new trade' if word == spine.DOES[0] else '{} the trade, {} '
+                'then held'.format(word, '{:g}'.format(held) if held else 'nothing')}
+
+    def pays(fill, client):
+        moves = -float(fill.get('quantity') or 0.0) * float(fill.get('price') or 0.0)
+        return moves and '{} on {}'.format(
+            package.verbs.who_pays(moves, fill.get('currency'), client),
+            fill.get('value_date') or 'a day the fill does not state') or None
+
+    return [dict(row, **does(entries[row['lsn']], carrying[row['key']]),
+                 pays=pays(booked[row['lsn']], row['client']),
+                 price=booked[row['lsn']].get('price'),
+                 currency=booked[row['lsn']].get('currency'),
+                 tier=entries[row['lsn']]['tier'], fell_past=entries[row['lsn']]['fell_past'],
+                 size=entries[row['lsn']]['size'], waits_on=entries[row['lsn']]['waits_on'],
+                 may=row['may'] or package.tiers.refuses(
+                     spine.pending_tier(entries[row['lsn']]), row['booker'], seat))
+            for row in found]
+
+
 @app.get('/book/worklist', summary='What waits on somebody - tickets, payments, confirmations, '
                                     'marks, rejected trades')
 def book_worklist(actor: str = None):
@@ -4653,47 +4692,6 @@ def book_worklist(actor: str = None):
                         **names.get(position['instrument'], {'reference': None, 'deal_path': None}))
         return list(found.values())
 
-    def waiting(found):
-        # what a pending trade was booked at, off its own fact, beside its ticket's tier and wait,
-        # and what holds this seat from signing it: its grant where it books, then four eyes
-        if not found:
-            return found
-        booked = spine.bodies([row['lsn'] for row in found])
-        entries = {entry['lsn']: entry for position in rows for entry in position['tickets']}
-        # a restrike's terms as written before and after it, where this box's store holds them
-        moved = {address for row in found if entries[row['lsn']]['does'] == spine.DOES[4]
-                 for address in (entries[row['lsn']]['instrument'],
-                                 carrying[row['key']][0]['instrument'])}
-        terms = stored_terms(moved)
-
-        def does(entry, positions):
-            # what the ticket does, off its own fact: what it leaves held, or the terms it moves
-            word, held = entry['does'], sum(position['quantity'] for position in positions)
-            if word == spine.DOES[4]:
-                changed = restrike(terms.get(entry['instrument']),
-                                   terms.get(positions[0]['instrument']))[0]
-                return {'does': 'restrikes the trade', 'changed': changed}
-            return {'does': 'books a new trade' if word == spine.DOES[0] else '{} the trade, {} '
-                    'then held'.format(word, '{:g}'.format(held) if held else 'nothing')}
-
-        def pays(fill, client):
-            # who pays whom the fill's consideration and on which day, from the bank's side as its
-            # premium is booked (`verbs.who_pays`); a restrike's amendment moves none
-            moves = -float(fill.get('quantity') or 0.0) * float(fill.get('price') or 0.0)
-            return moves and '{} on {}'.format(
-                spine.package().verbs.who_pays(moves, fill.get('currency'), client),
-                fill.get('value_date') or 'a day the fill does not state') or None
-
-        return [dict(row, **does(entries[row['lsn']], carrying[row['key']]),
-                     pays=pays(booked[row['lsn']], row['client']),
-                     price=booked[row['lsn']].get('price'),
-                     currency=booked[row['lsn']].get('currency'),
-                     tier=entries[row['lsn']]['tier'], fell_past=entries[row['lsn']]['fell_past'],
-                     size=entries[row['lsn']]['size'], waits_on=entries[row['lsn']]['waits_on'],
-                     may=row['may'] or spine.package().tiers.refuses(
-                         spine.pending_tier(entries[row['lsn']]), row['booker'], seat))
-                for row in found]
-
     # the calls alone stay cut by the verb that clears them: read for every seat that reads an
     # agreement's positions, they cost every reader the close's P&L
     posts = demands[WORKLIST['calls'][0][0]]
@@ -4723,9 +4721,10 @@ def book_worklist(actor: str = None):
         return filed_at(holding) if holding else None
 
     lists = {
-        'pending': waiting(ticketed('pending', 'awaits a second seat\'s approval',
-                                    lambda p, e: e['ticket'],
-                                    lambda p, e, k: e['status'] == 'pending')),
+        'pending': waiting_tickets(ticketed('pending', 'awaits a second seat\'s approval',
+                                            lambda p, e: e['ticket'],
+                                            lambda p, e, k: e['status'] == 'pending'),
+                                   rows, carrying, seat),
         'payments': [dict(row(entry['kind'], waiting_on(entry), entry['key'], None,
                               entry['due_date'], 'payments'), amount=entry['outstanding'],
                           age=entry['age'], currency=entry['currency'],
@@ -5047,20 +5046,21 @@ def book_close(request: dict):
     # the verb the declaration itself demands under the map in force, asked before the diary
     spine.entitled(spine.demands()['official_close_declared'], request.get('actor'), None,
                    'official_close_declared', 'no close is declared')
-    # both defaults are CONVENTIONS, so only an omitted key takes one: a date or a market that
-    # names nothing is a value to refuse, and an empty day is one a string compare calls legal
-    market = official_market() if request.get('market') is None else request['market']
-    day = spine.base_day(document) if request.get('date') is None else read_day(request['date'])
-    verdict = close_for(document, etag, day)
-    if not verdict['legal']:
-        outstanding, demands = verdict['outstanding'], spine.demands()
-        raise HTTPException(422, 'a close on {} is not legal and nothing is declared: {}{}. A seat '
-                                 'holding {} files what they wait on, and the close is declared '
-                                 'again'.format(day, '; '.join(map(waiting_on, outstanding[:8])), (
-                                     '; and {} more'.format(len(outstanding) - 8)
-                                     if len(outstanding) > 8 else ''), ' or '.join(sorted({
-                                         demands[CLEARED_BY[row['kind']]]
-                                         for row in outstanding}))))
+    with spine.one_read(folds(), market_of):
+        # both defaults are CONVENTIONS, so only an omitted key takes one: a date or a market that
+        # names nothing is a value to refuse, and an empty day is one a string compare calls legal
+        market = official_market() if request.get('market') is None else request['market']
+        day = spine.base_day(document) if request.get('date') is None else read_day(request['date'])
+        verdict = close_for(document, etag, day)
+        if not verdict['legal']:
+            outstanding, demands = verdict['outstanding'], spine.demands()
+            raise HTTPException(422, 'a close on {} is not legal and nothing is declared: {}{}. A seat '
+                                     'holding {} files what they wait on, and the close is declared '
+                                     'again'.format(day, '; '.join(map(waiting_on, outstanding[:8])), (
+                                         '; and {} more'.format(len(outstanding) - 8)
+                                         if len(outstanding) > 8 else ''), ' or '.join(sorted({
+                                             demands[CLEARED_BY[row['kind']]]
+                                             for row in outstanding}))))
     declared = load(document).declare_close(market, actor=request.get('actor'), date=day,
                                             unsettled=carrying(verdict['unsettled']))
     return recorded_at(declared, market=market, date=day, values_hash=declared['values_hash'],
@@ -5110,12 +5110,10 @@ def book_settlements(request: dict):
                                  'default: post it as YYYY-MM-DD - a file carrying every payment '
                                  'the book will ever make would instruct the whole book')
     day = read_day(request['due_before'])
-    market = spine.designated_market(spine.SETTLEMENT_EXPORT)
-    rows = announced(document, book_etag=etag)
-    try:
+    with spine.one_read(folds(), market_of), refusals():
+        market = spine.designated_market(spine.SETTLEMENT_EXPORT)
+        rows = announced(document, book_etag=etag)
         exported = export_settlements(rows, market['values_hash'], day)
-    except ValueError as error:
-        raise HTTPException(422, str(error))
     return dict(exported, count=len(exported['rows']), market={
         field: market[field] for field in ('name', 'values_hash', 'lsn')})
 
@@ -8490,10 +8488,12 @@ def check_pins(pending, document, quote_id, held):
     """The record's firmness verdict on a quote before it books, `document` read before the trade
     lands: its pinned plan, the age of the board it was struck on and its market against the
     book's (`spine.check_firmness`, spine.md's acceptance), `held` where the desk's firm window
-    holds it; None where nothing is pinned."""
+    holds it. Refuses a pending file carrying no `pinned` block."""
     pinned = pending.get('pinned')
     if not pinned:
-        return None
+        raise ValueError(
+            'quote {} carries no pinned market hashes - a quote on a recorded desk must be '
+            'struck with pinned hashes before it can be booked: re-quote'.format(quote_id))
     context = load(document)
     return spine.check_firmness(
         pinned, {'plan_hash': context.plan_hash(), 'values_hash': context.values_hash()},
@@ -8650,15 +8650,14 @@ class StructureJob(Progressing):
                   'deal': outcome['deal'], 'quoted_at': quoted_at, 'quoted_by': self.actor,
                   'terms': quoted_terms(outcome['deal'], self.netting_set,
                                         outcome['valuation_configuration'])}
-        if pinned is not None:
-            # the values vector is kept once per market under the hash beside it, not on every
-            # quote struck on that market: the acceptance files it, and not a second reading
-            write_file(os.path.join(directory, pinned['values_hash'] + VALUES_SUFFIX),
-                       pinned.pop('values'))
-            # what the client asked and where it books: the acceptance files them under the
-            # ACCEPTOR's seat, so the file is where they survive
-            record['request'], record['portfolio'] = self.request, self.portfolio
-            record['pinned'] = outcome['pinned'] = pinned
+        # the values vector is kept once per market under the hash beside it, not on every
+        # quote struck on that market: the acceptance files it, and not a second reading
+        write_file(os.path.join(directory, pinned['values_hash'] + VALUES_SUFFIX),
+                   pinned.pop('values'))
+        # what the client asked and where it books: the acceptance files them under the
+        # ACCEPTOR's seat, so the file is where they survive
+        record['request'], record['portfolio'] = self.request, self.portfolio
+        record['pinned'] = outcome['pinned'] = pinned
         write_file(path, json.dumps(as_json(record), indent=2))
         return None, {'Results': {}, 'Stats': {'Quote': as_json(outcome)}}
 
@@ -8795,13 +8794,6 @@ def book_quote(request: dict):
         if not written:
             return False, outcome
         price, currency = mirror_price(pending['quote'])
-        if verdict is None:
-            filled = spine_fill(book, outcome['deal_path'], MIRROR_AS_WRITTEN, quote_id,
-                                request.get('actor'), agreement=parent, price=price,
-                                price_currency=currency)
-            pending_written(path, pending, booked={'lsn': (filled.get('recorded') or {}).get(
-                'lsn'), 'deal_path': outcome['deal_path']})
-            return True, dict(outcome, **filled)
         plan = context.plan_hash()
         inst_addr = spine.instrument_address(deal_at(book, outcome['deal_path']))
         # ONE ACT: the acceptance is a fact whatever the tier then says, so the quote is filed
