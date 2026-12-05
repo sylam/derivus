@@ -110,7 +110,7 @@ def test_every_tool_is_registered_and_carries_its_contract():
                 'declare_legal_entity', 'declare_agreement', 'book_positions', 'book_cash',
                 'collateral_calls', 'mark_book', 'book_pnl', 'declare_survival_curve',
                 'describe_official_calculation', 'declare_official_calculation',
-                'describe_credit_limits', 'declare_credit_limits'}
+                'describe_credit_limits', 'declare_credit_limits', 'web_view'}
     assert set(tools) == expected
     # the desk's wording gates know every tool by name and no other, but the one a desk word names
     listed = re.search(r'\(\?:(.*)\)', OPERATOR_WORDS['never']['an MCP tool'])[1].split('|')
@@ -134,6 +134,22 @@ def test_every_tool_is_registered_and_carries_its_contract():
                        'declare_legal_entity', 'declare_agreement', 'mark_book',
                        'declare_survival_curve', 'declare_official_calculation',
                        'declare_credit_limits'}
+
+
+def test_web_view_builds_encoded_deep_links_with_environment(wired):
+    """`web_view` constructs a hash-routed deep link against the bound `RF_SERVICE_URL`, encodes
+    targets and query params, reports the desk's `environment` read from `/schema`, and refuses
+    unknown surfaces by name.
+
+    Killing mutations: `web_link` skipping URL encoding on `target`; or `web_view` omitting
+    `environment` from `/schema`.
+    """
+    link = mcp_server.web_view('trade', target='ZCC 2026/041', params={'view': 'terms'})
+    assert link['url'].endswith('/ui/#/trade/ZCC%202026%2F041?view=terms'), link
+    assert link['surface'] == 'trade' and link['target'] == 'ZCC 2026/041'
+    assert isinstance(link['environment'], dict) and 'name' in link['environment']
+    with pytest.raises(mcp_server.ToolError, match='not a web surface'):
+        mcp_server.web_view('nonexistent_tab')
 
 
 def read_resource(uri):

@@ -860,6 +860,51 @@ def context_for(body):
     return context
 
 
+#: Optional home-level desk identity file under `DV_HOME`: `{environment: {name, tone,
+#: editable_market}, brand: {name, logo_url, accent}}`, served through `GET /schema`.
+DESK_CONFIG = 'desk.json'
+
+
+def desk_identity():
+    """`{environment, brand}` for `GET /schema`, combining honest runtime defaults with optional
+    `DV_HOME/desk.json` overrides so a client bank themes its workbench with zero rebuild."""
+    follows = spine.follows()
+    recorded = spine.configured()
+    scratch = bool(recorded and not follows and os.path.isfile(
+        os.path.join(spine.home(), 'shared_blobs')))
+    if scratch:
+        name, tone = 'SCRATCH', 'scratch'
+    elif follows:
+        name, tone = 'PROD', 'prod'
+    elif recorded:
+        name, tone = 'LOCAL', 'scratch'
+    else:
+        name, tone = 'LEGACY', 'legacy'
+    saved = {}
+    path = os.path.join(dv_home(), DESK_CONFIG)
+    if os.path.isfile(path):
+        try:
+            loaded = json.loads(open(path, encoding='utf-8').read())
+            if isinstance(loaded, dict):
+                saved = loaded
+        except (OSError, ValueError):
+            pass
+    env_in = saved.get('environment') if isinstance(saved.get('environment'), dict) else {}
+    brand_in = saved.get('brand') if isinstance(saved.get('brand'), dict) else {}
+    tone = str(env_in.get('tone') or tone)
+    name = str(env_in.get('name') or name)
+    editable = env_in.get('editable_market')
+    if not isinstance(editable, bool):
+        editable = tone.lower() not in ('prod', 'uat')
+    return {
+        'environment': {
+            'name': name, 'tone': tone, 'follows': follows, 'editable_market': editable},
+        'brand': {
+            'name': str(brand_in.get('name') or 'derivus'),
+            'logo_url': brand_in.get('logo_url') or None,
+            'accent': brand_in.get('accent') or None}}
+
+
 @app.get('/schema', summary='Every declaration a front end renders from')
 def schema():
     """Every declaration in the engine, and the version that emitted them.
@@ -868,10 +913,11 @@ def schema():
     than restated, so a new field or deal type reaches the UI by being declared on the class. An
     answer's keys are read under `Answer` as a field's are; on a desk keeping a record, whose seats
     are what acts, `Act` says what each act a seat's `may` names is called and does (`acts`).
+    `environment` and `brand` carry the desk's identity and theming (`desk_identity`).
     `docs` is where the served documentation explains each of them, null where none is served
     (`documented`).
     """
-    return dict(as_json(mapping), engine_version=__version__, docs=documented(),
+    return dict(as_json(mapping), engine_version=__version__, docs=documented(), **desk_identity(),
                 **({'Act': acts()} if spine.configured() else {}))
 
 

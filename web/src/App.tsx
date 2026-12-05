@@ -11,6 +11,7 @@ import { JobHeader } from './components/JobHeader';
 import { ActivityStrip, ReconcileBanner, SeatControl, WorklistBanner } from './components/Record';
 import { OPEN_FILE } from './desk';
 import { WORKSPACES } from './registry';
+import { parseHash, pickScreen, themeVars } from './route';
 import {
   bookOwed, polled, ringsAhead, single, stripFrom, untilAnswered, worklistAt,
 } from './spine';
@@ -23,13 +24,27 @@ const BOOK_POLL_MS = 2000;
 
 /** Each tab's label by its id, for a page's way back. */
 const LABELS = Object.fromEntries(WORKSPACES.map((w) => [w.id, w.label]));
+const TAB_IDS = WORKSPACES.map((w) => w.id);
 
 export function App() {
-  const [state, dispatch] = useReducer(reducer, INITIAL, (initial) => ({
-    ...initial,
-    tab: WORKSPACES.some((w) => w.id === location.hash.slice(1))
-      ? location.hash.slice(1) : initial.tab,
-  }));
+  const [state, dispatch] = useReducer(reducer, INITIAL, (initial) => {
+    const parsed = parseHash(location.hash, TAB_IDS);
+    const picked = pickScreen(parsed);
+    return {
+      ...initial,
+      tab: parsed ? parsed.tab : initial.tab,
+      selection: picked
+        ? { ...initial.selection, picks: { ...initial.selection.picks, [picked.screen]: picked.id } }
+        : initial.selection,
+    };
+  });
+
+  // apply environment stripe and optional per-bank accent when /schema arrives
+  useEffect(() => {
+    for (const [name, value] of Object.entries(themeVars(state.schema))) {
+      document.documentElement.style.setProperty(name, value);
+    }
+  }, [state.schema]);
 
   // the schema, read until it answers - everything renders from it
   useEffect(() => untilAnswered(
@@ -226,15 +241,18 @@ export function App() {
     return () => { live = false; };
   }, [state.doc, describable]);
 
-  // tab mirrored to the hash - back/forward for free, no router (the static mount has no SPA
-  // fallback, so a path-routed deep link would 404 on reload)
+  // tab mirrored to the hash - back/forward and MCP deep links (#/surface/target) for free
   useEffect(() => {
-    if (location.hash.slice(1) !== state.tab) location.hash = state.tab;
+    const current = parseHash(location.hash, TAB_IDS);
+    if (!current || current.tab !== state.tab) location.hash = state.tab;
   }, [state.tab]);
   useEffect(() => {
     const onHash = () => {
-      const tab = location.hash.slice(1);
-      if (WORKSPACES.some((w) => w.id === tab)) dispatch({ type: 'TAB', tab });
+      const parsed = parseHash(location.hash, TAB_IDS);
+      if (!parsed) return;
+      const picked = pickScreen(parsed);
+      if (picked) dispatch({ type: 'PICK', screen: picked.screen, id: picked.id });
+      dispatch({ type: 'TAB', tab: parsed.tab });
     };
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
@@ -245,11 +263,21 @@ export function App() {
   // a file a desk that records shows as a copy: a state of the desk, said in the service's words
   const copy = state.source?.kind === 'local' && state.source.note;
 
+  const env = state.schema?.environment;
+  const brand = state.schema?.brand;
+
   return (
     <AppContext.Provider value={{ state, dispatch, labels: LABELS }}>
       <div className="app">
+        <div className="env-stripe" aria-hidden="true" />
         <header className="masthead">
-          <h1><span>▮</span> derivus</h1>
+          <h1>
+            {brand?.logo_url
+              ? <img className="brand-logo" src={brand.logo_url} alt="" />
+              : <span>▮</span>}
+            {' '}{brand?.name ?? 'derivus'}
+          </h1>
+          {env && <span className={`env-pill env-${env.tone.toLowerCase()}`}>{env.name}</span>}
           <DocumentLoader />
           <span className="spacer" />
           <SeatControl />

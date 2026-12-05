@@ -82,6 +82,12 @@ export type Schema = {
   Act?: Record<string, { label: string; description: string }>;
   /** Where the served documentation explains each declaration, null where none is served. */
   docs: { answers: string; acts: string; types: Record<string, string> } | null;
+  /** The active environment identity and whether local market editing is permitted here. */
+  environment?: {
+    name: string; tone: string; follows: string | null; editable_market: boolean;
+  };
+  /** Optional per-bank branding served from `DV_HOME/desk.json`. */
+  brand?: { name: string; logo_url: string | null; accent: string | null };
   engine_version: string;
 };
 

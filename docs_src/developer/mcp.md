@@ -105,6 +105,7 @@ structure takes it as `name`. **Held by**
 | `declare_legal_entity`, `declare_agreement`, `describe_agreements` | `/book/entities`, `/book/agreements`: the paper the book trades under |
 | `describe_official_calculation`, `declare_official_calculation` | `GET`/`POST /book/calculations`: what the desk's official credit run runs at, the `calculation` policy |
 | `describe_credit_limits`, `declare_credit_limits` | `GET`/`POST /book/limits`: the credit limit each legal entity is held to, the `limits` policy |
+| `web_view` | `GET /schema` (`service.desk_identity`): builds a hash-routed deep link into the web examiner (`web/src/route.ts`) for the bound environment (**Held by** `test_mcp.py::test_web_view_builds_encoded_deep_links_with_environment`, `test_service.py::test_schema_publishes_desk_environment_and_brand_from_home_config`) |
 
 A tool of the record answers the service's 404 on a desk that keeps none, never an empty answer a
 model would read as agreement, in the seam's one sentence (`spine.NO_RECORD`): what the desk

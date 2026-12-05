@@ -207,9 +207,37 @@ def test_the_schema_endpoint_is_the_declarations_plus_the_version():
 
     assert published.pop('engine_version') == derivus.__version__
     assert published.pop('docs') is None
+    assert published.pop('environment')['name'] == 'LEGACY'
+    assert published.pop('brand') == {'name': 'derivus', 'logo_url': None, 'accent': None}
     assert published == json.loads(json.dumps(derivus.schema.mapping, cls=CustomJsonEncoder))
     # not vacuous: this is the declaration a client reads to know which fields it may patch
     assert published['Factor']['types']['FxRate']['Spot']['bind'] == 'value'
+
+
+def test_schema_publishes_desk_environment_and_brand_from_home_config(tmp_path, monkeypatch):
+    """`GET /schema` publishes `environment` (`name`, `tone`, `follows`, `editable_market`) and
+    `brand` (`name`, `logo_url`, `accent`), deriving honest defaults from the home posture and
+    merging optional `DV_HOME/desk.json` overrides without a rebuild.
+
+    Killing mutations: `desk_identity` ignoring `desk.json` overrides; or `editable_market`
+    defaulting True for `prod` tone.
+    """
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
+    monkeypatch.delenv('DV_SPINE_HOME', raising=False)
+    legacy = CLIENT.get('/schema').json()
+    assert legacy['environment'] == {
+        'name': 'LEGACY', 'tone': 'legacy', 'follows': None, 'editable_market': True}
+    assert legacy['brand'] == {'name': 'derivus', 'logo_url': None, 'accent': None}
+
+    (tmp_path / 'desk.json').write_text(json.dumps({
+        'environment': {'name': 'PROD', 'tone': 'prod'},
+        'brand': {'name': 'Harbour Bank', 'logo_url': '/ui/harbour.svg', 'accent': '#1e6f5c'},
+    }), encoding='utf-8')
+    branded = CLIENT.get('/schema').json()
+    assert branded['environment'] == {
+        'name': 'PROD', 'tone': 'prod', 'follows': None, 'editable_market': False}
+    assert branded['brand'] == {
+        'name': 'Harbour Bank', 'logo_url': '/ui/harbour.svg', 'accent': '#1e6f5c'}
 
 
 def test_the_schema_publishes_which_deals_take_children():

@@ -2405,6 +2405,47 @@ def quote_a_structure(structure: str, pair: str, notional: str, notional_currenc
             ', netting_set {!r}'.format(client) if client else ''))
 
 
+#: Web UI surfaces a deep link may open (`web_view`), matching `web/src/route.ts`.
+WEB_SURFACES = ('blotter', 'trade', 'quote', 'client', 'portfolio', 'risk', 'xva', 'pnl', 'ops',
+                'paper', 'market', 'prices', 'curves', 'bootstrap', 'securities', 'calculation',
+                'settings')
+
+
+def web_link(surface: str, target: str = None, params: dict = None) -> str:
+    """Build a clickable deep link into the served web workbench for `surface` (e.g. `trade`,
+    `quote`, `client`, `risk`, `pnl`, `ops`), optionally addressing `target` and query `params`."""
+    if surface not in WEB_SURFACES:
+        raise ToolError('{!r} is not a web surface - choose one of: {}'.format(
+            surface, ', '.join(WEB_SURFACES)))
+    base = service().base_url
+    path = '/{}'.format(surface)
+    if target is not None and str(target):
+        path += '/' + requests.utils.quote(str(target), safe='')
+    query = ''
+    if params:
+        clean = [(k, str(v)) for k, v in params.items() if v is not None]
+        if clean:
+            query = '?' + '&'.join('{}={}'.format(
+                requests.utils.quote(str(k), safe=''), requests.utils.quote(v, safe=''))
+                for k, v in clean)
+    return '{}/ui/#{}'.format(base, path + query)
+
+
+@MCP.tool(annotations=READ_ONLY)
+def web_view(surface: str, target: str = None, params: dict = None) -> dict:
+    """Build a shareable deep link into the web examiner for the active environment (`RF_SERVICE_URL`).
+
+    Use after quoting, booking, running risk or P&L, or investigating a client so the user can
+    click straight into the matching browser view (`blotter`, `trade`, `quote`, `client`, `risk`,
+    `xva`, `pnl`, `ops`, `paper`, `market`, `prices`, `curves`, `portfolio`). Answers
+    `{url, surface, target, environment}` where `environment` names the active record (prod, UAT,
+    scratch or local) read off `/schema`.
+    """
+    env = service().call('GET', '/schema').get('environment')
+    return {'url': web_link(surface, target, params), 'surface': surface,
+            'target': target, 'environment': env}
+
+
 @MCP.prompt()
 def morning_desk_check() -> str:
     """Open the desk for the day: what it is set up with, today's market, the mark, and what is

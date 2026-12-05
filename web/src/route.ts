@@ -1,0 +1,70 @@
+// Structured hash routing and environment/brand theming — pure functions, zero router library.
+
+import type { Schema } from './types';
+
+export const TONE_COLORS: Record<string, string> = {
+  prod: '#16803c',
+  uat: '#b54708',
+  scratch: '#b42318',
+  legacy: '#64748b',
+};
+
+const SURFACE_TAB: Record<string, string> = {
+  ops: 'backoffice',
+};
+
+const PICKABLE = new Set(['trade', 'client', 'paper', 'quote', 'market']);
+
+export type ParsedRoute = {
+  tab: string;
+  target: string | null;
+  params: Record<string, string>;
+};
+
+export function envStripeColor(tone: string | undefined): string {
+  if (!tone) return TONE_COLORS.legacy;
+  if (/^#[0-9a-fA-F]{3,8}$/.test(tone)) return tone;
+  return TONE_COLORS[tone.toLowerCase()] ?? TONE_COLORS.legacy;
+}
+
+export function themeVars(schema: Schema | null): Record<string, string> {
+  if (!schema) return {};
+  const vars: Record<string, string> = {
+    '--env-stripe': envStripeColor(schema.environment?.tone),
+  };
+  const accent = schema.brand?.accent;
+  if (accent && /^#[0-9a-fA-F]{3,8}$/.test(accent)) {
+    vars['--accent'] = accent;
+  }
+  return vars;
+}
+
+export function parseHash(hash: string, validTabs: readonly string[]): ParsedRoute | null {
+  const cleaned = hash.replace(/^#\/?/, '');
+  if (!cleaned) return null;
+  const [pathPart, queryPart = ''] = cleaned.split('?');
+  const segments = pathPart.split('/').filter(Boolean);
+  if (!segments.length) return null;
+  const tab = SURFACE_TAB[segments[0]] ?? segments[0];
+  if (!validTabs.includes(tab)) return null;
+  let target: string | null = null;
+  if (segments.length > 1) {
+    try {
+      target = decodeURIComponent(segments.slice(1).join('/'));
+    } catch {
+      target = segments.slice(1).join('/');
+    }
+  }
+  const params: Record<string, string> = {};
+  if (queryPart) {
+    for (const [key, value] of new URLSearchParams(queryPart).entries()) {
+      params[key] = value;
+    }
+  }
+  return { tab, target, params };
+}
+
+export function pickScreen(route: ParsedRoute | null): { screen: string; id: string } | null {
+  if (!route || !route.target || !PICKABLE.has(route.tab)) return null;
+  return { screen: route.tab, id: route.target };
+}
