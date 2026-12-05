@@ -224,14 +224,7 @@ def close_market(marks_of):
 def evidence_for(document, context):
     """The two objects a standing attestation is checkable from, as the bytes they are stored as:
     the job document the plan recompiles from, and the values vector the run read - and beside
-    them the sha256 of each file the job names as the load read it, the run's `Stats['Files']`.
-
-    Taken on the REQUEST thread, before anything runs, where the claim's `values_hash` was taken -
-    the spine checks the vector against that claim rather than believing it.
-
-    What is stored is the `Calc` envelope alone: `Patch`, `plan_id` and `lane` are how the
-    submission arrived, not the job, and the values vector carries the whole market as patched.
-    """
+    them the sha256 of each file the job names as the load read it, the run's `Stats['Files']`."""
     job = {'Calc': document['Calc']} if 'Calc' in document else document
     return {'job': spine.canonical(job), 'values': spine.values_of(context),
             'files': context.current_cfg.files}
@@ -250,18 +243,7 @@ def attests(submitted):
 
 def attest(submitted, result):
     """Append the standing lane's `run_completed` for a job whose numbers exist, answering the
-    envelope. `result` is the canonical result bytes; `attests` has already said yes.
-
-    The attestation is the hub's own - it ran the job - so it is filed in the writer's voice, the
-    seat that asked having been admitted at the queue. Telemetry and curiosity mint nothing.
-
-    A refusal here FAILS THE RUN: a run whose attestation was refused has not acquired standing, and
-    serving its numbers as though it had is the unbacked citation the rule exists to prevent.
-
-    `attests` reads the EVIDENCE as well as the lane, so a job that posted no document attests
-    nothing whatever lane it named - which is the posture a structure quote is in, since what a
-    quote's numbers are cited by is the acceptance, and that is where they are recorded.
-    """
+    envelope. `result` is the canonical result bytes; `attests` has already said yes."""
     return spine.complete_run(submitted.replay, submitted.lane, submitted.evidence['job'],
                               submitted.evidence['values'], result,
                               files=submitted.evidence['files'])
@@ -276,14 +258,7 @@ def attested(envelope):
 
 
 def cost(calculation):
-    """The queue's cost class for this job, and a crude size estimate beside it.
-
-    The class is what the dispatcher orders by. The estimate is paths times grid points off the
-    block completed by its declarations, where the last factor is a PROXY - the real grid needs the
-    horizon the deal walk finds. A field the calculation does not declare counts as one, so a base
-    valuation estimates 1, and a block naming no calculation is read as written, so `/describe`
-    still answers it with the refusal.
-    """
+    """The queue's cost class for this job, and a crude size estimate beside it."""
     name = calculation['Object']
     block = (declared_defaults(calculation_class(name), calculation)
              if name in mapping['Calculation']['types'] else calculation)
@@ -325,18 +300,7 @@ def plain(label):
 
 class PlanCache(utils.LRUCache):
     """The parsed job, kept under the name of its plan at its values, so EXECUTE can be plan plus
-    values patch.
-
-    What is cached is the PARSE - decoding a job document and building its Deals, Curves and
-    DateLists - not the compile. A patch is a delta over the copy prepared, so `plan_id` names that
-    copy: the content hash of its `plan_hash` and its `values_hash`, one structure prepared at two
-    markets being two names.
-
-    The entry is pristine and every read a deep copy, because an execute patches the market and a
-    describe calls `reset` on every instrument, so two executes off one plan cannot contaminate
-    each other. Bounded and least-recently-used: a plan is a parse, cheap to redo, and never the
-    record of anything - the replay tuple is.
-    """
+    values patch."""
 
     def put(self, context, plan_hash, values_hash):
         plan_id = content_hash({'plan_hash': plan_hash, 'values_hash': values_hash})
@@ -562,17 +526,7 @@ def write_file(path, content):
 
 
 class Book:
-    """One live job document on disk - the FILE is the source of truth.
-
-    The state MCP, the SPA and Excel meet in: a booking lands as a file write and every client sees
-    it on its next read. The etag is a hash of the text, so a client polls one small GET; the text
-    is read again where the file's stamp or size moved, and until a read lands a clock tick after
-    the stamp, so an external edit is picked up however soon after a write it lands and a file
-    standing still is not opened at all. Writes are atomic (write-temp-then-replace) in the file's
-    own indent, and `mutate` holds the lock for its read and for its write and NEVER across the
-    edit. A moved text is parsed once, the first reader after taking that parse and every other
-    parsing anew, so an abandoned edit never reaches the cache.
-    """
+    """One live job document on disk - the FILE is the source of truth."""
 
     def __init__(self, path):
         self.path = path
@@ -907,16 +861,7 @@ def desk_identity():
 
 @app.get('/schema', summary='Every declaration a front end renders from')
 def schema():
-    """Every declaration in the engine, and the version that emitted them.
-
-    What makes a front end thin: panels, tables and enums are rendered from the declarations rather
-    than restated, so a new field or deal type reaches the UI by being declared on the class. An
-    answer's keys are read under `Answer` as a field's are; on a desk keeping a record, whose seats
-    are what acts, `Act` says what each act a seat's `may` names is called and does (`acts`).
-    `environment` and `brand` carry the desk's identity and theming (`desk_identity`).
-    `docs` is where the served documentation explains each of them, null where none is served
-    (`documented`).
-    """
+    """Every declaration in the engine, and the version that emitted them."""
     return dict(as_json(mapping), engine_version=__version__, docs=documented(), **desk_identity(),
                 **({'Act': acts()} if spine.configured() else {}))
 
@@ -1005,14 +950,7 @@ def factor_processes(config):
 @app.post('/prepare', summary='Parse a job and name it by its plan')
 def prepare(job: dict):
     """Parse the job and keep the parse under `plan_id`, the name of its plan at its values
-    (`PlanCache`), beside its `plan_hash` and `values_hash`.
-
-    `/execute` then takes `{"plan_id": ..., "Patch": {...}}` in place of the document, which is what
-    a client streaming market values wants: the plan is sent once and a tick is a delta.
-
-    The job is COMPILED against the record, exactly as `/execute` compiles it, so a plan named here
-    and run there is one plan rather than two - once the seat is admitted as `/validate` admits it.
-    """
+    (`PlanCache`), beside its `plan_hash` and `values_hash`."""
     spine.admit(spine.CURIOSITY, job.get('actor'), book_name(job))
     job = spine.compiled_job(job, folds=folds())
     context = context_for(job)
@@ -1040,14 +978,7 @@ def execute(job: dict):
     """Submit a job - a document or a `plan_id` - optionally over a values `Patch`, a delta exactly
     as `patch_market` takes it, applied before the hashes are taken, in the `lane` it declares:
     `telemetry | curiosity | standing`, `curiosity` where it declares none, inert without a spine
-    home.
-
-    Answers `{result_id, status}`, plus `attested` on the one path that can answer it here - a
-    standing run whose numbers this box had already computed; otherwise the worker attests at
-    completion and the block arrives with the numbers at `/results/{result_id}`. A STANDING run
-    posts its DOCUMENT, the job its attestation carries, and one naming a `plan_id` - a parse,
-    which `Context.save_json` does not round-trip - refuses with the remedy.
-    """
+    home."""
     return executed(job, book_name(job))
 
 
@@ -1183,11 +1114,7 @@ def table(result_id: str, table: str, offset: int = 0, limit: int = None, width:
     `offset` on, `limit` caps how many of them travel and `width` how many leading columns, which
     `columns` then names. The default is the whole table. `format=csv` answers the same page as
     the file `DataFrame.to_csv` writes, every number at full precision, an attachment named by
-    the table and the run.
-
-    The name is the path `/results/{result_id}` published, so a table inside a group is fetched as
-    `cashflows/ZAR`. An offset past the end is an empty page, not an error.
-    """
+    the table and the run."""
     result = kept_result(result_id, actor)
     if table not in result.get('tables', {}):
         raise HTTPException(404, 'Unknown table {} of result {}'.format(table, result_id))
@@ -1292,10 +1219,7 @@ def book_open(request: dict):
     `{name}` serves the copy already filed under that name, and `{}` the desk's own book again.
     Each open is a new `Book`. Answers the served file and its etag, and `replaced`, the etag of
     the copy a document was filed over, where it filed over another text - broken or not, and
-    null where that copy would not read as text, which no etag was ever served for.
-
-    A desk that records refuses before anything is written or served: its book is the record's
-    fold, and an amendment to a document from another system would append facts about it."""
+    null where that copy would not read as text, which no etag was ever served for."""
     global BOOK
     if spine.configured():
         raise Refusal(422, 'this desk keeps a record and its book is what the record holds, so a '
@@ -1356,11 +1280,7 @@ def newly_said(verdict, references, baseline):
     """Every AUTHORING message a change newly says, against `baseline` - the same walk taken before
     it: every message against the CHANGED deals, and every deal key the book did not already carry
     a message about - a `Reference`, or the `#position` a node that never became a deal is keyed
-    by, which is how a misspelt `Object` is caught at all.
-
-    The market-data half is `deal_verdict`'s, because only a WRITE is refused for what the book
-    lacks; the dependency walk exists to answer that instead, and runs this half alone.
-    """
+    by, which is how a misspelt `Object` is caught at all."""
     said = [reference for reference in references if reference in verdict['deals']]
     said += [key for key in sorted(verdict['deals'])
              if key not in baseline['deals'] and key not in said]
@@ -1677,6 +1597,37 @@ def position_path(document, instrument, agreement):
     return None
 
 
+def hydrated_path(document, instrument, agreement):
+    """The positional path of `(instrument, agreement)` in a fresh hydration of `document`."""
+    return position_path(
+        around(document, *spine.hydrate_deals(book_name(document), folds=folds())),
+        instrument, agreement)
+
+
+def copy_deals(document):
+    """Shallow copy of `document` with its `Deals` tree deep-copied and its market shared."""
+    return dict(document, Calc=dict(document['Calc'], Deals=deepcopy(document['Calc']['Deals'])))
+
+
+def splice_agreement(document, etag, agreement, missing_msg):
+    """Under a recorded desk, verify `agreement`, splice its netting set into `document` if absent,
+    and return the pre-edit validation baseline."""
+    spliced = False
+    if spine.configured():
+        if agreement is None:
+            raise spine.SpineRefused(missing_msg)
+        declared_agreement(agreement)
+        spliced = with_agreement(document, agreement)
+    return load(document).validate() if spliced else live_book().baseline(document, etag)
+
+
+def stored_terms(addresses):
+    """`{address: stored_json}` for every address in `addresses` present in this box's store."""
+    return spine.folded(lambda log: {
+        address: spine.stored(address, log) for address in addresses if log.store.has(address)
+    }) if addresses else {}
+
+
 def expected_reference(document, request):
     """Refuse a positional path that no longer holds the deal the client named in `reference`."""
     if 'reference' in request:
@@ -1695,14 +1646,7 @@ def book_deals(request: dict):
     at `deal_path`: one deal or a container with its `Children` booked, `fields` merged into a
     deal, or (on a legacy desk without a record) a deal removed - validated whole and written only
     where nothing is newly said (`deal_verdict`), answering a `Booking`. A refusal answers
-    `{written: false, refused}` and touches nothing.
-
-    Under a spine home `add` files a ticketed `fill` (requiring a declared agreement, `quantity`
-    and `execution_reference`) and `amend` a restrike before re-hydrating the book projection;
-    `delete` is refused (a position closes by booking an offsetting fill). A trade or restrike
-    sent again answers `{written: false, booked: {lsn, deal_path}}`; one no tier admits writes
-    nothing.
-    """
+    `{written: false, refused}` and touches nothing."""
     action = request.get('action', 'add')
     if action not in ('add', 'amend', 'delete'):
         raise HTTPException(422, 'action must be add, amend or delete, not {!r}'.format(action))
@@ -1759,21 +1703,17 @@ def book_deals(request: dict):
                 **restruck)
         # action == 'add'
         parent, agreement = request.get('parent_reference'), request.get('agreement')
-        spliced = False
         if spine.configured():
             agreement = agreement or parent
-            if agreement is None:
-                raise spine.SpineRefused(
-                    'this booking names no agreement - declare an agreement first and name it '
-                    'under agreement or parent_reference')
-            declared_agreement(agreement)
-            if parent and parent != agreement:
+            if agreement is not None and parent and parent != agreement:
                 raise spine.SpineRefused(
                     'parent_reference {!r} is not the materialisation of agreement {!r}'.format(
                         parent, agreement))
-            spliced = with_agreement(document, agreement)
             parent = parent or agreement
-        baseline = load(document).validate() if spliced else live_book().baseline(document, etag)
+        baseline = splice_agreement(
+            document, etag, agreement,
+            'this booking names no agreement - declare an agreement first and name it '
+            'under agreement or parent_reference')
         written, outcome, context = deal_edit(document, request['deal'], parent, baseline)
         if not written:
             return False, outcome
@@ -1792,10 +1732,7 @@ def book_deals(request: dict):
         if 'refused' in filled:
             return False, dict(filled, written=False)
         if 'booked' in filled:
-            hydrated = dict(document, Calc=dict(document['Calc'], Deals=dict(
-                document['Calc']['Deals'], Deals={
-                    'Children': spine.hydrate_deals(book_name(document), folds=folds())})))
-            existing = position_path(hydrated, filled['booked']['instrument'], agreement)
+            existing = hydrated_path(document, filled['booked']['instrument'], agreement)
             return False, dict(
                 outcome, written=False, deal_path=existing,
                 booked={'lsn': filled['booked']['lsn'], 'deal_path': existing},
@@ -1875,12 +1812,7 @@ def book_price(request: dict):
     netting set's CVA, FVA, peaks and credit limits (`xva_pair`, `IncrementJob`, `limits_against`).
     Beside a what-if asking no increment `notes` says, where the quote it prices pins a deal type
     the book holds to another spot model than the book's, that the run re-marks those trades too,
-    and where it lists vega, that a type priced under a spot model shows none (`pin_notes`).
-
-    Refused 422: an override its calculation does not declare, a quote already booked, a candidate
-    the booking would refuse in the booking's own words, a `deal` beside a `quote_id`, and a
-    `deal_path` beside a candidate or without `xva_increment`.
-    """
+    and where it lists vega, that a type priced under a spot model shows none (`pin_notes`)."""
     live = live_book()
     document, etag = live.read()
     if request.get('deal') is not None and request.get('quote_id'):
@@ -2043,19 +1975,7 @@ def priced_paths(children, under=''):
 
 
 def greek_rows(frame):
-    """The gradient frame flattened, AGGREGATED across the whole book.
-
-    `Greeks_First` is indexed by `(Rate, Tenor, Tenor2, Tenor3)` and carries one column per
-    reporting node plus a `Value` column holding the factor's own level, so the consolidated risk
-    is the sum across every column but that one.
-
-    The index is padded to three coordinates whatever the factor's depth, and the depth is read
-    back PER FACTOR rather than per row - a curve's front point is a tenor of 0.0 and would
-    otherwise trim to nothing and read as a spot. So an all-zero factor carries no `tenor` key at
-    all, and one with any non-zero coordinate carries the list out to its own last used one.
-
-    Each row is also read per the move its factor's class declares (`read_per`).
-    """
+    """The gradient frame flattened, AGGREGATED across the whole book."""
     table = as_json(frame)['.DataFrame']
     columns = [position for position, name in enumerate(table['columns']) if name != 'Value']
     level = table['columns'].index('Value') if 'Value' in table['columns'] else None
@@ -2170,12 +2090,7 @@ def quote_run(run):
     """`(output, quotes, quoted, note)`: `run` valued with the book's own quotes CONNECTED - the
     blocks its factors are built from refitted with `Quote_Sensitivity` on (`calibrated`), its risk
     read in the quotes as quoted (`quote_rows`) - and `note` naming each block read on its factors
-    instead, and why.
-
-    THE REFIT IS THE MARKET'S, NOT THE BOOK'S: kept on the live book (`Book.calibrations`) by the
-    hash of all a fit reads - the market and the digests of the files it loaded, the calendar its
-    benchmarks roll on among them - and the blocks refitted, a later run over that market - a
-    booking, a second reader - values its own deals on it, one at a time from a zero gradient."""
+    instead, and why."""
     loaded = load(run)
     prices = loaded.current_cfg.params['Market Prices']
     universe = set(loaded.current_cfg.factor_universe()['resolved']) if prices else set()
@@ -2485,31 +2400,7 @@ class RiskView(Answer):
 
 @app.get('/book/risk', summary="The book's consolidated risk - every counterparty at once")
 def book_risk(actor: str = None):
-    """The consolidated view's feed: the book's mark and its whole-book gradient, in one answer.
-
-    Counterparties do not matter here - the greeks are aggregated over the entire book and there is
-    nothing to slice by; the per-set reading is `/book/xva`.
-
-    Under a home the seat `actor` is asked the queue's question for a what-if first - `validate`
-    over the book or a node under it - and a refusal is a 422 in the record's own words. Kept on
-    the live `Book` twice: under the poll's key (`polled`), so a poll with nothing moved compiles
-    and hashes nothing, and under `etag`, a hash of everything the run reads, so a frame or an
-    edit that moves none of it runs nothing. A blotter polls this on the same beat it polls
-    `/book`; a miss over a market already read values
-    on the refit kept by its hash (`quote_run`). An empty book answers zeros without running
-    anything; a book that will not price answers 422 naming the cause and caches nothing.
-
-    `mtm` is the sum of `per_deal`, one row per top-level trade, and `in_sets` the same row for
-    each trade a top-level netting set holds, inside its set's value; `greeks` is `{factor, tenor?,
-    value, level, risk, per}` flattened off the gradient frame, trimmed at the last non-zero
-    coordinate - `value` per unit of the factor at `level`, `risk` the same per the move `per`
-    names; `quotes` is `{block, quote, value, level, risk, per}` per quote the book's factors are
-    built from, `value` per unit of the quote as quoted, `quoted` the factors those rows stand for
-    and `quote_note` names each block read on its factors instead, and why. `pairs` is each FX
-    spot's greek on its pair as the market quotes it and `vegas` each vol surface's vega per expiry
-    (`read_on_pairs`). `per_position` is each position's own mark (`marked_positions`), those the
-    seat `actor` sees (`spine.visible`).
-    """
+    """The consolidated view's feed: the book's mark and its whole-book gradient, in one answer."""
     live = live_book()
     # before the cache: a warm answer served to a seat the cold one refuses is no admission
     spine.admit(spine.CURIOSITY, actor, live.named()[1])
@@ -3039,13 +2930,7 @@ class Refusal(HTTPException):
 def refusal_answered(request, refusal):
     """Every answer that is no success: its status, its sentence as `detail` and `code`, the short
     stable name of its kind a client branches on (RFC 9457's `type`) - its own (`Refusal`,
-    `SpineRefused`), else that of the record refusal it was raised in place of, else `refused`.
-
-    A refusal raised with a status answers it; a record read this seat cannot open (`SpineRefused`:
-    A READING NEVER 500s), a schedule the engine refuses by name and a request whose body or query
-    does not read answer 422. Anything else answers 500 with `code` `error`, its `detail` the
-    exception's type and message, and is logged with its traceback; Starlette raises it again once
-    the answer is sent, for the server and for a test client that asks to see it."""
+    `SpineRefused`), else that of the record refusal it was raised in place of, else `refused`."""
     if isinstance(refusal, StarletteHTTPException):
         detail = refusal.detail
     elif isinstance(refusal, RequestValidationError):
@@ -3228,32 +3113,7 @@ def book_positions(actor: str = None):
     quantity in units of the instrument and the clips behind it, `first_fill`, the fill that opened
     it - `{actor, lsn, at}` - which a restrike carries onto the terms it moves it to, and
     `judged_at`, the node a restrike, an election or a delete of its instrument is judged at, null
-    where nothing of it is held and such an act is judged at the book (`spine.standing`).
-
-    Beside each, where the book FILE holds it: `deal_paths` are the nodes carrying that instrument
-    under that agreement's set - the first the one the book prices at the net, any later one a
-    clip it ignores - and `reference` and `object` the first one's. A position netted to nothing
-    stands at a quantity of nothing beside the nodes it sat at, so a screen can say it closed; one
-    amended onto other terms stands no more, its quantity carried onto them - the record keeps its
-    history - and one the file does not hold answers no path, which `/book/reconcile` names. One
-    whose instrument has EXPIRED at the book's date stands until the day it settles, `expired` and
-    `settles` saying when, and rolls off on that day - read off the record's own terms where the
-    file has lost it, and null on a box whose store lacks those too.
-
-    `tickets` are what books it, each with its own status, the `tier` it fell in, `fell_past` the
-    sentence of each check an earlier tier failed on - empty where it fell in the first tier read,
-    null where it was routed before they were filed - `size`, `{currency: amount}`, the notional
-    the last cap on its route read, null where none did, and, while pending, `waits_on`, that tier's
-    sentence for the seat it wants - a restrike's in place of the clips it restruck - `status`
-    `spine.CLOSED` where the position holds nothing, else the first of `spine.STATUSES` among them,
-    a rejected ticket holding no quantity deciding nothing
-    (`spine.decides`), and `pending` the quantity awaiting a second seat: a pending trade prices,
-    settles and exports all the same - the status is workflow, not economics. Each ticket's
-    `confirmation` and the position's say where its match with the counterparty stands, off the
-    fold the worklist reads (`spine.confirmation`). `actor` is the seat
-    reading, which sees the positions under the nodes it holds any grant at (`spine.visible`), its
-    own tickets' waits among them. 404 where no home is configured.
-    """
+    where nothing of it is held and such an act is judged at the book (`spine.standing`)."""
     document, _ = recording().read()
     standing = spine.visible(positions_standing(), spine.sight(actor))
     wanted = {row['instrument'] for row in standing}
@@ -3383,24 +3243,7 @@ class ActivityPage(Answer):
 @app.get('/book/activity', summary="The record's own strip - one line per event")
 def book_activity(since: str = None, limit: int = 200, actor: str = None, deal_path: str = None,
                   agreement: str = None, entity: str = None):
-    """`ActivityPage` - one line per event, newest last, beside the cursor to ask again from.
-
-    The `activity` fold reads envelopes alone, so every event has its line, a type with no sentence
-    its own name; the page's rows are then told (`told`): each names what it is about and who did
-    it, and says what it opens - a restrike, what it moved.
-
-    A PAGE WALKS THE RECORD FORWARD. With `?since=` it is the OLDEST `limit` rows after that
-    position and the cursor THE LAST ROW DELIVERED, so a reader asking again with it reaches every
-    event and steps over none; with none, an empty one included, it is the NEWEST `limit` rows and
-    the cursor the head. `?since=0` walks from genesis, one past the head answers the head with no
-    rows, and a `limit` of zero or less answers no rows with the cursor unmoved. `actor` is the
-    seat reading, which sees the events of the books it holds a grant at, the cursor walking past
-    the rest. `deal_path` asks for ONE TRADE - the rows opening the node at that path, every earlier
-    set of terms its restrikes link to it included - and `agreement` and `entity` for the rows
-    opening that agreement or legal entity - asked by more than one, the rows opening all of them
-    - each row told to find them, the page and its cursor walking those rows alone. 404 where no
-    home is configured.
-    """
+    """`ActivityPage` - one line per event, newest last, beside the cursor to ask again from."""
     recorded()
     projections = spine.package().projections
     projector = projections.PROJECTORS['activity']
@@ -3488,8 +3331,7 @@ def telling(rows):
     # the terms each restrike moved from and to, where this box's store holds them
     restruck = {bodies[row['lsn']][key] for row in rows if row['event_type'] == 'amendment'
                 for key in ('instrument', 'amended_to')}
-    terms = spine.folded(lambda log: {address: spine.stored(address, log) for address in restruck
-                                      if log.store.has(address)}) if restruck else {}
+    terms = stored_terms(restruck)
     # the terms each restatement of an agreement filed, and those of the declaration it stood over
     restated = {row['lsn']: bodies[row['lsn']].get('supersedes') for row in rows
                 if row['event_type'] == 'agreement_declared'
@@ -3555,8 +3397,7 @@ def telling(rows):
             if kind == 'approval':
                 return dict(answer, summary='signed {}'.format(what))
             return dict(answer, summary='{} {}, execution {}{}{}'.format(
-                body['status'], what, act['execution_reference'], money(body),
-                ': ' + body['reason'] if body.get('reason') else ''))
+                body['status'], what, act['execution_reference'], money(body), reason(body)))
         if kind == 'capability_denied':
             return dict(answer, by=body['subject'],
                         summary='refused: holds no {} scope over {}, so its {} was not '
@@ -3577,8 +3418,7 @@ def telling(rows):
         if kind == 'status_transition':
             paper = moved_under(body)
             return dict(answer, agreement=paper, summary='{} {}{}{}'.format(
-                body['status'], paper or body['subject'], money(body),
-                ': ' + body['reason'] if body.get('reason') else ''))
+                body['status'], paper or body['subject'], money(body), reason(body)))
         if kind == 'market_written':
             return dict(answer, summary='{}: moved {}'.format(
                 MARKET_MEANING[body['act']][0], ', '.join(body['touched'])))
@@ -3592,6 +3432,9 @@ def telling(rows):
     def money(body):
         return '' if body.get('amount') is None else ' - {} {:,.2f} {}'.format(
             body.get('kind') or 'paid', float(body['amount']), body.get('asset') or '')
+
+    def reason(body):
+        return ': ' + body['reason'] if body.get('reason') else ''
 
     return [dict(row, **said(row)) for row in rows]
 
@@ -3612,15 +3455,7 @@ def book_markets():
 
 @app.post('/book/markets', summary='Point a market name at the values the book is carrying')
 def book_market_declared(request: dict):
-    """`{name, actor}` - declare the market `name` over the live book's own values vector.
-
-    OFFICIALNESS IS A PROPERTY OF THE NAME. Every values vector lives identically in the store, and
-    `official` moves onto one only by a declaration from a `mark`-scoped seat - which the record
-    enforces at the append, in its own words, so this verb does not restate it. A
-    `private/<subject>/<name>` board is the same call under a different name, with one rule: the
-    subject in the name must be the seat declaring it, so the name and the fold cannot disagree
-    about who owns a board. 404 where no home is configured.
-    """
+    """`{name, actor}` - declare the market `name` over the live book's own values vector."""
     document, _ = recording().read()
     declared = load(document).declare_market(request.get('name'), actor=request.get('actor'))
     return recorded_at(declared, name=declared['name'], values_hash=declared['values_hash'])
@@ -3702,24 +3537,7 @@ def file_paths_mapped(request: dict):
 def book_transition(request: dict):
     """`{subject, status, actor, amount?, asset?, kind?, reference?, value_date?, agreement?,
     reason?}` - file the state a party moved `subject` to: a diary row's key, the address a trade
-    books under, or an agreement.
-
-    A settlement that moved money states its signed `amount` from the bank's side, received
-    positive, its `asset`, its `kind` - `payment` or `premium` against a row's key, `fee` against
-    a trade, `collateral` or `margin` against a declared agreement - the settlement system's
-    `reference`, under which a correction restates it, and the `value_date` it settled on. A
-    payment names the declared `agreement` it was paid under, refused by name where it names none
-    and its key is due under more than one netting set. `held` against a declared agreement, with
-    its `reason`, keeps the bank's payments under it out of the settlement file until `released`;
-    a hold on undeclared paper and a release with no hold standing refuse by name. `confirmed`
-    against a fill's key matches the trade, and `disputed`, with the `reason` its counterparty's
-    confirmation differs, files the dispute a later `confirmed` clears, both under the act of
-    confirming; a dispute stating no reason refuses by name, and a subject cut short names where
-    the whole key is read. A state filed
-    against a subject the diary no longer carries lands all the same. A seat holding the act's verb
-    nowhere is refused first, in the act's words (`seated`); one the capabilities document does
-    not scope for the act, in the record's. 404 where no home is configured.
-    """
+    books under, or an agreement."""
     document, _ = recording().read()
     seated(spine.package().capability.act_of('status_transition', request), request.get('actor'))
     value_date = request.get('value_date')
@@ -4066,16 +3884,7 @@ def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreemen
     each settlement or fee in the window it was filed in, a settlement moving another amount than its payment under `breaks`, and a
     number nobody can know named under `unknown` and never read as zero, a total over one null.
     Each row names its client, where its tickets stood at the end (`spine.standing`) and the
-    reference a restrike in the window moved it onto or from (`spine.amendments`).
-
-    `portfolio` (a path under the book), `agreement` or `client` (an entity and every entity
-    grouped under it) narrow it; `actor` is the seat reading, shown the positions under the nodes
-    it holds a grant at. `explain` adds why the positions the window started with made what they
-    made (`PnL.explain`): three valuations run here and recorded nowhere. A read to now or explained
-    asks the seat a what-if's question first. Refused where a day asked for has no marks, where the
-    window runs backwards, where its two ends report in different currencies and where `portfolio`
-    is not under the book. 404 where no home is configured.
-    """
+    reference a restrike in the window moved it onto or from (`spine.amendments`)."""
     document, _ = recording().read()
     book = book_name(document)
     if end is None or explain:
@@ -4438,13 +4247,7 @@ AGREEMENT_FILLED = {'Reference': 'agreement', 'Credit_Support_Amounts.Counterpar
 def agreement_terms(terms, agreement, entity):
     """`terms` judged as the netting set an agreement's positions compile into, each term
     `AGREEMENT_FILLED` names filled from the declaration - its `Reference` the `agreement` and its
-    counterparty the `entity` it is with - or the 422 naming what is wrong with it.
-
-    Judged by the engine that prices it: a block that is not a `NettingCollateralSet`, one carrying
-    positions, one naming another counterparty, one its own declarations say something about, and
-    one stating a balance or a holding are each refused by name. Nothing here reads a book, so a
-    record with no book file declares its paper the same way.
-    """
+    counterparty the `entity` it is with - or the 422 naming what is wrong with it."""
     if not isinstance(terms, dict) or terms.get('Object') != 'NettingCollateralSet':
         raise HTTPException(422, 'an agreement\'s terms are the netting set its positions are '
                                  'compiled into - post a NettingCollateralSet block under `terms`, '
@@ -4502,13 +4305,7 @@ def declared_terms(lsns):
 @app.post('/book/entities', summary='Declare a legal entity the book trades with')
 def book_entity_declared(request: dict):
     """`{entity, name, parent?, actor}` - declare a legal entity: its id as the deployment's legal
-    system knows it, the name a reader is shown, and the parent it is grouped under, if any.
-
-    The act is `document`, which the record enforces at the append in its own words; which seat
-    holds it is the deployment's grant. A second declaration under one id restates the entity, and
-    a name standing under another id is refused in the record's words, a 422: a name identifies
-    one entity. 404 where no home is configured.
-    """
+    system knows it, the name a reader is shown, and the parent it is grouped under, if any."""
     recorded()
     filed = spine.declare_entity(request.get('entity'), request.get('name'),
                                  parent=request.get('parent'), actor_name=request.get('actor'))
@@ -4630,16 +4427,7 @@ def book_entities():
 def book_agreement_declared(request: dict):
     """`AgreementDeclared` - `{agreement, entity, kind, terms, actor}` declares an agreement: its
     id, the entity it is with, the document's kind as its declarer labels it, and its TERMS - the
-    netting set every position under it is compiled into, whose counterparty is the entity.
-
-    The entity must already be declared, the terms are judged by the engine before anything
-    appends (`agreement_terms`), and the act is `document`, enforced by the record. A second
-    declaration under one id restates the agreement, and a read before it still answers the terms
-    it answered; an id standing under another entity is refused in the record's words, a 422: an
-    agreement's id belongs to one entity. The served file projects the restated terms from the
-    record on the next read. `changed` is each term the declaration moved of the terms in force
-    (`agreement_moved`), none on a first declaration. 404 where no home is configured.
-    """
+    netting set every position under it is compiled into, whose counterparty is the entity."""
     recorded()
     agreement, entity = request.get('agreement'), request.get('entity')
     spine.declared_entities('entity', [entity])
@@ -4725,15 +4513,7 @@ def book_calculations_declared(request: dict):
     declaration on reads it over the book file's own block, a container it states replacing the
     file's whole. What a seat states is its own and not official: a named calculation's dials and
     a what-if's overrides go over it, and a job posted whole to `/execute` or `/prepare` states its
-    own calculation and reads none.
-
-    The record checks the document's shape and the engine judges each block against its own type's
-    declarations before anything appends, so an undeclared field or a value its field does not
-    admit is refused in the engine's words, a 422, with nothing filed. No market is read: a curve
-    the book does not carry fails the run that reads it, by name. The act is `admin`, enforced by
-    the record; the last declaration stands, and one stating no type states nothing. 404 where no
-    home is configured.
-    """
+    own calculation and reads none."""
     recorded()
     return policy_declared(spine.declare_calculations, request,
                            spine.package().policy.CALCULATION_SECTION)
@@ -4754,15 +4534,7 @@ def book_limits_declared(request: dict):
     """`LimitsDeclared` - `{limits, actor}` declares the `limits` policy: per legal entity the
     credit limit its exposure is held against, `{"LEI-A": {"amount": 5000000, "currency": "USD"}}`,
     an amount above zero of the currency named. A limit on a parent is drawn on by every entity
-    under it.
-
-    The record checks the document's shape, and an entity it does not hold is refused by name, a
-    422, with nothing filed: a limit on one is a rule nothing enforces. The act demands
-    `document`, the seat that keeps the paper declaring a limit as it declares the entity, enforced
-    by the record; the last declaration stands whole, and one naming no entity limits nobody.
-    `changed` is each limit the document moved, set or withdrew by leaving it out of those in
-    force (`limits_restated`). 404 where no home is configured.
-    """
+    under it."""
     recorded()
     section, was = spine.package().policy.LIMITS_SECTION, spine.limits()
     answer = policy_declared(spine.declare_limits, request, section)
@@ -4831,19 +4603,7 @@ def book_limits():
 
 @app.get('/spine/frames', summary="The record's frames, verbatim - what a replica pulls")
 def spine_frames(since: str = None, limit: int = REPLICA_PAGE):
-    """`{head, frames}` - the frames after `since`, as the twelve fields they are on the platter.
-
-    NOT THE STRIP. `/book/activity` serves six of a frame's twelve fields, and five of the six it
-    drops are what the chain is MADE of, so a replica pulling the strip could never link a line.
-    `body` is the base64 ciphertext the platter holds and nothing opens it, so this read answers on
-    a crypto-shredded home exactly as it answers on the hub, and what a replica writes is what the
-    hub wrote.
-
-    `since` is the LAST LSN DELIVERED, the strip's own cursor: a follower asks with the head it
-    stands at and is served what comes after it, so an empty page is a replica that is up to date.
-    `head` is where this read saw the record, which is what says whether another page is owed.
-    404 where no home is configured, and NO BOOK IS ASKED FOR.
-    """
+    """`{head, frames}` - the frames after `since`, as the twelve fields they are on the platter."""
     recorded()
     start, wanted = read_lsn(since), max(limit, 0)
 
@@ -4857,15 +4617,7 @@ def spine_frames(since: str = None, limit: int = REPLICA_PAGE):
 @app.post('/spine/append', summary='Append one fact on the hub, checking the head the caller stood at')
 def spine_append(request: dict):
     """`{event_type, body, actor?, book?, effective_time?, blob_refs?, blobs?, expected_head?}` ->
-    `{envelope, frame}` - the hub's single write endpoint for a following home.
-
-    Checks `expected_head` under the hub's writer claim: if the hub's head has moved ahead,
-    answers 409 `{status: 'behind', head, expected}` with nothing written so the follower catches
-    up and retries on the newer state. Otherwise verifies each base64 blob against its digest,
-    appends through `SpineLog.append` (enforcing vocabulary, capabilities, idempotency, and blob
-    closure), and returns the envelope beside the verbatim sealed frame for `SpineLog.accept`.
-    404 where no home is configured.
-    """
+    `{envelope, frame}` - the hub's single write endpoint for a following home."""
     recorded()
     if not isinstance(request, dict) or 'event_type' not in request or 'body' not in request:
         raise HTTPException(422, 'an append names event_type and body')
@@ -4899,35 +4651,14 @@ def spine_append(request: dict):
 
 @app.get('/spine/blobs/{digest}', summary='One blob by address - what an entitled replica pulls')
 def spine_blob(digest: str, actor: str = None):
-    """The bytes filed under `digest`, re-hashed on the way out.
-
-    SELF-VERIFYING BY HASH, so the serving side needs no trust and a replica checks what it got
-    whatever route it came by. Served to a seat the capabilities document admits to READ the class
-    - firm for everything while classification is dormant - and refused by name to one it does not,
-    an unsigned read included; a home declaring no document serves everyone, as every other
-    enforcement here does. A blob this home does not hold is the record's own sentence as a 422.
-    404 where no home is configured.
-    """
+    """The bytes filed under `digest`, re-hashed on the way out."""
     recorded()
     return Response(content=spine.blob(digest, actor), media_type='application/octet-stream')
 
 
 async def doorbell_beats(heartbeat=DOORBELL_SECONDS):
     """The doorbell's own sequence: a comment as the stream opens, one `data:` frame per move of
-    the record's head, and a comment every `heartbeat` seconds of quiet.
-
-    ASYNC, and that is the whole of why a desk may open as many of these as it has tabs. A sync
-    generator handed to `StreamingResponse` is driven through the thread pool, so an idle stream
-    parks one of the forty tokens EVERY sync endpoint here shares and forty tabs stall the service.
-    Awaiting costs a task and no thread; the writer's announce arrives on whatever thread wrote the
-    frame and reaches this loop through `call_soon_threadsafe`.
-
-    The opening comment is what REGISTERS the listener, since a generator's body does not run until
-    its first value is asked for, so a reader that has seen one byte is a reader that will hear the
-    next append; the `with` is what UNregisters it, on the close starlette performs when a client
-    goes away, rather than whenever a collection happens to run. Only the position is carried, so
-    nothing of a body reaches the wire.
-    """
+    the record's head, and a comment every `heartbeat` seconds of quiet."""
     loop = asyncio.get_running_loop()
     # the LATEST position, not a queue of them: a beat is a position and the newest covers every
     # one before it, so a reader that fell behind costs positions rather than memory
@@ -4954,16 +4685,7 @@ async def doorbell_beats(heartbeat=DOORBELL_SECONDS):
 @app.get(DOORBELL, summary='A beat per head move - the record ringing, never delivering')
 def spine_doorbell():
     """An event stream carrying `{lsn, head}` on every move of the record's head, and a comment on
-    a fixed cadence so a proxy does not close an idle one.
-
-    A NOTIFICATION AND NEVER A DELIVERY: the position is the whole payload, so nothing of a body
-    reaches the wire and a reader learns only that there is something to pull. A beat dropped is
-    covered by the next, a beat repeated is one empty pull, and a beat behind the head is a pull
-    that answers nothing - which is why a replica's convergence rests on the pull and never on this
-    stream arriving. THE TRIGGER IS THE WRITER'S OWN APPEND, announced where the bytes go durable,
-    so nothing here polls the log, and an open stream costs a task rather than one of the worker
-    threads every other verb on this service shares. 404 where no home is configured.
-    """
+    a fixed cadence so a proxy does not close an idle one."""
     recorded()
     return StreamingResponse(doorbell_beats(), media_type='text/event-stream')
 
@@ -5071,21 +4793,7 @@ class DiaryView(Answer):
 @app.get('/book/diary', summary='Every payment, fixing and expiry the book announces')
 def book_diary(due_before: str = None, actor: str = None):
     """The book's own schedule as rows - `{as_of, etag, result_id, rows}`, `?due_before=YYYY-MM-DD`
-    trimming it to what is due by a day.
-
-    THE COMPILE'S SCHEDULE, not a second one: the deals are constructed and their schedules bound
-    exactly as a valuation binds them, and then read. A row carries its deal's `reference` and
-    `deal_path`, the leg it sits on, its due date, its currency, its notional, its amount where the
-    compile determines one and `null` where it does not, and the derived key a settlement fact
-    names it by, taken off the instrument booked at that path. Under a home each row also
-    carries what the record answers (`answered`): `settled` where what was filed against its key
-    settles it, a row part paid `due` with what is `settled` and what is `outstanding`, and the
-    administrator whose print satisfied a fixing; and each fill whose consideration moves money
-    under a ticket that stands is a `premium` row of its own (`announced`). `actor` is the seat
-    reading, which sees the rows of the instruments held at the nodes it acts at (`sighted`), each
-    the book's own compile at the instrument's net: presentation, not a per-node compile. The
-    compile is the hub's own, run under `DV_SPINE_ACTOR` whoever reads it.
-    """
+    trimming it to what is due by a day."""
     document, etag = live_book().read()
     answer = hub_diary(document, book_etag=etag)
     see = sighted(document, spine.sight(actor))
@@ -5274,49 +4982,7 @@ def book_worklist(actor: str = None):
     each list wait on this seat, and each list the newest `WORKLIST_ROWS` of it, this seat's own
     kept before another's. Nothing here is filed: every list is read off what stands, so a row
     leaves the moment its fact lands. `lists` is how the eight are declared (`WORKLIST`), each with
-    the acts that clear it and the words a screen heads and counts it in, which every screen reads.
-
-    AN OPEN ITEM IS OWNED BY THE ACT THAT CLEARS IT. Each list is cut by what the seat READS - the
-    trades it is shown (`spine.visible`), the instruments of them (`sighted`) and, for a close, the
-    book - but the calls, which are cut to the agreements whose positions sit where the seat holds
-    the verb their act demands (`collateral_calls`), since read for every reader each would cost
-    it the close's P&L; and each row's `may` is
-    the record's verdict on the list's first act where the record judges it (`spine.may`): an act
-    on a trade where its ticket books (`filed_at`), a settlement, confirmation or call at the book,
-    a run at the book (`asked`) - null where the seat may, else in the act's own words as
-    `/book/seat` says it (`who_does`), every grant read once for every list. `pending` the tickets
-    awaiting a second seat's approval - a fill's or a restrike's, one row each (`spine.standing`),
-    a pending one's `may` its tier's four eyes (`tiers.refuses`) where its grant lets it sign, so a
-    maker reads its own ticket waiting on a checker, never as its to sign; `payments` the payments
-    and premiums due by the book's own day the record does not read settled, each row's `kind` its
-    own (`close_verdict`'s `unsettled`, listed on every later day until what is outstanding has
-    moved - a fee settles nothing), and a payment of the bank's a hold stands over its `held`
-    (`answered`); `unconfirmed` the clips nothing was confirmed or disputed against since their
-    own ticket (`spine.confirmation`), keyed as they were filled (`spine.fill_key`) - so a restrike
-    makes a re-confirmation due, its row saying when the terms it moved were matched; `disputed`
-    the clips whose counterparty disputes them, each row's `reason` and `what` saying why, which a
-    confirmation clears; `calls` the collateral the marks of the book's day call for or post, keyed
-    by agreement, the call the collateral read answers for that day, one nobody can work out listed
-    with its `unknown`; `unmarked` the closes on the market designated for `pnl` on a DAY after the
-    last one marked, and that day's standing close where it is not the one its marks were taken on
-    - marks run forward, so no earlier day is owed - each where the book has something to mark, a
-    book holding nothing owing none (`owes_marks`); `outstanding` what a close of the book's day
-    waits on, the rows its check names (`close_verdict`) - a fixing no declared source printed, a
-    choice nobody elected, a deal nobody can read - each judged on the act its kind names
-    (`CLEARED_BY`), an act on a trade where the trade is held; and `rejected` the tickets rejected
-    that still stand in a position netting to something, one holding no quantity of it deciding
-    nothing (`spine.decides`) - the trade happened, and closing it is somebody's act. `seat` is the
-    seat
-    they are read for, and null where no seat signs the read, on a box checking no token, which
-    lists them all, every row `may` null as on a box no capabilities policy governs. 404 where no
-    home is configured.
-
-    A ticket's row - `pending`, `unconfirmed`, `disputed`, `rejected` - names its trade: the
-    `reference` and `deal_path` the file holds it at, the `client`, the `agreement` and its
-    `booker`; a pending one also its `tier`, `fell_past` and `size`, as its position's ticket reads
-    them, the `price` and `currency` it was booked at and `waits_on`, the tier's own sentence for
-    what it wants.
-    """
+    the acts that clear it and the words a screen heads and counts it in, which every screen reads."""
     document, _ = recording().read()
     book, seat, sight = book_name(document), spine.reader(actor), spine.sight(actor)
     capability = spine.package().capability
@@ -5358,25 +5024,18 @@ def book_worklist(actor: str = None):
             '' if entry['instrument'] == position['instrument'] else 'the restrike of ',
             trade_label(names, clients, position['instrument'], position['counterparty']))
 
-    def ticket(position, entry):
-        return entry['ticket']
-
-    def confirming(position, entry):
-        return spine.fill_key(entry['instrument'], entry['execution_reference'])
-
-    def stands(status):
-        return lambda position, entry, key: entry['confirmation']['status'] == status
-
-    def executed(position, entry):
-        return '{} of {}'.format(entry['execution_reference'], traded(position, entry))
-
+    confirming = lambda position, entry: spine.fill_key(
+        entry['instrument'], entry['execution_reference'])
     filled = {confirming(position, entry): entry['confirmation']
               for position in rows for entry in position['tickets']}
 
     def confirmations(status, what):
         # a dispute says why, and a fill a restrike moved when it was matched before
         found = []
-        for clip in ticketed(status, what, confirming, stands(status), executed):
+        for clip in ticketed(
+                status, what, confirming,
+                lambda p, e, k: e['confirmation']['status'] == status,
+                lambda p, e: '{} of {}'.format(e['execution_reference'], traded(p, e))):
             read = filled[clip['key']]
             said = read['reason'] or read['overtaken'] and (
                 'it was matched at LSN {} and restruck since at LSN {}'.format(
@@ -5412,8 +5071,7 @@ def book_worklist(actor: str = None):
         moved = {address for row in found if entries[row['lsn']]['does'] == spine.DOES[4]
                  for address in (entries[row['lsn']]['instrument'],
                                  carrying[row['key']][0]['instrument'])}
-        terms = spine.folded(lambda log: {address: spine.stored(address, log) for address in moved
-                                          if log.store.has(address)}) if moved else {}
+        terms = stored_terms(moved)
 
         def does(entry, positions):
             # what the ticket does, off its own fact: what it leaves held, or the terms it moves
@@ -5460,9 +5118,6 @@ def book_worklist(actor: str = None):
             currency=call['currency'], unknown=call['unknown'],
             settles_as=list(spine.package().verbs.HELD))
 
-    def still_stands(position, entry, at):
-        return entry['status'] == 'rejected' and spine.decides(entry) and position['quantity']
-
     # the book's day as its close check reads it: what it leaves unsettled, and what it waits on
     verdict = close_verdict(announced(document), day)
     legs = PnL.held_legs(job_children(document), {position['instrument'] for position in rows}) \
@@ -5475,8 +5130,9 @@ def book_worklist(actor: str = None):
         return filed_at(holding) if holding else None
 
     lists = {
-        'pending': waiting(ticketed('pending', 'awaits a second seat\'s approval', ticket,
-                                    lambda position, entry, at: entry['status'] == 'pending')),
+        'pending': waiting(ticketed('pending', 'awaits a second seat\'s approval',
+                                    lambda p, e: e['ticket'],
+                                    lambda p, e, k: e['status'] == 'pending')),
         'payments': [dict(row(entry['kind'], waiting_on(entry), entry['key'], None,
                               entry['due_date'], 'payments'), amount=entry['outstanding'],
                           age=entry['age'], currency=entry['currency'],
@@ -5494,7 +5150,9 @@ def book_worklist(actor: str = None):
                                  entry['due_date'], 'outstanding', held_at(entry['instrument'])),
                              reference=entry['reference'], deal_path=entry['deal_path'])
                         for entry in verdict['outstanding'] if see(entry['instrument'])],
-        'rejected': ticketed('rejected', 'was rejected and still stands', ticket, still_stands)}
+        'rejected': ticketed('rejected', 'was rejected and still stands',
+                             lambda p, e: e['ticket'],
+                             lambda p, e, k: e['status'] == 'rejected' and spine.decides(e) and p['quantity'])}
 
     def newest(found):
         # the newest rows of a list, in the order they came to wait, this seat's own kept first
@@ -5952,13 +5610,7 @@ def read_projection():
 
 def write_row(reference, row):
     """One set's row into the projection under one lock: read, replace that row, write it back
-    (`write_file`).
-
-    A MOSAIC on purpose. Only the named row moves, every other row keeps the `as_of` of the run
-    that produced it, and a partial recalc is therefore a partial WRITE rather than a whole file
-    rebuilt from whatever happened to be current. The lock is what lets the queue drain set after
-    set without one row's write losing another's.
-    """
+    (`write_file`)."""
     with XVA_LOCK:
         projection = read_projection()
         projection.setdefault('sets', {})[reference] = row
@@ -5994,14 +5646,7 @@ def xva_document(document, node, counterparty, adjustment='Credit_Valuation_Adju
     the one `adjustment` block switched on and the other off against the counterparty the SET names;
     a set's XVA reads two of these (`xva_runs`). A job with the CVA alone on reports the exposure
     unweighted by survival, which a job with the FVA on would multiply by the counterparty's
-    survival (`CMC_State.scale_survival`).
-
-    The market, calendars, bootstrappers and report currency travel whole, shared and not copied.
-    Each block is the recalc's floor (`XVA_FLOOR`) under the block the calculation states, every
-    authored field kept but `Calculate` and the counterparty; no path count, batching or curve is
-    written, so nothing here reads the market. The FVA funds at the curves the calculation it is
-    handed states (`priced`), never at a set's own `Funding_Rate`, its collateral adjustment's term.
-    """
+    survival (`CMC_State.scale_survival`)."""
     run = around(document, node)
     calculation = dict(run['Calc']['Calculation'], Object='CreditMonteCarlo')
     for name, floor in (('Credit_Valuation_Adjustment', XVA_CVA_BLOCK),
@@ -6067,21 +5712,7 @@ def exposure(profile):
 
 class XvaJob:
     """One netting set's CVA and FVA as ONE unit of queued work - the runs `xva_runs` composes - and
-    the projection row it lands as.
-
-    TWO COLUMNS, ONE UNIT: the row carries both under one `as_of` and one replay tuple, its FVA off
-    the set's funding run and every other column off its credit run (`xva_results`). No KVA column
-    is filed, not even a null: nothing computes a capital charge, and a null would read as "not run
-    yet". A whole-book recalc queues one of these per set, so a quote or a base valuation asked
-    mid-recalc jumps every set still waiting and the projection fills in row by row.
-
-    The row is written on completion EITHER WAY: a run that failed, skipped a deal
-    (`utils.run_whole`) or reported a number that is not one (`NOT_A_NUMBER`) lands `failed` in its
-    own words with the factor it wanted under `missing` (`failed`), and the error still travels to
-    the result store.
-
-    It holds the set's documents, and the worker loads each onto a context sharing the live book's
-    parse cache (`load`), so nothing parses on the request thread."""
+    the projection row it lands as."""
 
     def __init__(self, documents, reference, terms, result_id, stamp):
         self.documents, self.reference = documents, reference
@@ -6093,11 +5724,7 @@ class XvaJob:
         included, so a number on the blotter can be reproduced from the row alone: `plan_hash` the
         content hash of the set's credit run, `values_hash` that of the digests of the market data
         and calendar files it names, and `currency` the one the run reported in. The plan its FVA
-        is read from is on the stamp its `result_id` names (`funding_plan`).
-
-        Both adjustment columns, `peaks`, `profile` (`exposure`) and `missing` (`failed`) are in
-        the BASE dict as nulls, so a row is never filed missing one: a failure path states its error
-        and nothing else, and every row the file carries has the same keys whatever happened to it."""
+        is read from is on the stamp its `result_id` names (`funding_plan`)."""
         row = dict.fromkeys(XVA_COLUMNS + ('profile', 'missing'))
         row.update({key: self.stamp[key] for key in XVA_COLUMNS if key in self.stamp},
                    counterparty=self.counterparty, collateralized=self.collateralized,
@@ -6181,32 +5808,7 @@ class RecalcQueued(Answer):
 @app.post('/book/xva', summary='Recalculate the XVA projection - every netting set, or the named ones')
 def book_xva(request: dict):
     """`RecalcQueued` - `{netting_sets: [Reference] | null}`, null being every
-    `NettingCollateralSet` in the book.
-
-    THE PROJECTION IS NOT REFRESHED ON THE TICK. A credit Monte Carlo is minutes of device time, so
-    `xva.json` moves only when a desk asks, and this is the asking. One job per SET, at the CMC's
-    own cost class, each writing its own row on completion - so a partial recalc moves the rows it
-    names and the desk's quotes keep jumping the queue while the sets drain.
-
-    Each job runs the `CreditMonteCarlo`s `xva_runs` composes over the book carrying THAT set's
-    subtree against the counterparty its own `Credit_Support_Amounts` names - a credit run, the
-    CVA alone on, which the exposure, its peaks, the profile and the CVA are read off, and a
-    funding run, the FVA alone on and at both periods 0 for a margined set, or the credit run
-    alone with an `fva` of 0.0 where the calculation states no funding curve (`xva_results`) -
-    landing as one row under one `as_of`. A
-    reference that names no netting set refuses BY NAME and queues nothing at all. WHAT IT RUNS AT
-    is the book file's own calculation, and on a desk that records the `calculation` policy's
-    credit block over it: the official run.
-
-    NOTHING IS PARSED HERE. A set's stamp is the content hash of each document it runs
-    (`funding_plan`), the resolved paths of the market data and calendar files they name, the
-    engine version and the two seeds; no file is read on the request thread.
-
-    Answers `{queued: [{reference, result_id, run}]}`, `run` saying in words whether the set runs
-    now or stands on an earlier run (`RECALC_SAID`). Content addressing applies: the same set over
-    an unmoved book and unmoved file paths is one run, and asking twice hands back the id of the
-    first.
-    """
+    `NettingCollateralSet` in the book."""
     document = priced(live_book().read()[0], 'CreditMonteCarlo')
     named = request.get('netting_sets')
     if named is not None and spine.configured():
@@ -6253,14 +5855,7 @@ def book_xva(request: dict):
 
 def xva_pair(document, deal_path):
     """`(jobs, terms)`: the credit Monte Carlo jobs an XVA increment is the difference of, in
-    `[with, without]` pairs, and the set, counterparty and report currency it is answered for.
-
-    A pair for each run of the netting set `deal_path` sits in, composed as its recalc composes
-    them (`xva_runs`): once with the candidate as written, and once with its MIRROR beside it, the
-    candidate held short by the rule the record holds a short position by (`spine.scaled` at -1).
-    The pair is worth nothing on every path, so the second run carries every date and factor of
-    the first and none of the trade's value, and no pricer is asked an amount of zero.
-    """
+    `[with, without]` pairs, and the set, counterparty and report currency it is answered for."""
     if deal_path is None:
         raise ValueError('an XVA increment is asked of a candidate - state the `deal`, or the '
                          '`quote_id` whose pending trade it prices - or of a trade the book '
@@ -6275,7 +5870,7 @@ def xva_pair(document, deal_path):
                 ', '.join(structures.netting_set_references(document)) or 'none'))
     path, node = found[-1]
     # only the deal tree differs: the market is shared, `xva_document` copying before it writes
-    without = dict(document, Calc=dict(document['Calc'], Deals=deepcopy(document['Calc']['Deals'])))
+    without = copy_deals(document)
     deal_at(without, deal_path.rsplit('/', 1)[0])['Children'].append(
         spine.scaled(deal_at(without, deal_path), -1))
     terms = set_terms(node['Instrument']['.Deal'])
@@ -6287,25 +5882,7 @@ def xva_pair(document, deal_path):
 
 class IncrementJob:
     """What a candidate does to its netting set's XVA, as ONE unit of queued work: the pairs of runs
-    `xva_pair` composes, one after the other, and their difference.
-
-    SAME PATHS OR NO ANSWER. A run draws its normals in one block shaped by the factors it
-    simulates and the dates it simulates on, so a date or a factor one run has and the other lacks
-    hands every path a different draw and the difference is Monte Carlo noise, not the trade. The
-    two runs of each pair are compared on what they compiled to and a pair that differs fails
-    naming both.
-
-    THE ANSWER IS WITH LESS WITHOUT, in the run's report currency, under `stats.Increment`
-    (`Increment`): CVA, FVA and, under `peaks`, the peak of the expected exposure and of each PFE
-    column, `{value, day}`, beside the paths the first pair drew, each side read off its runs as a
-    set's row is (`xva_results`) and kept under `with` and `without`.
-
-    AND WHAT IT DOES TO A CREDIT LIMIT, where the set draws on one (`limits_against`): `limits`
-    carries each limit's entry (`limit_usage`) with the set's peak the run's own in place of its
-    row's - `usage`, `headroom` and `breached` with the trade, `usage_without` and
-    `breached_without` the usage without it and whether that is above the limit. A trade that
-    would breach is answered like any other: nothing here blocks.
-    """
+    `xva_pair` composes, one after the other, and their difference."""
 
     def __init__(self, contexts, terms, limits):
         self.contexts, self.terms, self.limits = contexts, terms, limits
@@ -6377,21 +5954,7 @@ def recalc_of(reference):
 @app.get('/book/xva', summary='The XVA projection - the last run per netting set, as it stands')
 def book_xva_view():
     """The projection joined with the book's own set list (`xva_view`), `XvaView`: a READ, so
-    nothing runs, nothing blocks and every number is as old as its row says.
-
-    Each set's row carries what the book says it is now over what its last run said
-    (`projection_entry`): a set never run reads `never run`, a row whose set has left the book a
-    null `deal_path` and a `note`, `moved` why a row's run is not the book as it stands
-    (`moved_since`), `held` and `lacks` what its terms read in the book's market (`terms_read`),
-    `recalc` a recalc still queued or running (`recalc_of`) and `overdue` what its client owes past
-    its due date, null until the book's diary has compiled, which this read queues and never waits
-    on (`overdue`), and `trades`, `waiting` and `rejected` what stands under it on the record for
-    every seat alike (`tickets_under`). Beside the rows, `funding` is what the next run funds at
-    (`funded`), `limits` each credit limit held against these rows (`limit_usage`) and
-    `lacks_refused` why the book's calculation would not walk the sets' gaps.
-
-    A poll with nothing moved is a lookup (`xva_polled`), the overdue money kept under the book's
-    own poll key once read and each set's `recalc` and tickets read on every poll."""
+    nothing runs, nothing blocks and every number is as old as its row says."""
     view, owed = xva_polled(), polled(live_book(), 'overdue', overdue)
     standing = positions_standing() if spine.configured() else None
     sets = [dict(entry, recalc=recalc_of(entry['reference']), overdue=None if owed is None else
@@ -6667,19 +6230,7 @@ def draws_on(limit, entries):
 
 def limit_usage(limit, draws):
     """One credit limit's entry, `{entity, name, limit, clients, usage, headroom, sets, unrun,
-    stale, breached, not_comparable}`, over `draws`, what each netting set draws on it (`draws_on`).
-
-    `clients` is the entities the usage covers, the limit's own among them (`credit_limits`).
-    `usage` is the sum of the peaks, each floored at nothing: exposure nets inside a netting set
-    and adds across sets, so a set that owes the desk nothing takes none of another's away. `sets`
-    counts the sets summed, `stale` those among them the book has moved under since their run,
-    each counted at its last peak, and `unrun` those with no peak or one that is not a number,
-    which are not guessed at: `headroom`, the limit less the usage, is stated where no set is
-    unrun, a stale one standing in both at its last peak as `stale` says. Where every set is unrun
-    nothing is measured and no usage or breach is stated; an
-    entity with no set uses nothing. `breached` is usage above the limit. A peak in another
-    currency than the limit's is not converted, and peaks at different percentiles are not added:
-    the entry states no usage, and `not_comparable` says so naming both."""
+    stale, breached, not_comparable}`, over `draws`, what each netting set draws on it (`draws_on`)."""
     stated = limit['limit']
     counted = [draw[1:] for draw in draws if draw[1] is not None and not math.isnan(draw[1])]
     peaks = [max(peak, 0.0) for peak, *_ in counted]
@@ -7058,14 +6609,7 @@ def bootstraps(market):
 
 
 def bootstrap_selection(market, outcome, patch, families=()):
-    """The `Market Prices` blocks this edit's bootstrap covers, or None - every block.
-
-    A WRITE RE-SOLVES WHAT IT MOVED: the blocks it installed or value-updated, every block of the
-    `families` it covers whole, and, off the families' own declarations, every block that reads one
-    of them. The whole market re-solves where the READ side moved instead - a patched factor a
-    family prices on is a new input to every block of that family, and a bootstrap asked for with
-    nothing moved at all is a dial change.
-    """
+    """The `Market Prices` blocks this edit's bootstrap covers, or None - every block."""
     read = {kind for family in bootstrappers.FAMILIES for kind in family.reads}
     whole = {bootstrappers.family_class(family).market_factor_type for family in families}
     moved = outcome['installed'] + outcome['updated'] + [
@@ -7080,15 +6624,7 @@ def market_edit(document, quotes, patch, bootstrap=None, authored=(), retire=(),
     market verb rides: each path of `retire` deleted from the explicit block (its system date
     first stated back to the file's day, `curve_edit`), the quote blocks installed or value-updated
     - those named `authored` dropped and installed anew - the `Price Factors` patch applied
-    (`QUOTE_NOT_A_PATCH`), and the bootstrap run, `(write, outcome)` back.
-
-    `bootstrap` is `'Yes'`/`'No'`, or None to run it iff quotes arrived or an entry was retired
-    from a market declaring a bootstrapper. It covers what moved (`bootstrap_selection`), named
-    under `bootstrapped` where narrowed, and every block of `families`, whose entries the write
-    added (`configure`); a bootstrap that reports an error, or raises one, writes nothing and
-    answers its messages under `refused`. The explicit block gains the factors the patch states
-    and the bootstrap changed, and no factor of the file's that stood still.
-    """
+    (`QUOTE_NOT_A_PATCH`), and the bootstrap run, `(write, outcome)` back."""
     market = explicit(document)
     dated = 'Base_Date' in market.get('System Parameters', {})
     for path in retire:
@@ -7145,26 +6681,20 @@ def market_edit(document, quotes, patch, bootstrap=None, authored=(), retire=(),
                       **({} if only is None else {'bootstrapped': sorted(only)}))
 
 
+def market_mutate(request, act, edit):
+    """Authorize a market write (`marking`) and apply `edit` atomically to the live book."""
+    marking(request, act)
+    with refusals():
+        return live_book().mutate(edit)
+
+
 @app.post('/book/market', summary="Tick the book's market - quotes in, values patched, bootstrapped")
 def book_market(request: dict):
-    """`{quotes?: {name: block}, patch?: {factor: {field: value}}, retire?: [[section, key, ...]],
-    bootstrap?: 'Yes'|'No'}`.
-
-    Quote blocks are installed, or ticked where an update moves only each point's
-    `Quoted_Market_Value`, two-way sides and `Timestamp` - a moved structure refuses by name -
-    `patch` is the values delta `patch_market` takes, less the `Market Prices` half
-    (`QUOTE_NOT_A_PATCH`), and `retire` deletes each entry the explicit block states by its path
-    from the section down, so the file's stands again. The bootstrap (by default, iff quotes
-    arrived) runs in the same atomic write (`market_edit`); one that complains writes nothing and
-    answers `{written: false, refused}` in its own words. `written` is the write. `actor` is the
-    seat writing it (`marking`).
-    """
-    marking(request, 'market_tick')
-    live = live_book()
-    with refusals():
-        return live.mutate(lambda document, etag: market_edit(
-            document, request.get('quotes', {}), request.get('patch', {}),
-            request.get('bootstrap'), retire=request.get('retire', ())))
+    """`{quotes?, patch?, retire?, bootstrap?, actor?}` - install/tick quote blocks, patch factor
+    values, or retire explicit overrides, bootstrapping in the same atomic write (`market_edit`)."""
+    return market_mutate(request, 'market_tick', lambda document, etag: market_edit(
+        document, request.get('quotes', {}), request.get('patch', {}),
+        request.get('bootstrap'), retire=request.get('retire', ())))
 
 
 #: Every write of the market or its set-up, by the name its denial files, and what a seat holding
@@ -7275,14 +6805,7 @@ def book_survival(request: dict):
     `SurvivalProb.<counterparty>`, the curve a netting set's CVA reads, from the block in the same
     atomic write (`market_edit`), the family's `Bootstrapper Configuration` entry added where the
     book has none (`bootstrapper_entry`); a block standing under the name is replaced whole, and a
-    solve that fails writes nothing and answers `{written: false, refused}` in the engine's words.
-
-    Under a home the seat holds `mark` over the book (`marking`) and the counterparty is an entity
-    the record declares. A counterparty that names nobody or no declared entity, a spread that is
-    not a positive number, a recovery outside [0, 1), and a currency or a discount curve not stated
-    each refuse in a sentence of their own, opening with the field it is about and what it stated,
-    which is its `code`.
-    """
+    solve that fails writes nothing and answers `{written: false, refused}` in the engine's words."""
     live, counterparty, recovery = live_book(), request.get('counterparty'), request.get(
         'recovery', RECOVERY)
     spread = request.get('spread')
@@ -7479,28 +7002,10 @@ def configure_edit(document, section, entry, fields):
 
 @app.post('/book/configure', summary='Set one bootstrapping dial - validated, then re-bootstrapped')
 def book_configure(request: dict):
-    """`{section, entry, fields}` - `fields` MERGED into one entry of `Bootstrapper Configuration`
-    (keyed by the family, the price factor it writes) or of `Price Factor Interpolation`, whose
-    entry is a routed factor TYPE and whose fields are `{method}` for what every factor of it is
-    built with and `{id, method}` for one factor's own rule, a blank method clearing it. A curve's
-    rule is ordinarily set by `POST /book/curve`.
-
-    A book states every bootstrapping hyperparameter ONCE, in that entry, and every quote block of
-    the family is read over it. The change is validated by building what reads it - a malformed
-    dial refuses by name before a quote is read - and the whole market is then re-bootstrapped in
-    the same atomic write, so a bootstrap that complains writes NOTHING and hands its messages back
-    as `refused`. `/schema`'s `Configuration` store declares what each entry may carry. `actor` is
-    the seat writing it (`marking`).
-    """
-    marking(request, 'market_configuration')
-    live = live_book()
-
-    def edit(document, etag):
-        return configure_edit(document, request['section'], request['entry'],
-                              request.get('fields', {}))
-
-    with refusals():
-        return live.mutate(edit)
+    """`{section, entry, fields, actor?}` - merge `fields` into `Bootstrapper Configuration` or
+    `Price Factor Interpolation`, validate, and re-bootstrap atomically (`configure_edit`)."""
+    return market_mutate(request, 'market_configuration', lambda document, etag: configure_edit(
+        document, request['section'], request['entry'], request.get('fields', {})))
 
 
 #: What a curve request states about the CURVE, and the seat writing it. Everything else it carries
@@ -7579,12 +7084,7 @@ def stamp_base_date(document, base_date):
 def snap_date(rows, as_of):
     """The day a probed set of rows is authored on: the LATEST print among the rows the terminal
     priced (`ir_curve.asked`, the screen having held out the rest) where that is later than the
-    book's own date, and the book's otherwise.
-
-    A curve is dated the day its quotes were snapped. A snap never rolls a book BACKWARDS - an old
-    print is evidence about a quote, not a valuation date - and a row held out or stated by hand
-    keeps the stamp it had and dates nothing, so a block of them is authored on the book's date.
-    """
+    book's own date, and the book's otherwise."""
     from derivus_bloomberg import ir_curve
 
     return max([as_of] + [day for day in (ir_curve.read_date(row.last_update) for row in rows
@@ -7628,15 +7128,7 @@ def live_rows(rows, as_of, conventions):
 def authored_curve(document, request):
     """`(Market Prices name, block, date)` for the curve a request DECLARES - the seed completing
     the conventions it leaves out, the book's own calendar rolling the dates, and the terminal
-    asked for any row it did not quote.
-
-    THE SNAP SETS THE DATE: a row the terminal priced carries the print's own clock, so the block
-    is authored on the latest of them where that is later than the book's date, and the caller
-    rolls the book onto it. A block of rows a desk stated by hand is authored on the book's date.
-
-    `derivus_bloomberg` is imported HERE for the reason `BloombergJob` imports it inside `run`,
-    and its refusals are re-raised as the `ValueError` every /book verb answers 422 on.
-    """
+    asked for any row it did not quote."""
     from derivus_bloomberg import ir_curve
     from derivus_bloomberg.errors import BloombergFXError
 
@@ -7664,14 +7156,7 @@ def curve_edit(document, curves, base_date, quotes=None, patch=None, held=(), st
     """Curve blocks installed as ONE edit closure for `Book.mutate`, with `quotes` and the values
     `patch` riding the same write, then bootstrapped through `market_edit` where the book declares
     a `Bootstrapper Configuration`: what moved, every block of the `families` the caller added, and
-    every other configured family where the book's date moves.
-
-    A block whose plan moved is authored again (`authored`); one whose plan stands moves its values
-    alone. `base_date`, the day the blocks were authored on, is stamped onto both of the book's
-    dates, and where it moves the book, or is `stated`, every other curve block is re-authored on
-    it (`curve_quotes`), one it cannot read named under `held_out` beside `held`. A date behind the
-    book's refuses by name unless `stated`.
-    """
+    every other configured family where the book's date moves."""
     if not stated:
         standing = book_base_date(document)
         if base_date < standing:
@@ -7764,23 +7249,7 @@ def book_curve(request: dict):
     """`{curve, currency, rows: [{tenor, security?, quote?, use?}], discount_rate?,
     interpolation?}`, plus any convention the seed's entry for that curve does not already state -
     `calendar`, `spot_days`, `compounding`, both leg frequencies, the three day counts,
-    `near_interpolation`, `near_tenor`.
-
-    `interpolation` is this curve's own scheme, stated as a `Price Factor Interpolation` rule in
-    the same write and before the solve, blank removing it; left out, the rule stands as it is.
-
-    A tenor says what a row is: `ON` and the curve's declared front are deposits, `1Mx4M` a FRA,
-    `6M1M` a forward-starting swap, anything else a spot swap, rolled against the book's own
-    calendar file. A row carries its own `quote`, or a `security` this workstation's terminal
-    prices it off; an unquoted row refuses by name.
-
-    The block is authored, never ticked, the `InterestRate` entry added where the book configures
-    none, and it and what reads it re-solved in one atomic write; a bootstrap that complains writes
-    nothing and answers `{written: false, refused}` in its own words. Prints later than the book's
-    day roll the book onto them (the snap sets the date), and a book that rolled past them
-    meanwhile refuses by name. Answers the day authored on, the block, its knots and the factors
-    rewritten. `actor` is the seat writing it (`marking`).
-    """
+    `near_interpolation`, `near_tenor`."""
     marking(request, 'curve')
     live = live_book()
     document, _ = live.read()
@@ -7807,17 +7276,7 @@ def book_curves(curve: str = None):
     interpolation the solved factor carries - the `Price Factor Interpolation` rule naming this
     curve, else the routed type's default, else the engine's own fallback - with
     `interpolation_source` saying whether a rule named it (`curve`) or it took what every curve
-    takes (`default`). `curve` narrows the answer to one.
-
-    `base_date` is the day every block on the book is authored on, and each one's `snapped` is the
-    latest print its own rows carry - equal to it where the curve was set up off a terminal, and
-    earlier where the book has been dated past its quotes.
-
-    With no curve named the answer also carries `seeded` - the curve entries this workstation's
-    seed declares, the desk's own file completed by the packaged one, each with its conventions and
-    the tenor/security rows it could be set up with. NONE of those is verified against a terminal;
-    the map is what verifies, and a quote is what a row needs to reach a curve.
-    """
+    takes (`default`). `curve` narrows the answer to one."""
     from derivus_bloomberg import ir_curve
     from derivus_bloomberg.errors import BloombergFXError
 
@@ -7906,14 +7365,7 @@ def book_status():
     `file_positions` reads the file's trades, and its netting sets; each curve with its knots,
     scheme, latest print and held-out benchmarks; each vol surface's quote stamp; the spot models
     fitted; the last XVA per set, its `XvaRow` trimmed to its staleness columns and `moved`, what
-    the XVA view's row says of its run (`moved_since`); and `terminal`.
-
-    Under a home `spine` (`SpineBlock`) says the LSN the file was hydrated at and how far the
-    record has moved since, `paper` the LSN of the last entity or agreement declaration, and
-    `close` the market the P&L is closed on, whether a close stands and whether the book is marked
-    on it; what the two disagree about is `/book/reconcile`. Kept on the book under its `poll_key`
-    over the XVA file (`polled`), `terminal` read beside it on every poll.
-    """
+    the XVA view's row says of its run (`moved_since`); and `terminal`."""
     return dict(polled(live_book(), 'status', status_of, xva_path()), terminal=terminal_status())
 
 
@@ -7999,19 +7451,10 @@ def book_market_view(stamp: str = None):
 
 @app.post('/book/date', summary="Set the book's calculation date - curves re-rolled, re-solved")
 def book_date(request: dict):
-    """`{base_date}` - an ISO day, or the wire `{'.Timestamp': ...}` the book answers with - set as
-    both the book's dates, `System Parameters.Base_Date` and `Calculation.Base_Date`, back as
-    readily as forward (`curve_edit`, `stated`). Every curve block is re-authored on the new day
-    from its own rows, one it cannot read named in `held_out`, and every configured family
-    re-solved in the same atomic write; a bootstrap that complains writes nothing and answers
-    `{written: false, refused}` in its own words. `actor` is the seat writing it (`marking`).
-    """
-    marking(request, 'base_date')
-    live = live_book()
-    with refusals():
-        base_date = read_stamp(request['base_date'])
-        return live.mutate(lambda document, etag: curve_edit(
-            document, {}, base_date, stated=True))
+    """`{base_date, actor?}` - set both `System Parameters.Base_Date` and `Calculation.Base_Date`,
+    re-rolling and re-solving every configured curve atomically (`curve_edit`)."""
+    return market_mutate(request, 'base_date', lambda document, etag: curve_edit(
+        document, {}, read_stamp(request['base_date']), stated=True))
 
 
 def spot_routes(mapped, base, currencies):
@@ -8035,12 +7478,7 @@ def spot_routes(mapped, base, currencies):
 def fetch_quotes(source, definitions, routes, base, note):
     """`(quote blocks, the spots as a values patch, refusals)` off ONE session: the surface each
     of `definitions` names, and the spot of every pair `routes` names in one request, crossed onto
-    the engine's axis against `base`.
-
-    EVERY QUOTE IS CHECKED FOR FRESHNESS BEFORE ANY IS FETCHED, so the refusals name every dead
-    security rather than the first one found and nothing is fetched at all when one is there - a
-    dead series keeps answering with a plausible number.
-    """
+    the engine's axis against `base`."""
     from derivus_bloomberg import fetch_fx_vol, security_map, to_market_prices_block
 
     late = {}
@@ -8093,13 +7531,7 @@ Snapped = namedtuple('Snapped', 'quotes curves spots held unrouted as_of late')
 def market_fetch(source, mapped, document, pairs, note, surface=None, as_of=None):
     """The market the book carries off ONE session: every named surface, every routed spot
     re-crossed (`fetch_quotes`) and every `InterestRatePrices` block re-valued off its own rows
-    (`curve_quotes`) - as `Snapped`.
-
-    A tick IS this; a set-up whose prints would roll the book's date takes it for the market the
-    book already carries, so a book never holds two days of quotes under one date. `as_of` is the
-    day the rest of that set-up's trip snapped, which the curve blocks are authored on at the
-    earliest.
-    """
+    (`curve_quotes`) - as `Snapped`."""
     from derivus_bloomberg import security_map
 
     market = market_of(document)
@@ -8199,13 +7631,7 @@ class BloombergJob(Progressing):
 
 def submit_bloomberg(scope, routine=False, actor=None):
     """The terminal round trip as a queued job - the ONE seam `/book/bloomberg` and the metronome
-    both ride.
-
-    Same job class, same single-worker queue, same result store, so a posted tick and a beat of the
-    cadence are indistinguishable downstream. `routine` says "do not provision", and `actor` is the
-    seat the queue admits the trip under: the one that asked, else the deployment's own
-    (`spine.hub()`), which is the metronome's.
-    """
+    both ride."""
     live = live_book()
     document, etag = live.read()
     with refusals():
@@ -8217,27 +7643,25 @@ def submit_bloomberg(scope, routine=False, actor=None):
         book_name(document))
 
 
+def terminal_ready(request, act):
+    """Authorize a terminal-backed write (`marking`) and refuse if this box has no terminal."""
+    marking(request, act)
+    if not terminal_status()['present']:
+        raise HTTPException(422, NO_TERMINAL)
+
+
+def recorded_actor(request):
+    """The authenticated/stated seat name on a recorded desk, or None on an unrecorded desk."""
+    return spine.actor(request.get('actor')) if spine.configured() else None
+
+
 @app.post('/book/bloomberg', summary="Fetch the desk's surfaces and curve rows and tick the book")
 def book_bloomberg(request: dict):
-    """`{pairs?: [PAIR], expiries?: [LABEL], pillars?: [DELTA], actor?}` - the whole tick,
-    terminal to book, as one queued job (`BloombergJob`): the job `DV_Service --tick SECONDS`
-    submits on a cadence, which this forces between beats, provisioning the security map where the
-    workstation has none, which a beat never does.
-
-    The scope defaults to every `fx_vol` pair the map carries, at the expiries it verified and the
-    pillars `security_map.fx_vol_definition` defaults to. The surfaces, every curve block's rows and
-    every routed `FxRate.<ccy>.Spot` are fetched on one trip and land in one atomic write through
-    the seam `/book/market` uses; a late print refuses the whole tick by name.
-
-    Answers `{result_id, status}` like `/execute`, the outcome under `stats.Bloomberg`: the write's
-    own keys beside `held_out`, the curve rows the screen refused, `spots` re-crossed and
-    `unrouted` the currencies no verified pair routes. `actor` is the seat writing the market
-    (`marking`) and the one the queue admits the job under.
-    """
+    """`{pairs?, expiries?, pillars?, actor?}` - queue a full terminal tick (`BloombergJob`)."""
     marking(request, 'terminal_tick')
     return submit_bloomberg(
         {key: request[key] for key in ('pairs', 'expiries', 'pillars') if key in request},
-        actor=spine.actor(request.get('actor')) if spine.configured() else None)
+        actor=recorded_actor(request))
 
 
 #: What a verification refuses on where this workstation cannot reach a terminal at all: the map is
@@ -8309,22 +7733,7 @@ def curve_securities(document, mapped):
 
 @app.get('/book/securities', summary="The ticker vocabulary, its evidence, and every knot's print")
 def book_securities(block: str = None):
-    """The desk's vocabulary and what a terminal answered about it, in ONE read.
-
-    `seed` is the CANDIDATES this desk could quote - the packaged questionnaire with the desk's own
-    file over it, block by block - and `map` is what a terminal VERIFIED: `blocks` of entries each
-    carrying the NAME it answered, its last print and when it was verified, and a `rejected` ledger
-    keyed by ticker carrying why a candidate did not make it. `provisioned` says whether this home
-    carries a map at all, and `home` is where both files live.
-
-    `used` IS THE IPV JOIN: every `InterestRatePrices` row the book carries - the curve, the tenor,
-    the security, the quote and the print's own timestamp - with that security's evidence beside
-    it, the verdict that rejected it, or `unmapped` where the map has never heard of it. That is
-    where the print a knot was solved from is read, without opening either file.
-
-    `?block=` narrows the seed and the map's blocks to one of `fx_vol`, `fx_spot`, `rates` and
-    `swaption`; the ledger is keyed by ticker rather than by block and is answered whole.
-    """
+    """The desk's vocabulary and what a terminal answered about it, in ONE read."""
     from derivus_bloomberg import security_map
     from derivus_bloomberg.errors import BloombergFXError
 
@@ -8393,21 +7802,7 @@ def write_desk_file(name, document):
 
 @app.post('/book/securities', summary="Set one entry of the desk's ticker vocabulary")
 def book_securities_entry(request: dict):
-    """`{block, key, entry}` - one entry of the desk's own seed, written atomically.
-
-    `block` is one of `fx_vol`, `fx_spot`, `rates` and `swaption`; `key` is what that block is
-    keyed by - the curve or the currency for `rates` and `swaption`, the field a desk edits
-    (`pairs`, `expiries`, `pillars`, `leverage_prior`) for the two FX blocks - and `entry` is what
-    stands under it, null removing it. The merged seed is validated by SPELLING every candidate it
-    now names, so a malformed curve spec refuses by name with the file untouched, and the answer
-    carries the tickers that block now spells.
-
-    The desk's file is `DV_HOME/seed.json`, and a desk that has none starts from the packaged
-    questionnaire, which is never written; the file this replaces is kept beside it as
-    `seed.json.bak_<stamp>`. A SEED NAMES CANDIDATES AND NOTHING MORE - the map is what a terminal
-    verified, and `POST /book/securities/verify` is the only thing that writes one. `actor` is the
-    seat writing it (`marking`).
-    """
+    """`{block, key, entry}` - one entry of the desk's own seed, written atomically."""
     from derivus_bloomberg.errors import BloombergFXError
 
     marking(request, 'ticker_vocabulary')
@@ -8471,16 +7866,7 @@ def verify_scope(request):
 class VerifyJob(Progressing):
     """The vocabulary re-verified against the terminal as ONE unit of queued work: every map entry
     in scope re-probed for the drift its own evidence cannot show, every seed name the map has
-    never heard of probed once and ledgered, and the map rewritten atomically.
-
-    `derivus_bloomberg` is imported INSIDE `run`, the `BloombergJob` precedent. The outcome is
-    a FILE write rather than tables, so it rides the run's Stats under `Securities`, and progress
-    rides the running result the way a tick's does.
-
-    THE LEDGER IS RE-ASKED and nothing already verified is: a rejection is one day's answer from
-    one terminal, so every rejected name in scope is probed again and one that prices now lands in
-    the map, while a seed that gains a curve costs the terminal that curve's new names and no more.
-    """
+    never heard of probed once and ledgered, and the map rewritten atomically."""
 
     STATS = 'Securities'
 
@@ -8525,26 +7911,13 @@ def submit_verify(scope, actor=None):
 
 @app.post('/book/securities/verify', summary='Re-verify the ticker vocabulary against the terminal')
 def book_securities_verify(request: dict):
-    """`{block?, key?, securities?, actor?}` - the named scope re-verified against THIS
-    workstation's terminal, as one queued job admitted under the seat `actor`.
-
-    The scope is a `block`, a `key` inside it - a curve, a currency or a pair - or the `securities`
-    to re-ask about by name, which grows nothing; nothing stated is the whole vocabulary. Answers
-    `{result_id, status}` like `/execute`, the outcome under `stats.Securities`: `verified` the
-    entries re-probed, `drifted` those renamed, unpriced, stale or gone, by their paths, `added`
-    each candidate the map had never heard of with its verdict, `revived` each rejected name that
-    prices now, and `unknown` a ticker the map does not carry; the map is rewritten atomically.
-    A workstation with no terminal refuses by name, after the seat writing it (`marking`).
-    """
+    """`{block?, key?, securities?, actor?}` - re-verify the named vocabulary scope (`VerifyJob`)."""
     from derivus_bloomberg.errors import BloombergFXError
 
-    marking(request, 'security_map')
-    if not terminal_status()['present']:
-        raise HTTPException(422, NO_TERMINAL)
+    terminal_ready(request, 'security_map')
     with refusals(BloombergFXError):
         scope = verify_scope(request)
-    return submit_verify(
-        scope, actor=spine.actor(request.get('actor')) if spine.configured() else None)
+    return submit_verify(scope, actor=recorded_actor(request))
 
 
 #: Which vocabulary block spells the securities a missing price factor is supplied from, by the
@@ -8559,14 +7932,7 @@ WRITTEN_BY = {'SurvivalProb': 'the CVA desk writes it from its spread, or its Su
 
 def supply_of(factor, base_currency, seed, mapped):
     """`(the seed entry that would supply this factor, the note saying who supplies it)` - the
-    entry None where the seed would not, the note then saying why.
-
-    A curve is supplied by its own `rates` entry, a spot by the `fx_spot` pair that routes its
-    currency against the book's base, a surface by the `fx_vol` pair its two currencies spell.
-    `securities` is how many names the seed spells for it and `verified` how many the map holds,
-    both read through the SCOPING a verification is asked in, so neither count can drift from what
-    `POST /book/securities/verify` would probe.
-    """
+    entry None where the seed would not, the note then saying why."""
     from derivus_bloomberg import discover, security_map
 
     kind, _, named = factor.partition('.')
@@ -8623,13 +7989,7 @@ def walked_factors(document, deal_path=None):
 
 def candidate_walk(document, deal, parent_reference, baseline):
     """`(deal_path, resolved, missing)` for a CANDIDATE spliced into a document - the walk of that
-    subtree alone, so the answer is what this trade needs rather than what the book lacks.
-
-    The booking's own AUTHORING verdict runs first and raises: a deal whose `Object` names no type
-    would otherwise reach nothing and walk clean, and a model that misspelt a type would be told
-    the market is fine. `deal_verdict`'s market-data half is deliberately not run - it is the
-    question being asked.
-    """
+    subtree alone, so the answer is what this trade needs rather than what the book lacks."""
     deal_path = splice_deal(document, instrument_of(booked_node(deal)), parent_reference)
     refused = newly_said(load(document).validate(),
                          deal_references(deal_at(document, deal_path)), baseline)
@@ -8646,15 +8006,7 @@ PAIR_PROBE = {'Object': 'FXOptionDeal', 'Reference': 'setup', 'Underlying_Amount
 
 
 def pair_factors(document, pair):
-    """`(resolved, missing)` for everything a surface on `pair` is priced off.
-
-    THE WANT-LIST IS THE WALK: a vanilla option on the pair is spliced in and the engine's own
-    discovery answers, so each leg's spot is read at the curve its OWN `FxRate` block discounts on
-    and a book carrying a ZARONIA-discounting rand gains no second rand curve. A leg the book has
-    no spot for reaches nothing through it, so the curve the seed names for that currency is added
-    by name - it is the one thing no walk can find until the block exists - unless the book already
-    carries THAT curve, which the leg's new spot discounts on rather than re-authoring it.
-    """
+    """`(resolved, missing)` for everything a surface on `pair` is priced off."""
     factors = market_of(document)['Price Factors']
     left, right = structures.split_pair(pair)
     expiry = {'.Timestamp': (book_base_date(document) + datetime.timedelta(365)).isoformat()}
@@ -8687,18 +8039,7 @@ def dependency_answer(document, resolved, missing, seed=None, mapped=None, **nam
 @app.get('/book/dependencies', summary='What the book needs from the market, and what supplies it')
 def book_dependencies(deal_path: str = None):
     """What a portfolio needs from the market, as data: `?deal_path=0/2` walks the deals under one
-    node of the live book, no path the whole book.
-
-    It is the engine's own discovery re-emitted - the factor walk over that subtree against the
-    book's market data, no model resolution, no pricing and no write - so `missing` here is exactly
-    what a booking is refused for. Each missing factor carries the `supply` that would fill it: the
-    vocabulary block and key this desk seeds it under, how many `securities` the seed spells for it
-    and how many the map has `verified`, and for a curve whether its entry declares `conventions`.
-    A factor nothing in the seed could supply carries `supply` null and a `note` saying so, an
-    equity or a commodity exactly as honestly as a currency nobody named.
-
-    `POST /book/setup` is what acts on this.
-    """
+    node of the live book, no path the whole book."""
     document, etag = live_book().read()
     with refusals():
         resolved, missing = walked_factors(document, deal_path)
@@ -8709,13 +8050,7 @@ def book_dependencies(deal_path: str = None):
 def book_dependencies_candidate(request: dict):
     """`{deal, parent_reference?}` - the same walk over a CANDIDATE, spliced the way the what-if
     splices one and answered for that subtree alone, so what comes back is what THIS trade needs
-    rather than what the book happens to lack. The file never moves.
-
-    THE BOOKING'S OWN AUTHORING VERDICT RUNS FIRST and refuses 422 in its words: a deal whose
-    `Object` names no type reaches nothing, and answering "nothing is missing" to a model that
-    misspelt a type is the failure this verb exists to cure. The market-data half of that verdict
-    is not run - it is the question.
-    """
+    rather than what the book happens to lack. The file never moves."""
     live = live_book()
     document, etag = live.read()
     if request.get('deal') is None:
@@ -8774,14 +8109,7 @@ def standing_pairs(document):
 
 
 def unsupplied_curve(curve, rows, dated, error):
-    """Why a seeded strip yielded no curve, as a row a trader can act on.
-
-    The emitter's own words where it refused the PLAN, and the SCREEN's where it emptied the strip:
-    the emitter counts what it rejected and a held-out row is not rejected, so a book standing
-    ahead of its market reads "nothing refused" there while every row is held out. The two dates
-    and `POST /book/date` go in that case, a book valued forward being a legal state only that verb
-    cures.
-    """
+    """Why a seeded strip yielded no curve, as a row a trader can act on."""
     from derivus_bloomberg.ir_curve import CurveScreen, read_date
 
     screened = [row for row in rows if row.verdict]
@@ -8802,20 +8130,7 @@ def unsupplied_curve(curve, rows, dated, error):
 
 
 def held_with(not_supplied, spots, quotes, curves, discounts, named, standing):
-    """The rows for everything a set-up must NOT land because what it depends on is not landing.
-
-    A NEW CURRENCY IS INSTALLED AS A PAIR OR NOT AT ALL. Its curve values its own benchmark deals
-    in the book's base, so the fit reads the currency's `FxRate` block exactly as that block reads
-    the curve, and a surface reads both of its legs - each at the curve its OWN block names, which
-    is not always the one this write would build. Each row names the factor it waits on, and
-    `spots`, `curves` and `quotes` are trimmed IN PLACE, so what reaches the write is what the
-    write can complete; a block the book already carries is nobody's dependant.
-
-    `discounts` is one curve per currency, as an `FxRate` block names one, and `named` one currency
-    per quote block, as its seed entry declares one: two rand curves are one currency, so neither
-    map is the other inverted. Every lookup here is a membership test or a `get` and nothing is
-    indexed, because what a queued job owes its caller is an outcome rather than a traceback.
-    """
+    """The rows for everything a set-up must NOT land because what it depends on is not landing."""
     unsupplied = {row['factor'] for row in not_supplied}
     rows = []
     for name in sorted(spots):
@@ -8974,14 +8289,7 @@ class SetupJob(Progressing):
         the engine's axis, each new `InterestRatePrices` block authored on `as_of`, the day the
         write is dated - the latest print the whole trip came back with, a roll's own among them -
         the surface's quote block, the entries that solve them, and - where the prints rolled the
-        date - the market the book already carried, re-priced in the same session.
-
-        NOTHING LANDS THAT WOULD DEPEND ON A BLOCK THE WRITE WILL NOT CARRY: a curve that cannot be
-        authored is `not_supplied` with the screen's own account of it, a new currency's spot and
-        curve are HELD with each other because each fit reads the other's block, and a surface is
-        held with whichever leg is not coming. What is left lands, and a bootstrap that complains
-        still writes nothing and comes back verbatim.
-        """
+        date - the market the book already carried, re-priced in the same session."""
         from derivus_bloomberg import ir_curve
         from derivus_bloomberg.errors import BloombergFXError
 
@@ -9065,35 +8373,16 @@ class SetupJob(Progressing):
 
 @app.post('/book/setup', summary='Build the market a trade needs - discovered, installed, solved')
 def book_setup(request: dict):
-    """`{pair?, deal?, parent_reference?, deal_path?}` - one of the three, or none of them for
-    everything the book lacks, built end to end as one queued job (`SetupJob`).
-
-    The want-list is `GET /book/dependencies`'s: for a `pair` its surface, both legs' spots and the
-    curve each discounts on, for a `deal` or a `deal_path` the walk of that subtree; nothing
-    missing writes nothing and asks no terminal. In one trip every supplying seed entry is
-    discovered scoped and the map rewritten, every wanted print checked for freshness before any is
-    fetched, and the lot installed and bootstrapped in one atomic write of the book.
-
-    Answers `{result_id, status}` like `/execute`, the outcome under `stats.Setup`: `written`,
-    `installed` the factors written, `refused` what refused the write (only with `written: false`),
-    `not_supplied` `{factor, reason}` for each want not filled, and `check` what a trader should
-    look at. Refused 422 at submission, after the seat writing it (`marking`), where this
-    workstation has no terminal, the book declares no `Bootstrapper Configuration`, the pair is one
-    this desk's vocabulary does not spell, or the `deal` one the booking verb would refuse.
-    """
+    """`{pair?, deal?, parent_reference?, deal_path?, actor?}` - discover, fetch, install, and
+    bootstrap missing market factors for the named target (`SetupJob`)."""
     from derivus_bloomberg.errors import BloombergFXError
 
-    marking(request, 'market_setup')
+    terminal_ready(request, 'market_setup')
     live = live_book()
     document, etag = live.read()
-    with refusals():
+    with refusals(BloombergFXError):
         bootstraps(market_of(document))
-    if not terminal_status()['present']:
-        raise HTTPException(422, NO_TERMINAL)
-    try:
         scope = setup_scope(request, document, live.baseline(document, etag))
-    except (BloombergFXError, ValueError) as error:
-        raise HTTPException(422, str(error))
     return SetupJob(live, scope).submit(spine.TELEMETRY, {'book': etag, 'setup': scope},
                                         request.get('actor'), book_name(document))
 
@@ -9183,17 +8472,7 @@ def spot_model_edit(document, pair, family):
 
 
 class SpotModelJob(Progressing):
-    """One pair's spot-model calibration as ONE unit of queued work.
-
-    The XVA mosaic's pattern, for its reason: the fit is a least squares over a simulated walk and
-    takes minutes on a ladder reaching a year, so it is queued at `HEAVY` and must not sit in front
-    of a salesperson's quote.
-
-    No second file and no projection: the fitted `<family>ModelParameters.<pair key>` block - the
-    pair's non-base token, or `<later>.<earlier>` alphabetically for a cross - lands in the book's
-    own `Price Factors`, which every read of the book already serves and an accrual leg resolves by
-    naming convention. The outcome rides the run's `Stats` under `SpotModel`.
-    """
+    """One pair's spot-model calibration as ONE unit of queued work."""
 
     STATS = 'SpotModel'
 
@@ -9213,14 +8492,7 @@ def book_model(request: dict):
     """`{pair, family?}` - fit one FX pair's spot-model parameters against the vega-weighted vols
     the family's own ladder, its `Bootstrapper Configuration` entry, reads off the surface the book
     carries, and land them in it (`spot_model_edit`). `family` defaults to
-    `structures.Structure.spot_model`, the model an accrual leg is pinned to.
-
-    On request, never on the tick: queued at the heavy cost class, the family borrowed into the
-    configuration for the run and handed back. Answers `{result_id, status}` like `/execute`, the
-    outcome under `stats.SpotModel`, the id keyed on the book and the desk's vocabulary. Refused
-    on the request thread, after the seat writing it (`marking`), on a pair the book carries no
-    built surface for and a family that calibrates nothing off one.
-    """
+    `structures.Structure.spot_model`, the model an accrual leg is pinned to."""
     marking(request, 'spot_model')
     live = live_book()
     document, etag = live.read()
@@ -9370,12 +8642,7 @@ def book_solve(request: dict):
     marking at plus it - brentq inside `bounds`, else a secant; the file never moves. Answers
     `{result_id, status}`, the solved value, pricing count, residual and margin under
     `stats.Solved` - with `models`, the spot model each leg taking one priced under by the book's
-    own pins (`structures.priced_by`) - and the tables at the solved value.
-
-    Refused 422 before it queues: a field the deal's type does not declare, bounds that are not a
-    pair of numbers, a margin in a currency the book carries no rate for, and a deal the booking
-    would refuse, in the booking's own words.
-    """
+    own pins (`structures.priced_by`) - and the tables at the solved value."""
     if 'deal' not in request:
         raise HTTPException(422, 'a solve names the deal it solves')
     document, etag = live_book().read()
@@ -9879,15 +9146,7 @@ def check_pins(pending, document, quote_id, held):
 
 
 def solved_coordinates(legs):
-    """What a quote SOLVED, as `leg.field -> number`.
-
-    A quote reports its solve per leg as `{field: value}`, and the record flattens the pair into
-    one name: the role says which leg was moved and the field says what about it, and a coordinate
-    called `Strike_Price` on a three-leg structure names nothing.
-
-    A leg that solved nothing contributes nothing, so a fully-specified quote files an empty
-    object - a quote with no solved coordinate rather than a missing field.
-    """
+    """What a quote SOLVED, as `leg.field -> number`."""
     found = {}
     for leg in legs:
         for field, value in (leg.get('solved') or {}).items():
@@ -9920,22 +9179,7 @@ def spot_day(document, context, pair):
 
 
 def live_spot_crosses(base_currency, currencies, host=None, port=None):
-    """`({PAIR: cross}, None)` off this workstation's terminal, or `(None, note)` naming why not.
-
-    ONE request for every pair at once, through the `derivus_bloomberg` machinery a tick fetches a
-    surface with: the security map says which verified ticker prices each currency against the
-    book's own base. Imported HERE for the reason `BloombergJob` imports it inside `run_job`.
-
-    An unprovisioned home, a missing blpapi, a pair the map never verified: all end as a named
-    NOTE, never as an error and never as provisioning.
-
-    `host`/`port` are the session's own endpoint arguments threaded through, so a workstation whose
-    Desktop API is not on the default socket reaches this seam too.
-
-    A failure that REACHED the terminal is remembered on the executor (`spot_failure`) and every
-    attempt inside `SPOT_BACKOFF_SECONDS` of it answers that note, so a dead terminal is learned
-    once rather than costing every quote its timeout; a missing map costs a stat and is not kept.
-    """
+    """`({PAIR: cross}, None)` off this workstation's terminal, or `(None, note)` naming why not."""
     stamp, remembered = EXECUTOR.spot_failure
     if remembered is not None and time.monotonic() - stamp < SPOT_BACKOFF_SECONDS:
         return None, remembered
@@ -9973,15 +9217,7 @@ def live_spot_crosses(base_currency, currencies, host=None, port=None):
 
 def patch_live_spot(document, params):
     """This workstation's LIVE spot put onto the document a quote is about to price, and the
-    account of which spot that turned out to be.
-
-    A spot is `bind='value'` data and `document` is the job's OWN copy, so the book FILE is never
-    written by a quote. Only the spot moves - the vol surface and the curves stay the book's,
-    because the cadence owns those and a delta-quoted FX surface is read at whatever spot stands.
-
-    Answers the `source`/`note` half of the outcome's `spot` block; the runner fills in the value
-    it actually priced on, so the two cannot disagree.
-    """
+    account of which spot that turned out to be."""
     try:
         currencies = structures.split_pair(params['pair'])
     except (KeyError, TypeError, ValueError) as error:
@@ -10049,8 +9285,7 @@ class StructureJob(Progressing):
         # below are the file's, which is what the acceptance re-derives them from
         quoted_book = priced(self.document, 'BaseValuation')
         if quoted_book is self.document:
-            quoted_book = dict(self.document, Calc=dict(
-                self.document['Calc'], Deals=deepcopy(self.document['Calc']['Deals'])))
+            quoted_book = copy_deals(self.document)
         with_agreement(quoted_book, self.netting_set)
         outcome = structures.quote(quoted_book, self.structure,
                                    self.params, spot_source, self.netting_set, self.margin,
@@ -10087,12 +9322,7 @@ def book_structure(request: dict):
     terminal answers (`StructureJob`); the record does not move. `portfolio` is where the trade
     books once accepted, the book by default. Answers `{result_id, status}`, the id naming the act,
     so two identical asks are two quotes; the outcome arrives under `stats.Quote` and the pending
-    trade under `DV_HOME/tmp/<quote_id>.json`.
-
-    Refused 422 before it queues: no structure named, a netting set the book does not hold (naming
-    those it does), a margin in a currency the book carries no rate for, and a portfolio that is
-    no path under the book.
-    """
+    trade under `DV_HOME/tmp/<quote_id>.json`."""
     document, etag = live_book().read()
     structure = request.get('structure')
     if not structure:
@@ -10104,8 +9334,7 @@ def book_structure(request: dict):
     # copy, at the spot it prices on
     with refusals():
         # check the declared agreement on a copy so StructureJob pins the book as it stands
-        checked = dict(document, Calc=dict(
-            document['Calc'], Deals=deepcopy(document['Calc']['Deals'])))
+        checked = copy_deals(document)
         with_agreement(checked, netting_set)
         structures.check_netting_set(checked, netting_set)
         structures.margin_value(document, margin)
@@ -10121,14 +9350,7 @@ def book_structure(request: dict):
 
 
 def pending_written(path, pending, **facts):
-    """Write what the acceptance now knows onto the pending file.
-
-    `accepted {lsn, ticket}` is WHERE THE QUOTE WAS FILED, so the decision verbs seek to one frame
-    instead of folding every quote the desk has ever struck; `booked {lsn, deal_path}` is where the
-    trade landed, `lsn` null with no record, which is how a second acceptance is told the quote is
-    already on the book rather than booked again or told the book moved. Re-written on a retried
-    acceptance with the same numbers, the record coalescing a repeat onto the LSN it already has.
-    """
+    """Write what the acceptance now knows onto the pending file."""
     pending.update(facts)
     write_file(path, json.dumps(as_json(pending), indent=2))
 
@@ -10154,13 +9376,7 @@ def book_quote(request: dict):
     (spine.md's acceptance). Answers a `Booking`, carrying under a home its `firmness`, `accepted`,
     `ticket` and `tier`. A quote already booked answers `{written: false, booked}`; one
     the booking refuses answers `{written: false, refused}`, and one no tier admits the same with
-    `accepted`, the client having taken the price.
-
-    Refused 422 before anything appends: a `portfolio` posted here, a quote older than the book's
-    `firm_seconds` or, under one, of no known age, a file no longer hashing to the `terms` it
-    pinned, a model pin whose parameters the book no longer carries, and under a home a plan the book moved under with no firm window and a board
-    past `pillar_seconds`.
-    """
+    `accepted`, the client having taken the price."""
     seated('quote_filed', request.get('actor'))
     live = live_book()
     quote_id = request.get('quote_id')
@@ -10226,15 +9442,10 @@ def book_quote(request: dict):
         # a declared window not refused above holds the quote firm; check against the book as it
         # stands before splicing the agreement for quote_edit
         verdict = check_pins(pending, book, quote_id, firm is not None)
-        spliced = False
-        if spine.configured():
-            if parent is None:
-                raise spine.SpineRefused(
-                    'this quote names no agreement - quote under a declared agreement before '
-                    'booking on a recorded desk')
-            declared_agreement(parent)
-            spliced = with_agreement(book, parent)
-        baseline = load(book).validate() if spliced else live_book().baseline(book, etag)
+        baseline = splice_agreement(
+            book, etag, parent,
+            'this quote names no agreement - quote under a declared agreement before '
+            'booking on a recorded desk')
         # no _validated: the model pin edits the book after the verdict, so the verdict is not its
         written, outcome, context = quote_edit(book, pending, baseline)
         if not written:
@@ -10269,10 +9480,7 @@ def book_quote(request: dict):
         if 'refused' in filled:
             pending_written(path, pending, accepted=recorded['accepted'])
             return False, dict(recorded, written=False, **filled)
-        hydrated = dict(book, Calc=dict(book['Calc'], Deals=dict(
-            book['Calc']['Deals'], Deals={
-                'Children': spine.hydrate_deals(book_name(book), folds=folds())})))
-        deal_path = position_path(hydrated, inst_addr, parent)
+        deal_path = hydrated_path(book, inst_addr, parent)
         pending_written(path, pending, accepted=recorded['accepted'], booked={
             'lsn': filled['recorded']['lsn'], 'deal_path': deal_path})
         return True, dict(recorded, **dict(outcome, deal_path=deal_path),
@@ -10293,19 +9501,7 @@ def filed_at(placed):
 
 def decided(request, act, verb):
     """One verdict filed over a ticket, where the trade carrying it books: `{recorded: {lsn},
-    ticket, portfolio, status}`, a seat holding `act`'s verb nowhere refused first (`seated`).
-
-    `ticket` names it, or `quote_id` does through the pending file its acceptance wrote - a quote
-    nobody accepted refusing by name, and the position that file names checked against the record
-    first, so a file copied from another home is caught rather than believed. THE VERDICT IS FILED
-    WHERE THE TICKET BOOKS: at the deepest node holding every position a fill or a restrike
-    carrying it stands in (`spine.standing`), read off the record and never off the caller, so a
-    seat approving at a node signs what books there and nothing beside it. A quote's ticket
-    nothing carries - a price the client took that no tier admitted - is ruled where the quote was
-    filed, and any other ticket nothing carries refuses by name. `status` is what that ticket reads
-    with the verdict standing, null where nothing booked. One seat's second identical verdict
-    coalesces onto the LSN it already has.
-    """
+    ticket, portfolio, status}`, a seat holding `act`'s verb nowhere refused first (`seated`)."""
     recorded()
     seated(act, request.get('actor'))
     ticket, quoted = request.get('ticket'), []
@@ -10341,13 +9537,7 @@ def decided(request, act, verb):
 @app.post('/book/approve', summary='Sign a ticket - the second pair of eyes')
 def book_approve(request: dict):
     """`{ticket | quote_id, actor}` - approve the ticket a booking carries, filed where it books
-    (`decided`), so a fill landed pending under a four-eyes tier reads approved.
-
-    A seat holding `approve` nowhere is refused before the ticket is read, in the act's words
-    (`seated`), and one the capabilities document does not scope for it at that node in the
-    record's own, the denial landed either way; under four eyes the booker's own approval is filed
-    and clears nothing. Signing twice is one fact.
-    """
+    (`decided`), so a fill landed pending under a four-eyes tier reads approved."""
     return decided(request, 'approval', lambda ticket, body, book, portfolio: spine.approve(
         ticket, actor_name=body.get('actor'), book_name=book, portfolio=portfolio))
 
@@ -10365,16 +9555,7 @@ def book_reject(request: dict):
 
 
 def blank_book():
-    """A blank book: the job skeleton's envelope and market data with NO deals, dated today.
-
-    Empty enough to mean nothing, furnished enough to work. The skeleton's USD factors stay so the
-    first booking has market data to validate against (bare market data would refuse every deal on
-    the missing-factor delta); the dates are stamped to today, unlike the skeleton's own fixed one,
-    which is a gated contract; and the two bootstrapper families are declared so a fresh desk's
-    first market tick finds something able to turn quotes into price factors.
-
-    NO INNER PATH COUNT, here or in the skeleton: the calculation's own declaration is the one
-    number a quote and a mark share, and a book that states one states it on purpose."""
+    """A blank book: the job skeleton's envelope and market data with NO deals, dated today."""
     document = json.loads(json.dumps(JOB_SKELETON))
     job_children(document)[:] = []
     stamp_base_date(document, datetime.date.today())
@@ -10393,15 +9574,7 @@ def open_book(path):
 
 def mount_ui(application, directory, at='/ui'):
     """Serve a built web UI at `/ui` - or a built site at `at`, the documentation at `/docs` - and
-    say whether there was one to serve.
-
-    The UI is a CLIENT of this service and its source lives outside the package, so the mount is a
-    flag rather than an import-time assumption. A release wheel carries the built UI as package
-    data (`derivus/_ui`), which `main` offers as the default; a source tree without a build serves
-    none. `html=True` makes `/ui/` serve `index.html` but does NOT fall back to it for an unknown
-    subpath, so the SPA navigates by tab state rather than URL path - a router would ship deep
-    links that 404 on reload.
-    """
+    say whether there was one to serve."""
     from fastapi.staticfiles import StaticFiles
 
     if not os.path.isfile(os.path.join(directory, 'index.html')):
