@@ -291,17 +291,16 @@ check('a quote quoted again starts from its ticket as priced, every cell the rec
 // --- the firm window and the acceptance
 const READ = { as_of: '2026-11-19T20:14:08.613+02:00', firm_seconds: 600, policy_refused: null };
 const POLICY = "Quote Policy: firm_seconds 'ten' - a quote is firm for a NUMBER of seconds";
-check('what holds between a quote and its acceptance is said per desk as the read says it, and a '
-        + "policy that will not read in the service's words",
-      'the record ignored, which tells a recording desk a quote stays bookable whatever the book '
-        + 'did since; or a policy that will not read shown as no window, which offers an '
-        + 'acceptance the service refuses',
-      [quote.firmText(READ, true), quote.firmText({ ...READ, firm_seconds: null }, true),
-       quote.firmText({ ...READ, firm_seconds: null }, false),
-       quote.firmText({ ...READ, firm_seconds: null, policy_refused: POLICY }, false)],
+check('what holds between a quote and its acceptance is said as the read says it, and a policy '
+        + "that will not read in the service's words",
+      'the record ignored, which tells a desk a quote stays bookable whatever the book did since; '
+        + 'or a policy that will not read shown as no window, which offers an acceptance the '
+        + 'service refuses',
+      [quote.firmText(READ), quote.firmText({ ...READ, firm_seconds: null }),
+       quote.firmText({ ...READ, firm_seconds: null, policy_refused: POLICY })],
       ['This desk holds a quote firm for 600 seconds; an older one is refused, and is quoted again.',
        'This desk declares no firm window: a quote books while the book has not moved under it.',
-       'This desk declares no firm window: a quote stays bookable until it is booked.', POLICY]);
+       POLICY]);
 
 check('a quote a read found firm stays firm for the time from the read\'s own stamp to its '
         + 'window\'s close, both the service\'s and each offset applied - and nothing lapses that '

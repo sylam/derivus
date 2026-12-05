@@ -138,8 +138,6 @@ export function XvaView() {
         <div className="note">
           Each row is a client; a client trading under several netting sets has each beneath it,
           and a set's row opens its profile.
-          {!recording && ' This desk keeps no record: no call is worked and no trade waits on a '
-            + 'second seat.'}
           <div>
             <Term of={{ answer: 'XvaView', name: 'funding' }}>{fundedAt(view.funding)}</Term></div>
         </div>

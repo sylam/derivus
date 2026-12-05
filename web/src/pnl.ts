@@ -5,14 +5,13 @@
 
 import { positionName, unrecorded, type Position } from './positions';
 
-/** What the P&L page says in the P&L's place where no record is kept, null on a desk that
- * records: a P&L runs between marked closes, and where the `live` book's worth is read instead. */
-export function noPnl(recording: boolean, live: boolean): { title: string; hint: string } | null {
-  if (recording) return null;
+/** What the P&L page says in the P&L's place for a local file opened in this browser, null on the
+ * live served book (which always records). */
+export function noPnl(live: boolean): { title: string; hint: string } | null {
+  if (live) return null;
   return {
-    title: unrecorded(live, 'there is no P&L to read here', 'no P&L is read of it'),
-    hint: `A P&L runs between two marked closes, and a close is marked on a record${
-      live ? ': the Risk tab reads what the book is worth as it stands' : ''}.`,
+    title: unrecorded('no P&L is read of it'),
+    hint: 'A P&L runs between two marked closes, and a close is marked on a record.',
   };
 }
 

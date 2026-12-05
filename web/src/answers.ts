@@ -110,7 +110,7 @@ export type Balance = {
 };
 
 export type Booked = {
-  /** The record's position of the fill, blank on a desk keeping no record */
+  /** The record's position of the fill */
   lsn: number | null;
   /** Where the book file holds the trade */
   deal_path: string | null;
@@ -1007,9 +1007,9 @@ export type QuoteGiven = {
     /** The currency the premium is paid in */
     currency: string | null;
   } | null;
-  /** The node of the book's tree the trade books into, blank on a desk keeping no record */
+  /** The node of the book's tree the trade books into */
   portfolio?: string | null;
-  /** The reference the quote's trade books under, which finds it in the book file wherever a deletion ahead of it moves it */
+  /** The reference the quote's trade books under, which finds it in the book file wherever a closed position ahead of it moves it */
   reference?: string | null;
   /** The acceptance on the record, once one is filed */
   accepted?: {
@@ -1402,11 +1402,11 @@ export type XvaRow = {
   collateralized: boolean | null;
   /** Which way collateral moves under the set's terms, a threshold at a level no value reaches closing its side - a one-way annex - blank where they collateralise nothing */
   moves: "both ways" | "only the client posts" | "only the bank posts" | "neither party posts" | null;
-  /** How many positions stand under the set at a quantity on the record, counted alike for every seat reading, blank where the desk keeps no record */
+  /** How many positions stand under the set at a quantity on the record, counted alike for every seat reading */
   trades: number | null;
-  /** How many positions under the set have a clip waiting on a second seat, off their own tickets and counted alike for every seat reading, blank where the desk keeps no record */
+  /** How many positions under the set have a clip waiting on a second seat, off their own tickets and counted alike for every seat reading */
   waiting: number | null;
-  /** How many positions stand under the set at a quantity their tickets read rejected, counted alike for every seat reading, blank where the desk keeps no record */
+  /** How many positions stand under the set at a quantity their tickets read rejected, counted alike for every seat reading */
   rejected: number | null;
   /** Why the row stands with no set in the book - the set has left it and the row keeps its last run's numbers - blank on every other row */
   note: string | null;
@@ -1492,7 +1492,7 @@ export type XvaView = {
   sets: XvaRow[] | null;
   /** The funding curves a recalculation asked now would price at */
   funding: Funding | null;
-  /** One line per credit limit the record declares, none where it declares none or keeps no record */
+  /** One line per credit limit the record declares, none where it declares none */
   limits: CreditLimit[] | null;
   /** Why the book's calculation would not work out which price factors each set's terms lack, in its words, blank where it did */
   lacks_refused: unknown[] | null;

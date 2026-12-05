@@ -27,9 +27,9 @@ export function PaperView() {
 
   const paper = { ...(state.paper.data ?? NO_PAPER), error: state.paper.error };
 
-  const none = noPaper(recording, state.source?.kind === 'book');
+  const none = noPaper(state.source?.kind === 'book');
   if (none) return <EmptyState {...none} />;
-  if (!schema) return null;
+  if (!schema || !recording) return null;
   const named = (id: string) => entityText(paper.entities, id);
   // what a row of the record opened here: an agreement, or an entity
   const picked = state.selection.picks.paper;

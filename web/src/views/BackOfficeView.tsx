@@ -52,13 +52,13 @@ function useTrades() {
 export function BackOfficeView() {
   const { state } = useApp();
   const [scope, setScope] = useState<'all' | 'mine'>('all');
-  const { spine, worklist, worklistError } = state.source?.kind === 'book'
-    ? state.record : { spine: null, worklist: null, worklistError: null };
+  const { worklist, worklistError } = state.source?.kind === 'book'
+    ? state.record : { worklist: null, worklistError: null };
   // the day's close is checked again at every read of what waits, which is every head move
   const read = useRead(worklist ? () => getCloseCheck(worklist.date) : null, [worklist]);
   const trades = useTrades();
 
-  const none = noWork(spine !== null, state.source?.kind === 'book');
+  const none = noWork(state.source?.kind === 'book');
   if (none) return <EmptyState {...none} />;
   const check = read.data;
   const error = worklistError ?? read.error;

@@ -324,17 +324,15 @@ export function firmFor(row: Standing, asOf: string | undefined): number | undef
 }
 
 /** What holds on this desk between a quote and its acceptance, as a read says it: the declared
- * window, else - where the desk records - the book not moving under it, else nothing at all; or
- * why the desk's quote policy will not read, in the service's words. */
-export function firmText(read: QuoteRead, recording: boolean): string {
+ * window, else the book not moving under it; or why the desk's quote policy will not read, in the
+ * service's words. */
+export function firmText(read: QuoteRead): string {
   if (read.policy_refused) return read.policy_refused;
   if (read.firm_seconds !== null) {
     return `This desk holds a quote firm for ${formatNumber(read.firm_seconds, 'whole')} seconds; `
       + 'an older one is refused, and is quoted again.';
   }
-  return recording ? 'This desk declares no firm window: a quote books while the book has not '
-    + 'moved under it.' : 'This desk declares no firm window: a quote stays bookable until it is '
-    + 'booked.';
+  return 'This desk declares no firm window: a quote books while the book has not moved under it.';
 }
 
 /** An acceptance as a desk reads it - a booking, a restrike or an unwind alike: where the trade

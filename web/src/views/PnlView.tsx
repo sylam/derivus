@@ -66,7 +66,7 @@ export function PnlView() {
   const { loading } = read;
   const error = marked.error ?? read.error;
 
-  const none = noPnl(recording, state.source?.kind === 'book') ?? closed;
+  const none = noPnl(state.source?.kind === 'book') ?? closed;
   if (none) return <EmptyState {...none} />;
   if (days && !opens) {
     // the act by its declared label, and the service's sentence where this seat may not do it

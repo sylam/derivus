@@ -1195,14 +1195,12 @@ def quote_edit(document, pending, baseline):
 
 
 # ------------------------------------------------------------------------------------------------
-# The book file's writers, under a spine. Every function below answers `{}` where no home is
-# configured, which is what makes the edge bit-identical without one.
+# The book file's writers, under a spine. Every served book records.
 
 def priced(document, runs=None):
     """The book as it PRICES: the file with what the record holds written in - every position at its
     net, every print the declared sources order, and where it `runs` as a calculation that reads one
-    the balance of every collateralised set and the `calculation` policy's block over the file's own
-    - and the file as it stands where no home is configured."""
+    the balance of every collateralised set and the `calculation` policy's block over the file's own."""
     return spine.compiled_job(document, strict=False, runs=runs, folds=folds(), market=market_of,
                               official=True)
 
@@ -2469,8 +2467,7 @@ def spine_block(document):
 
 
 class SpineBlock(Answer):
-    """`GET /book/status`'s `spine`: the record's head, paper and close state; blank on a desk
-    keeping no record."""
+    """`GET /book/status`'s `spine`: the record's head, paper and close state."""
     fields = [
         F('head', 'Text', description="The hash of the record's head fact"),
         F('head_lsn', 'Integer',
@@ -5804,13 +5801,12 @@ class XvaRow(Answer):
           'one-way annex - blank where they collateralise nothing'),
         F('trades', 'Integer',
           description='How many positions stand under the set at a quantity on the record, counted '
-                      'alike for every seat reading, blank where the desk keeps no record'),
+                      'alike for every seat reading'),
         F('waiting', 'Integer', description='How many positions under the set have a clip '
           'waiting on a second seat, off their own tickets and counted alike for every seat '
-          'reading, blank where the desk keeps no record'),
+          'reading'),
         F('rejected', 'Integer', description='How many positions stand under the set at a '
-          'quantity their tickets read rejected, counted alike for every seat reading, blank '
-          'where the desk keeps no record'),
+          'quantity their tickets read rejected, counted alike for every seat reading'),
         F('note', 'Text', description='Why the row stands with no set in the book - the set has '
           "left it and the row keeps its last run's numbers - blank on every other row"),
         F('held', 'Container',
@@ -5937,7 +5933,7 @@ class XvaView(Answer):
         F('funding', 'Container', description='The funding curves a recalculation asked now would '
                                               'price at', parts=Funding),
         F('limits', 'Table', parts=CreditLimit, description='One line per credit limit the '
-          'record declares, none where it declares none or keeps no record'),
+          'record declares, none where it declares none'),
         F('lacks_refused', 'Table', description="Why the book's calculation would not work out "
           "which price factors each set's terms lack, in its words, blank where it did")]
 
@@ -6237,7 +6233,7 @@ def written(name):
 
 
 #: `(seat, act)` of the market write a request or the job it queued was admitted to (`marking`),
-#: which the write files the trail of where it lands (`trailed`); None on a desk keeping no record.
+#: used by `trailed` to carry unpaid diary rows when a write rolls the book's base date.
 MARKING = contextvars.ContextVar('marking', default=None)
 
 
@@ -8259,7 +8255,7 @@ class Booked(Answer):
     """Where a trade was booked: its fill on the record and the node of the book file holding it."""
     fields = [
         F('lsn', 'Integer',
-          description="The record's position of the fill, blank on a desk keeping no record"),
+          description="The record's position of the fill"),
         F('deal_path', 'Text', description='Where the book file holds the trade')]
 
 
@@ -8407,9 +8403,9 @@ class QuoteGiven(Answer):
                         description='The money the client pays, negative where it is paid'),
                       F('currency', 'Text', description='The currency the premium is paid in')]),
         F('portfolio', 'Text', default=None, description="The node of the book's tree the trade "
-          'books into, blank on a desk keeping no record'),
+          'books into'),
         F('reference', 'Text', default=None, description="The reference the quote's trade books "
-          'under, which finds it in the book file wherever a deletion ahead of it moves it'),
+          'under, which finds it in the book file wherever a closed position ahead of it moves it'),
         ACCEPTED,
         F('booked', 'Container', default=None, parts=Booked,
           description='Where the trade was booked, blank where it is not')] + [

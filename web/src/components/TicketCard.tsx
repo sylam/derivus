@@ -145,7 +145,7 @@ export function TicketCard({ pending }: { pending: PendingQuote }) {
           <span><Term of={ofPending('quoted_by')}>quoted by</Term>{' '}
             <b>{pending.quoted_by ?? 'no seat named'}</b>{' '}
             <Term of={ofPending('quoted_at')}>at</Term> {stampText(pending.quoted_at)}</span>
-          <span className="hint">{firmText(pending, state.record.spine !== null)}</span>
+          <span className="hint">{firmText(pending)}</span>
         </div>
         {charge && <CreditCharge key={JSON.stringify(charge)} ask={charge} />}
       </div>

@@ -178,15 +178,13 @@ export function openItems(check: CloseVerdict, worklist: Worklist):
     row, item: listed.get(same(row.kind, row.key, row.due_date, row.reference)) ?? null }));
 }
 
-/** What the Back Office says in the worklist's place where no record is kept, null on a desk that
- * records: nothing waits on a second seat, and what a booking on the desk's `live` book does. */
-export function noWork(recording: boolean, live: boolean): { title: string; hint: string } | null {
-  if (recording) return null;
+/** What the Back Office says in the worklist's place for a local file opened in this browser, null
+ * on the live served book (which always records). */
+export function noWork(live: boolean): { title: string; hint: string } | null {
+  if (live) return null;
   return {
-    title: unrecorded(live, 'nothing waits on a second seat', 'nothing waits on anyone for it'),
-    hint: `${live ? 'A booking here writes the book file and stands as written: no' : 'No'} ticket `
-      + 'waits to be signed, and no payment, confirmation or collateral call is tracked. A desk '
-      + 'that keeps a record lists them here.',
+    title: unrecorded('nothing waits on anyone for it'),
+    hint: 'No ticket waits to be signed, and no payment, confirmation or collateral call is tracked.',
   };
 }
 

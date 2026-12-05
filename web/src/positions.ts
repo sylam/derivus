@@ -91,23 +91,18 @@ export const NO_PAPER: Paper = { positions: [], entities: [], agreements: [],
                                  unstated: { fields: [], collateral_columns: [] }, nodes: [],
                                  filled: {}, lacksRefused: null };
 
-/** What the Paper tab says in place of the paper where no record is kept, null on a desk that
- * records: agreements are not declared here, and a set's own terms are read on its client's page
- * on the desk's `live` book - on the set alone in a file opened in this browser, which has none. */
-export function noPaper(recording: boolean, live: boolean): { title: string; hint: string } | null {
-  if (recording) return null;
-  const terms = "A netting set's own terms are the agreement";
+/** What the Paper tab says in place of the paper for a local file opened in this browser, null on
+ * the live served book (which always records). */
+export function noPaper(live: boolean): { title: string; hint: string } | null {
+  if (live) return null;
   return {
-    title: unrecorded(live, 'agreements are not declared here', 'no agreements are declared for it'),
-    hint: live ? `${terms}: each client's page under Clients reads them set by set, and they are `
-      + 'amended on the set in the Portfolio.' : `${terms}, read on the set in the Portfolio.`,
+    title: unrecorded('no agreements are declared for it'),
+    hint: "A netting set's own terms are the agreement, read on the set in the Portfolio.",
   };
 }
 
-/** How a screen reading the record starts what it says where none is kept: of the desk's `live`
- * book what follows `here`, of a file opened in this browser what follows for the `file`. */
-export const unrecorded = (live: boolean, here: string, file: string): string =>
-  (live ? `This desk keeps no record, so ${here}.` : `A file opened here has no record, so ${file}.`);
+/** How a screen reading the record starts what it says for a local file opened in this browser. */
+export const unrecorded = (file: string): string => `A file opened here has no record, so ${file}.`;
 
 /** How a screen groups the book: as the file nests it, or by one of the record's two keys. */
 export type Grouping = 'book' | 'portfolio' | 'client';

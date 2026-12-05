@@ -38,8 +38,8 @@ function useHistory(path: string | undefined, recording: boolean, head: number |
 type History = ReturnType<typeof useHistory>;
 
 /** One trade on one page: what it is in the market's words, where it came from, what it is
- * worth, what happened to it on the record, and the amendment and the unwind - each part saying
- * what holds on this desk where it keeps no record. A leg opens its structure's page. */
+ * worth, what happened to it on the record, and the amendment and the unwind (or read-only notes
+ * when viewing a local file). A leg opens its structure's page. */
 export function TradeView() {
   const { state } = useApp();
   const { doc, schema } = state;
@@ -221,8 +221,9 @@ function Origin({ recording, held, quote }: {
       <h3>Where it came from</h3>
       <div className="nested">
         {!recording ? (
-          <div className="note">This desk keeps no record: nothing here files who booked this
-            trade or a ticket for it.</div>
+          <div className="note">{state.source?.kind === 'book'
+            ? 'Reading the record…'
+            : 'A file opened here has no record: nothing here files who booked this trade or a ticket for it.'}</div>
         ) : (
           <div className="ticketline">
             {booked ? (
@@ -387,8 +388,9 @@ function History({ recording, history, row, rows }: {
       <h3>What happened to it</h3>
       <div className="nested">
         {!recording ? (
-          <div className="note">This desk keeps no record: nothing says who booked or changed
-            this trade.</div>
+          <div className="note">{state.source?.kind === 'book'
+            ? 'Reading the record…'
+            : 'A file opened here has no record: nothing says who booked or changed this trade.'}</div>
         ) : !history.data ? <div className={readAs(null, history).tone}>{unread(history)}</div> : (
           <div className="tablewrap">
             <table className="data desk">
@@ -435,9 +437,8 @@ function Actions({ row, held, recording }: {
             {editing ? 'close the terms' : live
               ? <Term of={{ act: 'amendment' }}>amend the terms</Term> : 'the terms as written'}
           </button>
-          {!recording && (
-            <span className="hint">{live ? 'an amendment rewrites the trade in the book file'
-              : 'a file opened here amends nothing on the service'}</span>
+          {!live && (
+            <span className="hint">a file opened here amends nothing on the service</span>
           )}
         </div>
         {editing && [row, ...row.children].map((node, at) => {
@@ -450,8 +451,9 @@ function Actions({ row, held, recording }: {
           ));
         })}
         {!recording ? (
-          <div className="note">This desk keeps no record, so nothing is unwound at a price here:
-            an unwind is a fill, and a fill is filed on a desk that records.</div>
+          <div className="note">{live
+            ? 'Reading the record…'
+            : 'A file opened here has no record, so nothing is unwound at a price here.'}</div>
         ) : open.length ? <>
           {none && <div className="note">{none}</div>}
           {open.map((position) => {

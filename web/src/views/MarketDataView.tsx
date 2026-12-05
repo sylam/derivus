@@ -107,7 +107,7 @@ function RecordMarkets() {
   const records = spineOf(state) !== null;
 
   // the record's own read, on the etag the whole screen rides: a close declared by any client
-  // lands here on the next beat, and a desk that keeps no record is not asked at all
+  // lands here on the next beat; a local file opened in the browser has no record to ask
   const markets = useRead(records ? getBookMarkets : null, [source, records]).data;
 
   if (markets === null) return null;

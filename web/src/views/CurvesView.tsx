@@ -231,9 +231,7 @@ export function CurvesView() {
   const card = { schema: state.schema, fields, panel, declared, typeScheme,
                  factors: market['Price Factors'] ?? {} };
   // a credit curve per counterparty, the ones still without one filed first
-  const recording = state.record.spine !== null;
-  const entities = recording ? state.paper.data?.entities ?? [] : null;
-  const credit = { recording };
+  const entities = state.paper.data?.entities ?? null;
   const counterparties = creditCounterparties(entities, doc, card.factors).map((id) => ({
     id, factor: card.factors[`${SURVIVAL}.${id}`],
     title: entityText(entities, id),
@@ -259,10 +257,10 @@ export function CurvesView() {
       ...[...counterparties.filter((row) => !row.factor), ...counterparties.filter((row) => row.factor)]
         .map(({ id, factor, title }) => ({
           id: CREDIT + id, folder: factor ? 'credit curves' : 'no credit curve yet', label: title,
-          content: <CreditCard {...credit} id={id} title={title} />,
+          content: <CreditCard id={id} title={title} />,
         })),
       { id: CREDIT, label: 'a credit curve for another counterparty', accent: true,
-        content: <CreditCard {...credit} title="another counterparty" /> },
+        content: <CreditCard title="another counterparty" /> },
     ]} />
   );
 }

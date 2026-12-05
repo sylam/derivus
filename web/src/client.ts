@@ -67,7 +67,7 @@ export function readiness(id: string, entities: Entity[] | null, agreements: Agr
   const credit = `${SURVIVAL}.${id}`;
   const group = groupLimit(id, agreements, limits);
   const lines: Line[] = entities ? paperLines(id, entities, agreements, doc, group) : [{
-    tone: 'note', text: `This desk keeps no record: ${id} is the counterparty ${
+    tone: 'note', text: `${id} is the counterparty ${
       agreements.map((row) => row.agreement).join(', ')} name${agreements.length === 1 ? 's' : ''}.`,
   }];
   const wanting = agreements.flatMap((row) => (row.lacks ?? [])
@@ -209,8 +209,8 @@ export function termsReading({ terms, collateralized }: Agreement, schema: Schem
  * position of it - or a position the file does not hold under the set, which has no row. */
 export type Held = { row?: BlotterRow; position?: Position; closed: boolean };
 
-/** The trades under the set at `path`, with `positions` - the agreement's own, null on a desk that
- * keeps no record, where each row stands as the file writes it. */
+/** The trades under the set at `path`, with `positions` - the agreement's own, or null when viewing
+ * a local file, where each row stands as the file writes it. */
 export function heldUnder(path: string | null, rows: Map<string, BlotterRow>,
                           positions: Position[] | null): Held[] {
   const children = (path === null ? undefined : rows.get(path))?.children ?? [];

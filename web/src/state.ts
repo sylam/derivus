@@ -383,8 +383,7 @@ export function paperOwed(tab: string, held: Paper | null, answered: Record<stri
            holdings: shown && (!held || holdings) };
 }
 
-/** The record's pin on the live book, or null where the desk keeps no record or shows a local
- * file. */
+/** The record's pin on the live book, or null when showing a local file or before status loads. */
 export const spineOf = (state: AppState): SpineBlock | null =>
   (state.source?.kind === 'book' ? state.record.spine : null);
 

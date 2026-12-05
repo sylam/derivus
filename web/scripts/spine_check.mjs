@@ -240,18 +240,14 @@ check('lists read with no seat named say they wait on anyone, and nothing waitin
        spine.worklistLine({ ...NOTHING, seat: null })],
       ['no seat is named, so this is what waits on anyone: 1 ticket to sign', '']);
 
-const [idle, file] = [spine.noWork(false, true), spine.noWork(false, false)];
-check("a desk keeping no record is told so in the Paper tab's voice, and what a booking there "
-      + 'does; a file opened here that nothing waits for it; a desk that records nothing in the '
-      + "worklist's place; and nobody a flag or a home",
-      'the state shown on a desk that records, which hides what waits on its seat; a file opened '
-      + 'in this browser told a booking writes it; or the operator\'s words back, --book and a '
-      + 'spine home',
-      [spine.noWork(true, true), idle?.title, /^A booking here writes the book file/.test(idle?.hint),
-       file?.title, /booking/.test(file?.hint),
-       [idle, file].some((said) => /--book|spine|DV_|started with/.test(said?.title + said?.hint))],
-      [null, 'This desk keeps no record, so nothing waits on a second seat.', true,
-       'A file opened here has no record, so nothing waits on anyone for it.', false, false]);
+const file = spine.noWork(false);
+check('a file opened in this browser is told nothing waits on anyone for it, the live served book '
+      + 'answers null (every served book records), and nobody sees a flag or a home',
+      'the state shown on the live book, which hides what waits on its seat; a file opened in this '
+      + "browser told a booking writes it; or the operator's words back, --book and a spine home",
+      [spine.noWork(true), file?.title, /booking/.test(file?.hint),
+       /--book|spine|DV_|started with/.test(file?.title + file?.hint)],
+      [null, 'A file opened here has no record, so nothing waits on anyone for it.', false, false]);
 
 // --- closeMarks: the close standing for the day, as the check answers it
 const VERDICT = { date: '2026-11-30', legal: true, due: 0, outstanding: [], unsettled: [],

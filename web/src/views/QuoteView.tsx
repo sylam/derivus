@@ -213,7 +213,7 @@ function QuoteList({ listed, stands }: {
           </div>
         )}
         {listed.data && (
-          <div className="hint">{firmText(listed.data, state.record.spine !== null)}</div>
+          <div className="hint">{firmText(listed.data)}</div>
         )}
       </div>
     </section>
@@ -452,7 +452,6 @@ function Acceptance({ id, pending, verdict, quoting, onVerdict, onRequote }: {
   const [asking, setAsking] = useState(false);
   const [booking, setBooking] = useState(false);
   const paper = state.paper.data ?? NO_PAPER;
-  const recording = state.record.spine !== null;
   const seat = actingSeat(state);
   const hold = acceptHeld(state, pending.portfolio);
   const { quote } = pending;
@@ -517,9 +516,8 @@ function Acceptance({ id, pending, verdict, quoting, onVerdict, onRequote }: {
               {booking ? 'booking…' : <Term of={{ act: 'quote_filed' }}>accept</Term>}
             </button>
             <span className="hint">
-              {recording ? `This desk keeps a record: the acceptance files the quote and its fill${
-                seat ? ` under ${seat}` : ', under the seat at the top right'}.`
-                : 'This desk keeps no record: the acceptance writes the trade into the book file.'}
+              {`This desk keeps a record: the acceptance files the quote and its fill${
+                seat ? ` under ${seat}` : ', under the seat at the top right'}.`}
             </span>
           </div>
         )}</Gated>}

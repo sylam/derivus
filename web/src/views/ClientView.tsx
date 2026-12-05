@@ -175,10 +175,6 @@ function ClientPage({ id, lines, own, reads, rows, market, schema, group }: {
           ? <Term of={{ answer: 'AgreementsView', name: 'agreements' }}>Agreements</Term>
           : <><Term of={{ answer: 'XvaRow', name: 'counterparty' }}>Netting sets naming</Term>
             {' '}{id}</>} ({own.length})</h3>
-        {!entities && (
-          <div className="note">This desk keeps no record: a netting set's own terms are the
-            agreement, and they are amended on the set in the Portfolio.</div>
-        )}
         {entities && !own.length && (
           <div className="note">No agreement is in force with {name}: declaring one opens Paper's
             form here, with {id} chosen.</div>
@@ -208,7 +204,7 @@ function ClientPage({ id, lines, own, reads, rows, market, schema, group }: {
               <span className="hint">The Curves tab's credit form, opened here</span>
               <button className="ghost" onClick={() => setForm(null)}>close the form</button>
             </div>
-            <CreditCard id={id} title={name} recording={!!entities} />
+            <CreditCard id={id} title={name} />
           </>
         ) : <CurveRead id={id} restate={() => setForm({ curve: true })} />}
       </div>
@@ -439,8 +435,7 @@ function XvaRows({ id }: { id: string }) {
   );
 }
 
-/** The client's own rows of the record, newest first, each opening what it names - null `history`
- * where the desk keeps no record. */
+/** The client's own rows of the record, newest first, each opening what it names. */
 function Happened({ history }: {
   history: { data: ActivityRow[] | null; error: string | null } | null;
 }) {
@@ -448,8 +443,7 @@ function Happened({ history }: {
     return (
       <section className="card">
         <h3>What happened</h3>
-        {!history ? <div className="note">This desk keeps no record: nothing says who did what to
-          this client, or when.</div>
+        {!history ? <div className="note">Reading the record…</div>
           : <div className={readAs(null, history).tone}>{unread(history)}</div>}
       </section>
     );

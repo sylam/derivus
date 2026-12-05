@@ -19,10 +19,7 @@ const QuotesField = ({ name, children }: { name: string; children: string }) => 
   <Term of={{ store: 'MarketPrices', type: SURVIVAL_QUOTES, name }}>{children}</Term>);
 
 // who may write one is the service's to say, on the form it holds back
-const HOLDS = {
-  record: 'On this desk a curve is written for an entity the record declares.',
-  plain: 'This desk keeps no record: a curve is written for any counterparty named.',
-};
+const HOLDS = 'On this desk a curve is written for an entity the record declares.';
 
 /** A counterparty's credit curve `SurvivalProb.<id>` as its quotes block states it (`heldSpreads`):
  * the currency, the discount curve and the recovery its default swaps are priced at, and each
@@ -91,8 +88,8 @@ function FactorPick({ field, value, blank, onPick }: {
 }
 
 /** Counterparty credit curve panel and flat or per-tenor spread entry form. */
-export function CreditCard({ id, title, recording }: {
-  id?: string; title: string; recording: boolean;
+export function CreditCard({ id, title }: {
+  id?: string; title: string;
 }) {
   const { state, dispatch } = useApp();
   const hold = heldBack(state, 'survival_curve');
@@ -135,7 +132,7 @@ export function CreditCard({ id, title, recording }: {
         <h3>{title} — {SURVIVAL}.{name || '…'}</h3>
         <div className="pager">
           {id && <Whose path={['Price Factors', `${SURVIVAL}.${id}`]} />}
-          <span>{recording ? HOLDS.record : HOLDS.plain}</span>
+          <span>{HOLDS}</span>
         </div>
         {id && <HeldCurve id={id} />}
       </section>
@@ -144,7 +141,7 @@ export function CreditCard({ id, title, recording }: {
         <Gated hold={hold}>
         {!id && (
           <div className="statusrow">
-            <input placeholder={recording ? 'an entity the record declares' : 'counterparty'}
+            <input placeholder="an entity the record declares"
                    value={name} onChange={(event) => {
                      setSaid(null); setName(event.target.value);
                    }} />
@@ -209,7 +206,7 @@ export function CreditCard({ id, title, recording }: {
             <Term of={{ act: 'survival_curve' }}>
               write {SURVIVAL}.{request.counterparty || '…'}</Term>
           </button>
-          {recording && actingSeat(state) && <span className="hint">as {actingSeat(state)}</span>}
+          {actingSeat(state) && <span className="hint">as {actingSeat(state)}</span>}
           {saving && <span className="chip running">writing</span>}
           {said?.at === 'done' && <span className="chip done">{said.text}</span>}
           {refusal('act')}{id && refusal('counterparty')}
