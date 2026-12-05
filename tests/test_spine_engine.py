@@ -2210,18 +2210,15 @@ class SpotMovingParams(dict):
         return super().__getitem__(key)
 
 
-def test_a_quote_pins_the_book_before_the_live_spot_lands_on_its_copy(recorded, quoting, tmp_path):
-    """The pins are the BOOK's, and the ordering that makes them so is gated rather than trusted.
-    `StructureJob.run_job` takes its two hashes at the TOP, before `patch_live_spot` moves this
-    copy's spot: pin after and `values_hash` describes a market existing only inside one quote, so
-    every booking on a box with a live terminal would report a market that never moved as moved.
+def test_a_quote_pins_the_live_spot_market_it_priced_on(recorded, quoting, tmp_path):
+    """A quote pins the market the salesperson ACTUALLY PRICED ON - the live spot included - while
+    its `plan_hash` stays the book's because spot is value-plane data. `StructureJob.run_job`
+    applies `patch_live_spot` before taking its two hashes, so `quote_filed` records the exact
+    values vector the desk priced on; firmness still admits the booking because the market
+    dimension is reported and never refused.
 
-    Nothing else here can see that - a desk box with no terminal never patches the spot - so the
-    missing half is supplied as data. The disjointness half comes free: a SPOT is values-plane data
-    like a vol, so moving it moves `values_hash` and leaves `plan_hash` bit-identical.
-
-    Killing mutation: the pins taken after the live spot lands, which pins a market only the quote
-    ever saw.
+    Killing mutation: the pins taken before `patch_live_spot` lands, which pins the book's stale
+    spot rather than the live spot the salesperson priced on.
     """
     document, _ = service.BOOK.read()
     book_context = service.load(document)
@@ -2241,16 +2238,17 @@ def test_a_quote_pins_the_book_before_the_live_spot_lands_on_its_copy(recorded, 
 
     filed = pending_of(tmp_path, out['Stats']['Quote'])
     pinned = filed['pinned']
-    assert pinned['values_hash'] == book_context.values_hash(), \
-        'the quote pinned its own spot-patched market rather than the book it would land against'
+    assert pinned['values_hash'] == quoted.values_hash(), \
+        'the quote did not pin the live spot market it priced on'
     assert pinned['plan_hash'] == book_context.plan_hash()
-    assert service.pinned_values(filed) == spine.values_of(book_context)
+    assert service.pinned_values(filed) == spine.values_of(quoted)
 
-    # the booking reads the same pair off the desk's copy, so it stands against the book
+    # acceptance stays firm: plan_hash matches the book, market movement is reported not refused
     verdict = spine.package().firmness.assess(
         pinned, {'plan_hash': book_context.plan_hash(), 'values_hash': book_context.values_hash()},
         1.0, spine.firmness_policy())
-    assert verdict['firm'] is True and verdict['market']['moved'] is False
+    assert verdict['firm'] is True and verdict['plan']['moved'] is False
+    assert verdict['market']['moved'] is True
 
 
 # --------------------------------------------------------------------------------------------
@@ -4727,6 +4725,41 @@ def test_a_decision_on_a_quote_nobody_accepted_refuses_by_name(recorded, quoting
     assert beyond.status_code == 422 and 'no LSN 10000' in beyond.json()['detail']
 
 
+def test_a_seat_can_reverse_its_own_rejection_on_a_ticket(recorded, booking):
+    """A seat reversing its own rejection appends a new approval superseding that rejection instead
+    of coalescing back onto its earlier approval, and an immediate retry coalesces onto the new
+    approval; re-rejecting after that appends a new rejection.
+
+    Killing mutation: `verbs.approve` calling `log.append` without `keyed()`, which coalesces the
+    reversal onto the first approval LSN and leaves the ticket `rejected`.
+    """
+    from derivus_spine import oracle
+
+    declare(recorded, policy.TIERS_POLICY, tiers({'name': 'desk', 'four_eyes': True}))
+    entitle(recorded, [(ACTOR, 'book', '*'), (DESK_TWO, 'approve', '*')])
+    booked = ticketed('EXEC-FLIP').json()
+    assert booked['written'] is True, booked
+    ticket = booked['ticket']
+
+    first = CLIENT.post('/book/approve', json={'ticket': ticket, 'actor': DESK_TWO}).json()
+    assert first['status'] == 'approved'
+    rejected = CLIENT.post('/book/reject', json={
+        'ticket': ticket, 'actor': DESK_TWO, 'reason': 'checked wrong strike'}).json()
+    assert rejected['status'] == 'rejected'
+    reversed_ok = CLIENT.post('/book/approve', json={'ticket': ticket, 'actor': DESK_TWO}).json()
+    assert reversed_ok['status'] == 'approved'
+    assert reversed_ok['recorded']['lsn'] > rejected['recorded']['lsn']
+
+    retry = CLIENT.post('/book/approve', json={'ticket': ticket, 'actor': DESK_TWO}).json()
+    assert retry['recorded']['lsn'] == reversed_ok['recorded']['lsn']
+
+    rejected_again = CLIENT.post('/book/reject', json={
+        'ticket': ticket, 'actor': DESK_TWO, 'reason': 'checked wrong strike'}).json()
+    assert rejected_again['status'] == 'rejected'
+    assert rejected_again['recorded']['lsn'] > reversed_ok['recorded']['lsn']
+    assert oracle.failed(oracle.report(recorded)) == []
+
+
 # --------------------------------------------------------------------------------------------
 # The book file's pin, and the record read against it.
 
@@ -5331,6 +5364,50 @@ def test_a_market_declared_through_the_service_stands_under_the_name_it_was_give
     assert facts(recorded, 'capability_denied')[0][2] == {
         'subject': ACTOR, 'verb': 'mark', 'book': '*', 'attempted_type': 'market_declared'}
     assert verify_home(recorded)['events'] == head(recorded)
+
+
+def test_an_enrolled_seat_proposes_a_file_or_market_under_its_private_name(
+        recorded, booking, tmp_path):
+    """Any granted or enrolled seat may propose a calibration file or market under its own
+    `private/<actor>/<name>` namespace without holding `mark` at the firm, while official names and
+    another seat's private namespace stay refused and unenrolled strangers stay refused; a seat
+    holding `mark` approves by declaring the official name with the same bytes, and the oracle
+    passes.
+
+    Killing mutations: `capability.private_proposal` dropped from `SpineLog._refused`, refusing the
+    desk seat's private proposal; or dropped from `oracle._judged`, flagging the landed proposal.
+    """
+    from derivus_spine import oracle
+
+    cal_file = tmp_path / 'cal.json'
+    cal_file.write_text('{"MarketData": {}}', encoding='utf-8')
+    entitle(recorded, [(ACTOR, 'book', 'spine-desk'), (DESK_TWO, 'mark', '*')])
+
+    proposed_file = CLIENT.post('/book/files', json={
+        'name': 'private/{}/cal-2026'.format(ACTOR), 'kind': 'market',
+        'path': str(cal_file), 'actor': ACTOR})
+    assert proposed_file.status_code == 200, proposed_file.text
+    proposed_market = CLIENT.post('/book/markets', json={
+        'name': 'private/{}/screen'.format(ACTOR), 'actor': ACTOR})
+    assert proposed_market.status_code == 200, proposed_market.text
+
+    # official names, other seats' private namespaces, and strangers are all still refused
+    assert CLIENT.post('/book/files', json={
+        'name': 'cal-2026', 'kind': 'market', 'path': str(cal_file),
+        'actor': ACTOR}).status_code == 422
+    assert CLIENT.post('/book/files', json={
+        'name': 'private/{}/cal-2026'.format(DESK_TWO), 'kind': 'market',
+        'path': str(cal_file), 'actor': ACTOR}).status_code == 422
+    assert CLIENT.post('/book/files', json={
+        'name': 'private/{}/cal-2026'.format(STRANGER), 'kind': 'market',
+        'path': str(cal_file), 'actor': STRANGER}).status_code == 422
+
+    # market risk approves by declaring the official name with the same content
+    official = CLIENT.post('/book/files', json={
+        'name': 'cal-2026', 'kind': 'market', 'path': str(cal_file), 'actor': DESK_TWO})
+    assert official.status_code == 200, official.text
+    assert official.json()['blob'] == proposed_file.json()['blob']
+    assert oracle.failed(oracle.report(recorded)) == []
 
 
 #: A seat nobody has ever granted anything, named on the REQUEST the way a stranger reaches a desk.

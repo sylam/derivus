@@ -424,29 +424,36 @@ def confirmed_over(log, subject):
     return max((lsn for lsn in answered if lsn is not None), default=None)
 
 
+def _last_verdict(log, plan_hash, actor):
+    """The LSN of `actor`'s latest verdict (`approval` or `rejection`) on `plan_hash`, or None."""
+    rows = standing_under(log, 'decisions', 'plans', plan_hash, state=True) or ()
+    return max((row['lsn'] for row in rows if row['actor'] == actor), default=None)
+
+
 def approve(log, actor, plan_hash, book=None, effective_time=None, portfolio=None):
     """Sign a plan: an approval over the hash that identifies the ticket, judged at the `portfolio`
     the ticket books into where one is named.
 
-    Retried by the same seat it COALESCES onto the LSN it already has, since the semantic tuple
-    carries no clock of the writer's own - a second signature of one plan by one seat is one fact.
+    Retried while already the seat's latest verdict it coalesces onto the LSN it already has; after
+    an intervening rejection by the same seat it appends a new approval superseding that rejection.
     An amended plan is a different hash and so is a different signature.
     """
-    return log.append('approval', _placed({'plan_hash': _pinned(plan_hash, 'plan_hash')},
-                                          'approve', portfolio=portfolio),
-                      actor=actor, book=book, effective_time=effective_time)
+    body = _placed({'plan_hash': _pinned(plan_hash, 'plan_hash')}, 'approve', portfolio=portfolio)
+    return keyed(log, 'approval', body, lambda: _last_verdict(log, body['plan_hash'], actor),
+                 actor, book=book, effective_time=effective_time)
 
 
 def reject(log, actor, plan_hash, reason, book=None, effective_time=None, portfolio=None):
     """Refuse a plan, with the reason on the row, judged where `approve` is.
 
     The reason is required and has no default: a verdict is never withdrawn, so a rejection nobody
-    can read the grounds of is one nothing can be filed against later.
+    can read the grounds of is one nothing can be filed against later. Retried while already the
+    seat's latest verdict it coalesces; after an intervening approval it appends a new rejection.
     """
-    return log.append('rejection', _placed({'plan_hash': _pinned(plan_hash, 'plan_hash'),
-                                            'reason': _name(reason, 'reason', 'reject')},
-                                           'reject', portfolio=portfolio),
-                      actor=actor, book=book, effective_time=effective_time)
+    body = _placed({'plan_hash': _pinned(plan_hash, 'plan_hash'),
+                    'reason': _name(reason, 'reason', 'reject')}, 'reject', portfolio=portfolio)
+    return keyed(log, 'rejection', body, lambda: _last_verdict(log, body['plan_hash'], actor),
+                 actor, book=book, effective_time=effective_time)
 
 
 def declare_portfolio(log, actor, path, effective_time=None):
@@ -528,7 +535,7 @@ def declare_file(log, actor, name, kind, data):
         raise MalformedEvent(
             'a declared file\'s kind is {!r}, not one of {} - a job names a market data file and '
             'a calendar'.format(kind, ', '.join(FILE_KINDS)))
-    name = _name(name, 'name', 'declare_file')
+    name = _own(_name(name, 'name', 'declare_file'), actor, 'declare_file')
     address = _blob(log, data, 'the file')
     body = restated(log, standing_under(log, 'files', name),
                     {'name': name, 'kind': kind, 'blob': address, 'supersedes': None})

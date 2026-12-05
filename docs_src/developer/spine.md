@@ -1286,13 +1286,16 @@ rewriting the trade too has rewritten history, which only a checkpoint or an agr
 `::test_a_booker_reads_why_its_ticket_waits_on_the_position`.
 
 The latest verdict stands, none being withdrawn; under four eyes the booker's own are not read
-(`tiers.refuses`).
+(`tiers.refuses`). `verbs.approve` and `verbs.reject` file via `keyed` over the seat's latest
+verdict on the plan, so a seat can reverse its own rejection by filing a new approval superseding
+it while an immediate retry coalesces.
 `POST /book/approve` and `/reject` file at the deepest node holding the ticket's positions, read off
 the record, so an approver cannot sign another node's ticket. A rejected trade stands: it happened.
 A trade sent again under its key is answered `{written: false, booked}`, other fields refused.
 **Held by**
 `test_spine_tiers.py::test_the_latest_verdict_stands_and_four_eyes_reads_who_filed_it`,
 `test_spine_engine.py::test_a_verdict_is_filed_where_its_ticket_books`,
+`::test_a_seat_can_reverse_its_own_rejection_on_a_ticket`,
 `::test_a_trade_sent_again_is_answered_where_it_stands`.
 
 A position reads the first of `spine.STATUSES` among its tickets (`spine.standing`), and a
@@ -1304,15 +1307,16 @@ quantity in a position netting to something. **Held by**
 ## Quotes and acceptance {#acceptance}
 
 A quote records nothing; the record cares about the price a client takes. Under a home the pending
-file ([Structures](structures.md#the-quote-lifecycle)) adds `pinned`: the book's two hashes, taken
-before the live spot lands, and the board's age at `quoted_at`. The values vector behind
+file ([Structures](structures.md#the-quote-lifecycle)) adds `pinned`: the book's `plan_hash`, the
+`values_hash` taken after the live spot lands so `quote_filed` records the exact market vector the
+salesperson priced on, and the board's age at `quoted_at`. The values vector behind
 `values_hash` is kept once per market under that hash beside the pending files, and read through
 `service.pinned_values`. On every
 desk it pins `terms` (`service.quoted_terms`): the mirror, the netting set and the model pin the acceptance
 books. `values_hash` drops every clock (`schema.without_clocks`), so a board re-read
 at the same prices is one market, and the age is the oldest of those clocks. **Held by**
 `test_spine_engine.py::test_a_quote_records_nothing_and_files_what_the_acceptance_will`,
-`::test_a_quote_pins_the_book_before_the_live_spot_lands_on_its_copy`,
+`::test_a_quote_pins_the_live_spot_market_it_priced_on`,
 `::test_a_pending_quote_keeps_its_vector_apart_and_one_filed_with_it_is_refused`.
 
 `POST /book/quote` checks, in order and before anything appends: `firm_seconds`, the desk's promise;
@@ -1352,11 +1356,14 @@ refused by name wherever it is read, the acceptance among them, with nothing wri
 
 ## Markets, closes and marks {#markets}
 
-Officialness belongs to a name, moved under `mark`; `private/<subject>/<name>` is one seat's board,
-which no other subject may declare or close. `spine.resolve_market` answers a name's latest
-declaration or close, refusing an undeclared name rather than fall back on the loaded market. A
-market stands on its latest close by day, so a past day restated never unseats a later one.
+Officialness belongs to a name, moved under `mark`; `private/<subject>/<name>` is one seat's own
+proposal or board, which any enrolled or granted seat may file for a market or file without `mark`
+(`capability.private_proposal`) and which no other subject may declare or close. `spine.resolve_market`
+answers a name's latest declaration or close, refusing an undeclared name rather than fall back on
+the loaded market. A market stands on its latest close by day, so a past day restated never unseats
+a later one.
 **Held by** `test_spine_engine.py::test_a_market_resolves_by_name_and_a_private_one_resolves_for_its_owner`,
+`::test_an_enrolled_seat_proposes_a_file_or_market_under_its_private_name`,
 `test_spine_verbs.py::test_a_private_market_is_declared_by_the_seat_its_name_names`,
 `test_pnl.py::test_a_past_day_restated_after_today_s_close_restates_that_day_alone`.
 

@@ -40,7 +40,7 @@ from os.path import commonprefix
 
 from .canon import canonical_bytes
 from .errors import CapabilityDenied, CollisionRefusal, MissingBlobRefusal
-from .policy import LIMITS_POLICY, closed_at, json_object
+from .policy import LIMITS_POLICY, PRIVATE_MARKET, closed_at, json_object
 from .verbs import CONFIRMATION, CONFIRMED, HELD
 from .vocabulary import (
     ADMIN, COLLATERAL, CONFIRM, EVENT_VERB, FIRM_CLASS, RECOVERY, VERBS, is_path, is_text)
@@ -54,7 +54,10 @@ CAPABILITIES_POLICY = 'capabilities'
 
 #: The event types that can move the capability state. Selected by envelope alone - no body is
 #: decrypted to find them - so a replica holding no key still knows where the fold's inputs are.
-CAPABILITY_EVENTS = ('policy_declared', 'break_glass_used')
+CAPABILITY_EVENTS = ('policy_declared', 'break_glass_used', 'seat_enrolled')
+#: Declarations any enrolled or granted seat may file under its own `private/<actor>/...` name as
+#: a proposal without holding `mark` at the firm.
+PRIVATE_PROPOSALS = ('market_declared', 'file_declared')
 
 #: A grant's book wildcard. `*` matches every book AND the firm-level facts that carry no book at
 #: all, which is the only scope that reaches policy, checkpoints and official market declarations.
@@ -254,7 +257,8 @@ def canonical_document(document, where='this capabilities document'):
 
 def initial_state():
     """The state before any declaration: no document, no genesis grants read, nothing recovered."""
-    return {'doc': None, 'genesis': {'admin': (), 'break_glass': None, 'recovered': ()}}
+    return {'doc': None, 'genesis': {'admin': (), 'break_glass': None, 'recovered': ()},
+            'enrolled': ()}
 
 
 def apply_event(state, event_type, actor, body, store):
@@ -265,6 +269,11 @@ def apply_event(state, event_type, actor, body, store):
     replayed answer identical.
     """
     genesis = state['genesis']
+    if event_type == 'seat_enrolled':
+        subject = body.get('subject') if isinstance(body, dict) else None
+        if isinstance(subject, str) and subject not in state['enrolled']:
+            state['enrolled'] = state['enrolled'] + (subject,)
+        return state
     if event_type == 'break_glass_used':
         # Credited only to the seat genesis named. The writer refuses anybody else's, but this fold
         # also reads homes the writer did not write - a replica, a restored copy.
@@ -413,6 +422,22 @@ def evaluate(doc, genesis, subject, verb, scope):
     return any(grant['subject'] == subject and grant['verb'] == verb and (
         grant['book'] == ANY_BOOK or scope is not None and under(scope, grant['book']))
         for grant in doc['grants'])
+
+
+def private_proposal(doc, enrolled, event_type, body, actor):
+    """Whether `actor` is declaring a market or file under its own `private/<actor>/...` name:
+    any enrolled seat or seat holding a grant or read row in `doc` may propose under its own
+    private namespace without holding `mark` at the firm."""
+    if event_type not in PRIVATE_PROPOSALS or not isinstance(body, dict) or doc is UNREADABLE:
+        return False
+    name = body.get('name')
+    parts = name.split('/') if isinstance(name, str) else ()
+    if len(parts) < 3 or parts[0] + '/' != PRIVATE_MARKET or parts[1] != actor or not parts[2]:
+        return False
+    if actor in (enrolled or ()):
+        return True
+    return isinstance(doc, dict) and any(
+        row['subject'] == actor for row in doc['grants'] + doc['read'])
 
 
 def holds_any(doc, subject, verb, book):

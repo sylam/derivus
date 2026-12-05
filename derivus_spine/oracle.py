@@ -36,9 +36,9 @@ import math
 
 from .canon import canonical_bytes, content_hash
 from .capability import (
-    CAPABILITIES_POLICY, CAPABILITY_EVENTS, PORTFOLIO_TYPES, SCOPED_TYPES, VERB_TYPES,
-    apply_event, declarable, evaluate, holders, initial_state, judged_at, nodes, scope_of, stray,
-    under, verb_for)
+    CAPABILITIES_POLICY, CAPABILITY_EVENTS, PORTFOLIO_TYPES, PRIVATE_PROPOSALS, SCOPED_TYPES,
+    VERB_TYPES, apply_event, declarable, evaluate, holders, initial_state, judged_at, nodes,
+    private_proposal, scope_of, stray, under, verb_for)
 from .errors import SpineRefusal
 from .log import GENESIS_PREV, SpineLog, as_of_key
 from .policy import (
@@ -272,12 +272,13 @@ def _judged(log, entitled):
                            'held': None, 'node': False})
             continue
         body = log.open_body(frame) if event_type in (
-            CAPABILITY_EVENTS + SCOPED_TYPES + VERB_TYPES) else None
+            CAPABILITY_EVENTS + SCOPED_TYPES + VERB_TYPES + PRIVATE_PROPOSALS) else None
         doc, genesis = state['doc'], state['genesis']
         verb = verb_for(event_type, body, doc)
         scope = scope_of(event_type, body, frame['book'])
-        held = actor == WRITER or (doc is None and verb != RECOVERY) or evaluate(
-            doc, genesis, actor, verb, scope)
+        held = (actor == WRITER or (doc is None and verb != RECOVERY)
+                or evaluate(doc, genesis, actor, verb, scope)
+                or private_proposal(doc, state['enrolled'], event_type, body, actor))
         declaring = event_type == 'policy_declared' and isinstance(body, dict) \
             and body.get('policy') == CAPABILITIES_POLICY
         node = scope not in (None, frame['book']) or declaring and bool(nodes(doc, actor, ADMIN))

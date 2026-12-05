@@ -234,9 +234,10 @@ FACT_TYPES = {
         ('name', TEXT), ('kind', TEXT), ('blob', HASH), ('supersedes', MAYBE_INTEGER))),
     # A decision over a plan HASH, so an amended plan is a new hash needing new approval, judged
     # at the portfolio the ticket books into where one is named.
-    'approval': _validator('approval', (('plan_hash', HASH),), optional=(('portfolio', PATH),)),
+    'approval': _validator('approval', (('plan_hash', HASH),),
+                           optional=(('portfolio', PATH), SUPERSEDES)),
     'rejection': _validator('rejection', (('plan_hash', HASH), ('reason', TEXT)),
-                            optional=(('portfolio', PATH),)),
+                            optional=(('portfolio', PATH), SUPERSEDES)),
     'snapshot_registered': _validator('snapshot_registered', (('blob', HASH),)),
     # No blob class reduces or expires except through one of these.
     'retention_declared': _validator('retention_declared', (

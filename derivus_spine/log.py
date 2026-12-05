@@ -35,7 +35,7 @@ from pathlib import Path
 from .canon import canonical_bytes
 from .capability import (
     ANY_BOOK, CAPABILITIES_POLICY, CAPABILITY_EVENTS, UNREADABLE, apply_event, beyond, build_state,
-    denial_body, evaluate, parse_document, scope_of, stray, verb_for)
+    denial_body, evaluate, parse_document, private_proposal, scope_of, stray, verb_for)
 from .errors import (
     CapabilityDenied, ChainBroken, CollisionRefusal, HomeMissing, MalformedEvent,
     MissingBlobRefusal, ReplicaWriteRefused, SealedBodyUnreadable, WriterBusy)
@@ -632,7 +632,9 @@ class SpineLog:
         # By declaration for the document verbs, from event one for the RECOVERY handle: the
         # handle is not in a document, so "no document yet" cannot mean anybody may pull it.
         if (doc is not None or verb == RECOVERY) \
-                and not evaluate(doc, genesis, actor, verb, scope):
+                and not evaluate(doc, genesis, actor, verb, scope) \
+                and not private_proposal(doc, self._capability['enrolled'], event_type, body,
+                                         actor):
             moved = self._beyond(event_type, body, doc, actor, pending)
             if moved != []:
                 return verb, scope, doc, genesis, moved

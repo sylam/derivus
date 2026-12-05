@@ -9976,7 +9976,7 @@ class StructureJob(Progressing):
 
     def pinned(self, quoted_at, context):
         """What the acceptance will file, or None with no home: the two hashes of `context`, the
-        book loaded before the live spot moves this copy's, the values vector behind them and the
+        book loaded after the live spot lands on this copy, the values vector behind them and the
         board's age at `quoted_at`."""
         if not spine.configured():
             return None
@@ -10002,13 +10002,12 @@ class StructureJob(Progressing):
         # the stamp first: the board's age and the desk's own firm window are both measured
         # against it, and only the thing that files a quote knows when it was given
         quoted_at = as_of()
-        # the book loaded before the live spot moves this copy's market: its own pins, and the
-        # parse cache every load of the quote shares (`Context.fork`)
+        # the live spot lands BEFORE the pins and pricing, so `quote_filed` records the exact
+        # values vector the salesperson saw and `engine_spot`, every solve bracket, every leg and
+        # the quote sheet read one market; spot is value-plane data, so `plan_hash` stays the book's
+        spot_source = patch_live_spot(self.document, self.params)
         context = load(self.document)
         pinned = self.pinned(quoted_at, context)
-        # the live spot lands BEFORE anything is priced, so `engine_spot`, every solve bracket and
-        # every leg - and the sheet written from this same document - read one market
-        spot_source = patch_live_spot(self.document, self.params)
         # the BOOK a risk-impact step reads is the book as it prices; the pins above and the ticket
         # below are the file's, which is what the acceptance re-derives them from
         quoted_book = priced(self.document, 'BaseValuation')
