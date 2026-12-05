@@ -163,7 +163,11 @@ describe_official_calculation reads what stands; a named calculation stays a sea
 LIMITS are the paper's, declared by the seat that declares the entities: declare_credit_limits
 states what each legal entity's peak exposure is held against and describe_credit_limits reads
 what stands, the usage against each riding on the XVA view and on a trade's credit charge; a
-limit blocks nothing."""
+limit blocks nothing.
+
+BOOKS policy (`declare_book_policy`, `book_policy`) declares each book's non-deal job configuration
+(calculation, declared market and calendar files, and standing market name) so a complete runnable
+job hydrates purely from the record."""
 
 
 def orientation(recording):
@@ -2223,6 +2227,29 @@ def declare_official_calculation(calculations: dict, actor: str | None = None) -
     """
     return service().call('POST', '/book/calculations', json=dict(
         {'calculations': calculations}, **_stated(actor=actor)))
+
+
+@MCP.tool(annotations=READ_ONLY)
+def book_policy() -> dict:
+    """Each book's non-deal job configuration (`books` policy) as the record declares it: per book
+    name `{calculation, market_file?, calendar_file?, stressed_market_file?, market?}`, beside the
+    `blob` the document is stored under and the `lsn` of its declaration, each null where none is
+    declared. Used to hydrate a complete runnable job purely from the record.
+    """
+    return service().call('GET', '/book/books')
+
+
+@MCP.tool()
+def declare_book_policy(books: dict, actor: str | None = None) -> dict:
+    """Declare each book's non-deal job configuration under the `books` policy (`admin` scope),
+    mapping each book name to `{calculation, market_file?, calendar_file?, stressed_market_file?,
+    market?}`. Each calculation block is judged against its declared engine type and any named
+    market or calendar file must already be declared via `declare_file` with matching kind.
+    Hydrating the book resolves declared files directly to their content-addressed blob paths.
+    Answers `{recorded: {lsn}, blob}`.
+    """
+    return service().call('POST', '/book/books', json=dict(
+        {'books': books}, **_stated(actor=actor)))
 
 
 @MCP.tool(annotations=READ_ONLY)

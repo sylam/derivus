@@ -117,6 +117,17 @@ class BlobStore:
                 'restore it from a verified replica'.format(digest, actual))
         return data
 
+    def path(self, digest: str) -> Path:
+        """The filesystem path of `digest` across the local and shared blob stores, raising
+        `MissingBlobRefusal` where the address does not resolve."""
+        found = self._locate(digest) if self._is_id(digest) else None
+        if found is None:
+            raise MissingBlobRefusal(
+                'blob {} is not in the store at {}: pull it from any replica that holds it - a '
+                'blob is self-verifying by hash, so any source will do - before citing it'.format(
+                    digest, self.blobs))
+        return found
+
     def has(self, digest: str) -> bool:
         """Whether `digest` resolves here - the referential-closure check the writer runs before
         appending an event that cites a blob."""

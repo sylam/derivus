@@ -6963,6 +6963,158 @@ def test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_eith
     assert oracle.failed(oracle.report(recorded)) == []
 
 
+def test_a_book_policy_hydrates_a_complete_job_from_the_record_alone(recorded, tmp_path,
+                                                                     monkeypatch):
+    """The `books` policy (`POST/GET /book/books`) binds each book to its non-deal job
+    configuration (`calculation`, declared `market_file`, `calendar_file`, and optional standing
+    `market`) without a new event type. `spine.hydrate` composes a complete, runnable job purely
+    from the record: declared files resolve directly to content-addressed `BlobStore.path` paths
+    (including `MarketDataFiles` section lists naming member blobs by 64-hex SHA-256 digest),
+    standing market values overlay onto `ExplicitMarketData`, local `market_overlay` sits on top,
+    and `service.open_book` auto-hydrates a missing `book.json` from the policy. A seeded scratch
+    home (`shared_blobs` union) hydrates and prices bit-identically with zero blob copies.
+
+    Killing mutations: `parse_books` or `declare_books` admitting an undeclared file, wrong file
+    kind, `private/` market, or invalid calculation field; `BlobStore.path` skipping `shared`
+    homes (fails in scratch); `Context.market_files` not resolving 64-hex section blob digests;
+    `spine.hydrate` ignoring standing `market` values (spot stays at file value instead of moved
+    spot); `open_book` writing `blank_book()` instead of hydrating a declared book.
+    """
+    from derivus_spine import replica
+
+    book = 'HYDRATED-BOOK'
+    base_doc = json.loads(dump(job(deals=())))
+    full_market = base_doc['Calc']['MergeMarketData']['ExplicitMarketData']
+
+    # Split market into two declared section files and a composite file referencing them by hash.
+    common_path = tmp_path / 'common.json'
+    common_path.write_text(json.dumps({'MarketData': {
+        k: v for k, v in full_market.items() if k != 'Price Factors'}}))
+    rates_path = tmp_path / 'rates.json'
+    rates_path.write_text(json.dumps({'MarketData': {
+        'Price Factors': full_market['Price Factors']}}))
+
+    def declare_file_at(name, kind, path):
+        res = CLIENT.post('/book/files', json={'name': name, 'kind': kind, 'path': str(path),
+                                               'actor': ACTOR})
+        assert res.status_code == 200, res.text
+        return res.json()['blob']
+
+    common_blob = declare_file_at('sec-common', 'market', common_path)
+    rates_blob = declare_file_at('sec-rates', 'market', rates_path)
+
+    composite_path = tmp_path / 'composite.json'
+    composite_path.write_text(json.dumps({'MarketDataFiles': [common_blob, rates_blob]}))
+    composite_blob = declare_file_at('official-market', 'market', composite_path)
+
+    cal_path = tmp_path / 'cal.xml'
+    cal_path.write_text('<Calendars/>', encoding='utf-8')
+    cal_blob = declare_file_at('bank-cal', 'calendar', cal_path)
+
+    # Declare entity, agreement, and book a cashflow onto the record.
+    assert CLIENT.post('/book/entities', json={
+        'entity': 'LEI-HYD', 'name': 'Hydrated Corp', 'actor': ACTOR}).status_code == 200
+    assert CLIENT.post('/book/agreements', json={
+        'agreement': 'CSA-HYD', 'entity': 'LEI-HYD', 'kind': 'ISDA 2002',
+        'terms': {'Object': 'NettingCollateralSet', 'Reference': 'CSA-HYD',
+                  'Netted': 'True', 'Collateralized': 'False',
+                  'Credit_Support_Amounts': {'Counterparty': 'LEI-HYD'}},
+        'actor': ACTOR}).status_code == 200
+    deal = {'Object': 'FixedCashflowDeal', 'Reference': 'CF-HYD', 'Currency': 'ZAR',
+            'Discount_Rate': 'ZAR', 'Calendars': None, 'Amount': 1_000_000.0,
+            'Payment_Date': pd.Timestamp('2025-06-28')}
+    spine.book(deal, 1.0, 'LEI-HYD', 'CSA-HYD', 'EXEC-HYD-1', actor_name=ACTOR, book_name=book)
+
+    # Declare standing market 'official' with a moved ZAR spot (0.05 vs file's SPOT).
+    moved_spot = 0.05
+    moved_doc = json.loads(dump(job(deals=())))
+    moved_doc['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
+        'FxRate.ZAR']['Spot'] = moved_spot
+    moved_ctx = derivus.Context().load_json((json.dumps(moved_doc), 'moved'))
+    spine.declare_market('official', spine.values_of(moved_ctx), actor_name=ACTOR)
+
+    calc_block = {'Object': 'BaseValuation', 'Currency': 'USD',
+                  'Base_Date': {'.Timestamp': '2024-06-28'}}
+
+    # Refusals: undeclared file, wrong kind, private market, invalid calculation field.
+    for bad in (
+        {book: {'calculation': calc_block, 'market_file': 'no-such-file'}},
+        {book: {'calculation': calc_block, 'market_file': 'bank-cal'}},
+        {book: {'calculation': calc_block, 'market_file': 'official-market',
+                'market': 'private/' + ACTOR + '/draft'}},
+        {book: {'calculation': {'Object': 'BaseValuation', 'No_Such_Field': 1}}},
+    ):
+        refused = CLIENT.post('/book/books', json={'books': bad, 'actor': ACTOR})
+        assert refused.status_code == 422, (bad, refused.text)
+
+    # Valid books policy declaration.
+    declared = CLIENT.post('/book/books', json={
+        'books': {book: {'calculation': calc_block, 'market_file': 'official-market',
+                         'calendar_file': 'bank-cal', 'market': 'official'}},
+        'actor': ACTOR})
+    assert declared.status_code == 200, declared.text
+    read_back = CLIENT.get('/book/books').json()
+    assert read_back['blob'] == declared.json()['blob']
+    assert read_back['books'][book]['market_file'] == 'official-market'
+
+    # Hydrate purely from the record (no book.json) and verify bit-identical pricing against baseline.
+    hydrated = spine.hydrate(book)
+    assert composite_blob in hydrated['Calc']['MergeMarketData']['MarketDataFile']
+    assert cal_blob in hydrated['Calc']['CalendDataFile']
+    assert hydrated['Calc']['Deals']['Reference'] == book
+
+    hyd_ctx = derivus.Context().load_json((json.dumps(hydrated), 'hydrated'))
+    _, hyd_out = hyd_ctx.run_job()
+    hyd_mtm = float(hyd_out['Results']['mtm'].loc[
+        hyd_out['Results']['mtm']['Reference'] == 'CF-HYD', 'Value'].iloc[0])
+
+    # Equivalent hand-built job with the same moved spot prices bit-identically.
+    ref_doc = json.loads(json.dumps(moved_doc))
+    ref_doc['Calc']['Calculation'] = dict(calc_block)
+    ref_doc['Calc']['CalendDataFile'] = str(cal_path)
+    ref_doc['Calc']['Deals']['Reference'] = book
+    ref_doc['Calc']['Deals']['Deals']['Children'] = hydrated['Calc']['Deals']['Deals']['Children']
+    ref_ctx = derivus.Context().load_json((json.dumps(ref_doc), 'reference'))
+    _, ref_out = ref_ctx.run_job()
+    ref_mtm = float(ref_out['Results']['mtm'].loc[
+        ref_out['Results']['mtm']['Reference'] == 'CF-HYD', 'Value'].iloc[0])
+    assert hyd_ctx.plan_hash() == ref_ctx.plan_hash()
+    assert hyd_ctx.values_hash() == ref_ctx.values_hash()
+    assert hyd_mtm == ref_mtm
+
+    # Local working-market overlay moves the valuation without touching the record.
+    head_before = spine.head()
+    overlaid = spine.hydrate(book, market_overlay={
+        'Price Factors': {'FxRate.ZAR': {'Interest_Rate': 'ZAR', 'Spot': 0.08}}})
+    ov_ctx = derivus.Context().load_json((json.dumps(overlaid), 'overlaid'))
+    ov_mtm = float(ov_ctx.run_job()[1]['Results']['mtm'].loc[
+        ov_ctx.run_job()[1]['Results']['mtm']['Reference'] == 'CF-HYD', 'Value'].iloc[0])
+    assert ov_mtm != hyd_mtm
+    assert spine.head() == head_before
+
+    # open_book auto-hydrates a missing book.json directly from the declared books policy.
+    projected = tmp_path / 'auto' / 'book.json'
+    opened_book = service.open_book(str(projected))
+    assert opened_book.read()[0]['Calc']['Deals']['Reference'] == book
+    assert composite_blob in opened_book.read()[0]['Calc']['MergeMarketData']['MarketDataFile']
+
+    # Seeded local scratch home (shared_blobs union, zero copied blobs) hydrates bit-identically.
+    scratch_home = tmp_path / 'scratch_hyd'
+    replica.scratch(recorded, scratch_home, actor=ACTOR)
+    assert not (scratch_home / 'blobs' / composite_blob[:2] / composite_blob[2:4] / composite_blob).exists()
+    with monkeypatch.context() as mp:
+        mp.setenv('DV_SPINE_HOME', str(scratch_home))
+        scratch_hyd = spine.hydrate(book)
+        sc_ctx = derivus.Context().load_json((json.dumps(scratch_hyd), 'scratch'))
+        sc_mtm = float(sc_ctx.run_job()[1]['Results']['mtm'].loc[
+            sc_ctx.run_job()[1]['Results']['mtm']['Reference'] == 'CF-HYD', 'Value'].iloc[0])
+        assert sc_ctx.plan_hash() == hyd_ctx.plan_hash()
+        assert sc_ctx.values_hash() == hyd_ctx.values_hash()
+        assert sc_mtm == hyd_mtm
+    assert oracle.failed(oracle.report(recorded)) == []
+    assert oracle.failed(oracle.report(scratch_home)) == []
+
+
 def seed_xva(path):
     """Declare each netting set in `path` and book its deals onto the record."""
     document = json.loads(path.read_text())

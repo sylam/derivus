@@ -325,8 +325,16 @@ class Context:
         folder, branch = os.path.dirname(resolved), seen + (resolved,)
         ordered = []
         for ref in refs:
-            member = ref if (os.path.isabs(ref) or pathlib.PureWindowsPath(ref).is_absolute()) \
-                else os.path.join(folder, ref)
+            if os.path.isabs(ref) or pathlib.PureWindowsPath(ref).is_absolute():
+                member = ref
+            else:
+                member = os.path.join(folder, ref)
+                if not os.path.isfile(self.parse_path(member)) and len(ref) == 64 \
+                        and all(c in '0123456789abcdef' for c in ref):
+                    # resolve content-addressed section blob in the spine store (local + shared)
+                    from . import spine
+                    if spine.configured():
+                        member = spine.blob_path(ref)
             ordered.extend(self.market_files(member, seen=branch))
         ordered.append((resolved, raw))
         return ordered

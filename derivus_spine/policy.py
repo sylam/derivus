@@ -53,6 +53,7 @@ FIXINGS_POLICY = 'fixings'
 TIERS_POLICY = 'tiers'
 CALCULATION_POLICY = 'calculation'
 LIMITS_POLICY = 'limits'
+BOOKS_POLICY = 'books'
 
 #: The tolerance document's one section: result class -> the absolute epsilon a replay of that
 #: class may differ by. Closed at the field level, like an event body.
@@ -103,6 +104,11 @@ OFFICIAL_RUNS = ('CreditMonteCarlo',)
 #: The limits document's one section: legal entity -> the credit limit its exposure is held
 #: against, an amount and the currency it is an amount OF.
 LIMITS_SECTION = 'limits'
+
+#: The books document's one section: book name -> the non-deal job configuration (`BOOK_FIELDS`)
+#: `spine.hydrate` composes a complete job from without reading `book.json`.
+BOOKS_SECTION = 'books'
+BOOK_FIELDS = ('calculation', 'market_file', 'calendar_file', 'stressed_market_file', 'market')
 
 
 def _refuser(where):
@@ -404,11 +410,45 @@ def parse_limits(document, where):
     return {LIMITS_SECTION: {entity: dict(limit) for entity, limit in entries.items()}}
 
 
+def parse_books(document, where):
+    """Check `document` as a books policy and return it parsed. `where` names it in refusals.
+
+    One section, book name -> `{calculation, market_file?, calendar_file?, stressed_market_file?,
+    market?}`: the non-deal configuration `spine.hydrate` builds a job from. `calculation` must be a
+    dict naming a non-empty `Object`; optional file names and `market` are non-empty strings (never
+    a seat's `private/` market). Engine validation of `calculation` and existence of declared files
+    are judged by the declaring verb (`spine.declare_books`).
+    """
+    entries, refuse = _section(document, where, BOOKS_POLICY, BOOKS_SECTION, 'book', 'configuration')
+    parsed = {}
+    for book, cfg in sorted(entries.items()):
+        whose = 'book {!r}'.format(book)
+        json_object(cfg, whose, 'a book configuration carrying {}'.format(', '.join(BOOK_FIELDS)),
+                    refuse)
+        closed_at(cfg, whose, BOOK_FIELDS, refuse)
+        calc = cfg.get('calculation')
+        if not isinstance(calc, dict) or not is_text(calc.get('Object')):
+            refuse('{}.calculation must be a JSON object stating a non-empty Object'.format(whose))
+        clean = {'calculation': dict(calc)}
+        for key in ('market_file', 'calendar_file', 'stressed_market_file', 'market'):
+            value = cfg.get(key)
+            if value is None:
+                continue
+            if not is_text(value):
+                refuse('{}.{} must be a non-empty string'.format(whose, key))
+            if key == 'market':
+                _public(value, whose, refuse)
+            clean[key] = value
+        parsed[book] = clean
+    return {BOOKS_SECTION: parsed}
+
+
 #: policy name -> the parser that reads it. `declare` refuses a name absent from this map rather
 #: than store a document nobody could read back.
 PARSERS = {TOLERANCE_POLICY: parse_tolerance, FIRMNESS_POLICY: parse_firmness,
            FIXINGS_POLICY: parse_fixings, TIERS_POLICY: parse_tiers,
-           CALCULATION_POLICY: parse_calculation, LIMITS_POLICY: parse_limits}
+           CALCULATION_POLICY: parse_calculation, LIMITS_POLICY: parse_limits,
+           BOOKS_POLICY: parse_books}
 
 
 def canonical_policy(policy, document, where=None):
@@ -636,3 +676,9 @@ def limits_in_force(log, lsn=None):
     exposure against anything, so no reader claims a limit, a usage or a headroom.
     """
     return section_in_force(log, LIMITS_POLICY, LIMITS_SECTION, lsn)
+
+
+def books_in_force(log, lsn=None):
+    """`{book: {calculation, market_file?, calendar_file?, stressed_market_file?, market?}}`
+    the books policy standing at `lsn` declares, empty where this home declared none."""
+    return section_in_force(log, BOOKS_POLICY, BOOKS_SECTION, lsn)

@@ -119,6 +119,7 @@ def test_every_tool_is_registered_and_carries_its_contract():
                 'declare_legal_entity', 'declare_agreement', 'book_positions', 'book_cash',
                 'collateral_calls', 'mark_book', 'book_pnl', 'declare_survival_curve',
                 'describe_official_calculation', 'declare_official_calculation',
+                'book_policy', 'declare_book_policy',
                 'describe_credit_limits', 'declare_credit_limits', 'web_view'}
     assert set(tools) == expected
     # the desk's wording gates know every tool by name and no other, but the one a desk word names
@@ -142,7 +143,7 @@ def test_every_tool_is_registered_and_carries_its_contract():
                        'setup_market', 'configure_calculation', 'run_calculation',
                        'declare_legal_entity', 'declare_agreement', 'mark_book',
                        'declare_survival_curve', 'declare_official_calculation',
-                       'declare_credit_limits'}
+                       'declare_book_policy', 'declare_credit_limits'}
 
 
 def test_web_view_builds_encoded_deep_links_with_environment(wired):
@@ -342,8 +343,9 @@ RECORD_TOOLS = ('close_check', 'book_activity', 'book_markets', 'book_positions'
                 'collateral_calls', 'mark_book', 'book_pnl', 'declare_legal_entity',
                 'declare_agreement', 'describe_agreements', 'declare_portfolio',
                 'describe_portfolios', 'worklist', 'approve_ticket', 'reject_ticket',
-                'describe_official_calculation',
-                'declare_official_calculation', 'describe_credit_limits', 'declare_credit_limits')
+                'describe_official_calculation', 'declare_official_calculation',
+                'book_policy', 'declare_book_policy',
+                'describe_credit_limits', 'declare_credit_limits')
 
 
 def test_a_desk_that_keeps_no_record_is_told_so_and_oriented_without_its_tools(

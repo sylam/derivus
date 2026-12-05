@@ -1388,6 +1388,22 @@ naming the declaration whose content it replaced (`supersedes`), so a rollback t
 a new fact while the standing content declared again coalesces (the `files` fold).
 `POST /book/files` declares the bytes at a path on the service's box and `GET /book/files` lists
 what stands, each beside the file the live book names that holds its content now (`DV_Spine file`;
+a file's content is also addressable directly on disk via `BlobStore.path` across the local and
+shared blob stores).
+
+**Full record-only job hydration (`books` policy).** The `books` policy (`policy.BOOKS_POLICY`,
+`POST /book/books`, `GET /book/books`, `spine.declare_books`, `spine.books`) binds each book name
+to `{calculation, market_file?, calendar_file?, stressed_market_file?, market?}` with no new event
+type (`policy_declared`, `admin` scope). Each calculation block is judged against its declared type
+and every named market or calendar file must already be declared with matching kind.
+`spine.hydrate` composes a complete runnable job purely from the record at any LSN: declared file
+names resolve directly to their content-addressed `BlobStore.path` paths (including composite
+`MarketDataFiles` lists referencing member section blobs by 64-hex SHA-256 digest via
+`spine.blob_path`), standing market values overlay onto `ExplicitMarketData`, any seat-local
+`market_overlay` sits on top, and `compiled_job` hydrates positions, collateral balances, official
+calculation overrides, and observations. When `service.open_book` opens a path with no file on disk
+yet, it projects the declared book via `spine.hydrate` rather than writing a blank book. **Held by**
+`test_spine_engine.py::test_a_book_policy_hydrates_a_complete_job_from_the_record_alone`.
 the MCP's `declare_file` and `book_files`). Named files are immutable by name, so `spine.executor`
 and every reader of a past marks job (`service.diary_rows`, `sensed`, `rolled`, `quote_run`,
 `curve_edit`, `Collateral.calls`) load off the paths the document names, while `Stats['Files']`

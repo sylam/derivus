@@ -1503,6 +1503,137 @@ def limits(lsn=None):
     return folded(lambda log: package().policy.limits_in_force(log, lsn))
 
 
+def blob_path(digest):
+    """The filesystem path of `digest` across the home's local and shared blob stores."""
+    return folded(lambda log: str(log.store.path(digest)))
+
+
+def _resolve_file(log, name, kind=None, lsn=None, folds=None):
+    """Resolve declared file `name` at `lsn` on open `log` to its content-addressed blob path."""
+    standing = _state(log, package().projections.PROJECTORS['files'], lsn, folds)
+    entry = standing.get(name)
+    if entry is None:
+        raise SpineRefused(
+            'file {!r} is not declared in this record: declare it with `POST /book/files` '
+            'first'.format(name))
+    if kind is not None and entry.get('kind') != kind:
+        raise SpineRefused(
+            'file {!r} is declared as a {} file, not a {} file'.format(
+                name, entry.get('kind'), kind))
+    return str(log.store.path(entry['blob']))
+
+
+def file_path(name, kind=None, lsn=None, folds=None):
+    """Resolve declared file `name` at `lsn` to its content-addressed blob path on disk, refusing
+    an undeclared name, mismatched `kind` (`market` or `calendar`), or missing blob by name."""
+    return folded(lambda log: _resolve_file(log, name, kind, lsn, folds))
+
+
+def declare_books(books, actor_name=None, effective_time=None):
+    """Declare the `books` policy, `{book: {calculation, market_file?, calendar_file?,
+    stressed_market_file?, market?}}`: each book's calculation is judged against its declared type
+    and any named market/calendar file must already be declared in the record with matching kind."""
+    def judge(stated):
+        declared = {row['name']: row for row in files()}
+        for book, cfg in stated.items():
+            calc = cfg['calculation']
+            judge_calculation(calc, calc)
+            for field, expected in (('market_file', 'market'), ('calendar_file', 'calendar'),
+                                    ('stressed_market_file', 'market')):
+                ref = cfg.get(field)
+                if ref is None:
+                    continue
+                entry = declared.get(ref)
+                if entry is None:
+                    raise SpineRefused(
+                        'book {!r} names {} {!r}, which is not declared in this record: declare '
+                        'it first'.format(book, field, ref))
+                if entry.get('kind') != expected:
+                    raise SpineRefused(
+                        'book {!r} names {} {!r}, which is declared as {}, not {}'.format(
+                            book, field, ref, entry.get('kind'), expected))
+
+    policy = package().policy
+    return declare_policy(policy.BOOKS_POLICY, policy.BOOKS_SECTION, books,
+                          judge, actor_name, effective_time)
+
+
+def books(lsn=None):
+    """`{book: {calculation, ...}}` - the books policy standing at `lsn`, empty where none is
+    declared."""
+    return folded(lambda log: package().policy.books_in_force(log, lsn))
+
+
+def hydrate(book, lsn=None, date=None, market_overlay=None, strict=True, folds=None,
+            official=False):
+    """Compose a complete, runnable derivus job JSON for `book` purely from the record at `lsn`:
+    reads the `books` policy, resolves declared `market_file` / `calendar_file` /
+    `stressed_market_file` names directly to their content-addressed blob paths in `BlobStore`,
+    applies the standing market's values blob where `market` is named, lays any local
+    `market_overlay` on top, and hydrates positions, collateral balances, official calculation
+    overrides, and observations via `compiled_job`."""
+    def build(log):
+        declared = package().policy.books_in_force(log, lsn)
+        cfg = declared.get(book)
+        if cfg is None:
+            raise SpineRefused(
+                'book {!r} is not declared in the `books` policy at {}'.format(
+                    book, 'the head' if lsn is None else 'LSN {}'.format(lsn)))
+        calculation = deepcopy(cfg['calculation'])
+        market_name = cfg.get('market')
+        standing_market = None
+        if market_name:
+            mkt_state = _state(log, package().projections.PROJECTORS['markets'], lsn, folds)
+            candidates = [row for row in (mkt_state['names'].get(market_name),
+                                          mkt_state['closes'].get(market_name)) if row]
+            if candidates:
+                standing_market = max(candidates, key=lambda row: row['lsn'])
+        if date is not None:
+            calculation['Base_Date'] = {'.Timestamp': date}
+        elif 'Base_Date' not in calculation and standing_market and standing_market.get('date'):
+            calculation['Base_Date'] = {'.Timestamp': standing_market['date']}
+
+        def resolve_file(field, kind):
+            ref = cfg.get(field)
+            return _resolve_file(log, ref, kind, lsn, folds) if ref else ''
+
+        mkt_path = resolve_file('market_file', 'market')
+        cal_path = resolve_file('calendar_file', 'calendar')
+        stressed_path = resolve_file('stressed_market_file', 'market')
+        merge = {'MarketDataFile': mkt_path, 'ExplicitMarketData': {}}
+        if stressed_path:
+            merge['StressedMarketDataFile'] = stressed_path
+        document = {'Calc': {
+            'Calculation': calculation,
+            'CalendDataFile': cal_path,
+            'MergeMarketData': merge,
+            'Deals': {'Reference': book, 'Deals': {'Children': []}},
+        }}
+        if standing_market is not None:
+            patch = read_values(log.store.get(standing_market['values_hash']))
+            if patch:
+                ctx = Context().load_json((json.dumps(document), book))
+                ctx.patch_market(patch)
+                explicit = merge['ExplicitMarketData']
+                for section in ('Price Factors', 'Market Prices'):
+                    touched = {name: json.loads(canonical(ctx.current_cfg.params[section][name])
+                                                .decode('utf-8'))
+                               for name in patch if name in ctx.current_cfg.params[section]}
+                    if touched:
+                        explicit[section] = touched
+        if market_overlay:
+            explicit = merge['ExplicitMarketData']
+            for section, entries in market_overlay.items():
+                if isinstance(entries, dict) and isinstance(explicit.get(section), dict):
+                    explicit[section] = dict(explicit[section], **entries)
+                else:
+                    explicit[section] = deepcopy(entries)
+        return document
+
+    skeleton = folded(build)
+    return compiled_job(skeleton, lsn=lsn, strict=strict, folds=folds, official=official)
+
+
 def policy_in_force(name):
     """`(blob, document, lsn)` - the policy `name` standing in the record, the address it is stored
     under and the position of its declaration (`policy.in_force`): nulls where this home declared

@@ -4151,6 +4151,26 @@ def book_calculations():
     return policy_read(policy.CALCULATION_POLICY, policy.CALCULATION_SECTION)
 
 
+@app.post('/book/books', summary='Declare each book\'s non-deal job configuration for record hydration')
+def book_books_declared(request: dict):
+    """`{books, actor}` - declare the `books` policy: per book name `{calculation, market_file?,
+    calendar_file?, stressed_market_file?, market?}` so `spine.hydrate` composes a complete job
+    purely from the record, resolving declared files directly to their blob paths."""
+    recorded()
+    return policy_declared(spine.declare_books, request,
+                           spine.package().policy.BOOKS_SECTION)
+
+
+@app.get('/book/books', summary='Each book\'s non-deal job configuration, as declared')
+def book_books():
+    """`{books, blob, lsn}` - the `books` policy in force, the address the document is stored under
+    and the position of its declaration, each null where none is declared. 404 where no home is
+    configured."""
+    recorded()
+    policy = spine.package().policy
+    return policy_read(policy.BOOKS_POLICY, policy.BOOKS_SECTION)
+
+
 @app.post('/book/limits', summary='Declare the credit limit each legal entity is held to')
 def book_limits_declared(request: dict):
     """`LimitsDeclared` - `{limits, actor}` declares the `limits` policy: per legal entity the
@@ -8887,15 +8907,23 @@ def blank_book():
 
 
 def open_book(path):
-    """The live book at `path`, created blank first when nothing is there yet, backed by a record
-    in `DV_HOME` (initialized as a local scratch home when none is configured)."""
+    """The live book at `path`, hydrated from the record's `books` policy when declared and
+    missing on disk (or created blank otherwise), backed by a record in `DV_HOME` (initialized as
+    a local scratch home when none is configured)."""
     if not spine.configured():
         home = dv_home()
         os.makedirs(home, exist_ok=True)
         actor = os.environ.setdefault('DV_SPINE_ACTOR', 'desk')
         spine.package().init_home(home, actor)
     if not os.path.isfile(path):
-        write_file(path, json.dumps(blank_book(), indent=2))
+        parent = os.path.dirname(os.path.abspath(path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        declared = spine.books()
+        stem = os.path.splitext(os.path.basename(path))[0]
+        target = stem if stem in declared else (next(iter(declared)) if len(declared) == 1 else None)
+        initial = spine.hydrate(target) if target is not None else blank_book()
+        write_file(path, json.dumps(initial, indent=2))
     return Book(path)
 
 
