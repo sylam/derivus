@@ -8278,3 +8278,82 @@ def test_every_act_the_seat_answers_for_says_what_it_does_in_one_sentence(record
     labels = {act: str(entry.get('label') or '') for act, entry in acts.items()}
     assert [act for act, label in labels.items() if not 2 <= len(label.split()) <= 5
             or not one_sentence(label) or label.replace(' ', '_') == act] == []
+
+
+def test_a_recorded_trade_is_addressed_by_execution_reference_or_instrument(recorded, desk):
+    """A recorded trade is addressed stably by `execution_reference` or `(agreement, instrument)`
+    for amendments (`POST /book/deals`) and held-trade XVA increments (`POST /book/price`) without
+    knowing its positional `deal_path` - surviving path shifts when earlier trades close and across
+    repeated amendments, while unknown, missing or closed addresses are refused with 422.
+
+    Killing mutation: dropping `execution_reference` resolution in `service.resolve_deal_path`,
+    which refuses the `execution_reference` amendment with 422.
+    """
+    with_client(desk)
+    lead = ticketed('EXEC-0', amount=50_000.0).json()
+    first = ticketed('EXEC-1', amount=100_000.0).json()
+    assert lead['written'] is True and first['written'] is True
+    assert first['deal_path'] != lead['deal_path']
+    first_addr = next(
+        row['instrument'] for row in CLIENT.get('/book/positions').json()['positions']
+        if row['reference'] == 'EXEC-1')
+
+    # closing the earlier trade shifts EXEC-1's positional deal_path
+    closed_lead = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': dict(CASHFLOW, Reference='EXEC-0', Amount=50_000.0),
+        'parent_reference': CLIENT_SET, 'quantity': -1.0, 'execution_reference': 'EXEC-0-CLOSE',
+        'actor': ACTOR}), headers=JSON)
+    assert closed_lead.status_code == 200 and closed_lead.json()['written'] is True, closed_lead.text
+
+    # amend by execution_reference without deal_path after its positional path shifted
+    amended = CLIENT.post('/book/deals', content=dump({
+        'action': 'amend', 'execution_reference': 'EXEC-1', 'actor': ACTOR,
+        'fields': {'Amount': 125_000.0}}), headers=JSON)
+    assert amended.status_code == 200 and amended.json()['written'] is True, amended.text
+    moved_path = amended.json()['deal_path']
+    assert moved_path == lead['deal_path'] and moved_path != first['deal_path']
+    deal = deal_at(CLIENT.get('/book/document').json(), moved_path)['Instrument']['.Deal']
+    assert (deal['Reference'], deal['Amount']) == ('EXEC-1', 125_000.0)
+
+    # repeat amendment by the same execution_reference across the amendment chain
+    again = CLIENT.post('/book/deals', content=dump({
+        'action': 'amend', 'execution_reference': 'EXEC-1', 'actor': ACTOR,
+        'fields': {'Amount': 130_000.0}}), headers=JSON)
+    assert again.status_code == 200 and again.json()['written'] is True, again.text
+
+    # amend by (agreement, instrument) naming the original pre-amendment instrument hash
+    by_inst = CLIENT.post('/book/deals', content=dump({
+        'action': 'amend', 'agreement': CLIENT_SET, 'instrument': first_addr, 'actor': ACTOR,
+        'fields': {'Amount': 135_000.0}}), headers=JSON)
+    assert by_inst.status_code == 200 and by_inst.json()['written'] is True, by_inst.text
+    final_path = by_inst.json()['deal_path']
+    final_deal = deal_at(CLIENT.get('/book/document').json(), final_path)['Instrument']['.Deal']
+    assert (final_deal['Reference'], final_deal['Amount']) == ('EXEC-1', 135_000.0)
+
+    # held-trade XVA increment addressed by execution_reference without deal_path
+    priced = CLIENT.post('/book/price', content=dump({
+        'xva_increment': True, 'execution_reference': 'EXEC-1', 'actor': ACTOR,
+        'calculation_overrides': {'Object': 'CreditMonteCarlo', 'Simulation_Batches': 1,
+                                  'Batch_Size': 4, 'Time_Grid': '0d 1m 3m'}}), headers=JSON)
+    assert priced.status_code == 200 and 'result_id' in priced.json(), priced.text
+
+    # unknown and missing addresses are refused with 422
+    unknown = CLIENT.post('/book/deals', content=dump({
+        'action': 'amend', 'execution_reference': 'NO-SUCH-EXEC', 'actor': ACTOR,
+        'fields': {'Amount': 1.0}}), headers=JSON)
+    assert unknown.status_code == 422 and 'NO-SUCH-EXEC' in unknown.text
+    missing = CLIENT.post('/book/deals', content=dump({
+        'action': 'amend', 'actor': ACTOR, 'fields': {'Amount': 1.0}}), headers=JSON)
+    assert missing.status_code == 422
+
+    # closing the trade by offsetting fill causes subsequent execution_reference amend to refuse
+    close = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': dict(CASHFLOW, Reference='EXEC-1', Amount=135_000.0),
+        'parent_reference': CLIENT_SET, 'quantity': -1.0, 'execution_reference': 'EXEC-1-CLOSE',
+        'actor': ACTOR}), headers=JSON)
+    assert close.status_code == 200 and close.json()['written'] is True, close.text
+    closed = CLIENT.post('/book/deals', content=dump({
+        'action': 'amend', 'execution_reference': 'EXEC-1', 'actor': ACTOR,
+        'fields': {'Amount': 1.0}}), headers=JSON)
+    assert closed.status_code == 422 and 'closed' in closed.text.lower(), closed.text
+

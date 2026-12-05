@@ -62,7 +62,6 @@ import json
 import logging
 import math
 import os
-import pickle
 import queue
 import shutil
 import threading
@@ -202,17 +201,15 @@ def market_key(document):
 
 def market_of(document, context=None, stamp=None):
     """`structures.market_of` the document, each file it names taken from the live book's parses
-    where a book is served. Cached pickled on `Book.markets` under `stamp` (or
-    `market_key(document)` when no custom `context` is handed) and unpickled into a copy of the
-    reader's own."""
+    where a book is served. Cached on `Book.markets` under `stamp` (or `market_key(document)`
+    when no custom `context` is handed) and deep-copied for the caller."""
     if BOOK is None or (context is not None and stamp is None):
         return structures.market_of(document, context or book_context())
     stamp = stamp or market_key(document)
     kept = BOOK.markets.get(stamp)
     if kept is None:
-        kept = BOOK.markets.put(stamp, pickle.dumps(
-            structures.market_of(document, context or book_context())))
-    return pickle.loads(kept)
+        kept = BOOK.markets.put(stamp, structures.market_of(document, context or book_context()))
+    return deepcopy(kept)
 
 
 def close_market(marks_of):
@@ -537,9 +534,8 @@ class Book:
         # each file the book names parsed once per resolved path, shared by reference across every
         # context a request or worker builds over it (`book_context`)
         self.parses = utils.LRUCache(4)
-        # the market a document prices on by `market_key` (pickled wire copy), what netting
-        # sets' terms read in it (`terms_read`) by its `market_stamp` and the terms, and who
-        # supplies the factors failed runs wanted (`suppliers`) by its key and the vocabulary's
+        # the market a document prices on by `market_key`, what netting sets' terms read in it
+        # (`terms_read`) by its `market_stamp` and the terms, and who supplies failed factors
         self.markets, self.sets, self.supplies = (utils.LRUCache(4) for _ in range(3))
         # what each read was last answered, `{read: (poll_key, answer)}`
         self.polls = {}
@@ -1524,7 +1520,7 @@ def copy_deals(document):
     return dict(document, Calc=dict(document['Calc'], Deals=deepcopy(document['Calc']['Deals'])))
 
 
-def splice_agreement(document, etag, agreement, missing_msg):
+def splice_agreement(document, etag, agreement, missing_msg, parent=None):
     """Under a recorded desk, verify `agreement`, splice its netting set into `document` if absent,
     and return the pre-edit validation baseline."""
     spliced = False
@@ -1532,6 +1528,10 @@ def splice_agreement(document, etag, agreement, missing_msg):
         if agreement is None:
             raise spine.SpineRefused(missing_msg)
         declared_agreement(agreement)
+        if parent and parent != agreement:
+            raise spine.SpineRefused(
+                'parent_reference {!r} is not the materialisation of agreement {!r}'.format(
+                    parent, agreement))
         spliced = with_agreement(document, agreement)
     return load(document).validate() if spliced else live_book().baseline(document, etag)
 
@@ -1553,14 +1553,57 @@ def expected_reference(document, request):
                                  request['deal_path'], found, request['reference']))
 
 
+def resolve_deal_path(document, request):
+    """Positional path of a held trade named by `deal_path`, `execution_reference`, or
+    `(agreement, instrument)` - refusing a moved, closed or unknown address."""
+    if request.get('deal_path') is not None:
+        expected_reference(document, request)
+        return request['deal_path']
+    if request.get('execution_reference'):
+        ref = request['execution_reference']
+        if not spine.configured():
+            raise ValueError('execution_reference {!r} names a recorded trade, and this desk has '
+                             'no record - name the trade by `deal_path`'.format(ref))
+        agreement = request.get('agreement')
+        rows = spine.positions_of(book_name(document), folds=folds())
+        found = [row for row in rows
+                 if any(clip['execution_reference'] == ref for clip in row['tickets'])
+                 and (agreement is None or row['agreement'] == agreement)]
+        if not found:
+            raise ValueError('this book holds no trade for execution_reference {!r}'.format(ref))
+        live = [row for row in found if row['quantity']]
+        if not live:
+            raise ValueError('execution_reference {!r} is closed on this book'.format(ref))
+        if len(live) > 1:
+            raise ValueError('execution_reference {!r} stands under {} agreements - name '
+                             '`agreement` beside it'.format(ref, len(live)))
+        path = position_path(document, live[0]['instrument'], live[0]['agreement'])
+        if path is None:
+            raise ValueError('execution_reference {!r} is not in the book document'.format(ref))
+        return path
+    if request.get('instrument') and request.get('agreement'):
+        inst, agreement = request['instrument'], request['agreement']
+        if spine.configured():
+            rows = spine.positions_of(book_name(document), folds=folds())
+            moved = {row['instrument']: row['amended_to'] for row in rows if row['amended_to']}
+            inst = amended_head(moved, inst)
+        path = position_path(document, inst, agreement)
+        if path is None:
+            raise ValueError('this book holds no open trade for instrument {!r} under agreement '
+                             '{!r}'.format(request['instrument'], agreement))
+        return path
+    return None
+
+
 @app.post('/book/deals', summary='Book, amend or delete one deal - validated, then written '
                                  'atomically')
 def book_deals(request: dict):
-    """`{action: 'add', deal, parent_reference?, agreement?}`, `{action: 'amend', deal_path,
-    fields}` or `{action: 'delete', deal_path}`, with `reference?` naming the deal the client read
-    at `deal_path`: one deal or a container with its `Children` booked, `fields` merged into a deal,
-    or (on a legacy desk without a record) a deal removed - validated whole and written only where
-    nothing is newly said (`deal_verdict`), answering a `Booking`."""
+    """`{action: 'add', deal, parent_reference?, agreement?}`, `{action: 'amend', deal_path? |
+    execution_reference? | (agreement, instrument), fields}` or `{action: 'delete', deal_path}`,
+    with `reference?` naming the deal the client read at `deal_path`: one deal or a container with
+    its `Children` booked, `fields` merged into a deal, or (on a legacy desk without a record) a
+    deal removed - validated whole and written only where nothing is newly said (`deal_verdict`),
+    answering a `Booking`."""
     action = request.get('action', 'add')
     if action not in ('add', 'amend', 'delete'):
         raise HTTPException(422, 'action must be add, amend or delete, not {!r}'.format(action))
@@ -1579,21 +1622,24 @@ def book_deals(request: dict):
             removed = remove_deal(document, request['deal_path'])
             return True, {'written': True, 'deleted': deal_ref(removed)}
         if action == 'amend':
-            expected_reference(document, request)
+            path = resolve_deal_path(document, request)
+            if path is None:
+                raise ValueError(
+                    'name the trade to amend by `deal_path`, `execution_reference`, or `agreement` '
+                    'and `instrument`')
             baseline = live_book().baseline(document, etag)
-            node = deal_at(document, request['deal_path'])
+            node = deal_at(document, path)
             named = str(dict(node['Instrument']['.Deal'], **request['fields']).get('Object'))
             declared = declared_fields(deal_class(named))
             refused = declared and stated_messages(named, declared.values(), {
                 key: None for key in request['fields'] if key not in declared})
             if refused:
                 return False, {'written': False, 'refused': refused, 'validate': baseline}
-            held = (spine.configured() and held_structure(document, request['deal_path'])
-                    or request['deal_path'])
+            held = spine.configured() and held_structure(document, path) or path
             before = deepcopy(instrument_of(deal_at(document, held)))
             node['Instrument']['.Deal'].update(request['fields'])
             written, outcome, context = deal_verdict(
-                document, [deal_ref(node)], request['deal_path'], baseline)
+                document, [deal_ref(node)], path, baseline)
             if not written or not spine.configured():
                 return written, dict(outcome, _validated=outcome['validate'])
             terms = ticket_terms(document, instrument_of(deal_at(document, held)),
@@ -1617,15 +1663,12 @@ def book_deals(request: dict):
         parent, agreement = request.get('parent_reference'), request.get('agreement')
         if spine.configured():
             agreement = agreement or parent
-            if agreement is not None and parent and parent != agreement:
-                raise spine.SpineRefused(
-                    'parent_reference {!r} is not the materialisation of agreement {!r}'.format(
-                        parent, agreement))
-            parent = parent or agreement
         baseline = splice_agreement(
             document, etag, agreement,
             'this booking names no agreement - declare an agreement first and name it '
-            'under agreement or parent_reference')
+            'under agreement or parent_reference', parent=parent)
+        if spine.configured():
+            parent = parent or agreement
         written, outcome, context = deal_edit(document, request['deal'], parent, baseline)
         if not written:
             return False, outcome
@@ -1708,8 +1751,9 @@ def pin_notes(standing, pinned, document):
 @app.post('/book/price', summary='Price the book, with an optional candidate deal - writes nothing')
 def book_price(request: dict):
     """The what-if verb: `{deal?, parent_reference?, quote_id?, calculation_overrides?,
-    xva_increment?, deal_path?, reference?}` prices the book plus an optional candidate on a copy
-    and answers `{result_id, status}` as `/execute` does, in the curiosity lane."""
+    xva_increment?, deal_path?, execution_reference?, agreement?, instrument?, reference?}` prices
+    the book plus an optional candidate on a copy and answers `{result_id, status}` as `/execute`
+    does, in the curiosity lane."""
     live = live_book()
     document, etag = live.read()
     if request.get('deal') is not None and request.get('quote_id'):
@@ -1728,15 +1772,17 @@ def book_price(request: dict):
     document = priced(document, 'CreditMonteCarlo' if increment else overrides.get('Object'))
     pinned = (pending['quote'].get('valuation_configuration') if pending else None) or {}
     standing = spot_models(document) if pinned and not increment else {}
-    deal_path = request.get('deal_path')
+    addressed = (request.get('deal_path') is not None or bool(request.get('execution_reference'))
+                 or bool(request.get('instrument') and request.get('agreement')))
+    deal_path = None
     with refusals():
-        if deal_path is not None:
+        if addressed:
             if candidate or not increment:
                 raise ValueError(
                     'a `deal_path` names a trade the book already holds, for the XVA increment of '
                     'it: ask for that increment, naming no `deal` or `quote_id`, which name a '
                     'candidate')
-            expected_reference(document, request)
+            deal_path = resolve_deal_path(document, request)
         if candidate:
             if with_agreement(document, parent):
                 baseline = load(document).validate()

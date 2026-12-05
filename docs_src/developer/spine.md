@@ -1595,7 +1595,10 @@ not already lack, so a book failing elsewhere does not block a correct change; a
 candidate of a what-if or a solve land through the same seam (`service.deal_edit`). An amendment
 naming a field
 the type it leaves does not declare is refused by name, and a `reference` beside a `deal_path`
-names the deal the client read there, so an act on whoever now sits at the path is refused by name.
+names the deal the client read there, so an act on whoever now sits at the path is refused by name;
+amendments and held-trade XVA increments (`POST /book/price`) also accept a stable
+`execution_reference` or `(agreement, instrument)` address (`service.resolve_deal_path`), which
+follows amendments and survives positional path shifts while refusing unknown or closed trades.
 Under a home a fill states its `quantity` and `execution_reference` and sits under a declared
 agreement (`POST /book/agreements`), whose entity it takes - each refused by name where missing; a
 leg booked into a structure the record holds whole is refused, since it would move that instrument,
@@ -1607,7 +1610,8 @@ desk: a trade closes by booking an offsetting fill.
 `::test_an_amendment_naming_a_field_its_type_does_not_declare_is_refused_and_files_nothing`,
 `::test_the_paper_is_declared_and_a_booking_names_the_agreement_it_sits_under`,
 `::test_a_structure_is_held_whole`,
-`::test_a_recorded_desk_refuses_file_delete_take_on_and_undeclared_agreement`. **Not gated:** a
+`::test_a_recorded_desk_refuses_file_delete_take_on_and_undeclared_agreement`,
+`::test_a_recorded_trade_is_addressed_by_execution_reference_or_instrument`. **Not gated:** a
 book already failing elsewhere booking a correct change.
 
 ## Cash, cost and P&L {#pnl}
