@@ -477,11 +477,11 @@ def test_every_path_the_web_client_names_is_a_route_this_service_declares():
 
 #: The modules a desk is refused or noted in: the service, the read of the desk's own files, its seam
 #: onto the record, the record's own refusals and the notes on a quote.
-SPOKEN = ('derivus/service.py', 'derivus/service_answers.py', 'derivus/service_xva.py',
-          'derivus/service_quotes.py', 'derivus/service_market.py', 'derivus/__init__.py',
-          'derivus/spine.py', 'derivus/structures.py', 'derivus_spine/log.py',
-          'derivus_spine/capability.py', 'derivus_spine/tiers.py', 'derivus_spine/policy.py',
-          'derivus_spine/verbs.py')
+SPOKEN = ('derivus/service.py', 'derivus/service_answers.py', 'derivus/service_record.py',
+          'derivus/service_market.py', 'derivus/service_xva.py', 'derivus/service_quotes.py',
+          'derivus/__init__.py', 'derivus/spine.py', 'derivus/structures.py',
+          'derivus_spine/log.py', 'derivus_spine/capability.py', 'derivus_spine/tiers.py',
+          'derivus_spine/policy.py', 'derivus_spine/verbs.py')
 
 #: An operator's words, the one list both wording gates read (`web/scripts/words_check.mjs`): what
 #: only an operator acts on, and what no reader at a desk acts on at all.
