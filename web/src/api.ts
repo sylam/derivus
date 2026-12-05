@@ -102,10 +102,6 @@ export type BookDealOutcome = {
 
 export const getSchema = () => call<Schema>('GET', '/schema');
 export const getBook = () => call<BookResponse>('GET', '/book');
-// a job file filed and served as the book, or with neither argument the desk's own served again:
-// an undefined key stays off the wire, so that body is `{}`
-export const openBook = (name?: string, document?: JobDoc) =>
-  call<{ path: string; etag: string }>('POST', '/book/open', { name, document });
 // one endpoint and a deal's vocabularies, each signed: fields merged into the deal at a path, and
 // a fill of the position the node at a path is held in
 const postDeal = <T>(body: Record<string, unknown>) =>

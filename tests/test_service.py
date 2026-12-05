@@ -7633,13 +7633,9 @@ def test_an_xva_row_says_the_currency_its_own_run_reported_in(desk_xva, tmp_path
 
     zar = json.loads(desk_xva.read_text())
     zar['Calc']['Calculation']['Currency'] = 'ZAR'
-    service.DESK = str(desk_xva)
-    try:
-        assert CLIENT.post('/book/open', json={'name': 'IN_ZAR.json', 'document': zar}).json()
-        recalc(['NS_B'])
-        rows = xva_rows()
-    finally:
-        service.DESK = None
+    desk_xva.write_text(json.dumps(zar, indent=2), newline='\n')
+    recalc(['NS_B'])
+    rows = xva_rows()
     assert (rows['NS_A']['currency'], rows['NS_B']['currency']) == ('USD', 'ZAR'), rows
 
     projection = json.loads((tmp_path / 'xva.json').read_text())
@@ -10472,135 +10468,47 @@ def test_a_named_file_is_read_where_the_workstation_maps_it(file_book):
     assert CLIENT.get('/book/market').json()['market']['Price Factors']['FxRate.ZAR']['Spot'] == 18.6
 
 
-def test_a_document_opened_is_served_as_the_book_and_the_desks_own_stands(book, tmp_path,
-                                                                           monkeypatch):
-    """A document another system sends is filed in the home's inbox and served as the book: `GET
-    /book` answers it, `opened` its name, from a path in `DV_HOME/inbox`; an amendment lands on the
-    copy and the desk's own file stands byte for byte; `{}` serves the desk's own book again,
-    unopened and at its etag; the name alone serves the amended copy again; and the document posted
-    again under its name replaces the copy with what was posted, answering `replaced` with the
-    amended copy's etag; posted a third time it files over an identical copy and answers none, as
-    the first filing did; and a copy somebody broke is replaced all the same, one that is no JSON
-    under the hash of its text and one that is no text under null. A name nothing is filed under
-    answers 404, and a document that is no job - a dict or a list - is refused by name, nothing
-    filed, with the book served standing. `GET
-    /book/document` answers the served file byte for byte under its own name, the amended copy
-    and then the desk's own.
+def test_book_document_serves_the_book_file_byte_for_byte(book):
+    """`GET /book/document` answers the served book file byte for byte as an attachment under its
+    own filename, matching `GET /book`'s etag, and `POST /book/open` is gone (404).
 
-    KILLING MUTATIONS: the copy filed in the home itself, which answers no `opened`; `{}` serving
-    the book already served, which answers the copy; `opened` answered for every book, which the
-    desk's own carries; a document posted under a filed name leaving the copy, which serves the
-    amendment; the document served before it is read, which leaves the service serving no job;
-    the download written from the parsed document, which is another text under another etag,
-    or read off the desk's own path while a copy is served; `replaced` answered wherever a copy
-    stood, which reports an identical one as lost work; the overwritten copy's etag read through
-    a parse, which has none for a copy that is no JSON; the document filed before it is judged,
-    which leaves the copy that is no job in the inbox.
+    KILLING MUTATIONS: the download written from the parsed document rather than the file on disk,
+    which alters whitespace and breaks byte equality; or `/book/open` left mounted.
     """
-    monkeypatch.setenv('DV_HOME', str(tmp_path))
-    service.DESK, copy = str(book), tmp_path / 'inbox' / 'NS_FOREIGN.json'
-    desk = CLIENT.get('/book').json()
-    foreign = wire(job(factors=dict(FACTORS, **{'FxRate.ZAR': dict(FACTORS['FxRate.ZAR'], Spot=19.5)})))
-
-    def amount(document):
-        return deal_at(document, '0')['Instrument']['.Deal']['Amount']
-
-    try:
-        assert CLIENT.post('/book/open', json={'name': copy.name}).status_code == 404
-        for unjob in ({}, [1, 2]):
-            refused = CLIENT.post('/book/open', json={'name': 'NO_JOB.json', 'document': unjob})
-            assert (refused.status_code, refused.json()) == (422, {
-                'detail': 'not a job document - no Calc.Deals.Deals.Children', 'code': 'refused'})
-        assert not (tmp_path / 'inbox' / 'NO_JOB.json').exists()
-        assert CLIENT.get('/book').json()['etag'] == desk['etag']
-        opened = CLIENT.post('/book/open', json={'name': copy.name, 'document': foreign}).json()
-        live = CLIENT.get('/book').json()
-        assert opened == {'path': str(copy), 'etag': live['etag']}
-        assert (live['document'], live['opened'], live['path']) == (foreign, copy.name, str(copy))
-        before = book.read_bytes()
-        assert CLIENT.post('/book/deals', json={'action': 'amend', 'deal_path': '0',
-                                                'fields': {'Amount': 2e6}}).json()['written'] is True
-        assert amount(json.loads(copy.read_text())) == 2e6 and book.read_bytes() == before
-        saved = CLIENT.get('/book/document')
-        assert saved.content == copy.read_bytes()
-        assert saved.headers['content-disposition'] == 'attachment; filename="{}"'.format(
-            copy.name)
-
-        own = CLIENT.post('/book/open', json={}).json()
-        live = CLIENT.get('/book').json()
-        assert 'opened' not in live
-        assert (live['document'], live['path'], live['etag'], own['etag']) == (
-            desk['document'], str(book), desk['etag'], desk['etag'])
-        assert CLIENT.get('/book/document').content == before
-
-        assert CLIENT.post('/book/open', json={'name': copy.name}).json()['path'] == str(copy)
-        live = CLIENT.get('/book').json()
-        assert (live['opened'], amount(live['document'])) == (copy.name, 2e6)
-
-        for replaced in ({'replaced': live['etag']}, {}):
-            assert CLIENT.post('/book/open', json={
-                'name': copy.name, 'document': foreign}).json() == dict(opened, **replaced)
-        for broken, etag in ((b'{no job', derivus.content_hash('{no job')), (b'\xff', None)):
-            copy.write_bytes(broken)
-            assert CLIENT.post('/book/open', json={
-                'name': copy.name, 'document': foreign}).json() == dict(opened, replaced=etag)
-        assert json.loads(copy.read_text()) == CLIENT.get('/book').json()['document'] == foreign
-    finally:
-        service.DESK = None
+    live = CLIENT.get('/book').json()
+    saved = CLIENT.get('/book/document')
+    assert saved.status_code == 200
+    assert saved.content == book.read_bytes()
+    assert derivus.content_hash(saved.content.decode('utf-8')) == live['etag']
+    assert saved.headers['content-disposition'] == 'attachment; filename="{}"'.format(book.name)
+    assert CLIENT.post('/book/open', json={'name': 'FOREIGN.json', 'document': {}}).status_code == 404
 
 
-def test_a_book_whose_market_states_no_date_shows_none_and_a_curve_verb_names_it(book, tmp_path,
-                                                                                 monkeypatch):
-    """A MARKET STATING NO DATE HAS NONE. A document from another system whose market data file
-    states no `Base_Date` is opened as the book: the status and the curves show its date null; a
-    curve set up on it is refused naming the field to state and where; the date verb states it,
-    and the status then shows it.
+def test_a_book_whose_market_states_no_date_shows_none_and_a_curve_verb_names_it(book, tmp_path):
+    """A MARKET STATING NO DATE HAS NONE. A book whose market data file states no `Base_Date`
+    shows its date null in status and curves; a curve set up on it is refused naming the field to
+    state and where; the date verb states it, and the status then shows it.
 
     Killing mutations: the status reading the date through the refusing reader - the read fails on
     the date the market lacks; the refusal dropped - the curve verb dies on `fromisoformat(None)`,
     naming nothing; the date verb reading the day it replaces - refused as the curve verb is.
     """
-    monkeypatch.setenv('DV_HOME', str(tmp_path))
-    service.DESK = str(book)
     market = tmp_path / 'legacy_market.json'
     market.write_text(dump({'MarketData': {'System Parameters': {'Base_Currency': 'USD'},
                                            'Price Factors': FACTORS}}))
     document = json.loads(dump(job()))
     document['Calc']['MergeMarketData'] = {'MarketDataFile': str(market), 'ExplicitMarketData': {}}
-    try:
-        assert CLIENT.post('/book/open', json={'name': 'LEGACY.json', 'document': document}
-                           ).status_code == 200
-        assert CLIENT.get('/book/status').json()['base_date'] is None
-        assert CLIENT.get('/book/curve').json()['base_date'] is None
-        refused = CLIENT.post('/book/curve', json={'curve': 'USD', 'rows': [
-            {'tenor': '1Y', 'quote': 4.0}]})
-        assert (refused.status_code, refused.json()['detail']) == (422, (
-            "the book's market states no Base_Date, the day its curves are authored and rolled on: "
-            'state System Parameters.Base_Date in its market data file or in '
-            "MergeMarketData.ExplicitMarketData, or set the book's date"))
-        assert CLIENT.post('/book/date', json={'base_date': '2024-06-28'}).json()['written'] is True
-        assert CLIENT.get('/book/status').json()['base_date'] == '2024-06-28'
-    finally:
-        service.DESK = None
-
-
-def test_a_desk_that_records_refuses_to_open_a_document(recorded, book, tmp_path):
-    """Under a spine home `POST /book/open` refuses a document from another system with a 422
-    saying why - a recording desk's book is what its record holds, and the document is opened on a
-    desk that keeps none - and the served book and its bytes stand as they were, nothing filed in
-    the inbox.
-
-    KILLING MUTATIONS: no refusal, which serves the document; the refusal after the copy is filed,
-    which leaves it in the inbox; the reason said as "the record's fold", the machine's word.
-    """
-    live = CLIENT.get('/book').json()
-    before = book.read_bytes()
-    refused = CLIENT.post('/book/open', json={'name': 'NS_FOREIGN.json', 'document': wire(job())})
-    assert refused.status_code == 422 and 'this desk keeps a record' in refused.json()['detail']
-    assert 'open it on a desk that keeps no record' in refused.json()['detail']
-    after = CLIENT.get('/book').json()
-    assert (after['path'], after['etag'], book.read_bytes()) == (live['path'], live['etag'], before)
-    assert not (tmp_path / 'inbox').exists()
+    book.write_text(json.dumps(document, indent=2), newline='\n')
+    assert CLIENT.get('/book/status').json()['base_date'] is None
+    assert CLIENT.get('/book/curve').json()['base_date'] is None
+    refused = CLIENT.post('/book/curve', json={'curve': 'USD', 'rows': [
+        {'tenor': '1Y', 'quote': 4.0}]})
+    assert (refused.status_code, refused.json()['detail']) == (422, (
+        "the book's market states no Base_Date, the day its curves are authored and rolled on: "
+        'state System Parameters.Base_Date in its market data file or in '
+        "MergeMarketData.ExplicitMarketData, or set the book's date"))
+    assert CLIENT.post('/book/date', json={'base_date': '2024-06-28'}).json()['written'] is True
+    assert CLIENT.get('/book/status').json()['base_date'] == '2024-06-28'
 
 
 def test_the_market_read_is_kept_by_what_it_is_read_from(file_book):

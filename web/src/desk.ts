@@ -537,28 +537,16 @@ export function readingExport(risk: BookRisk, schema: Schema | null, currency: s
 }
 
 /** What stands under the service's refusal to price the book's risk (its `code` `unpriced`): that
- * nothing was served, and who puts it right - the desk on its own book, its sender on a document
- * `opened` here from another system. Undefined for any other refusal - a seat's - which says for
- * itself. */
-export function unpriced(code: RefusalCode | null, opened?: string): string | undefined {
+ * nothing was served, and that the desk puts it right in its own book. Undefined for any other
+ * refusal - a seat's - which says for itself. */
+export function unpriced(code: RefusalCode | null): string | undefined {
   if (code !== 'unpriced') return undefined;
-  return `Nothing was cached and nothing partial was served. ${opened
-    ? `${opened} came from another system and will not price as it was sent: its sender puts it `
-      + 'right, the desk cannot, and the corrected file is opened here again.'
-    : 'The book will not price as it stands, and the desk puts it right in its own book: this '
-      + 'screen asks again as soon as the book moves.'}`;
+  return 'Nothing was cached and nothing partial was served. The book will not price as it '
+    + 'stands, and the desk puts it right in its own book: this screen asks again as soon as the '
+    + 'book moves.';
 }
 
-/** What leaving the served book asks first, where it is a document `opened` here whose copy may
- * hold edits made on this desk: that they go with it unless it is downloaded. Null on the desk's
- * own book, and on a copy standing at the etag its open answered this client (`seen`). */
-export function leavingAsks(served: { etag: string; path: string; opened?: string },
-                            seen: { etag: string; path: string } | null): string | null {
-  if (!served.opened || (seen?.path === served.path && seen.etag === served.etag)) return null;
-  return `Edits made to ${served.opened} on this desk are lost unless it is downloaded first.`;
-}
-
-/** The label of the header's control that leaves an opened file or a read-only copy for the book. */
+/** The label of the header's control that leaves a read-only copy for the book. */
 export const BACK_TO_BOOK = 'back to book';
 const LEAVE_COPY = `Press "${BACK_TO_BOOK}" at the top to leave it`;
 
@@ -570,11 +558,8 @@ export const offBook = (shown: string): { title: string; hint: string } => ({
     + `shows ${shown}.`,
 });
 
-/** What a file the service would not open is said as over its read-only copy where the desk
- * records (`code` `recorded`): the service's own sentence, a state of the desk and no error, with
- * the control that leaves the copy. Null for any other refusal, which says for itself. */
-export const recordedCopy = (refused: { error: string; code: RefusalCode | null }): string | null =>
-  (refused.code === 'recorded' ? `${refused.error} ${LEAVE_COPY}.` : null);
+/** Note shown over a local job file opened in the browser as a read-only copy. */
+export const LOCAL_COPY_NOTE = `Showing a read-only copy of a local file. ${LEAVE_COPY}.`;
 
 /** What a screen with no book under it says the reader can do, beneath the service's sentence. */
 export const OPEN_FILE = 'Press "open a job file" at the top to work on one here.';

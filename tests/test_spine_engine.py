@@ -6413,8 +6413,6 @@ def test_a_refusal_names_its_kind_beside_its_sentence(recorded, desk, monkeypatc
     for route in ('/validate', '/describe', '/prepare', '/execute'):
         status, code, detail = kind(CLIENT.post(route, json=unrun))
         assert (status, code) == (422, 'not_granted') and 'holds no validate scope' in detail
-    assert kind(CLIENT.post('/book/open', json={'name': 'FOREIGN.json', 'document': {}}))[:2] == (
-        422, 'recorded')
     assert kind(CLIENT.get('/book/seat', params={'actor': 'writer'})) == (
         422, 'refused', spine.RESERVED.format('writer'))
     assert kind(CLIENT.get('/results/nothing-here'))[:2] == (404, 'refused')

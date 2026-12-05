@@ -306,9 +306,7 @@ export type ValidateResult = {
   deals: Record<string, string[]>; factors: string[]; calculation: string[];
 };
 
-/** `opened` is the file name a document opened through `POST /book/open` was posted under, and
- * present only while that document is the one served. */
-export type BookResponse = { document: JobDoc; etag: string; path: string; opened?: string };
+export type BookResponse = { document: JobDoc; etag: string; path: string };
 
 // ---- where this workstation reads the files a job names: /paths ---------------------------------
 // The service's own fact, kept on this box and never written into a job: a job names its files as

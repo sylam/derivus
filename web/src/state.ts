@@ -21,9 +21,8 @@ import type {
   SpineBlock, Standing, TablePage, ValidateResult, Worklist,
 } from './types';
 
-/** `opened` names the job file the served book was opened from, where it was opened from one. */
 export type Source =
-  | { kind: 'book'; etag: string; path: string; opened?: string }
+  | { kind: 'book'; etag: string; path: string }
   | { kind: 'local'; name: string; note: string | null };
 
 type RunState = {
@@ -339,7 +338,7 @@ export function openTrade(dispatch: Dispatch<Action>, path: string) {
 export function bookLoaded(live: BookResponse, refresh = false): Action {
   return {
     type: 'DOC_LOADED', doc: live.document, refresh,
-    source: { kind: 'book', etag: live.etag, path: live.path, opened: live.opened },
+    source: { kind: 'book', etag: live.etag, path: live.path },
   };
 }
 

@@ -369,23 +369,21 @@ check('the shaping leaves the answer it was handed standing',
        MARKETS.snapshots.map((shot) => shot.lsn)], [[14, 17], [12, 13], [19, 20]]);
 
 // --- polled
-check("the desk's own book is asked every beat whether it moved, a document opened from a file never",
-      "the opened copy polled, which sends the whole document and reads the desk's status every "
-      + 'two seconds for a file read once; or the test on `opened` inverted, after which a deal '
-      + "another client books never reaches the desk's own screen",
+check("the desk's own book is asked every beat whether it moved, a local copy never",
+      'a local copy polled, which sends the whole document and reads the desk\'s status every '
+      + 'two seconds for a file read once',
       [spine.polled({ kind: 'book', etag: 'e', path: 'book.json' }),
-       spine.polled({ kind: 'book', etag: 'e', path: 'inbox/job.json', opened: 'job.json' }),
        spine.polled({ kind: 'local', name: 'job.json' }), spine.polled(null)],
-      [true, false, false, false]);
+      [true, false, false]);
 
 // --- bookOwed
 const SERVED = { kind: 'book', etag: ETAG, path: 'book.json' };
 check('a beat fetches the book only where the stamp the status read answers moved',
       'the stamp test dropped, which sends the whole document every two seconds whatever moved; '
-      + 'or inverted, after which a deal another client books never reaches this screen; or the '
-      + "opened copy asked, which the status of the desk's own book says nothing about",
+      + 'or inverted, after which a deal another client books never reaches this screen',
       [spine.bookOwed(SERVED, ETAG), spine.bookOwed(SERVED, MOVED),
-       spine.bookOwed({ ...SERVED, opened: 'job.json' }, MOVED), spine.bookOwed(null, MOVED)],
+       spine.bookOwed({ kind: 'local', name: 'job.json', note: null }, MOVED),
+       spine.bookOwed(null, MOVED)],
       [false, true, false, false]);
 
 // --- single

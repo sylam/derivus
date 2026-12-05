@@ -19,15 +19,14 @@ import type {
  * MERGED, so a poll running all day cannot grow the array without bound. */
 const STRIP_ROWS = 200;
 
-/** Whether the served book is asked every beat if it moved: the desk's own is, which any client
- * books into, and a document opened from a file is read once and again after each write this
- * screen makes. */
+/** Whether the served book is asked every beat if it moved: the live book is, which any client
+ * books into, while a local read-only file is read once. */
 export function polled(source: Source | null): source is Source & { kind: 'book' } {
-  return source?.kind === 'book' && !source.opened;
+  return source?.kind === 'book';
 }
 
-/** Whether a beat owes the desk's own book a read: `/book/status` returns `etag` without a path
- * (and `/book/open` is refused under a record), so a stamp change is the sole reload trigger. */
+/** Whether a beat owes the desk's own book a read: `/book/status` returns `etag` without a path,
+ * so a stamp change is the sole reload trigger. */
 export const bookOwed = (held: Source | null, etag: string): boolean =>
   polled(held) && held.etag !== etag;
 

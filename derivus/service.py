@@ -692,13 +692,6 @@ class Book:
 #: reading or declaring on the record alone still answers under a home (`recorded`).
 BOOK = None
 
-#: The path of the desk's own book as `main` opened it, served again by `POST /book/open` naming
-#: nothing; None under `--no-book`.
-DESK = None
-
-#: The folder under the home a document `POST /book/open` is handed is filed in and served from.
-INBOX = 'inbox'
-
 
 #: The one path no token is asked on: it carries a position and nothing else, and a browser's
 #: event stream cannot send a header.
@@ -1127,64 +1120,17 @@ def book():
     live = live_book()
     document, etag = live.read()
     answer = {'document': document, 'etag': etag, 'path': live.path}
-    folder, name = os.path.split(os.path.abspath(live.path))
-    if folder == os.path.abspath(os.path.join(dv_home(), INBOX)):
-        answer['opened'] = name
     return dict(answer, lsn=spine.head()[0]) if spine.configured() else answer
 
 
 @app.get('/book/document', summary='The served book as the file it is')
 def book_document():
-    """The served book's file byte for byte, an attachment under its own name: the desk's own, or
-    the copy a document was opened as with every edit made to it. `GET /book`'s etag is the hash
-    of this text."""
+    """The served book's file byte for byte, an attachment under its own name. `GET /book`'s etag
+    is the hash of this text."""
     live = live_book()
     live.read()
     return FileResponse(live.path, media_type='application/json',
                         filename=os.path.basename(live.path))
-
-
-@app.post('/book/open', summary="Serve a document from another system as the book, or the desk's "
-                                'own again')
-def book_open(request: dict):
-    """`{name, document}` files `document` in the home's inbox under the base name of `name` and
-    serves that copy as the book, so every book verb works on it and an edit lands on the copy."""
-    global BOOK
-    if spine.configured():
-        raise Refusal(422, 'this desk keeps a record and its book is what the record holds, so a '
-                           'document from another system is not opened here: open it on a desk '
-                           'that keeps no record', 'recorded')
-    over = ()
-    if 'name' not in request:
-        if DESK is None:
-            raise HTTPException(404, 'this desk has no book of its own to go back to, so the '
-                                     'document opened stays served')
-        path = DESK
-    else:
-        name = os.path.join(INBOX, os.path.basename(request['name']))
-        path = os.path.join(dv_home(), name)
-        if 'document' in request:
-            with refusals():  # a document that is no job is refused before it is filed
-                job_children(request['document'])
-            if os.path.isfile(path):
-                # the copy this files over by the hash of its text, unparsed: a broken copy is
-                # replaced all the same, and one that is no text had no etag to name
-                try:
-                    over = (content_hash(Book.text(path)),)
-                except ValueError:
-                    over = (None,)
-            write_desk_file(name, request['document'])
-        if not os.path.isfile(path):
-            raise HTTPException(404, 'nothing is filed under {} on this desk'.format(
-                os.path.basename(path)))
-    # read before it is served, so a document that is no job leaves the book served standing
-    served = Book(path)
-    with refusals():
-        answer = {'path': path, 'etag': served.read()[1]}
-    if over and over[0] != answer['etag']:
-        answer['replaced'] = over[0]
-    BOOK = served
-    return answer
 
 
 def booked_node(deal):
@@ -9146,8 +9092,8 @@ def main():
         # the user-data home names where a desk's own files live; a missing book starts blank
         path = args.book if args.book else os.path.join(dv_home(), 'book.json')
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        global BOOK, DESK
-        BOOK, DESK = open_book(path), path
+        global BOOK
+        BOOK = open_book(path)
 
     if args.tick is not None:
         if args.no_book:

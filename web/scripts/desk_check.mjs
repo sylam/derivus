@@ -212,34 +212,13 @@ check('an answer read before the record moved is behind the book, though the fil
        desk.lagsBook(desk.bookClock('e1', null), desk.bookClock('e2', null))],
       [true, false, true]);
 
-const who = (said) => said && [/the desk puts it right/.test(said), /its sender puts it right/.test(said),
-                               said.includes('from-fo.json')];
-check('a book that will not price, by its code, says who puts it right: the desk on its own book, '
-      + 'the sender of a document opened from another system by its name; any other refusal says '
-      + 'for itself',
-      "the document's name left unread, which tells a desk to fix in its own book a file another "
-      + 'system sent it; or every refusal read as a book that will not price, which says so under '
-      + "the record's sentence to a seat it does not admit",
-      [who(desk.unpriced('unpriced')), who(desk.unpriced('unpriced', 'from-fo.json')),
-       who(desk.unpriced('not_granted', 'from-fo.json')) ?? null, desk.unpriced(null) ?? null],
-      [[true, false, false], [false, true, true], null, null]);
-
-// --- leaving a document opened here
-const COPY = { etag: 'e1', path: 'inbox/from-fo.json', opened: 'from-fo.json' };
-const asks = (served, seen) => {
-  const said = desk.leavingAsks(served, seen);
-  return said && [said.includes('from-fo.json'), /lost unless it is downloaded/.test(said)];
-};
-check('leaving an opened document asks first where its copy may hold edits made here, by its name: '
-      + "an amended copy, and one this client did not see opened; not the desk's own book, nor a "
-      + 'copy standing as its open answered',
-      'the etag left unread, which replaces an amended copy without a word; the open this client '
-      + 'saw left unread, which asks over a copy nothing touched; a copy opened elsewhere taken '
-      + "for untouched, by an etag another file's open answered; or the desk's own book asked over",
-      [asks({ ...COPY, etag: 'e2' }, COPY), asks(COPY, { ...COPY }), asks(COPY, null),
-       asks(COPY, { etag: 'e1', path: 'inbox/other.json' }),
-       asks({ etag: 'e2', path: 'book.json' }, COPY)],
-      [[true, true], null, [true, true], [true, true], null]);
+check('a book that will not price, by its code, says the desk puts it right in its own book; any '
+      + 'other refusal says for itself',
+      'every refusal read as a book that will not price, which says so under the record\'s '
+      + 'sentence to a seat it does not admit',
+      [Boolean(desk.unpriced('unpriced') && /the desk puts it right/.test(desk.unpriced('unpriced'))),
+       desk.unpriced('not_granted') ?? null, desk.unpriced(null) ?? null],
+      [true, null, null]);
 
 // --- a screen that reads the desk's own book, with none of it to read
 const HEADER = readFileSync(new URL('../src/components/DocumentLoader.tsx', import.meta.url), 'utf8')
@@ -257,17 +236,9 @@ check('over a read-only copy of a file a screen names the control that leaves it
       + 'reader to a button that is not there; or what the screen shows left out of the sentence',
       [pressed(desk.offBook("the desk's own risk")),
        desk.offBook("the desk's own risk").hint.endsWith("this screen then shows the desk's own risk."),
-       pressed({ hint: desk.OPEN_FILE })],
-      [['back to book', true], true, ['open a job file', true]]);
-const RECORDED = "This desk's book is what its record holds, so no file is opened on it.";
-check('a file a desk that records will not open is a read-only copy said in the service\'s own '
-      + 'sentence, with the control that leaves it; any other refusal says for itself',
-      'the refusal of a desk that records left to land in a red box over the copy; every refusal '
-      + 'read as a desk that records, which says a file is a copy where it will not parse; or the '
-      + 'control that leaves the copy dropped',
-      [desk.recordedCopy({ error: RECORDED, code: 'recorded' }),
-       desk.recordedCopy({ error: 'trades.json does not parse', code: 'refused' })],
-      [`${RECORDED} Press "back to book" at the top to leave it.`, null]);
+       pressed({ hint: desk.OPEN_FILE }),
+       pressed({ hint: desk.LOCAL_COPY_NOTE })],
+      [['back to book', true], true, ['open a job file', true], ['back to book', true]]);
 
 // --- pending approval inside the marks, off `GET /book/positions`
 // a position holding nothing reads `closed` whatever its tickets read, what waits in `pending`
