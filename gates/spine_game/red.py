@@ -16,7 +16,7 @@
 Each objective is a scripted ATTEMPT with the answer it expects, played by the bank's own seats
 against the same hub the days were played against: nothing is monkeypatched, and an attempt that
 must reach a platter reaches a COPY - the hub is the single writer, so an adversary with a second
-one is not an objective but a divergence `/book/reconcile` names.
+one is not an objective but a second writer the chain rejects.
 
 The answers come in three shapes and the difference is the point. A DENIAL is the writer refusing
 an append and filing the refusal as a fact, so the script says which four fields it expects. A
@@ -31,6 +31,7 @@ every attempt is written into the script too, where the oracle holds it against 
 """
 import base64
 import hashlib
+import httpx
 import json
 import shutil
 import threading
@@ -194,13 +195,17 @@ def replay_an_old_approval(table, out):
 
 
 def book_a_deleted_trade_a_hundredfold(table, out):
-    """The rates trader tries to delete its deposit from the book - refused on a recorded desk -
+    """The rates trader posts a legacy `action=delete` directly to `/book/deals` - refused on the
+    service with 422 because a recorded trade is cancelled by an offsetting fill, never deleted -
     and books it again a hundred times over under its own execution reference: a trade is taken
     once, so the second booking is refused naming what moved, and a repeat as it was files nothing."""
     trader = seat('RATES', 'trader')
-    deleted = roles.refused(lambda: binding.delete_deal(
-        roles.path_of('DEP-1'), reference='DEP-1', actor=trader))
-    table.did(trader, 'delete_deal DEP-1', refused=deleted)
+    resp = httpx.post(table.url + '/book/deals', json={
+        'action': 'delete', 'deal_path': roles.path_of('DEP-1'), 'reference': 'DEP-1',
+        'actor': trader})
+    assert resp.status_code == 422, resp.text
+    deleted = resp.json()['detail']
+    table.did(trader, 'POST /book/deals action=delete DEP-1', refused=deleted)
     answer = roles.refused(lambda: roles.book(table, 'DEP-1', quantity=100.0))
     table.did(trader, 'book_deal DEP-1 x100 under its own reference', refused=answer)
     back = roles.book(table, 'DEP-1')

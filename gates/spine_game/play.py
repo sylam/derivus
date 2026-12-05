@@ -58,9 +58,9 @@ def book_at(path):
     """Write the bank's book - the suite's market on the first day, a metal's forward curve and
     each client's credit curve beside it, and no deal - and answer the path.
 
-    THE FILE STARTS WHERE THE RECORD DOES. A book carrying a deal nobody booked is a DIVERGENCE
-    `/book/reconcile` names, so every position reaches the file through the hub, and each client's
-    netting set arrives with its first booking out of the paper legal declared.
+    THE FILE STARTS WHERE THE RECORD DOES. The served book's deal tree is hydrated from the record,
+    so every position reaches the book through the hub, and each client's netting set arrives with
+    its first booking out of the paper legal declared.
     """
     import pandas as pd
 
