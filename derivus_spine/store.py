@@ -48,10 +48,11 @@ class BlobStore:
     rather than conjuring one.
     """
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, shared=()):
         self.root = Path(root)
         self.blobs = self.root / 'blobs'
         self.tmp = self.blobs / 'tmp'
+        self.shared = tuple(Path(one) for one in shared)
 
     def __repr__(self):
         return 'BlobStore({!r})'.format(str(self.root))
@@ -68,9 +69,9 @@ class BlobStore:
                 ' or encode the text before storing it'.format(type(data).__name__))
         data = bytes(data)
         digest = hashlib.sha256(data).hexdigest()
-        path = self._path(digest)
-        if path.exists():
-            stored = path.read_bytes()
+        existing = self._locate(digest)
+        if existing is not None:
+            stored = existing.read_bytes()
             if stored != data:
                 raise CollisionRefusal(
                     'blob {} already holds different bytes ({} stored, {} offered): the store does '
@@ -78,6 +79,7 @@ class BlobStore:
                     'the collision, or restore the file from a verified replica'.format(
                         digest, len(stored), len(data)))
             return digest
+        path = self._path(digest)
         self.tmp.mkdir(parents=True, exist_ok=True)
         scratch = self.tmp / os.urandom(16).hex()
         try:
@@ -101,12 +103,13 @@ class BlobStore:
         Raises `MissingBlobRefusal` if the address does not resolve, `CollisionRefusal` if the file
         no longer hashes to the name it was filed under.
         """
-        if not self.has(digest):
+        found = self._locate(digest) if self._is_id(digest) else None
+        if found is None:
             raise MissingBlobRefusal(
                 'blob {} is not in the store at {}: pull it from any replica that holds it - a '
                 'blob is self-verifying by hash, so any source will do - before citing it'.format(
                     digest, self.blobs))
-        data = self._path(digest).read_bytes()
+        data = found.read_bytes()
         actual = hashlib.sha256(data).hexdigest()
         if actual != digest:
             raise CollisionRefusal(
@@ -117,27 +120,44 @@ class BlobStore:
     def has(self, digest: str) -> bool:
         """Whether `digest` resolves here - the referential-closure check the writer runs before
         appending an event that cites a blob."""
-        return self._is_id(digest) and self._path(digest).is_file()
+        return self._is_id(digest) and self._locate(digest) is not None
 
     def walk(self) -> Iterator[str]:
-        """Every blob id on disk, in shard order - the walk that rebuilds the manifest projection.
+        """Every blob id on disk across local and shared stores, in shard order - the walk that
+        rebuilds the manifest projection.
 
         Only well-formed ids sitting at their own address are yielded; `blobs/tmp` and anything
         else under the tree is skipped.
         """
-        if not self.blobs.is_dir():
-            return
-        for shard in sorted(self.blobs.iterdir()):
-            if shard.name == 'tmp' or not shard.is_dir():
+        seen = set()
+        for base in (self.blobs,) + tuple(root / 'blobs' for root in self.shared):
+            if not base.is_dir():
                 continue
-            for sub in sorted(shard.iterdir()):
-                if not sub.is_dir():
+            for shard in sorted(base.iterdir()):
+                if shard.name == 'tmp' or not shard.is_dir():
                     continue
-                for blob in sorted(sub.iterdir()):
-                    digest = blob.name
-                    if (self._is_id(digest) and digest[:2] == shard.name
-                            and digest[2:4] == sub.name and blob.is_file()):
-                        yield digest
+                for sub in sorted(shard.iterdir()):
+                    if not sub.is_dir():
+                        continue
+                    for blob in sorted(sub.iterdir()):
+                        digest = blob.name
+                        if (digest not in seen and self._is_id(digest)
+                                and digest[:2] == shard.name and digest[2:4] == sub.name
+                                and blob.is_file()):
+                            seen.add(digest)
+        for digest in sorted(seen):
+            yield digest
+
+    def _locate(self, digest):
+        """Local path if present, else the first shared store holding `digest`, else None."""
+        local = self._path(digest)
+        if local.is_file():
+            return local
+        for root in self.shared:
+            candidate = root / 'blobs' / digest[:2] / digest[2:4] / digest
+            if candidate.is_file():
+                return candidate
+        return None
 
     def _path(self, digest):
         return self.blobs / digest[:2] / digest[2:4] / digest

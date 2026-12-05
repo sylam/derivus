@@ -55,13 +55,15 @@ module the service reads the record's rules through imports with the standard li
 desk installed without the extra still reads a day by the record's one rule
 (`derivus_spine.verbs.day`, which `service.read_day` reads). Only `derivus/spine.py` imports the
 package, lazily, so `import derivus` never needs the extra.
-`DV_SPINE_HOME` is the whole switch, read per call: unset, nothing records and lanes are inert, and
-it never falls back to the CLI's default home, so a box where someone once ran `DV_Spine init` does
-not start recording. **Held by**
+`DV_SPINE_HOME` selects the spine home, read per call; if unset and `DV_HOME` itself holds `log/`
+and `blobs/`, that single folder is the spine home. Otherwise nothing records and lanes are inert,
+and it never falls back to the CLI's default home, so a box where someone once ran `DV_Spine init`
+does not start recording. **Held by**
 `test_spine_imports.py::test_the_spine_imports_nothing_but_the_standard_library_and_cryptography`,
 `::test_the_record_s_rules_import_with_the_standard_library_alone`,
 `::test_one_module_under_derivus_imports_the_spine_and_it_is_the_seam`,
-`test_spine_engine.py::test_with_no_spine_home_the_edge_is_the_edge_it_always_was`.
+`test_spine_engine.py::test_with_no_spine_home_the_edge_is_the_edge_it_always_was`,
+`test_spine_follows.py::test_scratch_seeds_a_writable_local_prefix_with_local_admin_and_one_home_detection`.
 
 `Context` has nine delegators (`book`, `amend`, `apply_lifecycle`, `transition`, `declare_market`,
 `declare_close`, `approve`, `reject`, `pin_result`) that hand the spine engine-canonical bytes.
@@ -86,6 +88,7 @@ reads `spine.UNMINTED` on every verb, the queue's submission and a book read ali
 | `follow <url> [--once] [--verify] [--interval] [--blobs] [--actor]` | pull a hub's frames into a replica |
 | `oracle [--script] [--against] [--diary] [--pnl]` | the fifteen invariants; exit 1 where one failed |
 | `seed [--at] [--out]` | mint the folds' seeds at an official close |
+| `scratch <source> [--at] [--actor]` | seed a writable local scratch home from a prefix of `<source>`, unioning its blobs read-only |
 | `enroll`, `grant`, `rewrap`, `name`, `whoami` | seats, capabilities, key wraps, display names, token check |
 | `declare`, `policy`, `portfolio` | declare a policy, report those in force, declare a node |
 | `file --name --kind --path` | declare a market data file or a calendar a job names, by its bytes |
@@ -1494,6 +1497,15 @@ current between writes. **Held by**
 `::test_a_behind_follower_catches_up_and_retries_against_the_newer_hub_head`,
 `::test_hub_capability_denial_and_follower_loop_propagation`,
 `::test_bearer_token_is_forwarded_and_enforced_by_the_hub`.
+
+A local scratch home is seeded from any prefix (`1..cutoff`, by LSN or `YYYY-MM-DD` record date) of
+a hub or entitled replica via `replica.scratch` (`DV_Spine scratch`): it copies the prefix frames
+via `SpineLog.accept`, unions the source's `blobs/` read-only behind its own store through
+`log.SHARED_BLOBS` (`log.shared_blob_homes`, `BlobStore`), copies the class key beside a fresh
+`blind.key`, and grants the seat full local admin in scratch while leaving the source untouched.
+**Held by**
+`test_spine_follows.py::test_blob_store_unions_shared_homes_read_only`,
+`::test_scratch_seeds_a_writable_local_prefix_with_local_admin_and_one_home_detection`.
 
 ## Where a position sits {#where-a-position-sits}
 

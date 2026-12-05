@@ -161,6 +161,16 @@ def do_oracle(args):
     return 1 if oracle.failed(answers) else 0
 
 
+def do_scratch(args):
+    """Seed a private, writable local scratch home at `--home` from a prefix of `args.source`,
+    with `args.source`'s blobs unioned read-only behind the scratch store."""
+    from derivus_spine import replica
+    at = int(args.at) if args.at is not None and args.at.isdigit() else args.at
+    return report(replica.scratch(
+        os.path.abspath(os.path.expanduser(args.source)),
+        spine_home(args.home), until=at, actor=args.actor or local_actor()))
+
+
 def do_seed(args):
     """Mint a seed for every projector but the strip at one official close, into `--out` (the
     home's own `seeds/` where none is named), and report what was written.
@@ -520,6 +530,19 @@ def build_parser():
                        help='a second copy of this record to compare heads and folds with at the '
                             'shallower of the two heads')
     asked.set_defaults(run=do_oracle)
+
+    scratched = verbs.add_parser('scratch', parents=[common],
+                                 help='seed a private, writable local scratch home from a prefix '
+                                      'of another home, unioning its blobs read-only')
+    scratched.add_argument('source', type=str,
+                           help='the hub or replica home to seed the scratch prefix from')
+    scratched.add_argument('--at', type=str, default=None,
+                           help='prefix cutoff: an LSN, or YYYY-MM-DD for frames recorded on or '
+                                'before that day; the whole log where omitted')
+    scratched.add_argument('--actor', type=str, default=None,
+                           help='seat granted local admin in scratch; defaults to DV_SPINE_ACTOR '
+                                'or account name')
+    scratched.set_defaults(run=do_scratch)
 
     minted_seeds = verbs.add_parser('seed', parents=[common],
                                     help='mint the folds at one official close into a folder, '

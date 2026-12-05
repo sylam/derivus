@@ -70,6 +70,9 @@ INDEX_VERSION = 1
 #: If present at the home's root, this home follows the hub URL written inside it: reads stay
 #: local, local appends are refused, and writes forward to the hub and land via `accept`.
 FOLLOWS = 'follows'
+#: If present at the home's root, one spine home path per line whose `blobs/` are unioned read-only
+#: behind this home's own `blobs/` (local over shared, content-addressed).
+SHARED_BLOBS = 'shared_blobs'
 
 #: Called `(home, lsn, event_hash)` after every frame this process lands, which is the one place a
 #: head moves under a writer. The record announcing a POSITION and never a fact, so a listener that
@@ -236,6 +239,16 @@ def follows_url(home):
     return url or None
 
 
+def shared_blob_homes(home):
+    """Tuple of read-only shared spine home paths listed in `SHARED_BLOBS` at `home`'s root."""
+    path = Path(home) / SHARED_BLOBS
+    try:
+        lines = path.read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return ()
+    return tuple(line.strip() for line in lines if line.strip())
+
+
 def platter(home):
     """`(home, (segment, bytes), ...)` - where the log under `home` stands, read off its directory
     alone. A segment is appended to and never rewritten, so this moves exactly when a frame lands:
@@ -278,7 +291,7 @@ class SpineLog:
                     '--home {}` to mint one, or point at the home that already exists. keys/ is '
                     'what makes a home WRITABLE and is not needed to verify one'.format(
                         part, self.home, self.home))
-        self.store = BlobStore(self.home)
+        self.store = BlobStore(self.home, shared=shared_blob_homes(self.home))
         self.keys = Keys(self.home)
         self._scan()
 

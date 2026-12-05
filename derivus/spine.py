@@ -173,11 +173,19 @@ class SpineRefused(ValueError):
 def home():
     """The configured spine home, or None where the deployment configured none.
 
-    No default: `DV_Spine` falls back to `~/.derivus_spine` because a person typing a verb means
-    that home, but an engine that fell back would record on any box where somebody once ran `init`.
+    Explicit `DV_SPINE_HOME` wins; otherwise if `DV_HOME` itself holds `log/` and `blobs/`, that
+    single folder is the spine home. No fallback to `~/.derivus_spine`, so an unrecorded desk stays
+    unrecorded.
     """
     named = os.environ.get(SPINE_HOME)
-    return os.path.abspath(os.path.expanduser(named)) if named else None
+    if named:
+        return os.path.abspath(os.path.expanduser(named))
+    desk = os.environ.get('DV_HOME')
+    if desk:
+        root = os.path.abspath(os.path.expanduser(desk))
+        if os.path.isdir(os.path.join(root, 'log')) and os.path.isdir(os.path.join(root, 'blobs')):
+            return root
+    return None
 
 
 def configured():

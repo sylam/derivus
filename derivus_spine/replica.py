@@ -351,3 +351,132 @@ class FollowingLog:
         if frame['lsn'] == self._log.head()[0] + 1:
             self._log.accept(frame)
         return envelope
+
+
+def scratch(source_home, dest_home, until=None, actor=None):
+    """Seed a private, writable local scratch home at `dest_home` from a prefix (`1..cutoff`) of
+    `source_home`, with `source_home`'s blobs unioned read-only behind `dest_home`'s own store.
+
+    `until` is an LSN (int), a calendar day (`YYYY-MM-DD`, taking every frame recorded on or before
+    that day), or None (the whole log as it stands). When `actor` is given and the prefix carries a
+    capabilities policy, grants `actor` full local admin over `*` so the seat can work freely in
+    scratch while keeping a valid, oracle-clean chain.
+    """
+    import os
+    from pathlib import Path
+    from .capability import (
+        ADMIN, ANY_BOOK, CAPABILITIES_POLICY, canonical_document, evaluate, state_at)
+    from .checkpoint import write_checkpoint
+    from .errors import HomeExists, MalformedEvent
+    from .genesis import VERIFYING_KEY_POLICY
+    from .log import SHARED_BLOBS, SpineLog, shared_blob_homes
+    from .seal import BLIND, Keys
+    from .verbs import day
+    from .vocabulary import FIRM_CLASS, VERBS, WRITER, cited_blobs
+
+    source_root, dest_root = Path(source_home), Path(dest_home)
+    if (dest_root / 'log').is_dir() and any((dest_root / 'log').glob('segment-*.jsonl')):
+        raise HomeExists(
+            '{} already holds a log: move the scratch directory aside or seed into a fresh '
+            'path'.format(dest_root))
+    source = SpineLog(source_root)
+    try:
+        if not source.keys.has_firm():
+            raise CustodyRefusal(
+                '{} holds no class key (`keys/{}`): a writable scratch home needs the class key '
+                'to read the prefix and seal new scratch facts'.format(source_root, FIRM))
+        head_lsn = source.head()[0]
+        if until is None:
+            cutoff = head_lsn
+        elif isinstance(until, int) and not isinstance(until, bool):
+            if until < 1 or until > head_lsn:
+                raise MalformedEvent(
+                    'scratch: until LSN {} is outside 1..{} of {}'.format(
+                        until, head_lsn, source_root))
+            cutoff = until
+        else:
+            cutoff_day = day(until)
+            cutoff = 0
+            for frame in source.frames():
+                if frame['record_time'][:10] <= cutoff_day:
+                    cutoff = frame['lsn']
+            if cutoff == 0:
+                raise MalformedEvent(
+                    'scratch: {} holds no frame recorded on or before {}'.format(
+                        source_root, cutoff_day))
+        for part in ('log', 'blobs', 'keys'):
+            (dest_root / part).mkdir(parents=True, exist_ok=True)
+        # Union read-only behind local blobs: scratch writes stay local, prefix blobs need no copy.
+        roots = [str(source_root.resolve())] + [
+            one for one in shared_blob_homes(source_root) if one != str(source_root.resolve())]
+        (dest_root / SHARED_BLOBS).write_text('\n'.join(roots) + '\n', encoding='utf-8')
+        if source.keys.has_blind():
+            dest_keys = Keys(dest_root)
+            dest_keys._write(dest_keys.keys / FIRM, (source.keys.keys / FIRM).read_bytes())
+            dest_keys._write(dest_keys.keys / BLIND, (source.keys.keys / BLIND).read_bytes())
+            dest = SpineLog(dest_root)
+            try:
+                for frame in source.frames(1, cutoff):
+                    dest.accept(frame)
+                _grant_scratch_admin(dest, actor, ADMIN, ANY_BOOK, CAPABILITIES_POLICY,
+                                     canonical_document, evaluate, state_at, FIRM_CLASS, VERBS)
+                end_lsn, end_hash = dest.head()
+            finally:
+                dest.close()
+        else:
+            # Replica without blind.key: mint fresh scratch keys and replay the opened prefix facts.
+            dest_keys = Keys.generate(dest_root)
+            verify_blob = None
+            dest = SpineLog(dest_root)
+            try:
+                for frame in source.frames(1, cutoff):
+                    kind = frame['event_type']
+                    if kind == 'checkpoint':
+                        continue
+                    body = source.open_body(frame)
+                    if (kind == 'policy_declared' and isinstance(body, dict)
+                            and body.get('policy') == VERIFYING_KEY_POLICY):
+                        verify_blob = dest.store.put(dest_keys.verifying_key())
+                        body = dict(body, blob=verify_blob)
+                    refs = tuple(digest for _, digest in cited_blobs(kind, body))
+                    if frame['actor'] == WRITER:
+                        dest.own(kind, body, book=frame['book'],
+                                 effective_time=frame['effective_time'], blob_refs=refs)
+                    else:
+                        dest.append(kind, body, frame['actor'], book=frame['book'],
+                                    effective_time=frame['effective_time'], blob_refs=refs)
+                if verify_blob is not None:
+                    write_checkpoint(dest, actor=dest.genesis_actor)
+                _grant_scratch_admin(dest, actor, ADMIN, ANY_BOOK, CAPABILITIES_POLICY,
+                                     canonical_document, evaluate, state_at, FIRM_CLASS, VERBS)
+                end_lsn, end_hash = dest.head()
+            finally:
+                dest.close()
+    finally:
+        source.close()
+    verified = verify_home(dest_root)
+    return {'home': str(dest_root), 'source': str(source_root), 'prefix_lsn': cutoff,
+            'head_lsn': end_lsn, 'head_hash': end_hash, 'actor': actor,
+            'verified': verified['head_hash']}
+
+
+def _grant_scratch_admin(dest, actor, admin_verb, any_book, cap_policy, canonical_doc,
+                         evaluate_fn, state_fn, firm_class, verbs):
+    """When `actor` is given and `dest` is governed, grant `actor` full local admin over `*`."""
+    if actor is None:
+        return
+    doc, genesis = state_fn(dest)
+    if doc is None or all(evaluate_fn(doc, genesis, actor, verb, None) for verb in verbs):
+        return
+    raw = canonical_doc({
+        'grants': [{'subject': actor, 'verb': verb, 'book': any_book} for verb in verbs],
+        'read': [{'subject': actor, 'class': firm_class}]})
+    governor = next((row['subject'] for row in (doc['grants'] if isinstance(doc, dict) else ())
+                     if row['verb'] == admin_verb and row['book'] == any_book), None)
+    if governor is None:
+        governor = genesis['break_glass']
+        dest.append('break_glass_used', {'reason': 'local scratch seeded for {}'.format(actor)},
+                    actor=governor)
+    blob = dest.store.put(raw)
+    dest.append('policy_declared', {'policy': cap_policy, 'blob': blob},
+                actor=governor, blob_refs=(blob,))

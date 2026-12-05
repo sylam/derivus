@@ -431,3 +431,114 @@ def test_bearer_token_is_forwarded_and_enforced_by_the_hub(tmp_path, monkeypatch
         finally:
             spine.REQUESTER.reset(req_tok)
             spine.BEARER_TOKEN.reset(raw_tok)
+
+
+def test_blob_store_unions_shared_homes_read_only(tmp_path):
+    """A `BlobStore` configured with `shared` homes reads local blobs first and falls back to
+    shared homes read-only, dedups against shared without copying unchanged bytes locally, writes
+    new blobs only to its own `blobs/`, walks the deduplicated union, and still checks hashes on
+    read.
+
+    Killing mutations: `BlobStore._locate` ignoring `self.shared` (shared blob misses); `put`
+    writing into `self.shared` instead of local.
+    """
+    from derivus_spine.errors import CollisionRefusal
+    from derivus_spine.store import BlobStore
+
+    shared_root = tmp_path / 'shared'
+    local_root = tmp_path / 'local'
+    shared = BlobStore(shared_root)
+    local = BlobStore(local_root, shared=(shared_root,))
+
+    shared_bytes = b'{"shared": true}'
+    shared_digest = shared.put(shared_bytes)
+    assert local.has(shared_digest)
+    assert local.get(shared_digest) == shared_bytes
+    assert local.put(shared_bytes) == shared_digest
+    assert not (local_root / 'blobs' / shared_digest[:2] / shared_digest[2:4] / shared_digest).exists()
+
+    local_bytes = b'{"local": true}'
+    local_digest = local.put(local_bytes)
+    assert local.has(local_digest) and not shared.has(local_digest)
+    assert list(local.walk()) == sorted([shared_digest, local_digest])
+
+    # Tampered shared blob is still caught by SHA-256 verification on read.
+    shared_path = shared_root / 'blobs' / shared_digest[:2] / shared_digest[2:4] / shared_digest
+    shared_path.write_bytes(b'tampered')
+    with pytest.raises(CollisionRefusal):
+        local.get(shared_digest)
+
+
+def test_scratch_seeds_a_writable_local_prefix_with_local_admin_and_one_home_detection(
+        tmp_path, monkeypatch):
+    """`replica.scratch` (and `DV_Spine scratch`) seeds a private, writable local scratch home from
+    a prefix (`1..cutoff`) of a governed hub/replica, unions the source's blobs read-only via
+    `shared_blobs`, grants the seat full local admin in scratch without touching the source, passes
+    `verify_home` and `oracle.report`, and is automatically detected by `spine.home()` when placed
+    at `DV_HOME` with `DV_SPINE_HOME` unset.
+
+    Killing mutations: `scratch` omitting local admin grant (desk seat refused `mark` in scratch);
+    `scratch` omitting `shared_blobs` (prefix blobs missing in scratch); `spine.home()` ignoring
+    `DV_HOME` containing `log/` and `blobs/` (`spine.configured()` stays False).
+    """
+    from derivus_spine import cli, oracle, verbs
+    from derivus_spine.capability import CAPABILITIES_POLICY, canonical_document
+
+    source, seat = tmp_path / 'hub', 'subject-desk-two'
+    init_home(source, ACTOR)
+    hub_log = SpineLog(source)
+    try:
+        # Govern hub so seat holds only `book`, NOT `mark` or `admin`.
+        policy_bytes = canonical_document({
+            'grants': [{'subject': ACTOR, 'verb': 'admin', 'book': '*'},
+                       {'subject': ACTOR, 'verb': 'document', 'book': '*'},
+                       {'subject': seat, 'verb': 'book', 'book': BOOK}],
+            'read': [{'subject': ACTOR, 'class': 'firm'},
+                     {'subject': seat, 'class': 'firm'}]})
+        blob = hub_log.store.put(policy_bytes)
+        hub_log.append('policy_declared', {'policy': CAPABILITIES_POLICY, 'blob': blob},
+                       actor=ACTOR, blob_refs=(blob,))
+        verbs.declare_entity(hub_log, ACTOR, 'LEI-PREFIX', 'Prefix Corp')
+        agr = verbs.declare_agreement(
+            hub_log, ACTOR, 'CSA-PREFIX', 'LEI-PREFIX', 'ISDA',
+            canonical_bytes({'Reference': 'CSA-PREFIX', 'Currency': 'USD'}))
+        cutoff = agr['lsn']
+        # A later fact on the hub that must NOT appear in the prefix scratch home.
+        verbs.declare_entity(hub_log, ACTOR, 'LEI-AFTER', 'After Cutoff Corp')
+        source_head = hub_log.head()
+    finally:
+        hub_log.close()
+
+    scratch_home = tmp_path / 'scratch_dv'
+    assert cli.main(['scratch', str(source), '--home', str(scratch_home),
+                     '--at', str(cutoff), '--actor', seat]) == 0
+    assert (scratch_home / 'shared_blobs').is_file()
+    assert not (scratch_home / FOLLOWS).is_file()
+
+    # One-home detection: DV_HOME alone (without DV_SPINE_HOME) selects this spine home.
+    monkeypatch.delenv('DV_SPINE_HOME', raising=False)
+    monkeypatch.setenv('DV_HOME', str(scratch_home))
+    monkeypatch.setenv('DV_SPINE_ACTOR', seat)
+    assert spine.home() == str(scratch_home)
+    assert spine.configured() is True
+
+    # Prefix entity is present, post-cutoff entity is absent, and seat is local admin (can mark).
+    entities = {row['entity'] for row in spine.entities()}
+    assert 'LEI-PREFIX' in entities and 'LEI-AFTER' not in entities
+    marked = spine.declare_market('official', canonical_bytes({'spot': 18.5}), actor_name=seat)
+    assert marked['coalesced'] is False
+
+    # Source hub is untouched; scratch chain and oracle both verify cleanly.
+    assert SpineLog(source).head() == source_head
+    assert verify_home(scratch_home)['events'] == SpineLog(scratch_home).head()[0]
+    assert oracle.failed(oracle.report(scratch_home)) == []
+
+    # Seeding from an entitled replica (holding class_firm.key, NO blind.key) also works cleanly.
+    import shutil
+    rep = tmp_path / 'rep_no_blind'
+    shutil.copytree(str(source), str(rep))
+    (rep / 'keys' / 'blind.key').unlink()
+    rep_scratch = tmp_path / 'scratch_from_rep'
+    replica.scratch(rep, rep_scratch, until=cutoff, actor=seat)
+    assert verify_home(rep_scratch)['events'] == SpineLog(rep_scratch).head()[0]
+    assert oracle.failed(oracle.report(rep_scratch)) == []
