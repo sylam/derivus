@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { getMarkedDays, getPnl } from '../api';
+import { chartPalette, useChart } from '../charts/useChart';
 import { declaredOn, unmarked, untolerated } from '../client';
 import { Amount, Gated, Money, Stat, Term } from '../components/Desk';
 import { EmptyState } from '../components/EmptyState';
 import {
   BREAK_HEADS, FACTOR_HEADS, behind, breakPosition, endsAfter, explained, factorLabel, FIGURES,
-  noPnl, opensOn, pnlQuery, pnlRead, residualShare, restruckTogether, type Pnl,
+  noPnl, opensOn, pnlQuery, pnlRead, residualShare, restruckTogether, waterfallSteps, type Pnl,
 } from '../pnl';
 import {
   clearsNone, heldBack, noPositions, pnlHeld, readAs, runHeld, spineOf, useApp, useRead,
@@ -263,6 +264,65 @@ export function PnlView() {
   );
 }
 
+/** Interactive ECharts P&L attribution waterfall: Carry -> top factor moves -> Residual -> Total. */
+function PnlWaterfall({ explain, currency }: {
+  explain: NonNullable<Pnl['explain']>; currency: string;
+}) {
+  const steps = useMemo(() => waterfallSteps(explain), [explain]);
+  const option = useMemo(() => {
+    const palette = chartPalette();
+    return {
+      animation: false,
+      grid: { top: 18, right: 16, bottom: 52, left: 68 },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        formatter: (params: { dataIndex: number }[]) => {
+          const step = steps[params[0]?.dataIndex ?? 0];
+          if (!step) return '';
+          const signed = step.tone === 'neg' ? -step.value : step.tone === 'total' && step.base < 0 ? -step.value : step.value;
+          return `${step.label}<br/><b>${formatNumber(signed, 'money')} ${currency}</b>`;
+        },
+      },
+      xAxis: {
+        type: 'category',
+        data: steps.map((s) => s.label),
+        axisLabel: { color: palette.text, fontSize: 11, interval: 0, rotate: steps.length > 5 ? 18 : 0 },
+        axisLine: { lineStyle: { color: palette.axis } },
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: { color: palette.text, fontSize: 11 },
+        splitLine: { lineStyle: { color: palette.axis } },
+      },
+      series: [
+        {
+          type: 'bar',
+          stack: 'wf',
+          silent: true,
+          itemStyle: { color: 'transparent' },
+          data: steps.map((s) => s.base),
+        },
+        {
+          type: 'bar',
+          stack: 'wf',
+          barMaxWidth: 42,
+          data: steps.map((s) => ({
+            value: s.value,
+            itemStyle: {
+              color: s.tone === 'total' ? palette.accent : s.tone === 'pos' ? '#16a34a' : '#dc2626',
+              borderRadius: [3, 3, 0, 0],
+            },
+          })),
+        },
+      ],
+    };
+  }, [steps, currency]);
+  const ref = useChart(option);
+  if (steps.length < 2) return null;
+  return <div className="pnl-waterfall" ref={ref} />;
+}
+
 /** What the held positions made, taken apart: the carry, the market per risk factor off the
  * start's own sensitivities, and the residual neither explains. */
 function Explained({ explain, currency }: { explain: NonNullable<Pnl['explain']>; currency: string }) {
@@ -276,6 +336,7 @@ function Explained({ explain, currency }: { explain: NonNullable<Pnl['explain']>
         ))}
         <Stat label="Residual share" value={share === null ? null : 100 * share} kind="percent" />
       </div>
+      <PnlWaterfall explain={explain} currency={currency} />
       <div className="hint">
         The carry is the start's book rolled to the end's day at the start's own quotes; the
         market is each risk factor's move times the start's sensitivity to it. Reserves are not

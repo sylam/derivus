@@ -135,14 +135,16 @@ export function MarketPricesView() {
   if (!doc || !schema || !market) return null;
 
   const blocks = market['Market Prices'] ?? {};
-  // a seat held from writing the blocks is told why they read only, where the tick would stand
+  // a seat held from writing the blocks is told why they read only, where the tick would stand;
+  // an environment declaring editable_market=false keeps the ladder read-only for examination
   const held = heldBack(state, 'market_tick');
-  const live = state.source?.kind === 'book' && !held;
+  const readOnlyEnv = schema.environment?.editable_market === false;
+  const live = state.source?.kind === 'book' && !held && !readOnlyEnv;
 
   return (
     <Navigator
       screen="prices"
-      head={<Gated hold={held ?? heldBack(state, 'terminal_tick')}><BloombergTick /></Gated>}
+      head={readOnlyEnv ? undefined : <Gated hold={held ?? heldBack(state, 'terminal_tick')}><BloombergTick /></Gated>}
       empty="this book quotes nothing"
       pages={Object.keys(blocks).sort().map((name) => {
         const [family, ...rest] = name.split('.');

@@ -61,6 +61,7 @@ function CurveCard({ schema, title, block, seeded, fields, panel, declared, fact
 }) {
   const { state, dispatch } = useApp();
   const hold = heldBack(state, 'curve');
+  const readOnlyEnv = schema.environment?.editable_market === false;
   const [edit, setEdit] = useState<Editing>(() => idle(prefill(block?.curve ?? '', block ?? {},
                                                               fields)));
   const [outcome, setOutcome] = useState<CurveOutcome | null>(null);
@@ -137,9 +138,9 @@ function CurveCard({ schema, title, block, seeded, fields, panel, declared, fact
       <DescriptorPanel
         title={title} fields={panel} values={panelValues(fields, form, typeScheme)}
         of={{ store: 'MarketPrices', type: FAMILY }}
-        editable={(key) => key !== 'Near_Interpolation' || near.stated}
+        editable={readOnlyEnv ? undefined : (key) => key !== 'Near_Interpolation' || near.stated}
         // a curve that wants the scheme every curve of its type takes carries no rule of its own
-        onAmend={commits((key, wire) => ({
+        onAmend={readOnlyEnv ? undefined : commits((key, wire) => ({
           field: key, value: key === 'Interpolation' && wire === typeScheme ? '' : wire }))} />
       {block?.note && <div className="error-box">{block.note}</div>}
       <section className="card">
@@ -161,12 +162,12 @@ function CurveCard({ schema, title, block, seeded, fields, panel, declared, fact
           )}
         </div>
         <DataTable
-          columns={[...ROW_FIELDS.map(([key]) => key), '']} index={[]}
+          columns={readOnlyEnv ? ROW_FIELDS.map(([key]) => key) : [...ROW_FIELDS.map(([key]) => key), '']} index={[]}
           head={(c) => c < ROW_FIELDS.length && (
             <Term of={{ store: 'MarketPrices', type: FAMILY, name: `Points.${ROW_FIELDS[c][1]}` }}>
               {fieldName(ROW_FIELDS[c][1])}</Term>)}
-          data={form.rows.map((entry) => [...rowCells(entry), null])}
-          cell={(r, c) => (c === ROW_FIELDS.length ? (
+          data={form.rows.map((entry) => (readOnlyEnv ? rowCells(entry) : [...rowCells(entry), null]))}
+          cell={readOnlyEnv ? undefined : (r, c) => (c === ROW_FIELDS.length ? (
             <button className="ghost" onClick={() => fold({ row: r, patch: null })}>✕</button>
           ) : (
             <EditableScalar
@@ -174,9 +175,11 @@ function CurveCard({ schema, title, block, seeded, fields, panel, declared, fact
               descriptor={row[ROW_FIELDS[c][1]] ?? TEXT}
               onAmend={commits((key, wire) => ({ row: r, patch: { [key]: wire } }))} />
           ))} />
-        <button className="ghost" onClick={() => fold({ row: form.rows.length, patch: {} })}>
-          add a row
-        </button>
+        {!readOnlyEnv && (
+          <button className="ghost" onClick={() => fold({ row: form.rows.length, patch: {} })}>
+            add a row
+          </button>
+        )}
       </section>
       {refused && <div className="error-box">{refused}</div>}
       </Gated>

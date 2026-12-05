@@ -507,4 +507,21 @@ check('the acceptance says who pays whom the premium up front off its declared s
        'the two-way 1,200 ZAR and the sales margin 6,000 ZAR',
        'the two-way 0 ZAR and no sales margin, none being posted']);
 
+check('remainingSeconds and countdownText format firm window urgency as ok, warn (<=60s), or lapsed',
+      'remainingSeconds returning negative values or warn threshold inverted',
+      [
+        quote.remainingSeconds('2026-12-05T10:05:00Z', Date.parse('2026-12-05T10:02:30Z')),
+        quote.remainingSeconds('2026-12-05T10:00:00Z', Date.parse('2026-12-05T10:02:30Z')),
+        quote.countdownText(150),
+        quote.countdownText(45),
+        quote.countdownText(0),
+      ],
+      [
+        150,
+        0,
+        { text: '2m 30s', tone: 'ok' },
+        { text: '45s', tone: 'warn' },
+        { text: 'lapsed', tone: 'lapsed' },
+      ]);
+
 done();

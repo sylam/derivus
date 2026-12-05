@@ -1,20 +1,21 @@
 // Quote ticket card and its expandable leg table.
 
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { askCharge } from '../api';
 import { dateOf } from '../blotter';
 import { fundedAt, limitRead } from '../client';
 import { lagsBook, stampText } from '../desk';
 import { NO_PAPER } from '../positions';
 import {
-  STANDS, chargeAsk, chargeLines, clientText, defaultedText, firmText, onMarketAxis, pricingNotes,
-  salesName, solvedNumbers, spreadText, ticketLegs, type TicketLeg,
+  STANDS, chargeAsk, chargeLines, clientText, countdownText, defaultedText, firmText,
+  onMarketAxis, pricingNotes, remainingSeconds, salesName, solvedNumbers, spreadText, ticketLegs,
+  type TicketLeg,
 } from '../quote';
 import {
   clockOf, declared, marketOf, runHeld, useApp, useQueued, useStanding, type TermOf,
 } from '../state';
 import { formatNumber } from '../tokens';
-import { tradeAt } from '../trade';
+import { serviceNow, tradeAt } from '../trade';
 import type { ChargeAsk, Increment, PendingQuote, Schema } from '../types';
 import { Gated, LimitLine, Money, Term, TradeCells, Waiting } from './Desk';
 import { DealPanels, FieldView } from './FieldView';
@@ -41,6 +42,17 @@ export function TicketCard({ pending }: { pending: PendingQuote }) {
   const forward = onMarketAxis(quote.forward, quote.params.pair, surface);
   const standing = { ...pending, quote_id: quote.quote_id };
   const word = useStanding([standing], pending.as_of)(standing);
+  const [tickNow, setTickNow] = useState(Date.now());
+  const readAt = useMemo(() => Date.now(), [pending.as_of, pending.firm_until]);
+  useEffect(() => {
+    if (!pending.firm_until || word !== 'firm') return;
+    const timer = setInterval(() => setTickNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [pending.firm_until, word]);
+  const secsLeft = pending.firm_until && word === 'firm'
+    ? remainingSeconds(pending.firm_until, serviceNow(pending.as_of, readAt, tickNow))
+    : null;
+  const countdown = secsLeft !== null ? countdownText(secsLeft) : null;
   const delivery = dateOf(first.Delivery_Date);
   const nodes = state.doc?.Calc.Deals?.Deals?.Children ?? [];
   const charge = chargeAsk(pending, nodes, state.tab === 'trade'
@@ -100,11 +112,16 @@ export function TicketCard({ pending }: { pending: PendingQuote }) {
             <div className="value">{level(forward, quote.forward)}</div>
           </div>
           {pending.firm_until && (
-            <div className={`stat${word === 'lapsed' ? ' warn' : ''}`}>
+            <div className={`stat${word === 'lapsed' || countdown?.tone === 'warn' ? ' warn' : ''}`}>
               <div className="label">{word === 'lapsed'
                 ? <Term of={ofPending('stands')}>{STANDS.lapsed}</Term>
                 : <Term of={ofPending('firm_until')}>firm until</Term>}</div>
-              <div className="value">{stampText(pending.firm_until)}</div>
+              <div className="value">
+                {stampText(pending.firm_until)}
+                {countdown && (
+                  <span className={`countdown-pill ${countdown.tone}`}> {countdown.text}</span>
+                )}
+              </div>
             </div>
           )}
         </div>

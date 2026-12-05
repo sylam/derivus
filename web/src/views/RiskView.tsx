@@ -148,16 +148,19 @@ export function RiskView() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((row, position) => (
-                      <tr key={`${row.factor}:${tenorText(row.tenor)}:${position}`}>
-                        <FactorCell factor={row.factor} pair={row.pair} />
-                        <td className="tenor" title={row.quote ?? row.tenor?.join(' / ')}>
-                          {placeText(row, state.schema)}
-                        </td>
-                        <Risk row={row} />
-                        <td className="hint">{perOf(row)}</td>
-                      </tr>
-                    ))}
+                    {(() => {
+                      const maxAbs = Math.max(...rows.map((r) => Math.abs(riskOf(r))), 0);
+                      return rows.map((row, position) => (
+                        <tr key={`${row.factor}:${tenorText(row.tenor)}:${position}`}>
+                          <FactorCell factor={row.factor} pair={row.pair} />
+                          <td className="tenor" title={row.quote ?? row.tenor?.join(' / ')}>
+                            {placeText(row, state.schema)}
+                          </td>
+                          <Risk row={row} maxAbs={maxAbs} />
+                          <td className="hint">{perOf(row)}</td>
+                        </tr>
+                      ));
+                    })()}
                     {rows.length === 0 && (
                       <tr><td colSpan={4} className="hint">this run moved with no quote.</td></tr>
                     )}
@@ -211,15 +214,18 @@ function DeskReading({ risk, currency }: { risk: BookRisk; currency: string }) {
               </tr>
             </thead>
             <tbody>
-              {spots.map((row) => (
-                <tr key={row.factor}>
-                  <FactorCell factor={row.factor} pair={row.pair}
-                              per={per ? undefined : perOf(row)} />
-                  <td className="n">{row.level === null || row.level === undefined
-                    ? '' : formatNumber(row.level)}</td>
-                  <Risk row={row} />
-                </tr>
-              ))}
+              {(() => {
+                const maxAbs = Math.max(...spots.map((r) => Math.abs(riskOf(r))), 0);
+                return spots.map((row) => (
+                  <tr key={row.factor}>
+                    <FactorCell factor={row.factor} pair={row.pair}
+                                per={per ? undefined : perOf(row)} />
+                    <td className="n">{row.level === null || row.level === undefined
+                      ? '' : formatNumber(row.level)}</td>
+                    <Risk row={row} maxAbs={maxAbs} />
+                  </tr>
+                ));
+              })()}
             </tbody>
           </table>
         </section>
@@ -266,14 +272,22 @@ function DeskReading({ risk, currency }: { risk: BookRisk; currency: string }) {
 /** One curve's ladder or one surface's buckets: a row per tenor or expiry, the total its parallel
  * move, and a surface bucket opening onto the nodes it sums. */
 function LadderCard({ ladder, unit }: { ladder: Ladder; unit: string }) {
+  const { dispatch } = useApp();
   const [opened, setOpened] = useState<string | null>(null);
   const summed = ladder.buckets.some((bucket) => bucket.nodes.length > 1);
   const axes = bucketAxes(ladder);
+  const maxAbs = Math.max(...ladder.buckets.map((bucket) => Math.abs(bucket.risk)), 0);
+  const openMarket = () => {
+    dispatch({ type: 'PICK', screen: 'market', id: ladder.factor });
+    dispatch({ type: 'TAB', tab: 'market' });
+  };
   return (
     <section className="card ladder">
-      <h3 title={ladder.factor}>
-        <span className="family">{factorFamily(ladder.factor)}</span>
-        {ladder.factor.slice(factorFamily(ladder.factor).length)}
+      <h3 title={`${ladder.factor} — click to inspect in Market Data`}>
+        <button type="button" className="tradelink" onClick={openMarket}>
+          <span className="family">{factorFamily(ladder.factor)}</span>
+          {ladder.factor.slice(factorFamily(ladder.factor).length)}
+        </button>
       </h3>
       <table className="data desk">
         <thead>
@@ -294,9 +308,9 @@ function LadderCard({ ladder, unit }: { ladder: Ladder; unit: string }) {
                 <tr className={summed ? 'pick' : undefined}
                     onClick={() => summed && setOpened(opened === id ? null : id)}>
                   <td className="tenor">{tenorText(bucket.key, axes)}</td>
-                  {bucket.nodes.length === 1 ? <Risk row={bucket.nodes[0]} /> : (
-                    <Amount value={bucket.risk} kind="money"
-                            title={`the ${bucket.nodes.length} nodes at this expiry summed`} />
+                  {bucket.nodes.length === 1 ? <Risk row={bucket.nodes[0]} maxAbs={maxAbs} /> : (
+                    <RiskBar value={bucket.risk} maxAbs={maxAbs}
+                             title={`the ${bucket.nodes.length} nodes at this expiry summed`} />
                   )}
                   {summed && (
                     <td className="n hint">{opened === id ? '▾' : '▸'} {bucket.nodes.length}</td>
@@ -306,7 +320,7 @@ function LadderCard({ ladder, unit }: { ladder: Ladder; unit: string }) {
                   <tr key={JSON.stringify(node.tenor)} className="node">
                     <td className="tenor">{ladder.axes[ladder.across]}{' '}
                       {axisText(ladder.axes[ladder.across], node.tenor![ladder.across])}</td>
-                    <Risk row={node} />
+                    <Risk row={node} maxAbs={maxAbs} />
                     <td />
                   </tr>
                 ))}
@@ -326,19 +340,38 @@ function LadderCard({ ladder, unit }: { ladder: Ladder; unit: string }) {
 
 /** A factor by its name, or an FX spot by the pair it is read on with its name beside. */
 function FactorCell({ factor, per, pair }: { factor: string; per?: string; pair?: string }) {
+  const { dispatch } = useApp();
+  const jump = () => {
+    dispatch({ type: 'PICK', screen: 'market', id: factor });
+    dispatch({ type: 'TAB', tab: 'market' });
+  };
   return (
-    <td title={factor}>
-      {pair ? <><b>{pair}</b> <span className="hint">{factor}</span></> : <>
-        <span className="family">{factorFamily(factor)}</span>
-        {factor.slice(factorFamily(factor).length)}</>}
+    <td title={`${factor} — click to inspect in Market Data`}>
+      <button type="button" className="tradelink" onClick={jump}>
+        {pair ? <><b>{pair}</b> <span className="hint">{factor}</span></> : <>
+          <span className="family">{factorFamily(factor)}</span>
+          {factor.slice(factorFamily(factor).length)}</>}
+      </button>
       {per && <span className="hint"> {per}</span>}
     </td>
   );
 }
 
+/** A numeric risk cell with an inline proportional magnitude bar behind the figure. */
+function RiskBar({ value, maxAbs, title }: { value: number; maxAbs?: number; title?: string }) {
+  const pct = maxAbs && maxAbs > 0 ? Math.min(100, (Math.abs(value) / maxAbs) * 100) : 0;
+  const tone = value > 0 ? 'pos' : value < 0 ? 'neg' : '';
+  return (
+    <td className={`n risk-bar-cell${tone ? ` ${tone}` : ''}`} title={title}>
+      {pct > 0 && <span className={`risk-bar ${tone}`} style={{ width: `${pct.toFixed(1)}%` }} />}
+      <span className="risk-val">{formatNumber(value, 'money')}</span>
+    </td>
+  );
+}
+
 /** A row's risk per its move, the per-unit derivative it was read from on the hover. */
-function Risk({ row }: { row: GreekRow }) {
-  return <Amount value={riskOf(row)} kind="money" title={perUnitText(row)} />;
+function Risk({ row, maxAbs }: { row: GreekRow; maxAbs?: number }) {
+  return <RiskBar value={riskOf(row)} maxAbs={maxAbs} title={perUnitText(row)} />;
 }
 
 /** The per-deal marks, the desk's side of each: one row per TOP-LEVEL trade, so a structure or a

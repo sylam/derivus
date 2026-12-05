@@ -125,6 +125,52 @@ export function explained(explain: Explain): { label: string; value: number | nu
   ];
 }
 
+export type WaterfallStep = {
+  label: string;
+  base: number;
+  value: number;
+  tone: 'pos' | 'neg' | 'total';
+};
+
+/** Ordered waterfall steps for P&L attribution: Carry -> top N factor moves by |pnl| -> Other
+ * factors (when more than `maxFactors` move) -> Residual -> Total. */
+export function waterfallSteps(explain: Explain, maxFactors = 6): WaterfallStep[] {
+  const parts: { label: string; value: number }[] = [];
+  if (typeof explain.carry === 'number') parts.push({ label: 'Carry', value: explain.carry });
+  const ranked = explain.factors
+    .filter((row): row is FactorMove & { pnl: number } => typeof row.pnl === 'number' && row.pnl !== 0)
+    .sort((a, b) => Math.abs(b.pnl) - Math.abs(a.pnl));
+  const top = ranked.slice(0, maxFactors);
+  for (const row of top) parts.push({ label: factorLabel(row), value: row.pnl });
+  if (ranked.length > maxFactors) {
+    const rest = ranked.slice(maxFactors).reduce((sum, row) => sum + row.pnl, 0);
+    if (rest !== 0) parts.push({ label: 'Other factors', value: rest });
+  }
+  if (typeof explain.residual === 'number' && explain.residual !== 0) {
+    parts.push({ label: 'Residual', value: explain.residual });
+  }
+  const steps: WaterfallStep[] = [];
+  let running = 0;
+  for (const part of parts) {
+    const base = part.value >= 0 ? running : running + part.value;
+    steps.push({
+      label: part.label,
+      base,
+      value: Math.abs(part.value),
+      tone: part.value >= 0 ? 'pos' : 'neg',
+    });
+    running += part.value;
+  }
+  const total = typeof explain.existing === 'number' ? explain.existing : running;
+  steps.push({
+    label: 'Held P&L',
+    base: total >= 0 ? 0 : total,
+    value: Math.abs(total),
+    tone: 'total',
+  });
+  return steps;
+}
+
 /** The residual as a share of what the held positions made - null where either is unknown or
  * nothing was made, since a share of nothing is no reading. */
 export function residualShare(explain: Explain): number | null {

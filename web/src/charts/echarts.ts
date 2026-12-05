@@ -4,7 +4,7 @@
 
 import * as echarts from 'echarts/core';
 // a heatmap on VALUE axes is a custom series: echarts' own needs two category axes
-import { CustomChart, LineChart } from 'echarts/charts';
+import { BarChart, CustomChart, LineChart } from 'echarts/charts';
 import {
   DataZoomComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent,
   VisualMapComponent,
@@ -12,7 +12,7 @@ import {
 import { CanvasRenderer } from 'echarts/renderers';
 
 echarts.use([
-  LineChart, CustomChart, GridComponent, TooltipComponent, LegendComponent,
+  BarChart, LineChart, CustomChart, GridComponent, LegendComponent, TooltipComponent,
   DataZoomComponent, VisualMapComponent, TitleComponent, CanvasRenderer,
 ]);
 

@@ -357,6 +357,7 @@ function Ticket({ id, rows, from, requotes, onMade }: {
 }) {
   const { state, dispatch } = useApp();
   const [changing, setChanging] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const quoting = useQuoting((made) => onMade(made, id));
   const read = useQuotes([id], rows);
@@ -369,10 +370,18 @@ function Ticket({ id, rows, from, requotes, onMade }: {
   const { quote } = pending;
   const declared = state.schema?.Structure?.types[quote.structure];
   const again = declared && draftOf(quote, declared, pending.portfolio);
+  const copyId = () => {
+    navigator.clipboard?.writeText(id).catch(() => undefined);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1400);
+  };
   return (
     <>
       <div className="pager">
         <span className="mono" title={id}>quote {short(id)}</span>
+        <button type="button" className="ghost" onClick={copyId} title={`Copy full quote ID: ${id}`}>
+          {copied ? 'Copied' : 'Copy ID'}
+        </button>
         {from && (
           <span>
             re-quotes <button className="ghost" onClick={() => pick(from)}>{short(from)}</button>,

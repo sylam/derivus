@@ -144,4 +144,27 @@ check('a restrike\'s two rows read together, the terms it replaced first and the
         + 'or a row paired to a partner under another agreement',
       pnl.restruckTogether(PAIRED).map((row) => row.instrument), ['c', 'a', 'b', 'd']);
 
+check('waterfallSteps builds cumulative carry, top factor moves, folded tail, residual, and total',
+      'negative steps starting above the running total or tail factors dropped instead of folded',
+      pnl.waterfallSteps({
+        existing: 120,
+        carry: 50,
+        market: 60,
+        residual: 10,
+        factors: [
+          { factor: 'FxRate.USD', pnl: 100 },
+          { factor: 'InterestRate.ZAR', pnl: -50 },
+          { factor: 'FXVol.USD.ZAR', pnl: 10 },
+        ],
+        unknown: [],
+      }, 2),
+      [
+        { label: 'Carry', base: 0, value: 50, tone: 'pos' },
+        { label: 'FxRate.USD', base: 50, value: 100, tone: 'pos' },
+        { label: 'InterestRate.ZAR', base: 100, value: 50, tone: 'neg' },
+        { label: 'Other factors', base: 100, value: 10, tone: 'pos' },
+        { label: 'Residual', base: 110, value: 10, tone: 'pos' },
+        { label: 'Held P&L', base: 0, value: 120, tone: 'total' },
+      ]);
+
 done();

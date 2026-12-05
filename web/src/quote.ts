@@ -405,3 +405,20 @@ export type Kept = { id: string; from: string };
 /** `list` with the re-quote `id` of `from` first. */
 export const keep = (list: Kept[], id: string, from: string): Kept[] =>
   [{ id, from }, ...list.filter((entry) => entry.id !== id)];
+
+/** Whole seconds remaining until `firmUntil` relative to `nowMs` (clamped at 0; null if invalid). */
+export function remainingSeconds(firmUntil: string | null | undefined, nowMs: number): number | null {
+  if (!firmUntil) return null;
+  const end = instantMs(firmUntil);
+  if (end === undefined || Number.isNaN(end)) return null;
+  return Math.max(0, Math.ceil((end - nowMs) / 1000));
+}
+
+/** Compact countdown text and urgency tone (`ok`, `warn`, `lapsed`) for a firm quote window. */
+export function countdownText(seconds: number): { text: string; tone: 'ok' | 'warn' | 'lapsed' } {
+  if (seconds <= 0) return { text: 'lapsed', tone: 'lapsed' };
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  const text = mins > 0 ? `${mins}m ${String(secs).padStart(2, '0')}s` : `${secs}s`;
+  return { text, tone: seconds <= 60 ? 'warn' : 'ok' };
+}
