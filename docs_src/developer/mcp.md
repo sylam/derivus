@@ -68,11 +68,11 @@ structure takes it as `name`. **Held by**
 | `describe_answer` | `GET /schema`: what each key of one answer the service gives means (`Answer`), or on a desk keeping a record what one act a seat's `may` names is called (`label`) and does (`description`) (`Act`); a tool whose answer a reader asks about points here rather than restating its keys |
 | `job_skeleton` | `GET /schema/job`: a minimal job that loads |
 | `read_book`, `read_deal` | `GET /book`: one row per deal with its `deal_path`, and the factors `GET /book/market` says the market carries; one deal verbatim |
-| `book_deal`, `amend_deal`, `delete_deal` | `POST /book/deals`: add, or take on a deal the file holds; merge fields at a path; remove |
+| `book_deal`, `amend_deal` | `POST /book/deals`: add or close via offsetting fill; merge fields at `deal_path`, `execution_reference`, or `(agreement, instrument)` |
 | `validate_book`, `describe_book` | `POST /validate`, `/describe` over the live book |
 | `describe_portfolios`, `declare_portfolio` | `GET`/`POST /book/portfolios`: the declared tree |
 | `price_candidate` | `POST /book/price`: the book with a candidate or a quote, or alone, a request naming both refused (**Held by** `test_a_what_if_naming_a_deal_and_a_quote_refuses_by_name`); nothing written |
-| `xva_increment` | `POST /book/price` with `xva_increment`: what a candidate, a quote or a trade the book holds (`deal_path`, with the `reference` read there) adds to its netting set's CVA, FVA and peak exposure, with and without it on the same paths; nothing written |
+| `xva_increment` | `POST /book/price` with `xva_increment`: what a candidate, a quote or a trade the book holds (`deal_path` with `reference`, `execution_reference`, or `(agreement, instrument)`) adds to its netting set's CVA, FVA and peak exposure, with and without it on the same paths; nothing written |
 | `describe_calculations`, `configure_calculation`, `run_calculation` | `GET`/`POST /calculations`, `POST /calculations/run`: the desk's named calculations |
 | `solve_deal` | `POST /book/solve`: one field solved to a target, the deal ready to book |
 | `solve_structure`, `book_quote` | `POST /book/structure`, `/book/quote`: a quote filed pending; its acceptance |
@@ -207,12 +207,14 @@ cash on (`settles`). **Held by** `test_a_recorded_desk_books_and_accepts_through
 `test_service.py::test_the_market_is_the_marking_seats_on_a_recorded_desk`; **Not gated:** those
 three marks.
 
-### Deals are addressed by position {#positional-addressing}
+### Deals are addressed by position or record identity {#positional-addressing}
 
-`deal_path` (`"0/2/1"`) is the identity because references are not unique in a book. Another host's
-booking moves every position under a path, so `amend_deal` and `delete_deal` take the `reference`
-read there and refuse when the path no longer holds it, rather than acting on whoever sits there
-now. **Held by**
+`deal_path` (`"0/2/1"`) addresses a node by position because references are not unique in a book.
+Another host's booking moves positions under a path, so `amend_deal` and `xva_increment` also
+accept stable record identity (`execution_reference` or `(agreement, instrument)`) and refuse when
+a positional `deal_path` no longer holds the `reference` read there. A trade on the record is never
+deleted — close or cancel it with an offsetting fill. **Held by**
+`test_spine_engine.py::test_a_recorded_trade_is_addressed_by_execution_reference_or_instrument`,
 `test_service.py::test_a_tick_that_keeps_losing_to_bookings_lands_on_its_last_pass`.
 
 ### Answers are summaries and pointers

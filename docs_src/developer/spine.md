@@ -56,9 +56,12 @@ desk installed without the extra still reads a day by the record's one rule
 (`derivus_spine.verbs.day`, which `service.read_day` reads). Only `derivus/spine.py` imports the
 package, lazily, so `import derivus` never needs the extra.
 `DV_SPINE_HOME` selects the spine home, read per call; if unset and `DV_HOME` itself holds `log/`
-and `blobs/`, that single folder is the spine home. Otherwise nothing records and lanes are inert,
-and it never falls back to the CLI's default home, so a box where someone once ran `DV_Spine init`
-does not start recording. **Held by**
+and `blobs/`, that single folder is the spine home. Every served book (`service.open_book`) records
+— when no home is configured, `open_book` initialises a local scratch home under `DV_HOME` rather
+than serving an unrecorded book, while `service.Book` refuses to start without a configured home.
+Only stateless `--no-book` legacy mode (`/execute`, `/validate`, `/schema`, `/results/*`) runs with
+no home configured, where lanes are inert and it never falls back to the CLI's default home.
+**Held by**
 `test_spine_imports.py::test_the_spine_imports_nothing_but_the_standard_library_and_cryptography`,
 `::test_the_record_s_rules_import_with_the_standard_library_alone`,
 `::test_one_module_under_derivus_imports_the_spine_and_it_is_the_seam`,

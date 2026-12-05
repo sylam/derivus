@@ -796,7 +796,7 @@ def test_both_spellings_of_one_pair_calibrate_to_one_law(tmp_path, monkeypatch):
     document['Calc']['MergeMarketData']['ExplicitMarketData'][
         'Bootstrapper Configuration']['LogVar2FJModelParameters'] = dict(LADDER)
     path.write_text(json.dumps(json.loads(dump(document)), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = service.open_book(str(path))
     try:
         served = CLIENT.get('/book/securities', params={'block': 'fx_vol'}).json()['seed']
         assert served['fx_vol']['leverage_prior']['EURZAR'] == LEVERAGE_PRIOR
@@ -847,7 +847,7 @@ def test_book_model_calibrates_a_cross_and_the_quote_pins_it(tmp_path, monkeypat
         'Bootstrapper Configuration']['LogVar2FJModelParameters'] = dict(LADDER)
     document['Calc']['Calculation']['MCMC_Simulations'] = ACCRUAL_SIMS
     path.write_text(json.dumps(json.loads(dump(document)), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = service.open_book(str(path))
     try:
         submitted = CLIENT.post('/book/model', json={'pair': 'EURZAR'}).json()
         service.EXECUTOR.queue.join()

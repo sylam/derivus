@@ -1035,7 +1035,7 @@ def valuation_entry(document, market, deal_type):
             deal_type, dict(market['Valuation Configuration'].get(deal_type) or {}))
 
 
-def pin_models(document, deal, pinned):
+def pin_models(document, deal, pinned, write=True):
     """`pinned` merged into a document's `Valuation Configuration`, per deal TYPE, in place.
 
     The booking half of a quote's pins: an approval carries the quote's own pins onto the BOOK, so
@@ -1065,6 +1065,8 @@ def pin_models(document, deal, pinned):
                 'switch would skip the deal at the next valuation and mark it at nothing. Re-run '
                 'the {} calibration for {}, or re-quote'.format(
                     entry['SpotModel'], factor, entry['SpotModel'], token))
+    if not write:
+        return
     for deal_type, entry in pinned.items():
         valuation_entry(document, market, deal_type).update(entry)
 

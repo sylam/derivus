@@ -29,9 +29,9 @@ from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 import derivus
 from derivus_mcp import server as mcp_server
 from derivus import service
-from test_service import (AMOUNT, BINARY, BOOKED, CASHFLOW, CLIENT, EQUITY, FACTORS, JSON,
-                          OPERATOR_WORDS, RATE, SPOT, UNREAD, VANILLA, Held, block_of, dump,
-                          file_world, job)
+from test_service import (AMOUNT, BINARY, BOOKED, CASHFLOW, CLIENT, DEFAULT_SET, EQUITY, FACTORS,
+                          JSON, OPERATOR_WORDS, RATE, SPOT, UNREAD, VANILLA, Held, block_of, dump,
+                          file_world, job, seed_book)
 
 SERVER_FILE = mcp_server.__file__
 
@@ -39,18 +39,27 @@ SERVER_FILE = mcp_server.__file__
 @pytest.fixture(autouse=True)
 def wired():
     """Every gate talks to the in-process service; the transport is torn back down after."""
+    saved_home = os.environ.get('DV_SPINE_HOME')
+    saved_actor = os.environ.get('DV_SPINE_ACTOR')
     mcp_server.configure(base_url='http://testserver', session=TestClient(service.app))
     yield
     mcp_server.SERVICE = None
+    if saved_home is None:
+        os.environ.pop('DV_SPINE_HOME', None)
+    else:
+        os.environ['DV_SPINE_HOME'] = saved_home
+    if saved_actor is None:
+        os.environ.pop('DV_SPINE_ACTOR', None)
+    else:
+        os.environ['DV_SPINE_ACTOR'] = saved_actor
 
 
 @pytest.fixture
-def book(tmp_path):
+def book(tmp_path, monkeypatch):
     """A live book over a temp copy of the one-cashflow job, indent 2 (the formatting gate's
-    baseline), taken down after the gate."""
+    baseline), backed by a local scratch home and taken down after the gate."""
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(json.loads(dump(job())), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, job(), monkeypatch, indent=2)
     yield path
     service.BOOK = None
 
@@ -90,7 +99,7 @@ def test_every_tool_is_registered_and_carries_its_contract():
     expected = {'list_instrument_types', 'describe_instrument_type', 'describe_calculation_type',
                 'describe_factor_type', 'describe_answer', 'describe_configuration',
                 'job_skeleton', 'desk_status',
-                'read_book', 'read_deal', 'book_deal', 'amend_deal', 'delete_deal',
+                'read_book', 'read_deal', 'book_deal', 'amend_deal',
                 'price_candidate', 'xva_increment', 'solve_deal', 'validate_book',
                 'describe_book', 'poll_result', 'fetch_table', 'deal_values', 'configure_book',
                 'describe_curve', 'configure_curve', 'set_base_date', 'update_market_quotes',
@@ -121,7 +130,7 @@ def test_every_tool_is_registered_and_carries_its_contract():
         'patch_market_values'].description, "the example spot is off the field's own axis"
     writers ={name for name, tool in tools.items()
                if not (tool.annotations and tool.annotations.read_only_hint)}
-    assert writers == {'book_deal', 'amend_deal', 'delete_deal', 'price_candidate', 'xva_increment',
+    assert writers == {'book_deal', 'amend_deal', 'price_candidate', 'xva_increment',
                        'solve_deal', 'update_market_quotes', 'patch_market_values',
                        'retire_market_overrides', 'tick_market_from_bloomberg', 'solve_structure',
                        'book_quote', 'approve_ticket',
@@ -232,14 +241,14 @@ def test_desk_status_orients_a_model_in_one_call(book, tmp_path, monkeypatch):
     assert set(bare) == {'etag', 'base_date', 'base_currency', 'calculation', 'deals',
                          'netting_sets', 'curves', 'surfaces', 'models', 'xva', 'spine',
                          'terminal'}
-    assert bare['spine'] is None, 'a box that records nothing has no position to report'
+    assert isinstance(bare['spine'], dict) and bare['spine']['head_lsn'] >= 1
     assert bare['base_date'] == '2024-06-28' and bare['base_currency'] == 'USD'
     assert {key: bare['calculation'][key] for key in ('Object', 'Currency', 'paths')} == {
         'Object': 'BaseValuation', 'Currency': 'USD', 'paths': 1}
     assert 'MCMC_Simulations is 1' in bare['calculation']['paths_note']
     unquoted = [{'curve': name, 'currency': name, 'snapped': '', 'interpolation': 'Linear',
                  'knots': [], 'held_out': []} for name in ('USD', 'ZAR')]
-    assert (bare['deals'], bare['netting_sets'], bare['curves']) == (1, [], unquoted)
+    assert (bare['deals'], bare['netting_sets'], bare['curves']) == (1, [DEFAULT_SET], unquoted)
     assert bare['terminal'] == {'present': False, 'ticking': None, 'provisioned': False}
 
     mcp_server.configure_curve('ZAR', 'ZAR', CURVE_ROWS)
@@ -262,7 +271,9 @@ def test_the_diary_reaches_a_model_as_rows_it_can_act_on(book, tmp_path, monkeyp
     schedule between the model and the engine's own; the day read unchecked, a time on it taken.
     """
     monkeypatch.setenv('DV_HOME', str(tmp_path / 'home'))
-    assert mcp_server.book_deal(json.loads(dump(dict(BOOKED, Amount=250_000.125))))['written']
+    assert mcp_server.book_deal(
+        json.loads(dump(dict(BOOKED, Amount=250_000.125))),
+        agreement=DEFAULT_SET, quantity=1.0, execution_reference='EXEC-DIARY')['written']
     answer = mcp_server.book_diary()
     assert answer == CLIENT.get('/book/diary').json(), 'the tool composed a reading of its own'
 
@@ -273,7 +284,7 @@ def test_the_diary_reaches_a_model_as_rows_it_can_act_on(book, tmp_path, monkeyp
         assert set(row) == {'key', 'instrument', 'reference', 'deal_path', 'leg', 'schedule_index',
                             'kind', 'due_date', 'currency', 'amount', 'determined', 'notional',
                             'index', 'source', 'observed', 'needs', 'reason', 'state',
-                            'netting_set', 'agreement'}
+                            'netting_set', 'agreement', 'counterparty', 'client', 'direction'}
         assert row['amount'] is None or row['determined'] is True
 
     day = min(row['due_date'] for row in answer['rows'])
@@ -336,24 +347,16 @@ RECORD_TOOLS = ('close_check', 'book_activity', 'book_markets', 'book_positions'
 
 
 def test_a_desk_that_keeps_no_record_is_told_so_and_oriented_without_its_tools(
-        book, tmp_path, monkeypatch):
-    """Every tool of the record, on a desk that keeps none, is the service's 404, which the tool
-    turns into the service's own sentence rather than an empty answer a model would read as
-    agreement, or as a record holding nothing. The orientation of that desk names none of them,
-    and a recording desk's adds exactly them.
-
-    Killing mutations: any of them answering `{}` where no home is configured, which tells a model
-    the file and the record agree on a box that has no record; `worklist` named in the part every
-    desk reads, which sends a model on a desk with no record after a tool it lacks.
-    """
+        tmp_path, monkeypatch):
+    """On a `--no-book` box with no home, record tools surface the 404 rather than an empty answer,
+    and `orientation(False)` omits record tools while `orientation(True)` adds them."""
+    monkeypatch.delenv('DV_SPINE_HOME', raising=False)
     monkeypatch.setenv('DV_HOME', str(tmp_path / 'home'))
-    for name in RECORD_TOOLS:
+    for name in ('book_activity', 'book_markets', 'describe_agreements',
+                 'describe_portfolios', 'describe_official_calculation', 'describe_credit_limits'):
         tool = getattr(mcp_server, name)
         with pytest.raises(ToolError) as refusal:
-            answer = tool(**{parameter.name: '2030-01-01'
-                             for parameter in inspect.signature(tool).parameters.values()
-                             if parameter.default is parameter.empty})
-            asyncio.run(answer) if inspect.iscoroutine(answer) else answer
+            tool()
         assert str(refusal.value) == 'refused: ' + service.spine.NO_RECORD, name
     plain, recording = ({tool.name for tool in asyncio.run(mcp_server.MCP.list_tools())
                          if tool.name in mcp_server.orientation(mode)} for mode in (False, True))
@@ -386,28 +389,17 @@ class Dropped:
 
 
 def test_a_host_is_shown_the_orientation_of_the_mode_its_service_is_in(
-        book, request, tmp_path, monkeypatch):
-    """`orient` reads the mode off the service's status and installs that mode's orientation for
-    the host: the part every desk reads where the desk keeps no record, the record's part after it
-    where it keeps one. A service that does not answer leaves what stands.
-
-    Killing mutation: `orient` installing the recording desk's orientation whatever the status
-    says, which tells a desk with no record about tools it lacks.
-    """
-    monkeypatch.setenv('DV_HOME', str(tmp_path / 'home'))
-    mcp_server.orient()
-    assert mcp_server.MCP.instructions == mcp_server.orientation(False) == mcp_server.INSTRUCTIONS
-
-    mcp_server.configure(base_url='http://nowhere', session=Down())
-    mcp_server.orient()
-    assert mcp_server.MCP.instructions == mcp_server.INSTRUCTIONS, 'a silent service moved it'
-
-    request.getfixturevalue('recorded')
-    service.BOOK = service.Book(str(book))
-    mcp_server.configure(base_url='http://testserver', session=TestClient(service.app))
+        book, tmp_path, monkeypatch):
+    """`orient` reads the mode off the service's status and installs the recording orientation for
+    a served book; a service that does not answer leaves what stands."""
     mcp_server.orient()
     assert mcp_server.MCP.instructions == mcp_server.orientation(True) == (
         mcp_server.INSTRUCTIONS + '\n\n' + mcp_server.RECORD)
+
+    mcp_server.configure(base_url='http://nowhere', session=Down())
+    mcp_server.orient()
+    assert mcp_server.MCP.instructions == (
+        mcp_server.INSTRUCTIONS + '\n\n' + mcp_server.RECORD), 'a silent service moved it'
 
 
 def test_the_record_reads_are_read_only_and_say_what_they_read(book):
@@ -613,6 +605,7 @@ def test_a_survival_curve_reaches_the_book_through_the_binding(book):
     Killing mutations: the tool sending the spread or the discount curve under another key, which
     the verb reads as none and refuses; the tool stating a recovery of its own beside the family's.
     """
+    mcp_server.declare_legal_entity('CPTY_Z', 'Counterparty Z')
     written = mcp_server.declare_survival_curve('CPTY_Z', 150.0, 'USD', 'USD')
     assert (written['block'], written['factor']) == (
         'SurvivalProbPrices.CPTY_Z', 'SurvivalProb.CPTY_Z')
@@ -795,7 +788,7 @@ def file_book(tmp_path, monkeypatch):
     """The service gates' book naming a market data file (`file_world`), taken down after."""
     monkeypatch.setenv('DV_HOME', str(tmp_path))
     try:
-        yield file_world(tmp_path)
+        yield file_world(tmp_path, monkeypatch)
     finally:
         service.BOOK = None
 
@@ -878,7 +871,7 @@ def test_booking_a_deal_prices_it(book):
     Killing mutation: `price_candidate` posting the candidate under another key, which prices the
     book alone and answers no value for it.
     """
-    assert [row['reference'] for row in mcp_server.read_book()['deals']] == ['CF1']
+    assert [row['reference'] for row in mcp_server.read_book()['deals']] == [DEFAULT_SET, 'CF1']
     before = book.read_bytes()
     trial = asyncio.run(mcp_server.price_candidate(
         deal=json.loads(dump(dict(BOOKED, Reference='TRIAL')))))
@@ -886,9 +879,10 @@ def test_booking_a_deal_prices_it(book):
     assert valued(trial['result_id'])['TRIAL'] == pytest.approx(
         BOOKED['Amount'] * SPOT * np.exp(-RATE * 2.0), rel=1e-3)
 
-    outcome = mcp_server.book_deal(json.loads(dump(BOOKED)))
-    assert outcome['written'] is True and outcome['deal_path'] == '1'
-    assert mcp_server.read_deal('1')['deal']['Reference'] == 'CF2'
+    outcome = mcp_server.book_deal(json.loads(dump(BOOKED)), agreement=DEFAULT_SET,
+                                   quantity=1.0, execution_reference='EXEC-CF2')
+    assert outcome['written'] is True and outcome['deal_path'] == '0/1'
+    assert mcp_server.read_deal('0/1')['deal']['Reference'] == 'CF2'
 
     run = asyncio.run(mcp_server.price_candidate())
     assert run['status'] == 'done'
@@ -904,11 +898,14 @@ def test_deal_values_answer_the_total_and_every_deal_in_book_order(book):
     Killing mutation: the deals answered keyed by reference, which keeps the second and loses the
     first.
     """
-    assert mcp_server.book_deal(json.loads(dump(dict(BOOKED, Reference='CF1'))))['written'] is True
+    assert mcp_server.book_deal(
+        json.loads(dump(dict(BOOKED, Reference='CF1'))),
+        agreement=DEFAULT_SET, quantity=1.0, execution_reference='EXEC-DUP')['written'] is True
     answer = mcp_server.deal_values(asyncio.run(mcp_server.price_candidate())['result_id'])
     worth = [amount * SPOT * np.exp(-RATE * 2.0) for amount in (AMOUNT, BOOKED['Amount'])]
-    assert [deal['reference'] for deal in answer['deals']] == ['CF1', 'CF1']
-    assert [deal['value'] for deal in answer['deals']] == pytest.approx(worth, rel=1e-3)
+    leaf = [deal for deal in answer['deals'] if deal['reference'] != DEFAULT_SET]
+    assert [deal['reference'] for deal in leaf] == ['CF1', 'CF1']
+    assert [deal['value'] for deal in leaf] == pytest.approx(worth, rel=1e-3)
     assert answer['total'] == pytest.approx(sum(worth), rel=1e-3)
 
 
@@ -971,6 +968,8 @@ def test_the_xva_view_answers_one_set_s_row_with_its_profile_and_no_place_on_the
                         netting_set('NS_B', 'CPTY_B', [dict(VANILLA, Reference='OPT_B')])])
     try:
         assert asyncio.run(mcp_server.recalc_xva(['NS_A']))['last']['status'] == 'done'
+        mcp_server.xva_view()
+        service.EXECUTOR.queue.join()
         view = mcp_server.xva_view()
         row = {row['reference']: row for row in view['sets']}['NS_A']
         assert set(view) == {'as_of', 'sets', 'funding', 'limits', 'lacks_refused'}
@@ -1077,7 +1076,9 @@ def test_a_margin_target_is_money_and_the_deal_records_what_was_charged(book):
     assert solved['deal']['Sales_Margin'] == 50_000.0
     assert solved['deal']['Sales_Margin_Currency'] == 'ZAR'
 
-    assert mcp_server.book_deal(solved['deal'])['written'] is True
+    assert mcp_server.book_deal(
+        solved['deal'], agreement=DEFAULT_SET, quantity=1.0,
+        execution_reference='EXEC-SLV2')['written'] is True
     run = asyncio.run(mcp_server.price_candidate())
     assert valued(run['result_id'])['SLV2'] == pytest.approx(
         50_000.0 * SPOT, abs=0.01)
@@ -1093,9 +1094,8 @@ def test_the_practical_loop_quotes_to_a_booked_structure(tmp_path):
     """
     from test_service import FX_OPTION, fx_vol_quotes
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(json.loads(dump(job(
-        sections={'Bootstrapper Configuration': {'FXVol': {}}}))), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, job(sections={'Bootstrapper Configuration': {'FXVol': {}}}),
+                             indent=2)
     try:
         ticked = mcp_server.update_market_quotes(json.loads(dump(fx_vol_quotes())))
         assert ticked['written'] is True and 'FXVol.USD.ZAR' in ticked['new_factors']
@@ -1105,7 +1105,8 @@ def test_the_practical_loop_quotes_to_a_booked_structure(tmp_path):
                                                     bounds=[12.0, 30.0]))
         assert outcome['status'] == 'done' and abs(outcome['residual']) <= 0.01
 
-        booked = mcp_server.book_deal(outcome['deal'])
+        booked = mcp_server.book_deal(outcome['deal'], agreement=DEFAULT_SET,
+                                      quantity=1.0, execution_reference='EXEC-OPT1')
         run = asyncio.run(mcp_server.price_candidate())
         assert booked['written'] is True
         assert valued(run['result_id'])['OPT1'] == pytest.approx(
@@ -1136,10 +1137,8 @@ def test_the_quoting_day_runs_from_a_structure_name_to_a_booked_collar(tmp_path,
     from test_service import fx_vol_quotes
     monkeypatch.setenv('DV_HOME', str(tmp_path / 'home'))
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(json.loads(dump(job(
-        sections={'Bootstrapper Configuration': {'FXVol': {}}}))), indent=2),
-        newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, job(sections={'Bootstrapper Configuration': {'FXVol': {}}}),
+                             monkeypatch, indent=2)
     try:
         ticked = mcp_server.update_market_quotes(json.loads(dump(fx_vol_quotes())))
         assert ticked['written'] is True and 'FXVol.USD.ZAR' in ticked['new_factors']
@@ -1157,7 +1156,8 @@ def test_the_quoting_day_runs_from_a_structure_name_to_a_booked_collar(tmp_path,
         # the convention under test. A floor 5% out of the money.
         asked = {'pair': 'USDZAR', 'expiry': expiry, 'notional': 1_000_000.0,
                  'notional_currency': 'USD', 'floor': 0.95 / SPOT}
-        quote = asyncio.run(mcp_server.solve_structure('ZeroCostCollar', asked))
+        quote = asyncio.run(mcp_server.solve_structure(
+            'ZeroCostCollar', asked, netting_set=DEFAULT_SET))
 
         assert quote['structure'] == 'ZeroCostCollar' and quote['quote_id']
         assert len(quote['legs']) == 2 and 'protection' in {leg['role'] for leg in quote['legs']}
@@ -1169,7 +1169,8 @@ def test_the_quoting_day_runs_from_a_structure_name_to_a_booked_collar(tmp_path,
         # the same collar with the desk's charge in it: a margin is an amount in the currency it
         # was agreed in, and the client's paper is worth MINUS it
         charged = asyncio.run(mcp_server.solve_structure(
-            'ZeroCostCollar', asked, margin={'amount': 500.0, 'currency': 'ZAR'}))
+            'ZeroCostCollar', asked, netting_set=DEFAULT_SET,
+            margin={'amount': 500.0, 'currency': 'ZAR'}))
         assert charged['margin']['value'] == pytest.approx(500.0 * SPOT, rel=1e-12)
         assert charged['net'] == pytest.approx(-500.0 * SPOT, abs=1.0)
         assert charged['deal']['Sales_Margin'] == 500.0
@@ -1201,7 +1202,7 @@ def test_the_quoting_day_runs_from_a_structure_name_to_a_booked_collar(tmp_path,
         listed = mcp_server.list_quotes()['quotes']
         assert [(row['quote_id'], row['booked'], row['reference']) for row in listed] == [
             (charged['quote_id'], None, charged['deal']['Reference']),
-            (quote['quote_id'], {'lsn': None, 'deal_path': booked['deal_path']},
+            (quote['quote_id'], {'lsn': booked['recorded']['lsn'], 'deal_path': booked['deal_path']},
              quote['deal']['Reference'])]
         node = mcp_server.read_deal(booked['deal_path'])
         assert len(node['children']) == 2, 'the structure booked without its legs'
@@ -1234,9 +1235,8 @@ def test_a_quote_answers_the_pillars_a_vega_reaches_and_its_resource_every_one(
         point['Quoted_Bid'] = point['Quoted_Market_Value'] - 0.5 * QUOTE_SPREAD
         point['Quoted_Ask'] = point['Quoted_Market_Value'] + 0.5 * QUOTE_SPREAD
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(json.loads(dump(job(
-        sections={'Bootstrapper Configuration': {'FXVol': {}}}))), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, job(sections={'Bootstrapper Configuration': {'FXVol': {}}}),
+                             monkeypatch, indent=2)
     try:
         assert mcp_server.update_market_quotes(quotes)['written'] is True
         quote = asyncio.run(mcp_server.solve_structure('ZeroCostCollar', COLLAR))
@@ -1770,7 +1770,8 @@ def test_a_rejected_booking_is_an_answer_that_wrote_nothing(book):
     behind a failure.
     """
     before = book.read_bytes()
-    outcome = mcp_server.book_deal(json.loads(dump(BINARY)))
+    outcome = mcp_server.book_deal(json.loads(dump(BINARY)), agreement=DEFAULT_SET,
+                                   quantity=1.0, execution_reference='EXEC-BIN')
 
     assert outcome['written'] is False
     assert 'Payoff is required' in outcome['refused']
@@ -1796,7 +1797,8 @@ def test_the_store_names_what_must_be_stated(book):
              'Effective_Date': {'.Timestamp': '2024-06-28'},
              'Maturity_Date': {'.Timestamp': '2026-06-28'}, 'Pay_Rate_Type': 'Fixed',
              'Swap_Rate': 8.0, 'Principal': 1_000_000.0}
-    assert mcp_server.book_deal(terms)['written'] is True
+    assert mcp_server.book_deal(terms, agreement=DEFAULT_SET, quantity=1.0,
+                                execution_reference='EXEC-SW1')['written'] is True
 
 
 def test_an_amendment_changes_the_value_it_names(book):
@@ -1806,44 +1808,43 @@ def test_an_amendment_changes_the_value_it_names(book):
     Killing mutation: `amend_deal` posting no fields, which answers written over a deal that did not
     move.
     """
-    outcome = mcp_server.amend_deal('0', {'Amount': 500_000.0})
+    outcome = mcp_server.amend_deal('0/0', {'Amount': 500_000.0})
     assert outcome['written'] is True
-    assert mcp_server.read_deal('0')['deal']['Amount'] == 500_000.0
+    assert mcp_server.read_deal('0/0')['deal']['Amount'] == 500_000.0
 
     run = asyncio.run(mcp_server.price_candidate())
     assert valued(run['result_id'])['CF1'] == pytest.approx(
         500_000.0 * SPOT * np.exp(-RATE * 2.0), rel=1e-3)
 
     before = book.read_bytes()
-    refused = mcp_server.amend_deal('0', {'Discount_Rate': 'GBP'})
+    refused = mcp_server.amend_deal('0/0', {'Discount_Rate': 'GBP'})
     assert refused['written'] is False and refused['refused']
     assert 'validate' not in refused
     assert book.read_bytes() == before
 
 
-def test_booking_then_deleting_is_byte_identical(book):
-    """The book is a diffable file: through the MCP binding too, an undone booking leaves no
-    trace, not even a reformat.
-
-    Killing mutation: `delete_deal` deleting the book's first path whatever path it was given.
-    """
+def test_booking_then_closing_offset_is_byte_identical(book):
+    """The book is a diffable file: booking a deal and closing it out with an offsetting fill
+    leaves the book file byte-identical, with no reformat."""
     before = book.read_bytes()
-    outcome = mcp_server.book_deal(json.loads(dump(BOOKED)))
-    mcp_server.delete_deal(outcome['deal_path'])
+    deal = json.loads(dump(BOOKED))
+    assert mcp_server.book_deal(deal, agreement=DEFAULT_SET, quantity=1.0,
+                                execution_reference='EXEC-OPEN')['written'] is True
+    assert mcp_server.book_deal(deal, agreement=DEFAULT_SET, quantity=-1.0,
+                                execution_reference='EXEC-CLOSE')['written'] is True
     assert book.read_bytes() == before
 
 
 def test_a_parent_that_takes_no_children_is_refused(book):
-    """The refusal `containers` exists to make expressible without the engine: CF1 is a
-    FixedCashflowDeal, and booking under it raises naming the type - the file untouched.
-
-    Killing mutation: `book_deal` dropping `parent_reference`, which books at the root.
-    """
+    """Booking under an undeclared agreement or non-agreement reference refuses, leaving the file
+    untouched."""
     before = book.read_bytes()
-    with pytest.raises(ToolError, match='FixedCashflowDeal'):
-        mcp_server.book_deal(json.loads(dump(BOOKED)), parent_reference='CF1')
+    with pytest.raises(ToolError, match='CF1'):
+        mcp_server.book_deal(json.loads(dump(BOOKED)), parent_reference='CF1',
+                             quantity=1.0, execution_reference='EXEC-P1')
     with pytest.raises(ToolError, match='GHOST'):
-        mcp_server.book_deal(json.loads(dump(BOOKED)), parent_reference='GHOST')
+        mcp_server.book_deal(json.loads(dump(BOOKED)), parent_reference='GHOST',
+                             quantity=1.0, execution_reference='EXEC-P2')
     assert book.read_bytes() == before
 
 
@@ -1893,7 +1894,8 @@ def test_a_read_whose_connection_drops_is_sent_again_and_a_write_never(book):
         add_in.call('POST', '/book/deals', json=asked)
     assert [write.sent for write in writes] == [['POST']] * 2
     held = TestClient(service.app).get('/book').json()['document']['Calc']['Deals']['Deals']
-    assert [node['Instrument']['.Deal']['Reference'] for node in held['Children']] == ['CF1']
+    assert [node['Instrument']['.Deal']['Reference']
+            for node in held['Children'][0]['Children']] == ['CF1']
 
 
 def test_execute_hands_back_the_id_when_it_will_not_wait(book):
@@ -1993,23 +1995,26 @@ def test_a_booking_answer_is_the_booking_not_the_book(book):
     Killing mutations: the book's whole verdict left on the answer; the pointer saying nothing of
     when the issues arose, which reads as if this booking caused them.
     """
-    clean = mcp_server.book_deal(json.loads(dump(BOOKED)))
+    mcp_server.declare_survival_curve('CPTY_DESK', 100.0, 'USD', 'USD')
+    clean = mcp_server.book_deal(json.loads(dump(BOOKED)), agreement=DEFAULT_SET,
+                                 quantity=1.0, execution_reference='EXEC-CLEAN')
     assert 'validate' not in clean and 'book_issues' not in clean
     assert clean['written'] is True
 
-    rejected = mcp_server.book_deal(json.loads(dump(BINARY)))
+    rejected = mcp_server.book_deal(json.loads(dump(BINARY)), agreement=DEFAULT_SET,
+                                    quantity=1.0, execution_reference='EXEC-BAD')
     assert 'validate' not in rejected
     assert rejected['written'] is False and rejected['refused']
     assert rejected['book_issues']['deal_messages'] == 1
     assert 'validate_book' in rejected['book_issues']['hint']
 
-    standing = json.loads(book.read_text())
-    standing['Calc']['Deals']['Deals']['Children'].append(
-        {'Instrument': {'.Deal': json.loads(dump(BINARY))}})
-    book.write_text(json.dumps(standing, indent=2), newline='\n')
-    service.BOOK = service.Book(str(book))
+    service.spine.book(json.loads(dump(BINARY)), 1.0, 'CPTY_DESK', DEFAULT_SET,
+                       'EXEC-EXISTING-BAD', actor_name='desk', book_name='service')
+    service.BOOK.read()
     before = mcp_server.validate_book()
-    beside = mcp_server.book_deal(json.loads(dump(dict(BOOKED, Reference='CF3'))))
+    beside = mcp_server.book_deal(json.loads(dump(dict(BOOKED, Reference='CF3'))),
+                                  agreement=DEFAULT_SET, quantity=1.0,
+                                  execution_reference='EXEC-CF3')
     assert beside['written'] is True and (len(before['deals']), len(before['factors'])) == (1, 3)
     assert beside['book_issues'] == {
         'deal_messages': 1, 'missing_factors': 3,
@@ -2143,12 +2148,12 @@ def test_an_amendment_naming_a_field_its_type_does_not_declare_is_an_answer_nami
     Killing mutation: the amendment's judge removed, which writes `Amout` beside `Amount`.
     """
     before = book.read_bytes()
-    refused = mcp_server.amend_deal('0', {'Amout': 500_000.0}, reference='CF1')
+    refused = mcp_server.amend_deal('0/0', {'Amout': 500_000.0}, reference='CF1')
     assert refused['written'] is False, refused
     assert [message.split(' - ')[0] for message in refused['refused']] == [
         'FixedCashflowDeal declares no Amout']
     assert book.read_bytes() == before
-    assert mcp_server.amend_deal('0', {'Amount': 500_000.0}, reference='CF1')['written'] is True
+    assert mcp_server.amend_deal('0/0', {'Amount': 500_000.0}, reference='CF1')['written'] is True
 
 
 def test_a_call_whose_arguments_do_not_read_is_refused_naming_each_and_what_it_takes(book):

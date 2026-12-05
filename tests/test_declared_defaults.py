@@ -826,16 +826,36 @@ def validated(deals):
     return context.validate()['deals']
 
 
-def booked(document, body, tmp_path):
+def booked(document, body, tmp_path, monkeypatch):
     """The service's answer to one `/book/deals` request `body` on a live book of `document`."""
     from fastapi.testclient import TestClient
-    from derivus import service
+    from derivus import schema, service, spine
 
+    monkeypatch.delenv('DV_SPINE_HOME', raising=False)
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
+    monkeypatch.setenv('DV_SPINE_ACTOR', 'desk')
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(document, cls=CustomJsonEncoder), newline='\n')
-    service.BOOK = service.Book(str(path))
+    wire = json.loads(json.dumps(document, cls=CustomJsonEncoder))
+    path.write_text(json.dumps(wire), newline='\n')
+    service.BOOK = service.open_book(str(path))
     try:
-        return TestClient(service.app).post(
+        client = TestClient(service.app)
+        book_id = service.book_name(wire)
+        for idx, entry in enumerate(wire['Calc']['Deals']['Deals']['Children']):
+            deal = entry['Instrument']['.Deal']
+            if deal.get('Object') == 'NettingCollateralSet':
+                ref = deal['Reference']
+                cpty = (deal.get('Credit_Support_Amounts') or {}).get('Counterparty') or 'CPTY_' + ref
+                terms = {k: v for k, v in deal.items() if k not in ('Children', 'Opening_Balance', 'Collateral_Assets')}
+                terms.setdefault('Netted', 'True')
+                terms.setdefault('Collateralized', 'False')
+                client.post('/book/entities', json={'entity': cpty, 'name': cpty})
+                client.post('/book/agreements', json={'agreement': ref, 'entity': cpty, 'kind': 'ISDA', 'terms': terms})
+                for cidx, child in enumerate(entry.get('Children', ())):
+                    spine.book(schema.instrument_of(child), 1.0, cpty, ref,
+                               'SEED-{}-{}'.format(idx, cidx), actor_name='desk', book_name=book_id)
+        service.BOOK.read()
+        return client.post(
             '/book/deals', content=json.dumps(body, cls=CustomJsonEncoder),
             headers={'content-type': 'application/json'}).json()
     finally:
@@ -843,7 +863,7 @@ def booked(document, body, tmp_path):
 
 
 def test_a_netting_set_stating_it_is_not_netted_is_refused_by_name_and_a_run_says_so(
-        tmp_path, caplog):
+        tmp_path, caplog, monkeypatch):
     """The engine nets every set's deals, so `Netted` offers `True` alone: a set stating `False`
     is refused by name at validation and at booking. A run compiling it anyway, beside a swap
     stating half the index and one leaving its rate blank, says so in one line counting the two
@@ -861,7 +881,7 @@ def test_a_netting_set_stating_it_is_not_netted_is_refused_by_name_and_a_run_say
 
     assert validated([dict(netted, Netted='False')]) == {'NS': [said]}
     outcome = booked(book([netted]), {
-        'action': 'amend', 'deal_path': '0', 'fields': {'Netted': 'False'}}, tmp_path)
+        'action': 'amend', 'deal_path': '0', 'fields': {'Netted': 'False'}}, tmp_path, monkeypatch)
     assert outcome['written'] is False and outcome['refused'] == [said]
     blank = dict(swap, Reference='BLANK', Swap_Rate='')
     plain = dict(netted, Children=[swap, dict(swap, Reference='HALF'), blank])

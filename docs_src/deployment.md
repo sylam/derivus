@@ -131,7 +131,7 @@ against the terminal. `derivus_bloomberg/README.md` covers the map and the seed.
 | variable | read by | default | what it does |
 | --- | --- | --- | --- |
 | `DV_HOME` | `DV_Service`, `DV_Bloomberg` | `~/.derivus` | the directory holding a desk's own files ([below](#what-lives-on-disk)) |
-| `DV_SPINE_HOME` | `DV_Service`, `DV_Spine` | unset | the spine home to record to, minted by `DV_Spine init`; needs the `enterprise` extra. Unset, the service records nothing and behaves as a plain desk; it never falls back to `DV_Spine`'s default home |
+| `DV_SPINE_HOME` | `DV_Service`, `DV_Spine` | unset | the spine home to record to, minted by `DV_Spine init`; needs the `enterprise` extra. Unset, `DV_Service` initialises a local scratch home in `DV_HOME` for any served book, while `--no-book` stateless mode records nothing; it never falls back to `DV_Spine`'s default home |
 | `DV_SPINE_ACTOR` | `DV_Service`, `DV_Spine init` | unset; `init` uses the account name | the deployment's own seat: the jobs no request signs (the diary read, the metronome's tick) run under it, and so does an unnamed request where no capabilities document is in force |
 | `DV_SPINE_SEEDS` | `DV_Service` | the home's `seeds/` | the folder readers start their folds from |
 | `DV_SPINE_JWKS` | `DV_Service` | unset | the path of a JSON Web Key Set file. Set, every request but `/spine/doorbell` must carry an ID token that set verifies; unset, no token is checked |
@@ -166,19 +166,17 @@ DV_HOME/                      ~/.derivus unless DV_HOME names another
   seed.json.bak_<stamp>       the seed a vocabulary edit replaced
   security_map.json           the securities the terminal verified, with its evidence
   paths.json                  where this workstation keeps the files a job names
-  inbox/<name>.json           a document another system wrote, opened as the book
 ```
 
 | file | what it holds | if it is lost |
 | --- | --- | --- |
-| `book.json` | the book: deals, market, calculation. Without a spine home it is the book of record; with one, the record is the spine and this file is reconciled against it (`GET /book/reconcile`) | restore it: the deal tree lives here in either case |
+| `book.json` | the book: market, calculation, and the deal tree projected from the spine record (`hydrate_deals`) | restore market/calculation; deals re-project from the spine |
 | files the book names | a market-data file or calendar the book names by path | restore them with the book; one the record declares is also among its blobs, at the address `GET /book/files` names |
 | `calculations.json`, `seed.json` | desk configuration | restore them; without `seed.json` the packaged seed is read |
 | `security_map.json` | terminal evidence for each security | rebuilt by `DV_Bloomberg discover` on a terminal |
 | `xva.json` | the last XVA run of each netting set | recomputed by `POST /book/xva`, at the cost of the runs |
-| `tmp/` | the quotes given | unaccepted quotes are gone; an accepted one is also in the record where a spine home is configured |
+| `tmp/` | the quotes given | unaccepted quotes are gone; an accepted one is also in the record |
 | `paths.json` | the folder and file-name maps every context reads a named file through | restate them through `POST /paths`; without the file a job's paths are read as written |
-| `inbox/` | the documents opened as the book, with the edits made to them | open them again from the system that wrote them |
 
 A `calculations.json`, `xva.json` or `paths.json` that is there and will not read is refused by
 every verb reading it, naming what it holds and never where it sits: restore it, or remove it to
@@ -226,9 +224,8 @@ Bloomberg terminal and a spine home. This is the Getting Started stack.
   `derivus_spine.custody.materialize`, a library call with no `DV_Spine` verb. Nothing is written to
   a replica but what it pulls, and there is no failover: promoting a copy is a restore.
 - **A seat's own compute.** A workstation with the engine installed prices any job document
-  itself, in process or through its own `DV_Service` with no spine home, where `POST /book/open`
-  serves a document as the book. Nothing priced there reaches the record: a booking is a verb sent
-  to the hub.
+  itself, in process or through its own `DV_Service --no-book` stateless endpoint (`/execute`,
+  `/validate`). Nothing priced there reaches the record: a booking is a verb sent to the hub.
 - **Market data.** A Desktop API tick reads the terminal on the machine running `DV_Service`, so a
   hub that ticks from a terminal runs on that workstation; a hub on a server uses B-PIPE with a map
   built on a terminal.
@@ -237,7 +234,7 @@ Bloomberg terminal and a spine home. This is the Getting Started stack.
 
 | what | writer |
 | --- | --- |
-| the book file | `DV_Service`, by atomic replace. Nothing stops another program writing it; under a spine home, `GET /book/reconcile` names what such a write leaves behind |
+| the book file | `DV_Service`, by atomic replace. Its deal tree is re-projected from the spine record on every read when the record moves |
 | `calculations.json`, `xva.json`, `tmp/`, `paths.json`, `inbox/` | `DV_Service` |
 | `seed.json`, `security_map.json` | `DV_Service` (provisioning, `POST /book/securities`, `POST /book/securities/verify`); `DV_Bloomberg discover` writes the map |
 | the hub's `log/` and `blobs/` | the hub's `DV_Service` and the `DV_Spine` verbs run against that home, one append at a time under `.writer.lock`; an act that finds another process writing is refused with `WriterBusy`, to be run again |

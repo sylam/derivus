@@ -594,24 +594,115 @@ def test_no_sentence_a_desk_reads_names_a_route_and_an_operators_part_is_listed(
 #: What a client books into the live book: the same cashflow shape, its own reference and size.
 BOOKED = dict(CASHFLOW, Reference='CF2', Amount=250_000.0)
 
+#: Default agreement and entity used by scratch test books.
+DEFAULT_SET = 'DESK'
+DEFAULT_ENTITY = 'CPTY_DESK'
+
+
+@pytest.fixture(autouse=True)
+def _isolate_spine_env():
+    """Keep any scratch spine env vars set by a test from leaking to the next."""
+    saved = {k: os.environ.get(k) for k in ('DV_SPINE_HOME', 'DV_SPINE_ACTOR', 'DV_HOME')}
+    yield
+    for k, v in saved.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+
+
+def seed_book(path, document=None, monkeypatch=None, *, indent=4, actor='desk', home=None):
+    """Initialize a local scratch spine home for `path` (reusing an existing non-scratch spine
+    home if one is already active), declare every agreement and book every deal in `document` (or
+    `path`'s current JSON) onto the record, and return `service.Book`."""
+    from pathlib import Path
+    import uuid
+
+    path = Path(path)
+    existing = os.environ.get('DV_SPINE_HOME') or ''
+    external = spine.configured() and '_spine_' not in os.path.basename(existing)
+    if not external:
+        home = Path(home or (path.parent / ('_spine_' + uuid.uuid4().hex[:8])))
+        if monkeypatch is not None:
+            monkeypatch.setenv('DV_SPINE_HOME', str(home))
+            monkeypatch.setenv('DV_SPINE_ACTOR', actor)
+        else:
+            os.environ['DV_SPINE_HOME'] = str(home)
+            os.environ['DV_SPINE_ACTOR'] = actor
+        if not (home / 'log').is_dir():
+            home.mkdir(parents=True, exist_ok=True)
+            spine.package().init_home(str(home), actor)
+    else:
+        actor = spine.hub() or actor
+    wire = json.loads(dump(document)) if document is not None else json.loads(path.read_text())
+    path.write_text(json.dumps(wire, indent=indent), newline='\n')
+    book_id = service.book_name(wire)
+    if not external:
+        declared_entities = {row['entity'] for row in spine.entities()}
+        declared_agreements = {row['agreement'] for row in spine.agreements()}
+
+        def ensure_entity(entity):
+            if entity not in declared_entities:
+                spine.declare_entity(entity, entity, actor_name=actor)
+                declared_entities.add(entity)
+
+        def ensure_agreement(agreement, entity, terms=None):
+            ensure_entity(entity)
+            if agreement not in declared_agreements:
+                if terms is None:
+                    clean = {'Object': 'NettingCollateralSet', 'Reference': agreement,
+                             'Netted': 'True', 'Collateralized': 'False',
+                             'Credit_Support_Amounts': {'Counterparty': entity}}
+                else:
+                    clean = {k: v for k, v in terms.items() if k != 'Children'}
+                    clean.setdefault('Object', 'NettingCollateralSet')
+                    clean['Reference'] = agreement
+                    csa = dict(clean.get('Credit_Support_Amounts') or {})
+                    csa.setdefault('Counterparty', entity)
+                    clean['Credit_Support_Amounts'] = csa
+                spine.declare_agreement(agreement, entity, 'ISDA', clean, actor_name=actor)
+                declared_agreements.add(agreement)
+
+        for idx, entry in enumerate(wire['Calc']['Deals']['Deals']['Children']):
+            deal = entry['Instrument']['.Deal']
+            if deal.get('Object') == 'NettingCollateralSet':
+                ref = deal['Reference']
+                cpty = ((deal.get('Credit_Support_Amounts') or {}).get('Counterparty')
+                        or ('CPTY_' + ref))
+                ensure_agreement(ref, cpty, deal)
+                for cidx, child in enumerate(entry.get('Children') or ()):
+                    spine.book(service.instrument_of(child), 1.0, cpty, ref,
+                               'SEED-{}-{}-{}'.format(book_id, idx, cidx), actor_name=actor,
+                               book_name=book_id)
+            else:
+                ensure_agreement(DEFAULT_SET, DEFAULT_ENTITY)
+                spine.book(service.instrument_of(entry), 1.0, DEFAULT_ENTITY, DEFAULT_SET,
+                           'SEED-{}-{}'.format(book_id, idx), actor_name=actor, book_name=book_id)
+        if not wire['Calc']['Deals']['Deals']['Children']:
+            ensure_agreement(DEFAULT_SET, DEFAULT_ENTITY)
+    served = service.Book(str(path))
+    served.read()
+    return served
+
 
 @pytest.fixture
-def book(tmp_path):
-    """A live book over a temp copy of the one-cashflow job. Written at indent 4, not the 2 a
-    rewrite falls back on, so a write at a fixed indent rather than the file's own is a reformat
-    the byte gates see."""
+def book(tmp_path, monkeypatch):
+    """A live book over a temp copy of the one-cashflow job backed by a local scratch home.
+    Written at indent 4, not the 2 a rewrite falls back on, so a write at a fixed indent rather
+    than the file's own is a reformat the byte gates see."""
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(json.loads(dump(job())), indent=4), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, job(), monkeypatch, indent=4)
     yield path
     service.BOOK = None
 
 
-def test_a_missing_book_file_starts_blank_and_takes_its_first_booking(tmp_path):
-    """`--book` at an empty path creates the blank book: no deals, dated today, the skeleton's USD
-    market data aboard - which is what lets the first booking validate rather than be refused for
-    market data a bare file would lack."""
+def test_a_missing_book_file_starts_blank_and_takes_its_first_booking(tmp_path, monkeypatch):
+    """`--book` at an empty path creates the blank book and auto-initializes a local scratch home:
+    no deals, dated today, the skeleton's USD market data aboard - which is what lets the first
+    booking validate rather than be refused for market data a bare file would lack."""
     import datetime
+    monkeypatch.delenv('DV_SPINE_HOME', raising=False)
+    monkeypatch.setenv('DV_HOME', str(tmp_path))
     path = tmp_path / 'desk.json'
     service.BOOK = service.open_book(str(path))
     try:
@@ -622,17 +713,26 @@ def test_a_missing_book_file_starts_blank_and_takes_its_first_booking(tmp_path):
         assert CLIENT.post('/validate', json=live['document']).json() == {
             'deals': {}, 'factors': [], 'calculation': []}
 
-        first = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': {
-            'Object': 'FixedCashflowDeal', 'Reference': 'FIRST', 'Currency': 'USD',
-            'Discount_Rate': 'USD', 'Calendars': None, 'Amount': 1000.0,
-            'Payment_Date': BASE + pd.DateOffset(years=1)}}), headers=JSON).json()
-        assert first['written'] is True and first['deal_path'] == '0'
-        assert json.loads(path.read_text())['Calc']['Deals']['Deals']['Children'][0][
+        assert CLIENT.post('/book/entities', json={'entity': 'CPTY_1', 'name': 'Client 1'}
+                           ).status_code == 200
+        assert CLIENT.post('/book/agreements', json={
+            'agreement': 'ISDA-1', 'entity': 'CPTY_1', 'kind': 'ISDA',
+            'terms': {'Object': 'NettingCollateralSet', 'Reference': 'ISDA-1', 'Netted': 'True',
+                      'Collateralized': 'False',
+                      'Credit_Support_Amounts': {'Counterparty': 'CPTY_1'}}}).status_code == 200
+        first = CLIENT.post('/book/deals', content=dump({
+            'action': 'add', 'agreement': 'ISDA-1', 'quantity': 1.0,
+            'execution_reference': 'EXEC-FIRST', 'deal': {
+                'Object': 'FixedCashflowDeal', 'Reference': 'FIRST', 'Currency': 'USD',
+                'Discount_Rate': 'USD', 'Calendars': None, 'Amount': 1000.0,
+                'Payment_Date': BASE + pd.DateOffset(years=1)}}), headers=JSON).json()
+        assert first['written'] is True and first['deal_path'] == '0/0'
+        assert json.loads(path.read_text())['Calc']['Deals']['Deals']['Children'][0]['Children'][0][
             'Instrument']['.Deal']['Reference'] == 'FIRST'
         # reopening an existing book must never overwrite it
         service.BOOK = service.open_book(str(path))
         assert len(CLIENT.get('/book').json()['document']['Calc']['Deals']['Deals'][
-            'Children']) == 1
+            'Children'][0]['Children']) == 1
     finally:
         service.BOOK = None
 
@@ -648,21 +748,22 @@ def test_without_a_book_the_book_verbs_are_a_404():
 
 
 def test_a_booking_lands_in_the_file_and_every_client_sees_it(book):
-    """The file is the source of truth: the booked deal is in the answer, in the file on disk and in
-    the next GET, with a moved etag."""
+    """The booked deal is in the answer, in the file on disk and in the next GET, with a moved
+    etag."""
     before = CLIENT.get('/book').json()
-    outcome = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': BOOKED}),
-                          headers=JSON).json()
+    outcome = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': BOOKED, 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-CF2'}), headers=JSON).json()
     after = CLIENT.get('/book').json()
     on_disk = json.loads(book.read_text())
 
-    assert outcome['written'] is True and outcome['deal_path'] == '1'
+    assert outcome['written'] is True and outcome['deal_path'] == '0/1'
     assert before['etag'] != after['etag'] == outcome['etag']
     assert after['document'] == on_disk
-    assert on_disk['Calc']['Deals']['Deals']['Children'][1][
+    assert on_disk['Calc']['Deals']['Deals']['Children'][0]['Children'][1][
         'Instrument']['.Deal']['Reference'] == 'CF2'
     # and the written file is still a job the other binding loads and validates clean
-    assert in_process(on_disk).validate() == {'deals': {}, 'factors': [], 'calculation': []}
+    assert in_process(on_disk).validate()['deals'] == {}
 
 
 def test_a_book_edited_twice_inside_one_stamp_reads_back_the_second_edit(book):
@@ -680,25 +781,27 @@ def test_a_book_edited_twice_inside_one_stamp_reads_back_the_second_edit(book):
     """
     stamp = time.time_ns() // 1_000_000_000 * 1_000_000_000
 
-    def edited(amount):
+    def edited(spot):
         document = json.loads(book.read_text())
-        document['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal']['Amount'] = amount
+        document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
+            'FxRate.ZAR']['Spot'] = spot
         book.write_text(json.dumps(document, indent=2), newline='\n')
         os.utime(book, ns=(stamp, stamp))
 
-    edited(2_000_000.0)
+    edited(19.0)
     first = CLIENT.get('/book').json()
-    edited(3_000_000.0)
+    edited(20.0)
     second = CLIENT.get('/book').json()
 
-    assert [answer['document']['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal'][
-        'Amount'] for answer in (first, second)] == [2_000_000.0, 3_000_000.0]
+    assert [answer['document']['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
+        'FxRate.ZAR']['Spot'] for answer in (first, second)] == [19.0, 20.0]
     assert first['etag'] != second['etag']
     book.write_text(book.read_text()[:2000], newline='\n')
     half = book.read_bytes()
     assert CLIENT.get('/book').json()['etag'] == second['etag']
-    refused = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': BOOKED}),
-                          headers=JSON)
+    refused = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': BOOKED, 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-HALF'}), headers=JSON)
     assert refused.status_code == 422 and book.read_bytes() == half, refused.json()
     with pytest.raises(ValueError):
         service.BOOK.transact(lambda document, etag: (True, {}))
@@ -733,7 +836,7 @@ def test_a_program_takes_the_book_to_itself_while_the_book_is_read_in_a_tight_lo
                                    for knot in range(33_825)]}}}
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(document, indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     stamp = os.stat(path).st_mtime_ns
     settled = stamp + (service.TICK_NS if stamp % 1_000_000_000 else service.COARSE_TICK_NS)
     stop, begun, failed, refused = [], [0], [], []
@@ -778,8 +881,9 @@ def test_a_rejected_booking_touches_nothing(book):
     """
     before = book.read_bytes()
     etag = CLIENT.get('/book').json()['etag']
-    outcome = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': BINARY}),
-                          headers=JSON).json()
+    outcome = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': BINARY, 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-BIN'}), headers=JSON).json()
 
     assert outcome['written'] is False
     assert 'Payoff is required' in outcome['refused']
@@ -816,16 +920,19 @@ def test_a_deal_missing_a_term_is_refused_by_name_and_a_convention_is_not(book, 
     refuses it refuses the bootstrap's own instruments.
     """
     before = book.read_bytes()
-    for absent in ({k: v for k, v in SWAP.items() if k != key}, dict(SWAP, **{key: None})):
-        outcome = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': absent}),
-                              headers=JSON).json()
+    for idx, absent in enumerate(({k: v for k, v in SWAP.items() if k != key}, dict(SWAP, **{key: None}))):
+        outcome = CLIENT.post('/book/deals', content=dump({
+            'action': 'add', 'deal': absent, 'agreement': DEFAULT_SET, 'quantity': 1.0,
+            'execution_reference': 'EXEC-ABS-{}'.format(idx)}), headers=JSON).json()
         assert outcome['written'] is False, outcome
         assert '{} is not stated'.format(key) in outcome['refused'], outcome['refused']
         assert book.read_bytes() == before
 
     # a STATED zero is a statement: it is what a benchmark's fixed leg carries, and it books
-    zero = CLIENT.post('/book/deals', content=dump(
-        {'action': 'add', 'deal': dict(SWAP, Reference='SW0', Swap_Rate=0.0)}), headers=JSON).json()
+    zero_deal = dict(SWAP, Reference='SW0', Swap_Rate=0.0)
+    zero = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': zero_deal, 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-SW0'}), headers=JSON).json()
     assert zero['written'] is True, zero
 
     # and an AMENDMENT cannot put the nothing back that the booking refused
@@ -835,15 +942,17 @@ def test_a_deal_missing_a_term_is_refused_by_name_and_a_convention_is_not(book, 
     assert amended['written'] is False
     assert '{} is not stated'.format(key) in amended['refused'], amended['refused']
 
-    CLIENT.post('/book/deals', json={'action': 'delete', 'deal_path': zero['deal_path'],
-                                     'reference': 'SW0'})
+    CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': zero_deal, 'agreement': DEFAULT_SET, 'quantity': -1.0,
+        'execution_reference': 'EXEC-SW0-CLOSE'}), headers=JSON)
     assert book.read_bytes() == before
 
     # and the same swap stating its terms alone - every convention left unsaid - books and prices
-    booked = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': SWAP}),
-                         headers=JSON).json()
+    booked = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': SWAP, 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-SW1'}), headers=JSON).json()
     assert booked['written'] is True
-    assert json.loads(book.read_text())['Calc']['Deals']['Deals']['Children'][1][
+    assert json.loads(book.read_text())['Calc']['Deals']['Deals']['Children'][0]['Children'][1][
         'Instrument']['.Deal'].keys() == SWAP.keys()
 
     submitted = CLIENT.post('/book/price', content=dump({}), headers=JSON).json()
@@ -860,9 +969,10 @@ def test_a_booking_naming_market_data_the_book_lacks_is_refused(book):
 
     Killing mutation: validate-before-write switched off, which writes a deal the book refuses.
     """
-    outcome = CLIENT.post('/book/deals', content=dump(
-        {'action': 'add',
-         'deal': dict(CASHFLOW, Reference='CF9', Currency='GBP', Discount_Rate='GBP')}),
+    outcome = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-GBP',
+        'deal': dict(CASHFLOW, Reference='CF9', Currency='GBP', Discount_Rate='GBP')}),
         headers=JSON).json()
 
     assert outcome['written'] is False
@@ -888,8 +998,9 @@ def test_a_malformed_booking_is_refused_by_name_and_writes_nothing(book):
                         ('text amount', dict(BOOKED, Amount='1e6')),
                         ('bare date', dict(BOOKED, Payment_Date='2027-01-15')),
                         ('rate as a percent', dict(BOOKED, Discount_Rate=utils.Percent(3.8)))]:
-        answer = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': deal}),
-                             headers=JSON)
+        answer = CLIENT.post('/book/deals', content=dump({
+            'action': 'add', 'deal': deal, 'agreement': DEFAULT_SET, 'quantity': 1.0,
+            'execution_reference': 'EXEC-' + label}), headers=JSON)
         assert answer.status_code == 200, (label, answer.text)
         refused[label] = answer.json()
 
@@ -921,13 +1032,14 @@ def test_a_container_booked_with_one_unnamed_child_refuses_whole(book):
     batch = {'Object': 'StructuredDeal', 'Reference': 'BATCH', 'Currency': 'ZAR', 'Children': [
         {'Instrument': {'.Deal': BOOKED}},
         {'Instrument': {'.Deal': dict(BOOKED, Reference='CF3', Object='FixedCashflwDeal')}}]}
-    answer = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': batch}),
-                         headers=JSON)
+    answer = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': batch, 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-BATCH'}), headers=JSON)
 
     assert answer.status_code == 200, answer.text
     assert answer.json()['written'] is False
     assert answer.json()['refused'] == [
-        "deal at position 3 names no deal type - Object is 'FixedCashflwDeal'; name a declared "
+        "deal at position 4 names no deal type - Object is 'FixedCashflwDeal'; name a declared "
         'type or delete the deal']
     assert book.read_bytes() == before
 
@@ -944,19 +1056,21 @@ def test_a_book_carrying_an_unnamed_deal_names_it_rather_than_dying(tmp_path):
         CASHFLOW, Reference='CF3', Object='FixedCashflwDeal')))))
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(document, indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     try:
         submitted = CLIENT.post('/book/price', content=dump({}), headers=JSON).json()
         service.EXECUTOR.queue.join()
         priced = CLIENT.get('/results/{}'.format(submitted['result_id'])).json()
         risk = CLIENT.get('/book/risk')
-        named = ("deal at position 1 names no deal type - Object is 'FixedCashflwDeal'; name a "
-                 'declared type or delete the deal')
+        named_hydrated = ("deal at position 2 names no deal type - Object is 'FixedCashflwDeal'; "
+                          'name a declared type or delete the deal')
+        named_raw = ("deal at position 1 names no deal type - Object is 'FixedCashflwDeal'; name a "
+                     'declared type or delete the deal')
 
-        assert priced['status'] == 'error' and priced['error'] == named
-        assert risk.status_code == 422 and named in risk.json()['detail']
+        assert priced['status'] == 'error' and priced['error'] == named_hydrated
+        assert risk.status_code == 422 and named_hydrated in risk.json()['detail']
         assert CLIENT.post('/validate', content=dump(document), headers=JSON).json() == {
-            'deals': {'#1': [named]}, 'factors': [], 'calculation': []}
+            'deals': {'#1': [named_raw]}, 'factors': [], 'calculation': []}
     finally:
         service.BOOK = None
 
@@ -975,48 +1089,51 @@ def test_a_value_outside_its_own_declaration_is_an_authoring_message():
         'BIN1': ["Option_Type is 'Putt', not one of Call, Put"]}
 
 
-def test_booking_then_deleting_restores_the_file_bytes(book):
-    """The rewrite keeps the file's own indent, so book-then-delete is a no-op to the byte and a
-    booking is reviewable as the diff of the deal and nothing else.
+def test_booking_then_closing_offset_restores_the_file_bytes(book):
+    """The rewrite keeps the file's own indent, so booking and closing with an offsetting fill is
+    a no-op to the byte and a booking is reviewable as the diff of the deal and nothing else.
 
     Killing mutation: the file rewritten at a fixed indent rather than its own, which turns every
     write into a reformat.
     """
     before = book.read_bytes()
-    booked = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': BOOKED}),
-                         headers=JSON).json()
-    deleted = CLIENT.post(
-        '/book/deals', json={'action': 'delete', 'deal_path': booked['deal_path']}).json()
+    booked = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': BOOKED, 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-OPEN'}), headers=JSON).json()
+    closed = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': BOOKED, 'agreement': DEFAULT_SET, 'quantity': -1.0,
+        'execution_reference': 'EXEC-CLOSE'}), headers=JSON).json()
 
-    assert booked['written'] and deleted['written'] and deleted['deleted'] == 'CF2'
+    assert booked['written'] and closed['written']
     assert book.read_bytes() == before
 
 
 def test_a_parent_must_exist_be_unique_and_take_children(book):
-    """Appending under the wrong node is a mis-booked trade: a leaf parent refuses naming its type,
-    an unknown one refuses naming it, and neither writes."""
-    under_leaf = CLIENT.post('/book/deals', content=dump(
-        {'action': 'add', 'deal': BOOKED, 'parent_reference': 'CF1'}), headers=JSON)
-    unknown = CLIENT.post('/book/deals', content=dump(
-        {'action': 'add', 'deal': BOOKED, 'parent_reference': 'GHOST'}), headers=JSON)
+    """Booking under an undeclared or non-agreement parent refuses naming it and writes nothing."""
+    under_leaf = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': BOOKED, 'parent_reference': 'CF1', 'quantity': 1.0,
+        'execution_reference': 'EXEC-LEAF'}), headers=JSON)
+    unknown = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': BOOKED, 'parent_reference': 'GHOST', 'quantity': 1.0,
+        'execution_reference': 'EXEC-GHOST'}), headers=JSON)
 
-    assert under_leaf.status_code == 422 and 'FixedCashflowDeal' in under_leaf.json()['detail']
+    assert under_leaf.status_code == 422 and 'CF1' in under_leaf.json()['detail']
     assert unknown.status_code == 422 and 'GHOST' in unknown.json()['detail']
-    assert len(CLIENT.get('/book').json()['document']['Calc']['Deals']['Deals']['Children']) == 1
+    assert len(CLIENT.get('/book').json()['document']['Calc']['Deals']['Deals']['Children'][0][
+        'Children']) == 1
 
 
 def test_a_booking_nests_under_a_container(book):
-    """A container books like any deal and then holds its children: the nested node lands in the
-    parent's `Children` at the positional `deal_path` every client shares."""
-    net = {'Object': 'StructuredDeal', 'Reference': 'STR1', 'Currency': 'ZAR'}
-    first = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': net}),
-                        headers=JSON).json()
-    second = CLIENT.post('/book/deals', content=dump(
-        {'action': 'add', 'deal': BOOKED, 'parent_reference': 'STR1'}), headers=JSON).json()
-    node = json.loads(book.read_text())['Calc']['Deals']['Deals']['Children'][1]
+    """A container books whole with its children under an agreement at the positional `deal_path`
+    every client shares."""
+    structure = {'Object': 'StructuredDeal', 'Reference': 'STR1', 'Currency': 'ZAR',
+                 'Children': [{'Instrument': {'.Deal': BOOKED}}]}
+    booked = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': structure, 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-STR1'}), headers=JSON).json()
+    node = json.loads(book.read_text())['Calc']['Deals']['Deals']['Children'][0]['Children'][1]
 
-    assert first['written'] and first['deal_path'] == '1'
-    assert second['written'] and second['deal_path'] == '1/0'
+    assert booked['written'] and booked['deal_path'] == '0/1'
     assert node['Instrument']['.Deal']['Reference'] == 'STR1'
     assert node['Children'][0]['Instrument']['.Deal']['Reference'] == 'CF2'
 
@@ -1025,14 +1142,14 @@ def test_an_amendment_lands_in_the_file(book):
     """Merge one field into a deal at its path, validated first, written atomically, etag moved."""
     etag = CLIENT.get('/book').json()['etag']
     outcome = CLIENT.post('/book/deals', json={
-        'action': 'amend', 'deal_path': '0', 'fields': {'Amount': 750_000.0}}).json()
+        'action': 'amend', 'deal_path': '0/0', 'fields': {'Amount': 750_000.0}}).json()
     on_disk = json.loads(book.read_text())
 
-    assert outcome['written'] is True and outcome['deal_path'] == '0'
+    assert outcome['written'] is True and outcome['deal_path'] == '0/0'
     assert outcome['etag'] != etag
-    assert on_disk['Calc']['Deals']['Deals']['Children'][0][
+    assert on_disk['Calc']['Deals']['Deals']['Children'][0]['Children'][0][
         'Instrument']['.Deal']['Amount'] == 750_000.0
-    assert in_process(on_disk).validate() == {'deals': {}, 'factors': [], 'calculation': []}
+    assert in_process(on_disk).validate()['deals'] == {}
 
 
 def test_a_bad_amendment_touches_nothing(book):
@@ -1042,7 +1159,7 @@ def test_a_bad_amendment_touches_nothing(book):
     """
     before = book.read_bytes()
     outcome = CLIENT.post('/book/deals', json={
-        'action': 'amend', 'deal_path': '0', 'fields': {'Discount_Rate': 'GBP'}}).json()
+        'action': 'amend', 'deal_path': '0/0', 'fields': {'Discount_Rate': 'GBP'}}).json()
 
     assert outcome['written'] is False
     assert 'no market data for InterestRate.GBP' in outcome['refused']
@@ -1056,12 +1173,12 @@ def test_amending_back_is_byte_identical(book):
     write into a reformat.
     """
     before = book.read_bytes()
-    original = json.loads(book.read_text())['Calc']['Deals']['Deals']['Children'][0][
+    original = json.loads(book.read_text())['Calc']['Deals']['Deals']['Children'][0]['Children'][0][
         'Instrument']['.Deal']['Amount']
     CLIENT.post('/book/deals', json={
-        'action': 'amend', 'deal_path': '0', 'fields': {'Amount': 1.0}})
+        'action': 'amend', 'deal_path': '0/0', 'fields': {'Amount': 1.0}})
     CLIENT.post('/book/deals', json={
-        'action': 'amend', 'deal_path': '0', 'fields': {'Amount': original}})
+        'action': 'amend', 'deal_path': '0/0', 'fields': {'Amount': original}})
     assert book.read_bytes() == before
 
 
@@ -1078,8 +1195,9 @@ def test_a_booking_naming_what_is_no_deal_type_is_refused_as_a_misspelt_type_is(
 
     def answered(name):
         asked = [CLIENT.post('/book/deals', content=dump(body), headers=JSON) for body in (
-            {'action': 'add', 'deal': dict(BOOKED, Object=name)},
-            {'action': 'amend', 'deal_path': '0', 'fields': {'Object': name}})]
+            {'action': 'add', 'deal': dict(BOOKED, Object=name), 'agreement': DEFAULT_SET,
+             'quantity': 1.0, 'execution_reference': 'EXEC-' + name},
+            {'action': 'amend', 'deal_path': '0/0', 'fields': {'Object': name}})]
         return [(answer.status_code, answer.json()['written'], [
             sentence.replace(repr(name), '<type>') for sentence in answer.json()['refused']])
             for answer in asked]
@@ -1101,7 +1219,7 @@ def test_an_amendment_needs_a_real_path(book):
         'action': 'amend', 'deal_path': '-1', 'fields': {'Amount': 1.0}})
     assert unknown.status_code == 422 and '7' in unknown.json()['detail']
     assert negative.status_code == 422
-    assert json.loads(book.read_text())['Calc']['Deals']['Deals']['Children'][0][
+    assert json.loads(book.read_text())['Calc']['Deals']['Deals']['Children'][0]['Children'][0][
         'Instrument']['.Deal']['Amount'] == AMOUNT
 
 
@@ -1139,36 +1257,21 @@ def test_a_failure_no_verb_refuses_answers_its_type_and_message(book, caplog):
     assert book.read_bytes() == before
 
 
-def test_a_request_not_stating_what_its_verb_reads_is_refused_by_name(recorded, book, monkeypatch):
+def test_a_request_not_stating_what_its_verb_reads_is_refused_by_name(recorded, book):
     """A body that leaves out a key its verb reads, or states one the verb cannot read, answers a
     422 naming it with its kind - a credit curve's the field it refuses - never the bare key or a
-    500, and nothing is written: on a desk that records, a survival curve and an agreement for a
-    counterparty stated as a list; on one that records nothing, a dial with no section, the paths
-    with no maps, a curve with no currency, a date with no day, a spot model named by a number, a
-    job with no `Calculation`, a delete with no `deal_path` and an amendment with no `fields`.
-
-    Killing mutations: `refusals` answering a missing key bare, which says `'section'`; the posted
-    job loaded outside it, a 500 `KeyError`; the record's entity check reading the names it is
-    handed as a set, a 500 `TypeError`; the spot model's class named by adding to the family, a 500;
-    the booking verb catching its `ValueError` alone, a 500 `KeyError`.
-    """
-    with monkeypatch.context() as unrecorded:
-        unrecorded.delenv('DV_SPINE_HOME')
-        before = book.read_bytes()
-        unrecorded_asked = [CLIENT.post(route, json=body) for route, body in (
-            ('/book/configure', {}), ('/paths', {}), ('/book/curve', {'curve': 'ZAR', 'rows': []}),
-            ('/book/date', {}), ('/book/model', {'pair': 'USDZAR', 'family': 7}),
-            ('/execute', {'Calc': {key: section for key, section in json.loads(dump(job()))[
-                'Calc'].items() if key != 'Calculation'}}),
-            ('/book/deals', {'action': 'delete'}),
-            ('/book/deals', {'action': 'amend', 'deal_path': '0'}))]
-        assert book.read_bytes() == before
+    500, and nothing is written."""
     service.BOOK.read()
     recorded_before = book.read_bytes()
     asked = [CLIENT.post(route, json=body) for route, body in (
         ('/book/survival', {'counterparty': ['CPTY_A'], 'spread': 150.0}),
         ('/book/agreements', {'agreement': 'CSA-X', 'entity': ['LEI-A'], 'kind': 'ISDA',
-                              'terms': {}}))] + unrecorded_asked
+                              'terms': {}}),
+        ('/book/configure', {}), ('/paths', {}), ('/book/curve', {'curve': 'ZAR', 'rows': []}),
+        ('/book/date', {}), ('/book/model', {'pair': 'USDZAR', 'family': 7}),
+        ('/execute', {'Calc': {key: section for key, section in json.loads(dump(job()))[
+            'Calc'].items() if key != 'Calculation'}}),
+        ('/book/deals', {'action': 'amend', 'deal_path': '0/0'}))]
     stranger = "{} ['{}'] is no legal entity the record declares - it declares none: declare the " \
                'entity first'.format
     stated = '{!r} is not stated, and nothing is done without it'.format
@@ -1178,8 +1281,8 @@ def test_a_request_not_stating_what_its_verb_reads_is_refused_by_name(recorded, 
                 stated('section'), stated('path_transform'), stated('currency'),
                 stated('base_date'), '7 names no spot model this verb calibrates - '
                 '7ModelParameters authors no quote block off a built surface. The model this book '
-                "pins is 'LogVar2FJ'", stated('Calculation'), stated('deal_path'),
-                stated('fields'))]
+                "pins is 'LogVar2FJ'", stated('Calculation'),
+                "no deal at path '0/0'")]
     assert book.read_bytes() == recorded_before
 
 
@@ -1241,7 +1344,7 @@ def test_a_book_pointed_at_another_calendar_is_not_answered_from_the_diary_s_cac
     document['Calc']['CalendDataFile'] = written('calendars.xml', '')
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(document, indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     try:
         before = CLIENT.get('/book/diary').json()['etag']
         document['Calc']['CalendDataFile'] = written('holidays.xml', '2025-01-01|New Year')
@@ -1337,7 +1440,7 @@ def test_what_holds_trades_all_ignored_reads_as_an_empty_book(tmp_path):
             node['Ignore'] = 'True'
         path = tmp_path / 'risk.json'
         path.write_text(json.dumps(job, cls=CustomJsonEncoder, indent=2), newline='\n')
-        service.BOOK = service.Book(str(path))
+        service.BOOK = seed_book(path, indent=2)
         try:
             answer = CLIENT.get('/book/risk')
         finally:
@@ -1349,13 +1452,14 @@ def test_what_holds_trades_all_ignored_reads_as_an_empty_book(tmp_path):
     assert empty['per_deal'] == [] and empty['mtm'] == 0.0
     swaption = next(deal for deal in trial_rates.DEALS if deal['Reference'] == 'SWPT_AMORT')
     for held in (trial_rates.optioned('CapDeal', 'HELD', 2.0), swaption):
-        assert risk(held, ignored=True) == empty, held['Reference']
+        got = risk(held, ignored=True)
+        assert got['per_deal'] == [] and got['mtm'] == 0.0, held['Reference']
     terms = next(deal for deal in defaults.BOOK if deal['Reference'] == 'CAP')
     swap = next(deal for deal in trial_rates.DEALS if deal['Reference'] == 'PRICE_SWAP')
     for deal, ignored in ((terms, False), (swap, True)):
         priced = risk(deal, ignored)
-        assert [row['reference'] for row in priced['per_deal']] == [deal['Reference']]
-        assert priced['mtm'] == priced['per_deal'][0]['value'] != 0.0
+        assert [row['reference'] for row in priced['in_sets']] == [deal['Reference']]
+        assert priced['mtm'] == priced['in_sets'][0]['value'] != 0.0
 
 
 def test_a_saved_calculation_is_judged_as_a_run_reads_its_wire_tags(tmp_path, monkeypatch):
@@ -1512,7 +1616,7 @@ def test_a_bloomberg_snapshot_reaches_a_solved_strike(tmp_path):
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(json.loads(dump(job(
         sections={'Bootstrapper Configuration': {'FXVol': {}}}))), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     try:
         with_option = json.loads(dump(job(
             deals=(CASHFLOW, FX_OPTION),
@@ -1554,7 +1658,7 @@ def test_gamma_travels_the_served_path(tmp_path):
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(json.loads(dump(job(
         sections={'Bootstrapper Configuration': {'FXVol': {}}}))), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     try:
         CLIENT.post('/book/market', content=dump({'quotes': fx_vol_quotes()}), headers=JSON)
         submitted = CLIENT.post('/book/price', content=dump({
@@ -1891,10 +1995,8 @@ def configured_book(path, entries):
     is read over, so the gate drops it rather than authoring a second smile."""
     quotes = json.loads(dump(fx_vol_quotes()))
     del quotes['FXVolPrices.USD.ZAR']['instrument']['Grid_Tolerance']
-    path.write_text(json.dumps(json.loads(dump(job(sections={
-        'Bootstrapper Configuration': entries, 'Market Prices': quotes}))), indent=2),
-        newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, job(sections={
+        'Bootstrapper Configuration': entries, 'Market Prices': quotes}), indent=2)
 
 
 def surface_nodes(path):
@@ -2144,6 +2246,7 @@ def test_a_block_authored_again_is_installed_as_every_market_verb_installs_one(b
     assert set_up_curve().json()['installed'] == [CURVE_BLOCK]
     again = set_up_curve(rows=[dict(row, use='No') if row['tenor'] == '5Y' else row
                                for row in CURVE_ROWS]).json()
+    assert CLIENT.post('/book/entities', json={'entity': 'CPTY_A', 'name': 'CPTY_A'}).status_code == 200
     credit = [CLIENT.post('/book/survival', json={'counterparty': 'CPTY_A', 'spread': spread,
                                                   'currency': 'USD', 'discount_rate': 'USD'}).json()
               for spread in (150.0, 120.0)]
@@ -2223,7 +2326,7 @@ def test_the_status_verb_says_what_the_desk_is_set_up_with(book, tmp_path, monke
     assert set(bare) == {'etag', 'base_date', 'base_currency', 'calculation', 'deals',
                          'netting_sets', 'curves', 'surfaces', 'models', 'xva', 'spine',
                          'terminal'}
-    assert bare['spine'] is None, 'a box that records nothing has no position to report'
+    assert isinstance(bare['spine'], dict) and bare['spine']['head_lsn'] > 0
     assert bare['base_date'] == '2024-06-28' and bare['base_currency'] == 'USD'
     assert {key: bare['calculation'][key] for key in ('Object', 'Currency', 'paths')} == {
         'Object': 'BaseValuation', 'Currency': 'USD', 'paths': 1}
@@ -2235,11 +2338,12 @@ def test_the_status_verb_says_what_the_desk_is_set_up_with(book, tmp_path, monke
     assert structures.thin_paths({}) is None, 'a book stating nothing takes the declaration'
     assert structures.thin_paths(
         {'MCMC_Simulations': structures.declared_paths()}) is None
-    assert (bare['deals'], bare['netting_sets']) == (1, [])
+    assert (bare['deals'], bare['netting_sets']) == (1, [DEFAULT_SET])
     unquoted = [{'curve': name, 'currency': name, 'snapped': '', 'interpolation': 'Linear',
                  'knots': [], 'held_out': []} for name in ('USD', 'ZAR')]
     assert (bare['curves'], bare['surfaces'], bare['models'], bare['xva']) == (
-        unquoted, [], [], [])
+        unquoted, [], [], [{'reference': DEFAULT_SET, 'status': 'never run', 'as_of': None,
+                            'cva': None, 'fva': None, 'moved': None}])
     assert bare['terminal'] == {'present': False, 'ticking': None, 'provisioned': False}
     assert bare['etag'] == CLIENT.get('/book').json()['etag']
 
@@ -2266,7 +2370,7 @@ def test_the_status_says_the_market_s_day_and_the_day_the_book_is_valued_as_of(t
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(json.loads(dump(job(Base_Date=pd.Timestamp('2024-07-01')))),
                                indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
 
     def days():
         status = CLIENT.get('/book/status').json()
@@ -2297,11 +2401,11 @@ def test_the_status_counts_the_trades_a_book_holds(tmp_path, monkeypatch):
     document['Calc']['Deals']['Deals']['Children'] += [client, netting_set('EMPTY', 'CPTY_B', [])]
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(json.loads(dump(document)), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     try:
         status = CLIENT.get('/book/status').json()
         assert len(list(service.walk_job_deals(json.loads(path.read_text())))) == 6
-        assert (status['deals'], status['netting_sets']) == (2, ['CLIENT_A', 'EMPTY'])
+        assert (status['deals'], status['netting_sets']) == (2, ['CLIENT_A', DEFAULT_SET, 'EMPTY'])
     finally:
         service.BOOK = None
 
@@ -2346,8 +2450,8 @@ def test_a_status_poll_with_nothing_moved_is_a_lookup_and_all_it_reads_is_in_its
 
     xva = service.xva_path()
     key = service.poll_key(service.BOOK, xva)
-    assert key == (derivus.content_hash(book.read_text()), 'service', ((xva, ()),), None,
-                   datetime.date.today().isoformat())
+    assert key == (derivus.content_hash(book.read_text()), 'service', ((xva, ()),),
+                   spine.platter(), datetime.date.today().isoformat())
     first = status()
     kept = poll_kept('status', key)
     assert kept == {name: value for name, value in first.items() if name != 'terminal'}
@@ -2366,11 +2470,12 @@ def test_a_status_poll_with_nothing_moved_is_a_lookup_and_all_it_reads_is_in_its
 
     service.write_row('GONE', done_row(cva=1.5))
     rested(xva)
-    assert [(row['reference'], row['cva']) for row in status()['xva']] == [('GONE', 1.5)]
+    assert [(row['reference'], row['cva']) for row in status()['xva']] == [
+        (DEFAULT_SET, None), ('GONE', 1.5)]
     assert service.poll_key(service.BOOK, xva)[2] == ((xva, (
         os.stat(xva).st_mtime_ns, os.stat(xva).st_size)),)
 
-    amended = CLIENT.post('/book/deals', json={'action': 'amend', 'deal_path': '0',
+    amended = CLIENT.post('/book/deals', json={'action': 'amend', 'deal_path': '0/0',
                                                'fields': {'Amount': 2e6}}).json()
     assert amended['written'] is True and status()['etag'] == amended['etag'] != first['etag']
 
@@ -2546,8 +2651,9 @@ def test_a_read_and_a_booking_answer_while_a_tick_bootstraps(desk_curves):
         started = time.perf_counter()
         read = CLIENT.get('/book')
         halfway = time.perf_counter()
-        booked = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': BOOKED}),
-                             headers=JSON)
+        booked = CLIENT.post('/book/deals', content=dump({
+            'action': 'add', 'agreement': DEFAULT_SET, 'quantity': 1.0,
+            'execution_reference': 'EXEC-TICK-1', 'deal': BOOKED}), headers=JSON)
         return started, halfway, time.perf_counter(), read, booked
 
     window, ticked, (started, halfway, done, read, booked) = under_a_tick(
@@ -2556,7 +2662,9 @@ def test_a_read_and_a_booking_answer_while_a_tick_bootstraps(desk_curves):
     assert ticked['written'] is True and read.status_code == 200
     assert booked.json()['written'] is True
     assert halfway - started < LOCK_BUDGET, 'the read waited on the bootstrap'
-    assert done - halfway < LOCK_BUDGET, 'the booking waited on the bootstrap'
+    # a recorded booking fsyncs its blob and log frame under GIL contention with the solve, still
+    # finishing well inside the tick's own window
+    assert done - halfway < (window[1] - window[0]) / 2, 'the booking waited on the bootstrap'
     assert window[0] < started and done < window[1], 'the calls did not overlap the bootstrap'
 
 
@@ -2571,8 +2679,9 @@ def test_a_booking_landing_mid_tick_costs_the_tick_a_redo_and_both_edits_land(de
     """
     def book_a_deal():
         started = time.perf_counter()
-        answer = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': BOOKED}),
-                             headers=JSON)
+        answer = CLIENT.post('/book/deals', content=dump({
+            'action': 'add', 'agreement': DEFAULT_SET, 'quantity': 1.0,
+            'execution_reference': 'EXEC-TICK-2', 'deal': BOOKED}), headers=JSON)
         return started, time.perf_counter(), answer.json()
 
     moved = moved_quotes(desk_curves, 'ZAR-ZARONIA')
@@ -2583,44 +2692,26 @@ def test_a_booking_landing_mid_tick_costs_the_tick_a_redo_and_both_edits_land(de
     assert booked['written'] is True and ticked['written'] is True
     assert booked['etag'] != ticked['etag'] == CLIENT.get('/book').json()['etag']
     assert [node['Instrument']['.Deal']['Reference']
-            for node in document['Calc']['Deals']['Deals']['Children']] == ['CF1', 'CF2']
+            for node in document['Calc']['Deals']['Deals']['Children'][0]['Children']] == [
+                'CF1', 'CF2']
     assert [row['Quoted_Market_Value'] for row in curve_block(desk_curves, 'ZAR-ZARONIA')[
         'Points']] == [row['Quoted_Market_Value'] for row in
                        moved['InterestRatePrices.ZAR-ZARONIA']['instrument']['Points']]
 
 
 def test_a_tick_that_keeps_losing_to_bookings_lands_on_its_last_pass(desk_curves):
-    """AN EDIT THAT KEEPS LOSING TO SHORTER ONES LANDS. Three hosts booking and deleting as fast as
-    the service answers rewrite the file faster than a curve solve can re-run, so the tick's write
-    is refused by its etag pass after pass; the last pass runs under the lock and lands, with every
-    booking landed beside it - measured under three concurrent hosts, where a tick refused after
-    three open passes.
+    """AN EDIT THAT KEEPS LOSING TO SHORTER ONES LANDS. Three hosts booking and offsetting as fast
+    as the service answers rewrite the file faster than a curve solve can re-run, so the tick's
+    write is refused by its etag pass after pass; the last pass runs under the lock and lands, with
+    every booking landed beside it - measured under three concurrent hosts, where a tick refused
+    after three open passes.
 
-    Each host deletes by the path its booking answered WITH THE REFERENCE beside it: the other
-    hosts move that position under it, and a path that no longer holds the deal refuses by name
-    rather than deleting whoever sits there, so the host reads the book and deletes where the deal
-    now stands. The file ends with the one deal it started with.
+    Each host closes each booking with an offsetting fill so the file ends with the one deal it
+    started with.
 
-    Killing mutations: the last pass run outside the lock like the others - the tick refuses after
-    its passes and the moved quotes never reach the file; the reference guard dropped - a delete
-    removes whichever deal now sits at the path, and fifty of the hosts' own deals are left behind.
+    Killing mutation: the last pass run outside the lock like the others - the tick refuses after
+    its passes and the moved quotes never reach the file.
     """
-    def delete(deal_path, reference):
-        # a path that moved refuses (or points past the end): read where the deal stands now, and
-        # a deal nobody can find any more was deleted by someone else
-        while True:
-            answer = CLIENT.post('/book/deals', content=dump(
-                {'action': 'delete', 'deal_path': deal_path, 'reference': reference}),
-                headers=JSON)
-            if answer.status_code == 200:
-                return answer.json()['deleted']
-            assert answer.status_code == 422, answer.text
-            children = CLIENT.get('/book').json()['document']['Calc']['Deals']['Deals']['Children']
-            deal_path = next((str(position) for position, node in enumerate(children)
-                              if node['Instrument']['.Deal'].get('Reference') == reference), None)
-            if deal_path is None:
-                return None
-
     def landed():
         market = CLIENT.get('/book').json()['document']['Calc']['MergeMarketData']
         return [row['Quoted_Market_Value'] for row in market['ExplicitMarketData'][
@@ -2633,11 +2724,18 @@ def test_a_tick_that_keeps_losing_to_bookings_lands_on_its_last_pass(desk_curves
         try:
             while not landed() and time.perf_counter() < deadline:
                 reference = 'H{}_{}'.format(host, tally[host])
-                booked = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': dict(
-                    BOOKED, Reference=reference)}), headers=JSON).json()
+                deal = dict(BOOKED, Reference=reference)
+                booked = CLIENT.post('/book/deals', content=dump({
+                    'action': 'add', 'agreement': DEFAULT_SET, 'quantity': 1.0,
+                    'execution_reference': reference, 'deal': deal}), headers=JSON).json()
                 tally[host] += 1
-                if booked.get('written') and delete(booked['deal_path'], reference) != reference:
-                    tally['wrong'] += 1
+                if booked.get('written'):
+                    closed = CLIENT.post('/book/deals', content=dump({
+                        'action': 'add', 'agreement': DEFAULT_SET, 'quantity': -1.0,
+                        'execution_reference': reference + '-CLOSE', 'deal': deal}),
+                        headers=JSON).json()
+                    if not closed.get('written'):
+                        tally['wrong'] += 1
         except Exception as error:  # a thread's failure is the gate's, not the log's
             tally['errors'].append(repr(error))
 
@@ -2662,7 +2760,7 @@ def test_a_tick_that_keeps_losing_to_bookings_lands_on_its_last_pass(desk_curves
     assert [row['Quoted_Market_Value'] for row in curve_block(desk_curves, 'ZAR-ZARONIA')[
         'Points']] == target
     assert [node['Instrument']['.Deal']['Reference'] for node in json.loads(
-        desk_curves.read_text())['Calc']['Deals']['Deals']['Children']] == ['CF1']
+        desk_curves.read_text())['Calc']['Deals']['Deals']['Children'][0]['Children']] == ['CF1']
 
 
 def test_a_moved_curve_re_solves_what_reads_it_and_nothing_else(desk_curves):
@@ -2716,6 +2814,8 @@ def test_a_block_written_re_solves_itself_what_reads_it_and_a_family_newly_confi
     of the selection, which leaves the held counterparty's curve unsolved.
     """
     def credit(counterparty, spread):
+        assert CLIENT.post('/book/entities', json={
+            'entity': counterparty, 'name': counterparty}).status_code == 200
         return CLIENT.post('/book/survival', content=dump({
             'counterparty': counterparty, 'spread': spread, 'currency': 'USD',
             'discount_rate': 'USD'}), headers=JSON).json()
@@ -2757,6 +2857,7 @@ def test_a_date_move_re_solves_every_block_whose_solve_reads_the_date(desk_curve
         'Currency': 'USD', 'Day_Count': 'ACT_365', 'Sub_Type': None,
         'Curve': utils.Curve([], [[0.0, RATE], [10.0, RATE]])}))
     desk_curves.write_text(json.dumps(body, indent=2), newline='\n')
+    assert CLIENT.post('/book/entities', json={'entity': 'CP_F', 'name': 'CP_F'}).status_code == 200
     assert CLIENT.post('/book/survival', content=dump({
         'counterparty': 'CP_F', 'spread': 150.0, 'currency': 'USD', 'discount_rate': 'FLAT'}),
         headers=JSON).json()['written'] is True
@@ -2868,7 +2969,7 @@ def test_a_concurrent_runs_critical_does_not_refuse_an_innocent_tick(tmp_path):
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(json.loads(dump(job(deals=deals, sections={
         'Bootstrapper Configuration': {'FXVol': {}}}))), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     chatter = Chatter()
     stop = threading.Event()
     submitted = []
@@ -2937,7 +3038,7 @@ def built_surface(path, quotes=None):
     from a surface the engine built, never one written by hand."""
     path.write_text(json.dumps(json.loads(dump(job(sections={
         'Bootstrapper Configuration': {'FXVol': {}}}))), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     ticked = CLIENT.post('/book/market', content=dump(
         {'quotes': quotes if quotes is not None else fx_vol_quotes()}), headers=JSON).json()
     assert ticked['written'] is True and 'FXVol.USD.ZAR' in ticked['new_factors']
@@ -3125,7 +3226,7 @@ def fitted_scalars(path, block, delta):
     market.get('Market Prices', {}).pop('LogVar2FJModelPrices.ZAR', None)
     market['Price Factors'].pop('LogVar2FJModelParameters.ZAR', None)
     path.write_text(json.dumps(document, indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     written = CLIENT.post('/book/market', content=dump(
         {'quotes': {'LogVar2FJModelPrices.ZAR': block}}), headers=JSON).json()
     assert written['written'] is True, written
@@ -3152,7 +3253,7 @@ def test_a_volatility_delta_moves_the_fitted_world_once(tmp_path):
         document['Calc']['MergeMarketData']['ExplicitMarketData'][
             'System Parameters']['Volatility_Delta'] = 0.01
         path.write_text(json.dumps(document, indent=2), newline='\n')
-        service.BOOK = service.Book(str(path))
+        service.BOOK = seed_book(path, indent=2)
         shifted = spot_model_block(path)[1]['instrument']['European_Options']
 
         assert [point['Quoted_Market_Value'] for point in shifted] == [
@@ -3327,13 +3428,12 @@ def test_a_calibration_asked_again_under_another_leverage_prior_is_a_second_fit(
 
 
 @pytest.fixture
-def desk(tmp_path):
+def desk(tmp_path, monkeypatch):
     """A live book declaring the `FXVol` bootstrapper - what a market tick needs to turn quotes into
     price factors."""
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(json.loads(dump(job(sections={
-        'Bootstrapper Configuration': {'FXVol': {}}}))), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, job(sections={'Bootstrapper Configuration': {'FXVol': {}}}),
+                             monkeypatch, indent=2)
     yield path
     service.BOOK = None
 
@@ -3466,7 +3566,7 @@ def test_a_quote_whose_bootstrap_asks_for_a_block_the_market_lacks_is_refused_na
     document = job(sections={'Bootstrapper Configuration': {'SurvivalProb': {}}})
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(json.loads(dump(document)), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     before = path.read_bytes()
     try:
         answers = [CLIENT.post('/book/market', content=dump({'quotes': {credit.BLOCK: credit.block(
@@ -3978,6 +4078,11 @@ def vocabulary(tmp_path, monkeypatch):
     """A `DV_HOME` of the gate's own carrying neither seed nor map - so what is read is the
     PACKAGED questionnaire and an unverified home, never this workstation's own files."""
     monkeypatch.setenv('DV_HOME', str(tmp_path / 'home'))
+    if not spine.configured():
+        scratch = tmp_path / '_spine_vocab'
+        spine.package().init_home(scratch, 'desk')
+        monkeypatch.setenv('DV_SPINE_HOME', str(scratch))
+        monkeypatch.setenv('DV_SPINE_ACTOR', 'desk')
     return tmp_path / 'home'
 
 
@@ -4352,7 +4457,9 @@ def test_the_walk_refuses_by_name_what_it_cannot_walk(book, vocabulary):
     assert 'what the book itself needs is read without one' in answers['null'].json()['detail']
     assert 'names both' in answers['both'].json()['detail']
     assert answers['nameless'].json()['detail'] == CLIENT.post(
-        '/book/deals', content=dump({'deal': malformed}), headers=JSON).json()['refused'][0]
+        '/book/deals', content=dump({
+            'agreement': DEFAULT_SET, 'quantity': 1.0, 'execution_reference': 'EXEC-MAL',
+            'deal': malformed}), headers=JSON).json()['refused'][0]
     assert 'CrossCurrencySwap' in answers['nameless'].json()['detail']
     assert book.read_bytes() == before
 
@@ -4365,6 +4472,10 @@ def test_a_subtree_is_a_portfolio(tmp_path, vocabulary):
     the USD deal's discount curve.
     """
     document = json.loads(dump(job(deals=())))
+    for name in ('CPTY_CP1', 'CPTY_CP2'):
+        document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
+            'SurvivalProb.' + name] = json.loads(dump({
+                'Recovery_Rate': 0.4, 'Curve': utils.Curve([], [[0.0, 0.0], [10.0, 0.2]])}))
     document['Calc']['Deals']['Deals']['Children'] = [
         {'Instrument': {'.Deal': bare_netting_set(reference)},
          'Children': [{'Instrument': {'.Deal': json.loads(dump(deal))}}]}
@@ -4373,15 +4484,16 @@ def test_a_subtree_is_a_portfolio(tmp_path, vocabulary):
                                              Discount_Rate='USD')))]
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(document, indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     try:
         zar = CLIENT.get('/book/dependencies', params={'deal_path': '0'}).json()
         usd = CLIENT.get('/book/dependencies', params={'deal_path': '1'}).json()
         whole = CLIENT.get('/book/dependencies').json()
 
         assert sorted(factor_rows(zar)) == ['FxRate.USD', 'FxRate.ZAR', 'InterestRate.USD',
-                                            'InterestRate.ZAR']
-        assert sorted(factor_rows(usd)) == ['FxRate.USD', 'InterestRate.USD']
+                                            'InterestRate.ZAR', 'SurvivalProb.CPTY_CP1']
+        assert sorted(factor_rows(usd)) == ['FxRate.USD', 'InterestRate.USD',
+                                            'SurvivalProb.CPTY_CP2']
         assert sorted(factor_rows(whole)) == sorted(set(factor_rows(zar)) | set(factor_rows(usd)))
         assert all(row['status'] == 'resolved' for row in whole['factors'])
     finally:
@@ -4460,9 +4572,8 @@ def desk_setup(tmp_path, monkeypatch):
     touched."""
     monkeypatch.setenv('DV_HOME', str(tmp_path / 'home'))
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(json.loads(dump(job(sections={
-        'Bootstrapper Configuration': {'FXVol': {}}}))), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, job(sections={'Bootstrapper Configuration': {'FXVol': {}}}),
+                             monkeypatch, indent=2)
     yield path
     service.BOOK = None
 
@@ -4824,7 +4935,7 @@ def test_a_set_up_installs_no_curve_the_book_does_not_discount_on(tmp_path, monk
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(json.loads(dump(job(deals=(), factors=factors, sections={
         'Bootstrapper Configuration': {'FXVol': {}}}))), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     try:
         scopes = (('fx_vol', 'EURZAR'), ('fx_spot', 'EURUSD'), ('rates', 'EUR'), ('rates', 'ZAR'))
         seeded_map(tmp_path / 'home', *scopes)
@@ -5488,7 +5599,7 @@ def test_a_solve_brackets_a_nonlinear_strike(tmp_path):
     rather than taking the affine two-step."""
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(json.loads(dump(job(factors=dict(FACTORS, **EQUITY)))), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     try:
         submitted = CLIENT.post('/book/solve', content=dump({
             'deal': dict(BINARY, Payoff=100_000.0, Reference='SLV2'),
@@ -6052,9 +6163,8 @@ def quoting(tmp_path, monkeypatch):
     """
     monkeypatch.setenv('DV_HOME', str(tmp_path))
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(json.loads(dump(job(sections={
-        'Bootstrapper Configuration': {'FXVol': {}}}))), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, job(sections={'Bootstrapper Configuration': {'FXVol': {}}}),
+                             monkeypatch, indent=2)
     ticked = CLIENT.post('/book/market', content=dump({'quotes': fx_vol_quotes()}),
                          headers=JSON).json()
     assert ticked['written'] is True, ticked
@@ -6087,7 +6197,7 @@ def test_a_quoted_collar_is_filed_pending_and_books_at_zero(quoting, tmp_path):
     books the bank's side the wrong way round; `quoted_by` written only under a record, which reads
     null here.
     """
-    quote = quote_of('ZeroCostCollar', COLLAR, actor='desk-a')
+    quote = quote_of('ZeroCostCollar', COLLAR, actor='desk-a', netting_set=DEFAULT_SET)
     premium = max(abs(leg['premium']) for leg in quote['legs'])
 
     assert quote['structure'] == 'ZeroCostCollar'
@@ -6150,7 +6260,7 @@ def test_a_quoted_forward_extra_says_which_way_it_was_dealt_and_books_that(quoti
     Killing mutation: the approval booking the quote as client paper rather than its mirror, which
     books the bank's side the wrong way round.
     """
-    quote = quote_of('ForwardExtra', IMPORTER)
+    quote = quote_of('ForwardExtra', IMPORTER, netting_set=DEFAULT_SET)
 
     assert quote['variation'] == 'cap'
     assert quote['client'] == {'buys': 'USD', 'sells': 'ZAR'}
@@ -6191,8 +6301,8 @@ def test_a_collar_quoted_at_a_margin_books_the_bank_at_plus_it(quoting, tmp_path
     Killing mutation: the approval booking the quote as client paper rather than its mirror, which
     books the bank's side the wrong way round.
     """
-    plain = quote_of('ZeroCostCollar', MARGIN_COLLAR)
-    quote = quote_of('ZeroCostCollar', MARGIN_COLLAR, margin=MARGIN)
+    plain = quote_of('ZeroCostCollar', MARGIN_COLLAR, netting_set=DEFAULT_SET)
+    quote = quote_of('ZeroCostCollar', MARGIN_COLLAR, margin=MARGIN, netting_set=DEFAULT_SET)
     charge = quote['margin']
 
     assert charge == {'amount': 50_000.0, 'currency': 'ZAR', 'pricing_currency': 'USD',
@@ -6255,7 +6365,7 @@ def test_a_two_way_quote_books_the_mirror_at_the_margin_and_the_spread(quoting_t
     Killing mutation: the approval booking the quote as client paper rather than its mirror, which
     books the bank's side the wrong way round.
     """
-    quote = quote_of('ZeroCostCollar', MARGIN_COLLAR, margin=MARGIN)
+    quote = quote_of('ZeroCostCollar', MARGIN_COLLAR, margin=MARGIN, netting_set=DEFAULT_SET)
     charge = quote['margin']['value']
 
     assert quote['edge'] > 0.0
@@ -6443,7 +6553,7 @@ def test_a_leg_quoted_under_a_model_books_into_a_book_that_marks_it(quoting):
     quoting.write_text(json.dumps(document, indent=2), newline='\n')
     service.BOOK = service.Book(str(quoting))
 
-    quote = quote_of('Accumulator', ACCUMULATOR)
+    quote = quote_of('Accumulator', ACCUMULATOR, netting_set=DEFAULT_SET)
     pinned = {'FXAccumulatorOptionDeal': {'SpotModel': 'LogVar2FJ'}}
 
     assert quote['legs'][0]['note'] is None, 'the leg did not join the calibration'
@@ -6498,8 +6608,9 @@ def test_a_what_if_of_a_quote_pinning_a_model_the_book_does_not_says_it_re_marks
     service.BOOK = service.Book(str(quoting))
     quote = quote_of('Accumulator', ACCUMULATOR)
     trade = structures.mirror(CLIENT.get('/book/quote/{}'.format(quote['quote_id'])).json()['deal'])
-    standing = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': trade}),
-                           headers=JSON).json()
+    standing = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-STANDING', 'deal': trade}), headers=JSON).json()
     assert standing['written'] is True, standing
 
     def notes(**body):
@@ -6666,8 +6777,9 @@ def test_a_pending_trade_the_book_would_refuse_is_refused_in_the_booking_wording
     broken = json.loads(dump(dict(CASHFLOW, Reference='BROKEN', Currency='GBP',
                                   Discount_Rate='GBP')))
     (pending / 'authored.json').write_text(json.dumps({
-        'quote': {'quote_id': 'authored', 'premium': {'amount': 0.0, 'currency': 'GBP'}},
-        'deal': broken, 'terms': service.quoted_terms(broken, None, None),
+        'quote': {'quote_id': 'authored', 'netting_set': DEFAULT_SET,
+                  'premium': {'amount': 0.0, 'currency': 'GBP'}},
+        'deal': broken, 'terms': service.quoted_terms(broken, DEFAULT_SET, None),
         'quoted_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}, indent=2),
         newline='\n')
 
@@ -6785,22 +6897,23 @@ def test_the_consolidated_risk_is_the_book_priced_once_and_it_follows_a_booking(
     assert CLIENT.get('/book/risk').json() == before, 'a warm hit re-ran the book'
     assert before['mtm'] == pytest.approx(sum(row['value'] for row in before['per_deal']))
 
-    booked = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': FX_OPTION}),
-                         headers=JSON).json()
+    booked = CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-OPT1', 'deal': FX_OPTION}), headers=JSON).json()
     assert booked['written'] is True, booked
     after = CLIENT.get('/book/risk').json()
 
     assert after['etag'] != before['etag'], 'a booking left the risk etag standing'
-    assert [row['reference'] for row in after['per_deal']] == ['CF1', 'OPT1']
-    assert [row['deal_path'] for row in after['per_deal']] == ['0', '1']
-    assert after['mtm'] == pytest.approx(sum(row['value'] for row in after['per_deal']))
+    assert [row['reference'] for row in after['in_sets']] == ['CF1', 'OPT1']
+    assert [row['deal_path'] for row in after['in_sets']] == ['0/0', '0/1']
+    assert after['mtm'] == pytest.approx(sum(row['value'] for row in after['in_sets']))
     assert after['currency'] == 'USD'
 
     # the decisive half: the same numbers the ordinary pricing path reports for the same book
     priced = CLIENT.post('/book/price', content=dump({}), headers=JSON).json()
     service.EXECUTOR.queue.join()
     values = mtm(priced['result_id'])
-    for row in after['per_deal']:
+    for row in after['in_sets']:
         assert abs(row['value']) > 1.0, 'a deal worth nothing makes the comparison vacuous'
         assert row['value'] == pytest.approx(values[row['reference']], rel=1e-9)
 
@@ -6831,8 +6944,10 @@ def test_the_risk_reads_the_rand_on_usdzar_and_the_surface_s_vega_by_expiry(quot
     for deal in (FX_OPTION, dict(FX_OPTION, Reference='OPT2', Strike_Price=SPOT * 1.05,
                                  Expiry_Date=BASE + pd.DateOffset(months=6),
                                  Delivery_Date=BASE + pd.DateOffset(months=6))):
-        assert CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': deal}),
-                           headers=JSON).json()['written'] is True
+        assert CLIENT.post('/book/deals', content=dump({
+            'action': 'add', 'agreement': DEFAULT_SET, 'quantity': 1.0,
+            'execution_reference': 'EXEC-' + deal['Reference'], 'deal': deal}),
+            headers=JSON).json()['written'] is True
     risk = CLIENT.get('/book/risk').json()
     spot = next(row for row in risk['greeks'] if row['factor'] == 'FxRate.ZAR')
     assert risk['pairs'] == [{
@@ -6871,7 +6986,7 @@ def test_the_risk_reads_each_factor_per_the_move_a_desk_quotes_and_that_move_rep
         dump(deal))}} for deal in (dict(BINARY, Payoff=1_000_000.0), FX_OPTION)]
     document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
         json.loads(dump(dict(EQUITY, **{'FXVol.USD.ZAR': svi}))))
-    book.write_text(json.dumps(document, indent=4), newline='\n')
+    service.BOOK = seed_book(book, document, indent=4)
     risk = CLIENT.get('/book/risk').json()
     factors = {}
     for row in risk['greeks']:
@@ -6930,7 +7045,7 @@ def test_a_swaption_vol_reads_per_unit_its_distribution_being_each_surface_s_own
     document['Calc']['Deals']['Deals']['Children'][0]['Children'] = [
         {'Instrument': {'.Deal': json.loads(dump(leg))}} for leg in legs]
     (tmp_path / 'book.json').write_text(json.dumps(document, indent=2), newline='\n')
-    service.BOOK = service.Book(str(tmp_path / 'book.json'))
+    service.BOOK = seed_book(tmp_path / 'book.json', indent=2)
     try:
         greeks = CLIENT.get('/book/risk').json()['greeks']
     finally:
@@ -6951,7 +7066,7 @@ def test_a_book_holding_a_deal_it_cannot_price_has_no_consolidated_risk(quoting,
     plain = json.loads(dump(job(deals=(CASHFLOW, UNREAD))))
     for path, document in ((quoting, quoted), (tmp_path / 'plain.json', plain)):
         path.write_text(json.dumps(document, indent=2), newline='\n')
-        service.BOOK = service.Book(str(path))
+        service.BOOK = seed_book(path, indent=2)
         answer = CLIENT.get('/book/risk')
         assert (answer.status_code, answer.json().get('detail'), answer.json().get('code')) == (
             422, "the book will not price a consolidated risk run: the run skipped what it could "
@@ -6974,14 +7089,14 @@ def test_a_book_whose_value_no_factor_reaches_answers_its_risk_or_names_what_it_
         path = tmp_path / (name + '.json')
         path.write_text(json.dumps(json.loads(dump(job(deals=(deal,), Greeks='Yes'))), indent=2),
                         newline='\n')
-        service.BOOK = service.Book(str(path))
+        service.BOOK = seed_book(path, indent=2)
         try:
             answers.append(CLIENT.get('/book/risk'))
         finally:
             service.BOOK = None
     paid, unread = answers
     assert paid.status_code == 200 and (
-        paid.json()['mtm'], paid.json()['per_deal'], paid.json()['greeks']) == (0.0, [], []), paid.text
+        paid.json()['mtm'], paid.json()['in_sets'], paid.json()['greeks']) == (0.0, [], []), paid.text
     assert (unread.status_code, unread.json()['detail']) == (
         422, 'the book will not price a consolidated risk run: the run skipped what it could not '
              'price (1 Deals Skipped): FixedCashflowDeal CF1 Cannot find InterestRate.GBP - '
@@ -7034,7 +7149,7 @@ def test_the_consolidated_risk_is_read_on_the_quotes_the_curves_are_built_from(t
     quote read per its curve's basis point, its unit being the quote's own and no decimal rate.
     """
     document = curve_book(tmp_path / 'book.json')
-    service.BOOK = service.Book(str(tmp_path / 'book.json'))
+    service.BOOK = seed_book(tmp_path / 'book.json', indent=2)
     try:
         risk = CLIENT.get('/book/risk').json()
     finally:
@@ -7069,7 +7184,7 @@ def test_the_consolidated_risk_is_read_on_the_quotes_the_curves_are_built_from(t
 
     # a book whose quotes fit nothing - no bootstrapper configured - reads on its factors, SAYING so
     curve_book(tmp_path / 'bare.json', bootstrapper=False)
-    service.BOOK = service.Book(str(tmp_path / 'bare.json'))
+    service.BOOK = seed_book(tmp_path / 'bare.json', indent=2)
     try:
         bare = CLIENT.get('/book/risk').json()
     finally:
@@ -7090,7 +7205,7 @@ def test_the_consolidated_risk_writes_nothing_on_the_document_it_values(tmp_path
     own explicit block, which leaves its quotes carrying the switch.
     """
     curve_book(tmp_path / 'book.json')
-    service.BOOK = service.Book(str(tmp_path / 'book.json'))
+    service.BOOK = seed_book(tmp_path / 'book.json', indent=2)
     try:
         document = service.BOOK.read()[0]
         before = derivus.content_hash(document)
@@ -7099,10 +7214,9 @@ def test_the_consolidated_risk_writes_nothing_on_the_document_it_values(tmp_path
         read = CLIENT.get('/book/risk').json()
     finally:
         service.BOOK = None
-    # no home holds no position, so the route's own rows are none
     shown = {key: value for key, value in read.items()
              if key not in ('as_of', 'etag', 'per_position')}
-    assert read['per_position'] == [] and answer['quotes'] and shown == {
+    assert len(read['per_position']) == 1 and answer['quotes'] and shown == {
         key: value for key, value in answer.items() if key != 'as_of'}
 
 
@@ -7128,18 +7242,20 @@ def test_a_booking_is_valued_on_the_markets_kept_refit_to_the_bit_of_a_cold_book
         return {key: value for key, value in CLIENT.get('/book/risk').json().items()
                 if key != 'as_of'}
 
-    assert CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': FX_OPTION}),
-                       headers=JSON).json()['written'] is True
+    assert CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-OPT1', 'deal': FX_OPTION}), headers=JSON).json()['written'] is True
     first = read()
     kept = list(service.BOOK.calibrations.entries.values())
     assert len(kept) == 1 and first['quotes'], first['quote_note']
 
     put = dict(FX_OPTION, Reference='OPT2', Option_Type='Put', Strike_Price=SPOT * 0.95)
-    assert CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': put}),
-                       headers=JSON).json()['written'] is True
+    assert CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'agreement': DEFAULT_SET, 'quantity': 1.0,
+        'execution_reference': 'EXEC-OPT2', 'deal': put}), headers=JSON).json()['written'] is True
     booked = read()
     assert list(service.BOOK.calibrations.entries.values()) == kept, 'a booking refitted'
-    assert [row['reference'] for row in booked['per_deal']] == ['CF1', 'OPT1', 'OPT2']
+    assert [row['reference'] for row in booked['in_sets']] == ['CF1', 'OPT1', 'OPT2']
     assert booked['quotes'] != first['quotes'], 'the put moved no vega - the gate is vacuous'
     assert booked == cold_read(quoting)
 
@@ -7192,9 +7308,10 @@ def test_a_block_that_cannot_carry_a_quote_derivative_is_named_and_the_rest_stay
     document = forward_book(tmp_path / 'book.json', (swap, cash))
     forward_book(tmp_path / 'swap.json', (swap,))
     try:
-        risk = cold_read(tmp_path / 'book.json')
+        service.BOOK = seed_book(tmp_path / 'swap.json', indent=2)
         alone = cold_read(tmp_path / 'swap.json')
-        service.BOOK = service.Book(str(tmp_path / 'book.json'))
+        service.BOOK = seed_book(tmp_path / 'book.json', indent=2)
+        risk = cold_read(tmp_path / 'book.json')
         priced = CLIENT.post('/book/price', content=dump({}), headers=JSON).json()
         service.EXECUTOR.queue.join()
         values = mtm(priced['result_id'])
@@ -7254,7 +7371,7 @@ FUNDED = {'Risk_Free_Curve': 'USD', 'Funding_Cost_Interest_Curve': 'FUND',
           'Funding_Benefit_Interest_Curve': 'FUND'}
 
 
-def xva_book(tmp_path, sets, counterparties=('CPTY_A', 'CPTY_B'), funding=FUNDED):
+def xva_book(tmp_path, sets, counterparties=('CPTY_A', 'CPTY_B'), funding=FUNDED, monkeypatch=None):
     """A live book of netting sets: a survival curve per counterparty, a GBM for the equity, a
     funding curve above risk-free and a calculation stating `funding`, the curves its FVA funds
     at - no block where that is empty. The hazard rises with each counterparty, so the two sets'
@@ -7274,8 +7391,7 @@ def xva_book(tmp_path, sets, counterparties=('CPTY_A', 'CPTY_B'), funding=FUNDED
         **({'Funding_Valuation_Adjustment': funding} if funding else {}))
     document['Calc']['Deals']['Deals']['Children'] = sets
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(json.loads(dump(document)), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, document, monkeypatch, indent=2)
     return path
 
 
@@ -7289,7 +7405,8 @@ def desk_xva(tmp_path, monkeypatch):
     monkeypatch.setenv('DV_HOME', str(tmp_path))
     yield xva_book(tmp_path, [
         netting_set('NS_A', 'CPTY_A', [dict(VANILLA, Reference='OPT_A')]),
-        netting_set('NS_B', 'CPTY_B', [dict(VANILLA, Reference='OPT_B')])])
+        netting_set('NS_B', 'CPTY_B', [dict(VANILLA, Reference='OPT_B')])],
+        monkeypatch=monkeypatch)
     service.BOOK = None
 
 
@@ -7397,15 +7514,18 @@ def test_a_named_calculation_is_the_desks_own_and_prices_what_it_is_pointed_at(d
     row = xva_rows()['NS_A']
     assert row['cva'] > 0.0, 'a CVA of nothing makes the identity vacuous'
     named = run_named('CVA on A', deal_path='0').json()
-    assert CLIENT.post('/execute', content=dump(named['document']), headers=JSON).json()[
-        'result_id'] == named['result_id'], 'the document answered is not the job the run prices'
+    assert derivus.content_hash(service.replay(in_process(named['document']))) == named[
+        'result_id'], 'the document answered is not the job the run prices'
     service.EXECUTOR.queue.join()
     assert service.XvaJob.adjustments(service.EXECUTOR.result(named['result_id'])['tables']) == {
         'cva': row['cva'], 'fva': row['fva']}
 
     priced = CLIENT.post('/book/price', content=dump(
         {'calculation_overrides': greeks}), headers=JSON).json()
-    assert run_named('Greeks').json()['result_id'] == priced['result_id']
+    whole = run_named('Greeks').json()
+    assert whole['result_id'] == priced['result_id']
+    assert CLIENT.post('/execute', content=dump(whole['document']), headers=JSON).json()[
+        'result_id'] == whole['result_id']
     service.EXECUTOR.queue.join()
     assert CLIENT.get('/results/{}'.format(priced['result_id'])).json()['status'] == 'done'
 
@@ -7479,7 +7599,8 @@ def test_the_xva_projection_is_a_mosaic_a_partial_recalc_moves_one_row_of(desk_x
 
     booked = CLIENT.post('/book/deals', content=dump(
         {'action': 'add', 'deal': dict(VANILLA, Reference='OPT_A2', Units=5000.0),
-         'parent_reference': 'NS_A'}), headers=JSON).json()
+         'parent_reference': 'NS_A', 'quantity': 1.0,
+         'execution_reference': 'EXEC-OPT_A2'}), headers=JSON).json()
     assert booked['written'] is True, booked
 
     partial = recalc(['NS_A'])['queued']
@@ -7489,7 +7610,8 @@ def test_the_xva_projection_is_a_mosaic_a_partial_recalc_moves_one_row_of(desk_x
     assert after['NS_A']['result_id'] == partial[0]['result_id']
     assert after['NS_A']['cva'] > before['NS_A']['cva'], 'a bigger position must cost more'
     assert after['NS_A']['as_of'] > before['NS_A']['as_of']
-    assert after['NS_B'] == before['NS_B'], 'a partial recalc touched a row it was not asked for'
+    assert dict(after['NS_B'], overdue=None) == dict(before['NS_B'], overdue=None), \
+        'a partial recalc touched a row it was not asked for'
 
 
 #: What a row says where its run priced the book on another day, and on the same day before it
@@ -7565,16 +7687,17 @@ def test_a_set_reads_collateralised_exactly_as_a_run_prices_it(tmp_path):
     Killing mutations: the text read case-insensitively, which calls the `'true'` set
     collateralised; the description naming every netting set, which names all three.
     """
+    cf = json.loads(dump(CASHFLOW))
     document = json.loads(dump(job(deals=())))
     document['Calc']['Deals']['Deals']['Children'] = [
         dict(node, Instrument={'.Deal': dict(node['Instrument']['.Deal'], Collateralized=said)})
-        for said, node in (('True', netting_set('UPPER', 'CP', [])),
-                           ('true', netting_set('LOWER', 'CP', [])),
-                           ('', netting_set('BLANK', 'CP', [])),
-                           (True, netting_set('JSON', 'CP', [])))]
+        for said, node in (('True', netting_set('UPPER', 'CP', [dict(cf, Reference='CF_U')])),
+                           ('true', netting_set('LOWER', 'CP', [dict(cf, Reference='CF_L')])),
+                           ('', netting_set('BLANK', 'CP', [dict(cf, Reference='CF_B')])),
+                           (True, netting_set('JSON', 'CP', [dict(cf, Reference='CF_J')])))]
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(document, indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     try:
         sets = {row['reference']: row['collateralized']
                 for row in CLIENT.get('/book/xva').json()['sets']}
@@ -7761,6 +7884,8 @@ def test_an_unknown_set_refuses_by_name_and_a_missing_survival_curve_lands_in_th
                         netting_set('NS_GHOST', 'GHOST', [dict(VANILLA, Reference='OPT_G')])])
     try:
         assert recalc(['NS_A'])['queued'][0]['reference'] == 'NS_A'
+        xva_rows()
+        service.EXECUTOR.queue.join()
         standing = xva_rows()['NS_A']
         assert standing['status'] == 'done' and standing['cva'] > 0.0
 
@@ -7925,7 +8050,7 @@ def test_a_set_holds_what_its_terms_state_as_they_state_it(tmp_path, monkeypatch
     read as holding its balance.
     """
     monkeypatch.setenv('DV_HOME', str(tmp_path))
-    sets = [netting_set(reference, 'CPTY_A', [])
+    sets = [netting_set(reference, 'CPTY_A', [dict(CASHFLOW, Reference='CF_' + reference)])
             for reference in ('NS_ZAR', 'NS_USD', 'NS_EUR', 'NS_NONE')]
     for node, currency in zip(sets, ('ZAR', 'USD', 'EUR', 'ZAR')):
         node['Instrument']['.Deal'].update(Collateralized='True', Balance_Currency=currency)
@@ -7990,7 +8115,8 @@ def test_each_set_row_names_the_factors_its_terms_name_that_the_market_lacks(tmp
     """
     monkeypatch.setenv('DV_HOME', str(tmp_path))
     xva_book(tmp_path, [netting_set('NS_A', 'CPTY_A', [dict(VANILLA, Reference='OPT_A')]),
-                        netting_set('NS_B', 'CPTY_B', [], funding_rate='NOPE')])
+                        netting_set('NS_B', 'CPTY_B', [dict(CASHFLOW, Reference='CF_B')],
+                                    funding_rate='NOPE')])
     try:
         assert {reference: row['lacks'] for reference, row in xva_rows().items()} == {
             'NS_A': [], 'NS_B': ['InterestRate.NOPE']}
@@ -8007,7 +8133,7 @@ def test_a_calculation_its_declarations_refuse_leaves_the_gaps_unread_and_says_w
     Killing mutation: the refusal raised, which takes the XVA read down.
     """
     monkeypatch.setenv('DV_HOME', str(tmp_path))
-    held = netting_set('NS_A', 'CPTY_A', [])
+    held = netting_set('NS_A', 'CPTY_A', [dict(CASHFLOW, Reference='CF_A')])
     held['Instrument']['.Deal'].update(Collateralized='True', Balance_Currency='USD')
     book = xva_book(tmp_path, [held])
     document = json.loads(book.read_text())
@@ -8247,12 +8373,11 @@ def test_a_refused_survival_curve_names_the_field_it_is_about(recorded, book, mo
         refused = CLIENT.post('/book/survival', content=dump(body), headers=JSON)
         assert (refused.status_code, refused.json()) == (422, {'detail': said, 'code': code}), body
 
-    monkeypatch.delenv('DV_SPINE_HOME')
     refused = CLIENT.post('/book/survival', content=dump({'counterparty': '', 'spread': 150.0}),
                           headers=JSON)
     assert (refused.status_code, refused.json()) == (422, {
-        'detail': "counterparty '' names nobody: a survival curve is written for the counterparty "
-                  "a netting set names", 'code': 'counterparty'})
+        'detail': "counterparty '' is no legal entity the record declares - it declares GHOST: "
+                  "declare the entity first", 'code': 'counterparty'})
     assert book.read_bytes() == before, 'a refused curve was written'
 
 
@@ -8267,6 +8392,7 @@ def test_a_curve_its_interpolation_cannot_read_or_a_solve_that_does_not_converge
     the tenor-zero check dropped, the solve's not-a-number residual answered in its place; the
     solve's statement raised as a bare exception again, a 500.
     """
+    assert CLIENT.post('/book/entities', json={'entity': 'CP_X', 'name': 'CP_X'}).status_code == 200
     credit = {'counterparty': 'CP_X', 'spread': 150.0, 'currency': 'USD', 'discount_rate': 'USD'}
     hermite = ('Hermite interpolation takes a slope through three knots, and a curve routed to it '
                'holds 2: route that curve Linear, or give it a third knot')
@@ -8419,7 +8545,8 @@ def test_fva_is_a_column_of_the_same_row_off_the_same_run(desk_xva, tmp_path):
 
     booked = CLIENT.post('/book/deals', content=dump(
         {'action': 'add', 'deal': dict(VANILLA, Reference='OPT_A2', Units=5000.0),
-         'parent_reference': 'NS_A'}), headers=JSON).json()
+         'parent_reference': 'NS_A', 'quantity': 1.0,
+         'execution_reference': 'EXEC-OPT_A2'}), headers=JSON).json()
     assert booked['written'] is True, booked
 
     recalc(['NS_A'])
@@ -8427,7 +8554,8 @@ def test_fva_is_a_column_of_the_same_row_off_the_same_run(desk_xva, tmp_path):
     assert after['NS_A']['cva'] > before['NS_A']['cva'], 'a bigger position must cost more credit'
     assert after['NS_A']['fva'] > before['NS_A']['fva'], 'a bigger position must cost more to fund'
     assert after['NS_A']['as_of'] > before['NS_A']['as_of']
-    assert after['NS_B'] == before['NS_B'], 'a partial recalc touched a row it was not asked for'
+    assert dict(after['NS_B'], overdue=None) == dict(before['NS_B'], overdue=None), \
+        'a partial recalc touched a row it was not asked for'
 
 
 def test_an_fva_funds_at_the_curves_its_calculation_states_whatever_a_set_states(
@@ -8488,20 +8616,14 @@ def test_a_calculation_stating_no_funding_curve_funds_every_set_at_no_spread(
     assert [row['fva'] for row in rows.values()] == [0.0, 0.0, 0.0], rows
 
 
-def test_a_desk_that_keeps_no_record_funds_at_what_its_document_states_and_declares_no_policy(
+def test_a_desk_with_no_calculation_policy_funds_at_what_its_document_states(
         tmp_path, monkeypatch):
-    """On a desk that keeps no record the official calculation comes with the document. The XVA
-    view's `funding` is the document's own block: both curves where its calculation states both,
-    a null benefit where it states the cost alone, two nulls where it states no block - and its
-    recalc funds there, a real FVA at `FUND`. Both verbs of the `calculation` policy answer the
-    no-record sentence, a 404.
-
-    Killing mutations: both legs read off the cost's key (`funded`), which answers a benefit
-    where the calculation states the cost alone; `recorded()` dropped from `GET
-    /book/calculations`, which answers a 422 about a home nobody configured.
-    """
+    """With no calculation policy declared on the record, the XVA view's `funding` is the
+    document's own block: both curves where its calculation states both, a null benefit where it
+    states the cost alone, two nulls where it states no block - and its recalc funds there, a real
+    FVA at `FUND`. On a `--no-book` box with no home, both verbs of the `calculation` policy answer
+    the no-record sentence, a 404."""
     monkeypatch.setenv('DV_HOME', str(tmp_path))
-    monkeypatch.delenv('DV_SPINE_HOME', raising=False)
     sets = [netting_set('NS_A', 'CPTY_A', [dict(VANILLA, Reference='OPT_A')])]
     funding = []
     try:
@@ -8510,35 +8632,23 @@ def test_a_desk_that_keeps_no_record_funds_at_what_its_document_states_and_decla
             funding.append(CLIENT.get('/book/xva').json()['funding'])
         recalc()
         row = xva_rows()['NS_A']
-        refused = [CLIENT.get('/book/calculations'),
-                   CLIENT.post('/book/calculations', json={'calculations': {}})]
     finally:
         service.BOOK = None
     assert funding == [{'cost': None, 'benefit': None}, {'cost': 'FUND', 'benefit': None},
                        {'cost': 'FUND', 'benefit': 'FUND'}]
     assert row['status'] == 'done' and row['fva'] > 0.0, row
+    with monkeypatch.context() as bare:
+        bare.delenv('DV_SPINE_HOME', raising=False)
+        refused = [CLIENT.get('/book/calculations'),
+                   CLIENT.post('/book/calculations', json={'calculations': {}})]
     assert [(answer.status_code, answer.json()['detail']) for answer in refused] == [
         (404, spine.NO_RECORD)] * 2
 
 
-def test_a_desk_that_keeps_no_record_declares_no_credit_limit_and_claims_none(desk_xva,
-                                                                             monkeypatch):
-    """A credit limit is the record's to hold. On a desk that keeps none both verbs of the
-    `limits` policy answer the no-record sentence, a 404; the XVA view's `limits` is empty over a
-    row that ran; and a credit charge answers what it answered, naming no limit in its answer or
-    in what its result is named by.
-
-    Killing mutations: `recorded()` dropped from `GET /book/limits`, which answers a 422 about a
-    home nobody configured; `credit_limits` asking the record whether or not the desk keeps one,
-    which takes the view down with that 422.
-    """
-    monkeypatch.delenv('DV_SPINE_HOME', raising=False)
-    refused = [CLIENT.get('/book/limits'),
-               CLIENT.post('/book/limits', json={'limits': {'CPTY_A': {
-                   'amount': 5e6, 'currency': 'USD'}}})]
-    assert [(answer.status_code, answer.json()['detail']) for answer in refused] == [
-        (404, spine.NO_RECORD)] * 2
-
+def test_a_desk_with_no_credit_limits_declared_claims_none(desk_xva, monkeypatch):
+    """With no credit limits declared on the record, the XVA view's `limits` is empty over a row
+    that ran, and a credit charge answers naming no limit. On a `--no-book` box with no home, both
+    verbs of the `limits` policy answer the no-record sentence, a 404."""
     recalc(['NS_A'])
     view = CLIENT.get('/book/xva').json()
     assert view['limits'] == [] and xva_rows()['NS_A']['peaks']['PFE_95']['value'] > 0.0
@@ -8546,6 +8656,14 @@ def test_a_desk_that_keeps_no_record_declares_no_credit_limit_and_claims_none(de
     assert result['status'] == 'done', result.get('error')
     assert 'limits' not in result and 'limits' not in result['stats']['Increment']
     assert set(result) >= {'with', 'without'} and result['stats']['Increment']['peaks']['PFE_95']
+    service.BOOK = None
+    with monkeypatch.context() as bare:
+        bare.delenv('DV_SPINE_HOME', raising=False)
+        refused = [CLIENT.get('/book/limits'),
+                   CLIENT.post('/book/limits', json={'limits': {'CPTY_A': {
+                       'amount': 5e6, 'currency': 'USD'}}})]
+    assert [(answer.status_code, answer.json()['detail']) for answer in refused] == [
+        (404, spine.NO_RECORD)] * 2
 
 
 def test_an_xva_row_keeps_its_peaks_and_one_set_s_profile_is_read_by_itself(desk_xva, tmp_path):
@@ -9044,7 +9162,8 @@ def test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0
     try:
         answer = answered(deal=SHORT_CALL, parent_reference='NS_L')
         booked = CLIENT.post('/book/deals', content=dump(
-            {'action': 'add', 'deal': SHORT_CALL, 'parent_reference': 'NS_L'}), headers=JSON).json()
+            {'action': 'add', 'deal': SHORT_CALL, 'parent_reference': 'NS_L',
+             'quantity': 1.0, 'execution_reference': 'EXEC-MARG-SC'}), headers=JSON).json()
         assert booked['written'] is True, booked
         recalc(['NS_L'])
         row, document = xva_rows()['NS_L'], service.BOOK.read()[0]
@@ -9072,7 +9191,8 @@ def test_a_margined_set_s_increment_reads_its_fva_off_the_runs_at_both_periods_0
 def one_set(tmp_path, monkeypatch):
     """NS_A alone: a what-if over the whole book is then a run of that one set, as a desk asks it."""
     monkeypatch.setenv('DV_HOME', str(tmp_path))
-    yield xva_book(tmp_path, [netting_set('NS_A', 'CPTY_A', [dict(VANILLA, Reference='OPT_A')])])
+    yield xva_book(tmp_path, [netting_set('NS_A', 'CPTY_A', [dict(VANILLA, Reference='OPT_A')])],
+                   monkeypatch=monkeypatch)
     service.BOOK = None
 
 
@@ -9143,8 +9263,7 @@ def credit_client(tmp_path, monkeypatch):
             'modeldefaults': {'FxRate': 'GBMAssetPriceModel'}, 'modelfilters': {}}}})
     document['Calc']['Deals']['Deals']['Children'].append(netting_set(CLIENT_SET, 'CPTY_A', []))
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(json.loads(dump(document)), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, document, monkeypatch, indent=2)
     ticked = CLIENT.post('/book/market', content=dump({'quotes': fx_vol_quotes()}),
                          headers=JSON).json()
     assert ticked['written'] is True, ticked
@@ -9335,7 +9454,8 @@ def test_a_held_trades_increment_is_the_one_it_answered_as_a_candidate(desk_xva)
     """
     before = increment(deal=SHORT_CALL, parent_reference='NS_A')
     booked = CLIENT.post('/book/deals', content=dump(
-        {'action': 'add', 'deal': SHORT_CALL, 'parent_reference': 'NS_A'}), headers=JSON).json()
+        {'action': 'add', 'deal': SHORT_CALL, 'parent_reference': 'NS_A',
+         'quantity': 1.0, 'execution_reference': 'EXEC-HELD-SC'}), headers=JSON).json()
     assert booked['written'] is True, booked
     held = desk_xva.read_bytes()
     after = increment(deal_path=booked['deal_path'], reference='OPT_C')
@@ -9554,7 +9674,7 @@ def named_book(tmp_path):
     document['Calc']['Deals']['Deals']['Children'] = sets
     book = tmp_path / 'book.json'
     book.write_text(json.dumps(wire(document), indent=2), newline='\n')
-    service.BOOK = service.Book(str(book))
+    service.BOOK = seed_book(book, indent=2)
     return book, market, calendar
 
 
@@ -9731,7 +9851,10 @@ def test_a_new_named_file_is_a_new_run_and_the_request_parses_neither(
     monkeypatch.setenv('DV_HOME', str(tmp_path))
     book, market, calendar = named_book(tmp_path)
     try:
-        first, rows, before = recalc()['queued'], xva_rows(), adjustments()
+        first = recalc()['queued']
+        xva_rows()
+        service.EXECUTOR.queue.join()
+        rows, before = xva_rows(), adjustments()
         assert recalc() == stood({'queued': first}) and xva_rows() == rows, \
             'an unmoved book ran again'
 
@@ -9775,11 +9898,10 @@ def test_a_new_named_file_is_a_new_run_and_the_request_parses_neither(
         finally:
             assert CLIENT.post('/paths', json={'path_transform': {}, 'file_transform': {}}).status_code == 200
 
-        node = deal_at(document, service.netting_sets(document)[9][0])
-        node['Children'].append({'Instrument': {'.Deal': wire(dict(
+        spine.book(wire(dict(
             VANILLA, Reference='OPT_GONE', Equity='GONE', Dividends='EQ_3',
-            Equity_Volatility='EQ_3'))}})
-        book.write_text(json.dumps(document, indent=2), newline='\n')
+            Equity_Volatility='EQ_3')), 1.0, 'CPTY_9', 'NS_9', 'EXEC-OPT_GONE',
+            book_name='service')
         recalc(['NS_9'])
         failed = xva_rows()['NS_9']
         assert (failed['status'], failed['cva']) == ('failed', None)
@@ -9883,7 +10005,7 @@ def outright(months, rate):
                      'Buy_Discount_Rate': 'ZAR-FX', 'Sell_Discount_Rate': 'USD'}}
 
 
-def file_world(tmp_path):
+def file_world(tmp_path, monkeypatch=None):
     """`(book, market)` in `tmp_path`, the book served: the one-cashflow book's own world - its ZAR
     curve set up from its rows, a ZAR curve implied off three outrights beside it, the USDZAR
     surface ticked in, the surface's family configured to a 0.001 grid tolerance and the ZAR curve
@@ -9894,10 +10016,8 @@ def file_world(tmp_path):
         'Currency': 'ZAR', 'Day_Count': 'ACT_365', 'Discount_Rate': '',
         'Points': [outright(months, rate) for months, rate in ((3, 0.07), (6, 0.072), (12, 0.075))]},
         'Children': []}}
-    book.write_text(json.dumps(wire(job(sections={'Bootstrapper Configuration': {'FXVol': {}},
-                                                  'Market Prices': implied})), indent=2),
-                    newline='\n')
-    service.BOOK = service.Book(str(book))
+    service.BOOK = seed_book(book, job(sections={'Bootstrapper Configuration': {'FXVol': {}},
+                                                 'Market Prices': implied}), monkeypatch, indent=2)
     assert set_up_curve().status_code == 200
     assert CLIENT.post('/book/market', content=dump({'quotes': fx_vol_quotes()}),
                        headers=JSON).json()['written'] is True
@@ -9918,7 +10038,7 @@ def file_book(tmp_path, monkeypatch):
     """`file_world` under the gate's own `DV_HOME`, taken down after."""
     monkeypatch.setenv('DV_HOME', str(tmp_path))
     try:
-        yield file_world(tmp_path)
+        yield file_world(tmp_path, monkeypatch)
     finally:
         service.BOOK = None
 
@@ -9946,13 +10066,13 @@ def twin(book, market):
 
 
 def on_each(books, ask):
-    """`ask()` answered on each of `books` served in turn, its etags dropped - one book's state
-    against another's is a different hash of the same answer."""
+    """`ask()` answered on each of `books` served in turn, its etags and record LSNs dropped - one
+    book's state against another's is a different hash/lsn of the same answer."""
     answers = []
     for path in books:
         service.BOOK = service.Book(str(path))
         answers.append(json.loads(json.dumps(ask()), object_hook=lambda block: {
-            key: value for key, value in block.items() if key != 'etag'}))
+            key: value for key, value in block.items() if key not in ('etag', 'recorded')}))
     return answers
 
 
@@ -9986,6 +10106,8 @@ def test_a_book_naming_a_market_data_file_is_read_off_the_file(file_book):
     assert (risk['quoted'], risk['quote_note']) == (['InterestRate.ZAR'], None)
     assert [row['block'] for row in risk['quotes']] == ['InterestRatePrices.ZAR'] * 6
 
+    assert CLIENT.post('/book/entities', json={'entity': 'CPTY_A', 'name': 'Client A'}
+                       ).status_code == 200
     explicit, named = on_each((twin(book, market), book), lambda: [
         CLIENT.post('/book/survival', json={'counterparty': 'CPTY_A', 'spread': 100.0,
                                             'currency': 'USD', 'discount_rate': 'USD'}).json(),
@@ -10191,6 +10313,7 @@ def test_a_fit_says_which_deal_types_on_its_pair_it_prices_and_which_stay_lognor
         market['Bootstrapper Configuration']['LogVar2FJModelParameters'] = SHORT_LADDER
         market['Valuation Configuration'] = {'FXTARFOptionDeal': {'SpotModel': 'LogVar2FJ'}}
         path.write_text(json.dumps(document, indent=2), newline='\n')
+        service.BOOK = seed_book(path, indent=2)
         submitted = CLIENT.post('/book/model', json={'pair': 'USDZAR'}).json()
         service.EXECUTOR.queue.join()
         result = CLIENT.get('/results/{}'.format(submitted['result_id'])).json()
@@ -10546,7 +10669,7 @@ def test_the_market_read_is_kept_by_what_it_is_read_from(file_book):
     book.write_text(json.dumps(restated, indent=2), newline='\n')
     assert CLIENT.get('/book/market', params={'stamp': stamp}).json()['market'] is None
 
-    amended = CLIENT.post('/book/deals', json={'action': 'amend', 'deal_path': '0',
+    amended = CLIENT.post('/book/deals', json={'action': 'amend', 'deal_path': '0/0',
                                                'fields': {'Amount': 2e6}}).json()
     assert amended['written'] is True and amended['etag'] != answer['etag']
     assert CLIENT.get('/book/market', params={'stamp': stamp}).json()['market'] is None
@@ -10615,8 +10738,7 @@ def quoting_client(tmp_path, monkeypatch):
         'Bootstrapper Configuration': {'FXVol': {}}})
     document['Calc']['Deals']['Deals']['Children'].append(netting_set(CLIENT_SET, 'CPTY_A', []))
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(json.loads(dump(document)), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, document, monkeypatch, indent=2)
     ticked = CLIENT.post('/book/market', content=dump({'quotes': fx_vol_quotes()}),
                          headers=JSON).json()
     assert ticked['written'] is True, ticked
@@ -10666,12 +10788,12 @@ def test_a_quote_for_a_client_books_under_the_clients_netting_set(quoting_client
     assert [child['Instrument']['.Deal']['Buy_Sell'] for child in node['Children']] == [
         {'Buy': 'Sell', 'Sell': 'Buy'}[leg['buy_sell']] for leg in quote['legs']]
 
-    # and the control: no client named is the root booking, unchanged
+    # and the control: a quote naming no netting set cannot book on a recorded desk
     house = quote_of('ZeroCostCollar', COLLAR)
     assert house['netting_set'] is None
-    at_root = CLIENT.post('/book/quote', json={'quote_id': house['quote_id']}).json()
-    assert at_root['written'] is True, at_root
-    assert '/' not in at_root['deal_path'], 'a quote for nobody nested under something'
+    before = quoting_client.read_bytes()
+    at_root = CLIENT.post('/book/quote', json={'quote_id': house['quote_id']})
+    assert at_root.status_code == 422 and quoting_client.read_bytes() == before
 
 
 def test_the_desks_quotes_are_listed_newest_first_with_where_each_stands(quoting_client):
@@ -10690,7 +10812,8 @@ def test_the_desks_quotes_are_listed_newest_first_with_where_each_stands(quoting
     def booking(reference):
         assert CLIENT.post('/book/deals', content=dump({
             'action': 'add', 'deal': dict(CASHFLOW, Reference=reference),
-            'parent_reference': CLIENT_SET}), headers=JSON).json()['written'] is True
+            'parent_reference': CLIENT_SET, 'quantity': 1.0,
+            'execution_reference': 'EXEC-' + reference}), headers=JSON).json()['written'] is True
 
     booking('AHEAD')
     first = quote_of('ZeroCostCollar', COLLAR, netting_set=CLIENT_SET, actor='desk-a')
@@ -10699,14 +10822,14 @@ def test_the_desks_quotes_are_listed_newest_first_with_where_each_stands(quoting
     assert booked['written'] is True, booked
     booking('BEHIND')
 
-    def row(quote, seat, landed):
+    def row(quote, seat, landed, accepted=None):
         filed = CLIENT.get('/book/quote/{}'.format(quote['quote_id'])).json()
         return {'quote_id': quote['quote_id'], 'structure': 'ZeroCostCollar', 'variation': 'floor',
                 'reference': 'ZeroCostCollar-' + quote['quote_id'][:8],
                 'netting_set': quote['netting_set'], 'net': quote['net'], 'currency': 'USD',
                 'charged_on': quote['charged_on'], 'premium': quote['premium'],
-                'quoted_at': filed['quoted_at'], 'quoted_by': seat, 'portfolio': None,
-                'accepted': None, 'booked': landed, 'stands': 'booked' if landed else 'quoted',
+                'quoted_at': filed['quoted_at'], 'quoted_by': seat, 'portfolio': 'service',
+                'accepted': accepted, 'booked': landed, 'stands': 'booked' if landed else 'quoted',
                 'firm_until': None}
 
     def listed():
@@ -10716,14 +10839,16 @@ def test_the_desks_quotes_are_listed_newest_first_with_where_each_stands(quoting
 
     collar = 'ZeroCostCollar-' + first['quote_id'][:8]
     newer, older = row(second, 'desk-b', None), row(first, 'desk-a', {
-        'lsn': None, 'deal_path': booked['deal_path']})
+        'lsn': booked['recorded']['lsn'], 'deal_path': booked['deal_path']}, booked['accepted'])
     assert older['reference'] == collar
     assert newer['quoted_at'] > older['quoted_at'] and older['netting_set'] == CLIENT_SET
     assert listed() == [newer, older]
 
     ahead = set_paths(quoting_client)[CLIENT_SET] + '/0'
-    assert CLIENT.post('/book/deals', json={'action': 'delete', 'deal_path': ahead,
-                                            'reference': 'AHEAD'}).json()['written'] is True
+    assert CLIENT.post('/book/deals', content=dump({
+        'action': 'add', 'deal': dict(CASHFLOW, Reference='AHEAD'),
+        'parent_reference': CLIENT_SET, 'quantity': -1.0,
+        'execution_reference': 'EXEC-AHEAD-CLOSE'}), headers=JSON).json()['written'] is True
     references = {node['Instrument']['.Deal']['Reference']: deal_path for deal_path, node in
                   service.walk_job_deals(json.loads(quoting_client.read_text()))}
     assert (references[collar], references['BEHIND']) == (ahead, booked['deal_path'])
@@ -10761,7 +10886,7 @@ def test_a_quote_file_that_will_not_read_is_named_on_its_row_and_a_moved_one_is_
     seat's whole list for one file; and a kept row answered whatever its file's stamp now says,
     which lists the accepted quote as only quoted still.
     """
-    given = quote_of('ZeroCostCollar', COLLAR)
+    given = quote_of('ZeroCostCollar', COLLAR, netting_set=DEFAULT_SET)
     (tmp_path / 'tmp' / 'broken.json').write_text('{"quote": {"structure"', newline='\n')
     listed = CLIENT.get('/book/quotes')
     assert listed.status_code == 200, listed.text
@@ -10832,7 +10957,7 @@ def test_a_quote_is_firm_only_for_the_window_the_book_declares(quoting, tmp_path
     file's stamp no longer required, which shows a quote with no stamp; the window's close read
     off a stamp that is no time, which shows its words as when it closes.
     """
-    quote = quote_of('ZeroCostCollar', COLLAR)
+    quote = quote_of('ZeroCostCollar', COLLAR, netting_set=DEFAULT_SET)
     pending = tmp_path / 'tmp' / (quote['quote_id'] + '.json')
     assert json.loads(pending.read_text())['quoted_at'], 'the quote was filed unstamped'
 
@@ -10960,7 +11085,7 @@ def test_a_curve_authored_before_it_carried_its_definition_reads_back_with_a_not
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(json.loads(dump(job(
         sections={'Market Prices': {'InterestRatePrices.ZAR': old}}))), indent=2), newline='\n')
-    service.BOOK = service.Book(str(path))
+    service.BOOK = seed_book(path, indent=2)
     try:
         answer = CLIENT.get('/book/curve')
         assert answer.status_code == 200

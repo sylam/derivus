@@ -757,36 +757,26 @@ def book_deal(deal: dict | None = None, parent_reference: str | None = None,
 
 
 @MCP.tool()
-def amend_deal(deal_path: str, fields: dict, reference: str | None = None,
+def amend_deal(deal_path: str | None = None, fields: dict | None = None,
+               reference: str | None = None, execution_reference: str | None = None,
+               agreement: str | None = None, instrument: str | None = None,
                actor: str | None = None) -> dict:
     """Change one or more fields of a booked deal - "make the notional 3m", "move settlement a
-    week". `fields` MERGES into the deal at `deal_path` (from `read_book`); every other field
-    stands. The same validate-before-write contract as `book_deal`: a refusal comes back as
-    `{written: false, refused: [messages]}` with the file untouched - read the messages, fix,
-    amend again. Values wear their wire form: dates `{".Timestamp": "YYYY-MM-DD"}`, percentages
-    `{".Percent": 2.5}`, plain numbers as numbers. `reference` names the deal you read at that
-    path: another host's booking moves every position, and a path that no longer holds it refuses
-    rather than amending whoever sits there now. `actor` is the seat the amendment is filed under
-    where the desk keeps a record. A RESTRIKE IS A TICKET: where the desk's tiers policy is in
-    force it is routed as `book_deal` is, on the size of the terms it amends to at every unit of
-    the position it moves, and under four eyes the position reads PENDING until another seat
-    signs (`approve_ticket`)."""
+    week". Name the trade by `execution_reference`, `(agreement, instrument)`, or `deal_path`
+    (from `read_book`, with `reference` naming the deal you read there so a moved path refuses);
+    `fields` MERGES into that deal and every other field stands. The same validate-before-write
+    contract as `book_deal`: a refusal comes back as `{written: false, refused: [messages]}` with
+    the file untouched - read the messages, fix, amend again. Values wear their wire form: dates
+    `{".Timestamp": "YYYY-MM-DD"}`, percentages `{".Percent": 2.5}`, plain numbers as numbers.
+    `actor` is the seat the amendment is filed under. A RESTRIKE IS A TICKET: where the desk's
+    tiers policy is in force it is routed as `book_deal` is, on the size of the terms it amends to
+    at every unit of the position it moves, and under four eyes the position reads PENDING until
+    another seat signs (`approve_ticket`)."""
     return _booking(service().call('POST', '/book/deals', json=dict(
-        {'action': 'amend', 'deal_path': deal_path, 'fields': fields},
-        **_stated(reference=reference, actor=actor))))
-
-
-@MCP.tool()
-def delete_deal(deal_path: str, reference: str | None = None,
-                actor: str | None = None) -> dict:
-    """Remove the deal at `deal_path` from the live book, its children with it. The write is
-    atomic and every other client sees it on its next read. `reference` names the deal you read at
-    that path, so a path another host's booking has moved refuses rather than deleting whoever
-    sits there now - always pass it when other hosts share the book. On a recording desk, demands
-    `book` over the book (`actor`)."""
-    return service().call('POST', '/book/deals', json=dict(
-        {'action': 'delete', 'deal_path': deal_path},
-        **_stated(reference=reference, actor=actor)))
+        {'action': 'amend', 'fields': fields or {}},
+        **_stated(deal_path=deal_path, reference=reference,
+                  execution_reference=execution_reference, agreement=agreement,
+                  instrument=instrument, actor=actor))))
 
 
 # --------------------------------------------------------------------------- pricing
@@ -824,9 +814,10 @@ async def price_candidate(deal: dict | None = None, parent_reference: str | None
 @MCP.tool()
 async def xva_increment(deal: dict | None = None, parent_reference: str | None = None,
                         quote_id: str | None = None, deal_path: str | None = None,
-                        reference: str | None = None, calculation_overrides: dict | None = None,
-                        actor: str | None = None, wait_seconds: float = 600.0,
-                        ctx: Context = None) -> dict:
+                        execution_reference: str | None = None, agreement: str | None = None,
+                        instrument: str | None = None, reference: str | None = None,
+                        calculation_overrides: dict | None = None, actor: str | None = None,
+                        wait_seconds: float = 600.0, ctx: Context = None) -> dict:
     """What a trade does to its client's credit charge: how it moves the CVA, the FVA and the peak
     exposure of its netting set - asked before anyone books it, or of a trade the book holds.
 
@@ -863,7 +854,8 @@ async def xva_increment(deal: dict | None = None, parent_reference: str | None =
     place of a usage.
     """
     request = _stated(deal=deal, parent_reference=parent_reference, quote_id=quote_id,
-                      deal_path=deal_path, reference=reference,
+                      deal_path=deal_path, execution_reference=execution_reference,
+                      agreement=agreement, instrument=instrument, reference=reference,
                       calculation_overrides=calculation_overrides or None, actor=actor)
     submitted = await asyncio.to_thread(service().call, 'POST', '/book/price',
                                         json=dict(request, xva_increment=True))

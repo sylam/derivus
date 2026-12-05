@@ -324,7 +324,7 @@ def realized(deal, tmp_path):
     ('an FX swap', FX_SWAP),
     ('protection bought', CDS),
     ('protection sold', dict(CDS, Reference='CDS_SOLD', Buy_Sell='Sell'))])
-def test_every_payment_the_diary_announces_is_the_run_s_own_cashflow(name, deal, unrecorded,
+def test_every_payment_the_diary_announces_is_the_run_s_own_cashflow(name, deal, recorded,
                                                                      tmp_path):
     """GATE 5. The diary and the pricer spell a payment ONCE - `pricing.fixed_payments` - so the
     assertion is arithmetic on every shape a fixed leg comes in: a coupon carrying a rate AND a
@@ -351,7 +351,7 @@ def test_every_payment_the_diary_announces_is_the_run_s_own_cashflow(name, deal,
     assert len(paid) == len(rows) and worst < 1e-9, (name, len(paid), len(rows), worst)
 
 
-def test_the_diary_reads_the_legs_the_binding_binds(unrecorded, tmp_path):
+def test_the_diary_reads_the_legs_the_binding_binds(recorded, tmp_path):
     """The `leg` half of a derived key is a WALK ORDER, so it is pinned: a two-leg swap's schedules
     are reached at the names the binding reaches them at, and at no others.
 
@@ -381,7 +381,7 @@ def test_a_swap_compiles_the_compounding_its_fixed_leg_declares():
 # --------------------------------------------------------------------------------------------
 # The derived key.
 
-def test_a_derived_key_is_the_same_key_thirty_days_later(unrecorded, tmp_path):
+def test_a_derived_key_is_the_same_key_thirty_days_later(recorded, tmp_path):
     """GATE 6. The key is the row's OWN DATE and never its position, so a book rolled PAST a coupon
     keeps every surviving row's key on the payment it named and loses only the one that was paid.
 
@@ -394,7 +394,7 @@ def test_a_derived_key_is_the_same_key_thirty_days_later(unrecorded, tmp_path):
                for row in diary_rows()['rows'] if row['key']}
     assert at_base, 'nothing was keyed - the record canonicaliser is not installed'
     first = str((COUPONS[0] + LAG).date())
-    assert first in {shown[2] for shown in at_base.values()}
+    settle(recorded, next(key for key, shown in at_base.items() if shown[2] == first))
 
     moved = CLIENT.post('/book/date', content=dump(
         {'base_date': BASE + pd.DateOffset(months=7)}), headers=JSON)
@@ -485,7 +485,7 @@ def test_two_live_deals_under_one_reference_are_two_instruments_each_settled_on_
 # --------------------------------------------------------------------------------------------
 # What is not determined, and what the exporter will not say.
 
-def test_a_floating_amount_is_null_and_the_exporter_refuses_it_by_name(unrecorded, tmp_path):
+def test_a_floating_amount_is_null_and_the_exporter_refuses_it_by_name(recorded, tmp_path):
     """GATE 8. A floating leg's coupon is not determined until its resets fix, so its row carries
     `amount: null` and the exporter REFUSES it - a settlement file saying 0.0 is an instruction to
     pay nothing, which is a wrong payment rather than a missing one.
@@ -985,8 +985,6 @@ def test_a_day_moved_by_hand_past_unpaid_money_is_named_and_holds_the_close(reco
     by_hand(on(4))
     assert named() is None, 'days nothing was lost over were named'
     assert CLIENT.get('/book/close/check', params={'date': on(4)}).json()['legal'] is True
-    monkeypatch.delenv('DV_SPINE_HOME')
-    assert CLIENT.get('/book/status').json()['spine'] is None
 
 
 def test_a_hold_keeps_the_bank_s_payments_under_an_agreement_out_of_the_file_until_released(
@@ -1144,18 +1142,15 @@ def test_a_payment_the_bank_owes_is_said_in_the_bank_s_words_with_no_sign():
         'of it settled and 25,000 USD outstanding')
 
 
-def test_the_close_check_and_reconcile_are_a_404_on_a_box_that_records_nothing(unrecorded,
-                                                                               tmp_path):
-    """A box with no home has no record to check against, and says so rather than answering an
-    empty diary as though every fact were in. The diary itself still reads: it is the book's own
-    schedule and needs no record at all.
+def test_the_close_check_and_reconcile_are_a_404_on_a_box_that_records_nothing(unrecorded):
+    """A `--no-book` box with no home has no record to check against, and answers 404 on record
+    and book routes.
 
-    Killing mutation: the close check reading the book without asking for a home.
+    Killing mutation: the close check reading without asking for a book or a home.
     """
-    serving(tmp_path, [node(fixed_leg())])
+    assert service.BOOK is None
     assert CLIENT.get('/book/close/check', params={'date': '2030-01-01'}).status_code == 404
-    assert CLIENT.get('/book/reconcile').status_code == 404
-    assert diary_rows()['rows'], 'the diary is the book, not the record'
+    assert CLIENT.get('/book/entities').status_code == 404
 
 
 def test_a_print_nobody_ordered_a_source_for_leaves_the_read_standing(recorded, tmp_path):
@@ -1186,7 +1181,7 @@ def test_a_print_nobody_ordered_a_source_for_leaves_the_read_standing(recorded, 
     assert {row['key'] for row in unresolved} <= {row['key'] for row in verdict['outstanding']}
 
 
-def test_a_monitoring_date_is_never_a_payment_and_a_declared_one_always_is(unrecorded, tmp_path):
+def test_a_monitoring_date_is_never_a_payment_and_a_declared_one_always_is(recorded, tmp_path):
     """`get_settlement_currencies()` is the REVAL-DATE accumulator - a barrier registers its
     monitoring days in it - so it is not a payment ladder and the diary never reads it as one. A
     deal with no schedule announces a payment only from the `(date, amount)` its TYPE declares.
@@ -1602,7 +1597,7 @@ def test_an_expiry_that_vests_a_choice_blocks_a_close_until_somebody_elects(reco
     assert settled == [], 'the election answered every expiry that vested one'
 
 
-def test_a_cash_settled_expiry_never_vests_a_choice(unrecorded, tmp_path):
+def test_a_cash_settled_expiry_never_vests_a_choice(recorded, tmp_path):
     """The other half of `needs`: a cash-settled option's payoff is determined by its fixing, so
     its expiry leaves nobody a choice and never blocks a close.
 
@@ -1891,7 +1886,7 @@ def test_a_deal_the_compile_could_not_read_is_named_and_blocks_the_close(recorde
         (Diary.UNREADABLE, 'NOPRICE')]
 
 
-def test_a_barrier_its_history_knocked_in_is_read_as_the_vanilla_it_became(unrecorded, tmp_path):
+def test_a_barrier_its_history_knocked_in_is_read_as_the_vanilla_it_became(recorded, tmp_path):
     """A DEAL ITS HISTORY RESOLVED IS STILL ITS NODE. An up-and-in call whose monitoring row closed
     above its barrier compiles as the vanilla it became, a deal of its own (`became`), and the
     diary reads that vanilla at the barrier's path: its expiry fixing, its settlement and its
@@ -1905,7 +1900,7 @@ def test_a_barrier_its_history_knocked_in_is_read_as_the_vanilla_it_became(unrec
     serving(tmp_path, [node(knocked)], factors=dict(FACTORS, **EQUITY))
     rows = diary_rows()['rows']
     assert sorted(row['kind'] for row in rows) == [Diary.EXPIRY, Diary.FIXING, Diary.PAYMENT], rows
-    assert all(row['deal_path'] == '0' and row['key'] for row in rows), rows
+    assert all(row['deal_path'] == '0/0' and row['key'] for row in rows), rows
 
 
 def test_a_barrier_its_prints_knocked_out_owes_its_rebate_and_nothing_after(recorded, tmp_path):
@@ -1994,7 +1989,7 @@ def test_a_book_saying_no_reads_as_one_saying_yes_and_its_valuation_keeps_the_de
     assert dict(zip(table['Reference'], table['Value']))['NOVOL'] == 0.0
 
 
-def test_the_diary_never_runs_on_the_poll_path(unrecorded, tmp_path):
+def test_the_diary_never_runs_on_the_poll_path(recorded, tmp_path):
     """GATE 14. Two asks over an unmoved book are ONE compile: the result id is the etag's own, so
     the second submission would coalesce onto the first and the cache never reaches it. A booking
     between them moves the etag and queues a second.
@@ -2018,7 +2013,8 @@ def test_the_diary_never_runs_on_the_poll_path(unrecorded, tmp_path):
         assert after['rows'] == first['rows'], 'a market tick moved a row'
 
     booked = CLIENT.post('/book/deals', content=dump(
-        {'action': 'add', 'deal': fixed_leg('SECOND'), 'parent_reference': CLIENT_SET}),
+        {'action': 'add', 'deal': fixed_leg('SECOND'), 'parent_reference': CLIENT_SET,
+         'quantity': 1.0, 'execution_reference': 'EXEC-SECOND'}),
         headers=JSON).json()
     assert booked['written'] is True, booked
     third = diary_rows()

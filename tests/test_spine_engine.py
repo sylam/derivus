@@ -340,13 +340,10 @@ def test_importing_the_engine_lands_neither_the_spine_nor_its_one_dependency():
         landed & {'derivus_spine', 'cryptography'})
 
 
-def test_with_no_spine_home_the_edge_is_the_edge_it_always_was(unrecorded, desk):
-    """THE REGRESSION BAR. No home configured means the record does not exist as far as the engine
-    is concerned: a lane is accepted and INERT - including one nobody has heard of - a booking
-    books, a quote files with no `pinned` field, and the Context verbs refuse BY NAME rather than
-    reaching for a default. That last is the sharpest: `DV_Spine` falls back to `~/.derivus_spine`
-    because a person typing a verb means that home, and an engine that fell back would start
-    recording on any box where somebody once ran `init`.
+def test_with_no_spine_home_the_edge_is_the_edge_it_always_was(unrecorded, tmp_path):
+    """THE REGRESSION BAR for stateless `--no-book` legacy mode. No home configured means `/execute`
+    lanes are accepted and INERT - including one nobody has heard of - the Context verbs refuse BY
+    NAME rather than reaching for a default, and serving a `Book` without a home is refused.
 
     Killing mutation: `where` answering nothing rather than refusing, which sends a Context verb
     after a home nobody configured.
@@ -359,9 +356,10 @@ def test_with_no_spine_home_the_edge_is_the_edge_it_always_was(unrecorded, desk)
         assert result['status'] == 'done', (lane, result.get('error'))
         assert 'attested' not in result, 'a box that records nothing recorded something'
 
-    booked = CLIENT.post('/book/deals', content=dump({'action': 'add', 'deal': dict(
-        CASHFLOW, Reference='CF2', Amount=250_000.0)}), headers=JSON).json()
-    assert booked['written'] is True and 'recorded' not in booked
+    path = tmp_path / 'unrecorded.json'
+    path.write_text(dump(job()), newline='\n')
+    with pytest.raises(RuntimeError):
+        service.Book(str(path))
 
     for verb, arguments in (('book', (CASHFLOW, 1.0, 'LEI', 'CSA', 'EXEC-1')),
                             ('amend', (CASHFLOW, dict(CASHFLOW, Amount=2.0))),
@@ -2591,30 +2589,6 @@ def test_a_booking_raced_by_a_lockless_write_files_its_fill_exactly_once(recorde
     assert len(facts(recorded, 'fill')) == 1, 'the record holds a fill per pass of the edit'
     assert 'oops' not in quoting.read_text(), 'the badly authored write outlived the act it raced'
     assert reconciles_clean(), 'the record and the file disagree after the booking'
-
-
-def test_a_quote_books_once_on_a_desk_that_records_nothing(unrecorded, quoting):
-    """A QUOTE BOOKS ONCE ON EITHER DESK. With no record the acceptance still writes where the trade
-    landed onto the pending file, `lsn` null, and reads it again under the book lock: an acceptance
-    landing between this one's first read and its act - a double-click - leaves this one answered
-    as booked, and so is a third sent after both. One collar in the file.
-
-    Killing mutations: the no-record acceptance writing no `booked`, which books the collar twice;
-    the pending file not read again under the lock, which books the raced one twice.
-    """
-    quote = quote_of('ZeroCostCollar', COLLAR, netting_set=CLIENT_SET)
-    service.BOOK = RacingBook(str(quoting))
-    raced = []
-    service.BOOK.arm(before=lambda: raced.append(accept(quote).json()))
-    outer, again = accept(quote).json(), accept(quote).json()
-
-    assert raced and raced[0]['written'] is True, raced
-    landed = {'lsn': None, 'deal_path': raced[0]['deal_path']}
-    assert (outer['written'], outer.get('booked')) == (False, landed), outer
-    assert (again['written'], again.get('booked')) == (False, landed), again
-    assert 'already on the book' in again['note']
-    assert [node['Instrument']['.Deal']['Reference'] for _, node in walk_job_deals(
-        json.loads(quoting.read_text()))].count(quote['deal']['Reference']) == 1, 'booked twice'
 
 
 def test_a_moved_market_between_the_quote_and_the_acceptance_books_and_says_so(recorded, quoting):
@@ -5022,19 +4996,18 @@ def test_a_restated_close_names_the_close_it_stands_over(recorded, booking):
     assert answer['snapshots'] == [{'blob': snapshot, 'book': CLIENT_SET, 'lsn': head(recorded)}]
 
 
-def test_the_record_reads_are_a_404_on_a_box_that_records_nothing(unrecorded, desk):
-    """A reading refuses nothing and a desk that records nothing is a STATE rather than an
-    error: the three reads 404 in the record's own sentence and the status block is null.
+def test_the_record_reads_are_a_404_on_a_box_that_records_nothing(unrecorded):
+    """A reading refuses nothing and a `--no-book` box that records nothing is a STATE rather than
+    an error: the record reads 404 in the record's own sentence.
 
     Killing mutation: any read answering an empty strip, markets list or positions list, which tells
-    a desk that keeps no record that its record holds nothing.
+    a box that keeps no record that its record holds nothing.
     """
     assert spine.configured() is False
-    for path in ('/book/activity', '/book/markets', '/book/positions'):
+    for path in ('/book/activity', '/book/markets'):
         answer = CLIENT.get(path)
         assert answer.status_code == 404, path
         assert answer.json()['detail'] == spine.NO_RECORD, path
-    assert CLIENT.get('/book/status').json()['spine'] is None
 
 
 def test_a_home_with_no_book_at_all_still_reads_the_record(recorded):
@@ -5610,7 +5583,7 @@ STRADDLE = {'pair': 'USDZAR', 'expiry': '3M', 'notional': AMOUNT, 'notional_curr
 
 
 def test_an_act_s_result_is_kept_among_the_latest_acts_and_a_run_s_while_the_service_runs(
-        unrecorded, quoting):
+        recorded, quoting):
     """THE RESULTS A CLOCK NAMES ARE KEPT BY COUNT. A what-if of the book is filed under the
     numbers it reproduces, its job documents beside it; a straddle quoted is an act, filed under
     the moment it was asked. Once as many acts again as the store keeps are quoted and read, the
@@ -7382,7 +7355,7 @@ def test_a_seat_s_own_credit_calculation_goes_over_the_policy(recorded, credit_h
     assert CLIENT.get('/book/calculations').json() == standing
 
 
-def test_a_recalc_in_flight_is_read_while_the_desk_remaps_where_it_reads_its_files(unrecorded,
+def test_a_recalc_in_flight_is_read_while_the_desk_remaps_where_it_reads_its_files(recorded,
                                                                                 tmp_path):
     """A RECALC IN FLIGHT IS THE QUEUE'S, NOT THE SERVED BOOK'S. A set's recalc waiting behind a
     running job reads under its row's `recalc` as queued; the desk replaces where it reads the
@@ -7392,9 +7365,14 @@ def test_a_recalc_in_flight_is_read_while_the_desk_remaps_where_it_reads_its_fil
     Killing mutation: the recalc in flight kept on the served book, which the remap replaces, so
     the row reads no recalc while it still waits.
     """
+    agreed('NS_A', 'CPTY_A')
     xva_book(tmp_path, [netting_set('NS_A', 'CPTY_A', [dict(VANILLA, Reference='OPT_A')])],
              counterparties=('CPTY_A',))
     try:
+        assert CLIENT.post('/book/deals', content=dump({
+            'action': 'add', 'deal': dict(VANILLA, Reference='OPT_A'), 'parent_reference': 'NS_A',
+            'quantity': 1.0, 'execution_reference': 'EXEC-OPTA', 'actor': ACTOR}),
+            headers=JSON).json()['written'] is True
         barrier = holding()
         (asked,) = CLIENT.post('/book/xva', content=dump({'netting_sets': ['NS_A']}),
                                headers=JSON).json()['queued']
@@ -8121,14 +8099,9 @@ def test_every_booking_answer_carries_what_its_declaration_names(recorded, quoti
     declare(recorded, policy.TIERS_POLICY, tiers(
         {'name': 'capped', 'max_notional': {'amount': SMALL, 'currency': 'USD'}}))
     answers.append(ticketed('EXEC-NONE', amount=BIG).json())
-    big_path = next(row['deal_paths'][0] for row in CLIENT.get('/book/positions').json()['positions']
-                    if row['reference'] == 'EXEC-BIG')
-    with monkeypatch.context() as unrec:
-        unrec.delenv('DV_SPINE_HOME')
-        answers.append(deals(action='delete', deal_path=big_path))
 
     assert [answer['written'] for answer in answers] == [
-        True, False, True, True, False, True, False, True, False, True], answers
+        True, False, True, True, False, True, False, True, False], answers
     produced = {'Booking': answers}
     assert sorted(produced) == sorted(ANSWERED[
         'test_every_booking_answer_carries_what_its_declaration_names'])

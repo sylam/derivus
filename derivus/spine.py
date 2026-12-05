@@ -953,6 +953,8 @@ def compiled_job(document, lsn=None, strict=True, runs=None, folds=None, market=
         job_children(document)
     except ValueError:
         return document
+    if not official and not isinstance(document['Calc'].get('Calculation'), dict):
+        return document
     with (contextlib.nullcontext() if READ.get() is not None else one_read(folds, market)):
         book = book_name(document)
         rows = positions_of(book, lsn) if book else []

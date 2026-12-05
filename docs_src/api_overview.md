@@ -635,14 +635,9 @@ read from - the document less its deals, the files it names by content, the day 
 `GET /book/market?stamp=` naming the current one answers `market` and `credit` null, so a client
 polling it re-reads the market only where the stamp moved.
 
-**A document from another system.** `POST /book/open` `{name, document}` files a job document
-another system wrote in `DV_HOME/inbox/` under the base name of `name` and serves that copy as the
-live book: every book verb works on it, an edit lands on the copy, and `GET /book` names it under
-`opened`. `{name}` serves the copy already filed, `{}` the desk's own book again; each answers
-`{path, etag}`, and a document filed over a copy of another text answers `replaced` too, the etag
-of the copy it overwrote, null where that copy would not read as text. Under a spine home it is
-refused 422 before anything is filed, the desk's book being the record's fold. `GET /book/document` answers the served book as the file it is, byte for byte
-and under its own name: the desk's own, or an opened copy with every edit made to it.
+**The book file itself.** `GET /book/document` answers the served book as the file it is, byte for
+byte and under its own name, its deal tree projected from the record. Local job documents opened in
+the browser are inspected read-only without mutating the served book.
 
 **Plan then patch.** `POST /prepare` parses a job and keeps the parse under `plan_id`, the content
 hash of its `plan_hash` and its `values_hash`, all three in the answer, so `/execute` takes either
@@ -738,8 +733,7 @@ whose job the service holds none of, a job posted whole among them, is a `404`.
 **A refusal names its kind.** Every refusal answers `{detail, code}`: its status, its sentence, and
 `code`, a short stable name a client branches on rather than the words — `no_actor` (an act no
 seat signs), `not_granted` (a seat without the grant the act asks), `unpriced` (`/book/risk` on a
-book that will not price), `recorded` (`/book/open` on a desk that keeps a record, nothing filed
-or served), the request field a refused credit curve names - `counterparty`, `spread`,
+book that will not price), the request field a refused credit curve names - `counterparty`, `spread`,
 `recovery`, `currency` or `discount_rate` (`/book/survival`) - and `refused` for every other kind,
 a body or a query that does
 not read among them, whose sentence names each part that did not, a body or a book leaving out a

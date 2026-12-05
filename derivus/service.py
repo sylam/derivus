@@ -506,9 +506,11 @@ def write_file(path, content):
 
 
 class Book:
-    """One live job document on disk - the FILE is the source of truth."""
+    """One live job document on disk projected from the record."""
 
     def __init__(self, path):
+        if not spine.configured():
+            raise RuntimeError('a served book requires a configured spine home')
         self.path = path
         self.lock = threading.Lock()
         self._cache = (None, 0, None, None)  # (stamp and size, read at, etag, last parsed text)
@@ -572,10 +574,9 @@ class Book:
                         time.sleep(TICK_NS / 1e9)
                     elif strict or settled or self._cache[3] is None:
                         raise
-        if spine.configured():
-            platter = spine.platter()
-            if platter != self._platter:
-                self._project(platter)
+        platter = spine.platter()
+        if platter != self._platter:
+            self._project(platter)
         return self._cache[2]
 
     def _project(self, platter):
@@ -667,22 +668,21 @@ class Book:
         target = outcome.pop('_hydrated_target', None)
         if not write:
             return dict(outcome, written=False, etag=etag)
-        if spine.configured():
-            # a market write files its trail, and answers where it stands as a declaration does
-            trail = trailed(MARKING.get(), self._cache[3], document)
-            outcome = dict(outcome, recorded={'lsn': trail['lsn']}) if trail else outcome
-            hydrated = spine.hydrate_deals(book_name(document), folds=self.folds, strict=False)
-            if job_children(document) != hydrated:
-                document['Calc']['Deals']['Deals']['Children'] = hydrated
-                validated = None
-            document.pop('Spine', None)
-            if target is not None:
-                outcome = dict(outcome, deal_path=position_path(document, *target))
+        # a market write files its trail, and answers where it stands as a declaration does
+        trail = trailed(MARKING.get(), self._cache[3], document)
+        outcome = dict(outcome, recorded={'lsn': trail['lsn']}) if trail else outcome
+        hydrated = spine.hydrate_deals(book_name(document), folds=self.folds, strict=False)
+        if job_children(document) != hydrated:
+            document['Calc']['Deals']['Deals']['Children'] = hydrated
+            validated = None
+        document.pop('Spine', None)
+        if target is not None:
+            outcome = dict(outcome, deal_path=position_path(document, *target))
         text = json.dumps(document, indent=sniff_indent(self._cache[3]))
         write_file(self.path, text)
         # no stamp: the next read takes this text's stamp off the file, and a write after it
         self._cache, self._named = (None, 0, content_hash(text), text), self.facts(document)
-        self._platter = spine.platter() if spine.configured() else None
+        self._platter = spine.platter()
         self._verdict = (self._cache[2], validated) if validated is not None else (None, None)
         return dict(outcome, written=True, etag=self._cache[2])
 
@@ -1119,8 +1119,7 @@ def book():
     booked by any other client appears within a poll tick."""
     live = live_book()
     document, etag = live.read()
-    answer = {'document': document, 'etag': etag, 'path': live.path}
-    return dict(answer, lsn=spine.head()[0]) if spine.configured() else answer
+    return {'document': document, 'etag': etag, 'path': live.path, 'lsn': spine.head()[0]}
 
 
 @app.get('/book/document', summary='The served book as the file it is')
@@ -1257,9 +1256,7 @@ def spine_fill(document, deal_path, quantity, execution_reference, actor=None, a
                portfolio=None, price=None, price_currency=None, plan=None, terms=None, quote=None,
                once=False, value_date=None):
     """Append the `fill` for a booking at `deal_path`, after the verdict and before the file is
-    written, and answer what the record now says (`spine.book`); `{}` with no home."""
-    if not spine.configured():
-        return {}
+    written, and answer what the record now says (`spine.book`)."""
     book = book_name(document)
     portfolio = placed(portfolio, book)
     counterparty = None if agreement is None else declared_agreement(agreement)['entity']
@@ -1314,9 +1311,7 @@ def spine_fill(document, deal_path, quantity, execution_reference, actor=None, a
 
 def spine_amendment(document, deal_path, before, actor=None, plan=None, terms=None):
     """Append the `amendment` linking the terms `before` to those at `deal_path`, ticketed over
-    `plan` and routed on `terms` as a fill is (`spine.amend`); `{}` with no home."""
-    if not spine.configured():
-        return {}
+    `plan` and routed on `terms` as a fill is (`spine.amend`)."""
     return spine.amend(before, instrument_of(deal_at(document, deal_path)), actor_name=actor,
                        book_name=book_name(document), plan=plan, terms=terms, folds=folds())
 
@@ -1428,8 +1423,7 @@ def agreement_map():
 def with_agreement(document, reference):
     """Splice the declared agreement `reference`'s `NettingCollateralSet` into `document` in
     sorted agreement order (matching `spine.hydrate_deals`) when absent; True if spliced."""
-    if (reference is None or not spine.configured()
-            or reference in structures.netting_set_references(document)):
+    if reference is None or reference in structures.netting_set_references(document):
         return False
     terms = agreement_map().get(reference)
     if terms is not None:
@@ -1467,18 +1461,16 @@ def copy_deals(document):
 
 
 def splice_agreement(document, etag, agreement, missing_msg, parent=None):
-    """Under a recorded desk, verify `agreement`, splice its netting set into `document` if absent,
-    and return the pre-edit validation baseline."""
-    spliced = False
-    if spine.configured():
-        if agreement is None:
-            raise spine.SpineRefused(missing_msg)
-        declared_agreement(agreement)
-        if parent and parent != agreement:
-            raise spine.SpineRefused(
-                'parent_reference {!r} is not the materialisation of agreement {!r}'.format(
-                    parent, agreement))
-        spliced = with_agreement(document, agreement)
+    """Verify `agreement`, splice its netting set into `document` if absent, and return the
+    pre-edit validation baseline."""
+    if agreement is None:
+        raise spine.SpineRefused(missing_msg)
+    declared_agreement(agreement)
+    if parent and parent != agreement:
+        raise spine.SpineRefused(
+            'parent_reference {!r} is not the materialisation of agreement {!r}'.format(
+                parent, agreement))
+    spliced = with_agreement(document, agreement)
     return load(document).validate() if spliced else live_book().baseline(document, etag)
 
 
@@ -1506,11 +1498,7 @@ def resolve_deal_path(document, request):
         expected_reference(document, request)
         return request['deal_path']
     if request.get('execution_reference'):
-        ref = request['execution_reference']
-        if not spine.configured():
-            raise ValueError('execution_reference {!r} names a recorded trade, and this desk has '
-                             'no record - name the trade by `deal_path`'.format(ref))
-        agreement = request.get('agreement')
+        ref, agreement = request['execution_reference'], request.get('agreement')
         rows = spine.positions_of(book_name(document), folds=folds())
         found = [row for row in rows
                  if any(clip['execution_reference'] == ref for clip in row['tickets'])
@@ -1529,11 +1517,9 @@ def resolve_deal_path(document, request):
         return path
     if request.get('instrument') and request.get('agreement'):
         inst, agreement = request['instrument'], request['agreement']
-        if spine.configured():
-            rows = spine.positions_of(book_name(document), folds=folds())
-            moved = {row['instrument']: row['amended_to'] for row in rows if row['amended_to']}
-            inst = amended_head(moved, inst)
-        path = position_path(document, inst, agreement)
+        rows = spine.positions_of(book_name(document), folds=folds())
+        moved = {row['instrument']: row['amended_to'] for row in rows if row['amended_to']}
+        path = position_path(document, amended_head(moved, inst), agreement)
         if path is None:
             raise ValueError('this book holds no open trade for instrument {!r} under agreement '
                              '{!r}'.format(request['instrument'], agreement))
@@ -1541,32 +1527,25 @@ def resolve_deal_path(document, request):
     return None
 
 
-@app.post('/book/deals', summary='Book, amend or delete one deal - validated, then written '
-                                 'atomically')
+@app.post('/book/deals', summary='Book or amend one deal - validated, then written atomically')
 def book_deals(request: dict):
-    """`{action: 'add', deal, parent_reference?, agreement?}`, `{action: 'amend', deal_path? |
-    execution_reference? | (agreement, instrument), fields}` or `{action: 'delete', deal_path}`,
-    with `reference?` naming the deal the client read at `deal_path`: one deal or a container with
-    its `Children` booked, `fields` merged into a deal, or (on a legacy desk without a record) a
-    deal removed - validated whole and written only where nothing is newly said (`deal_verdict`),
-    answering a `Booking`."""
+    """`{action: 'add', deal, parent_reference?, agreement?, quantity, execution_reference}` or
+    `{action: 'amend', deal_path? | execution_reference? | (agreement, instrument), fields}`, with
+    `reference?` naming the deal the client read at `deal_path`: one deal or a container with its
+    `Children` booked, or `fields` merged into a deal - validated whole and written only where
+    nothing is newly said (`deal_verdict`), answering a `Booking`."""
     action = request.get('action', 'add')
     if action not in ('add', 'amend', 'delete'):
         raise HTTPException(422, 'action must be add, amend or delete, not {!r}'.format(action))
-    if action == 'delete' and spine.configured():
+    if action == 'delete':
         raise HTTPException(
             422, 'a trade on the record is never deleted - book an offsetting fill to close or '
                  'cancel it')
-    if action != 'delete':
-        seated('amendment' if action == 'amend' else 'fill', request.get('actor'))
+    seated('amendment' if action == 'amend' else 'fill', request.get('actor'))
     if action == 'add' and not isinstance(request.get('deal'), dict):
         raise HTTPException(422, 'a booking is a deal - post it under `deal`')
 
     def edit(document, etag):
-        if action == 'delete':
-            expected_reference(document, request)
-            removed = remove_deal(document, request['deal_path'])
-            return True, {'written': True, 'deleted': deal_ref(removed)}
         if action == 'amend':
             path = resolve_deal_path(document, request)
             if path is None:
@@ -1581,13 +1560,13 @@ def book_deals(request: dict):
                 key: None for key in request['fields'] if key not in declared})
             if refused:
                 return False, {'written': False, 'refused': refused, 'validate': baseline}
-            held = spine.configured() and held_structure(document, path) or path
+            held = held_structure(document, path) or path
             before = deepcopy(instrument_of(deal_at(document, held)))
             node['Instrument']['.Deal'].update(request['fields'])
             written, outcome, context = deal_verdict(
                 document, [deal_ref(node)], path, baseline)
-            if not written or not spine.configured():
-                return written, dict(outcome, _validated=outcome['validate'])
+            if not written:
+                return False, dict(outcome, _validated=outcome['validate'])
             terms = ticket_terms(document, instrument_of(deal_at(document, held)),
                                  context.values_hash())
             restruck = spine_amendment(document, held, before, request.get('actor'),
@@ -1606,21 +1585,17 @@ def book_deals(request: dict):
                 _hydrated_target=(spine.instrument_address(deal_at(document, held)), agreement),
                 **restruck)
         # action == 'add'
-        parent, agreement = request.get('parent_reference'), request.get('agreement')
-        if spine.configured():
-            agreement = agreement or parent
+        parent = request.get('parent_reference')
+        agreement = request.get('agreement') or parent
         baseline = splice_agreement(
             document, etag, agreement,
             'this booking names no agreement - declare an agreement first and name it '
             'under agreement or parent_reference', parent=parent)
-        if spine.configured():
-            parent = parent or agreement
+        parent = parent or agreement
         written, outcome, context = deal_edit(document, request['deal'], parent, baseline)
         if not written:
             return False, outcome
         outcome = dict(outcome, _validated=outcome['validate'])
-        if not spine.configured():
-            return True, outcome
         inst_addr = spine.instrument_address(deal_at(document, outcome['deal_path']))
         filled = spine_fill(
             document, outcome['deal_path'], request.get('quantity'),
@@ -1643,7 +1618,7 @@ def book_deals(request: dict):
 
     live = live_book()
     with refusals():
-        return (live.transact if spine.configured() else live.mutate)(edit)
+        return live.transact(edit)
 
 
 def with_overrides(document, overrides):
@@ -2096,8 +2071,6 @@ def marked_positions(document, risk):
     `{deal_path, portfolio, agreement, quantity, unit, value}`: `unit` the deal's mark in `risk` per
     unit of its terms as written, its share among the positions on it (`PnL.per_unit`), and `value`
     the position's, both null where the deal has no mark or nets to nothing."""
-    if not spine.configured():
-        return []
     rows = [row for row in spine.positions_of(book_name(document), folds=folds())
             if row['quantity']]
     nets, held = spine.nets(rows), held_at(document, {row['instrument'] for row in rows})
@@ -2483,8 +2456,6 @@ def spine_block(document):
     """The record's position and close state for `GET /book/status`: `head` and `head_lsn` where
     the log stands, `paper` the LSN the paper last moved at (`spine.papered`), `uncarried` where
     a day moved past its carry, and `close`."""
-    if not spine.configured():
-        return None
     head_lsn, head_hash = spine.head()
     market, closes, marks = pnl_marks(document, designated=False)
     day = spine.base_day(document)
@@ -2533,8 +2504,6 @@ class SpineBlock(Answer):
 def answered(rows, lsn=None):
     """Every diary row as the record answers it at `lsn`, in one fold for the whole diary: the
     `agreement` it is due under where the record declares it, else None."""
-    if not spine.configured():
-        return [dict(row, agreement=None) for row in rows]
     state = spine.lifecycle(lsn)
     moved = {row['subject']: row for row in state['transitions']}
     declared, paid, against = {row['agreement'] for row in spine.agreements(lsn)}, {}, {}
@@ -2576,8 +2545,6 @@ def announced(document, rows=None, book_etag=None):
     (`answered`), with the `counterparty` of its netting set as the file holds it (`held_at`) and
     that `client`'s declared name (`client_names`)."""
     rows = hub_diary(document, book_etag=book_etag)['rows'] if rows is None else rows
-    if not spine.configured():
-        return answered(rows)
     own = rows + spine.premiums(book_name(document), folds())
     read = {row['key'] for row in own}
     carried = spine.carried(official_market(), book_name(document), folds())
@@ -5407,7 +5374,7 @@ def book_xva(request: dict):
     `NettingCollateralSet` in the book."""
     document = priced(live_book().read()[0], 'CreditMonteCarlo')
     named = request.get('netting_sets')
-    if named is not None and spine.configured():
+    if named is not None:
         for reference in named:
             with_agreement(document, reference)
     found = {deal_ref(node): node for _, node in netting_sets(document)}
@@ -5551,7 +5518,7 @@ def book_xva_view():
     """The projection joined with the book's own set list (`xva_view`), `XvaView`: a READ, so
     nothing runs, nothing blocks and every number is as old as its row says."""
     view, owed = xva_polled(), polled(live_book(), 'overdue', overdue)
-    standing = positions_standing() if spine.configured() else None
+    standing = positions_standing()
     sets = [dict(entry, recalc=recalc_of(entry['reference']), overdue=None if owed is None else
                  owed.get(entry['reference'], {'amounts': {}, 'days': None}),
                  **tickets_under(entry['reference'], standing))
@@ -5564,10 +5531,7 @@ def book_xva_view():
 def tickets_under(reference, standing):
     """`{trades, waiting, rejected}` under the set `reference` off the record's `standing`
     positions, never the ones a seat is shown: those at a quantity, those with a clip waiting on a
-    second seat and those at a quantity their tickets read rejected (`Position.status`); nulls
-    where the desk keeps no record (`standing` None)."""
-    if standing is None:
-        return {'trades': None, 'waiting': None, 'rejected': None}
+    second seat and those at a quantity their tickets read rejected (`Position.status`)."""
     held = [row for row in standing if row['agreement'] == reference]
     return {'trades': sum(1 for row in held if row['quantity']),
             'waiting': sum(1 for row in held if row['pending']),
@@ -5578,8 +5542,6 @@ def overdue(document, etag):
     """`{netting set: {amounts, days}}` - what each client owes the bank past its due date on the
     book's own day: every row `close_verdict` names unsettled at an age of a day or more whose
     outstanding money the bank receives, summed by currency, `days` the oldest age."""
-    if not spine.configured():
-        return {}
     diary = hub_diary(document, wait=False, book_etag=etag)
     if diary is None:
         return None
@@ -5758,10 +5720,7 @@ class CreditLimit(Answer):
 def credit_limits():
     """`[{entity, name, limit, clients}]` - each credit limit the record declares (`spine.limits`)
     by entity: the entity's name, the limit `{amount, currency}` and `clients`, the entity and
-    every entity under it by the parent chain, whose netting sets all draw on it. Empty where none
-    is declared and where no record is kept."""
-    if not spine.configured():
-        return []
+    every entity under it by the parent chain, whose netting sets all draw on it."""
     with spine.one_read(folds()):
         limits = spine.limits()
         declared = spine.declared_entities() if limits else {}
@@ -6285,12 +6244,10 @@ MARKING = contextvars.ContextVar('marking', default=None)
 def marking(request, attempted):
     """Let the seat `request` names write the market - market data and its set-up are the marking
     seat's (`written`) - or refuse in the record's own words, the denial of `attempted` landed.
-    Every seat where no home is configured. Under a home the seat and `attempted` stand for the
-    rest of the request (`MARKING`), so the write it makes leaves its trail."""
+    Sets `MARKING` for the rest of the request so date-roll carries file under the seat."""
     verb, refused, anywhere, (book,) = written(attempted)
     spine.entitled(verb, request.get('actor'), book, attempted, refused, anywhere)
-    if spine.configured():
-        MARKING.set((spine.actor(request.get('actor')), attempted))
+    MARKING.set((spine.actor(request.get('actor')), attempted))
 
 
 def market_entries(document):
@@ -6346,11 +6303,10 @@ def book_survival(request: dict):
     spread = request.get('spread')
     rows = spread if isinstance(spread, list) else [{'tenor': '1Y', 'spread': spread}]
     marking(request, 'survival_curve')
-    if spine.configured():
-        try:
-            spine.declared_entities('counterparty', [counterparty])
-        except spine.SpineRefused as refused:
-            raise Refusal(422, str(refused), 'counterparty')
+    try:
+        spine.declared_entities('counterparty', [counterparty])
+    except spine.SpineRefused as refused:
+        raise Refusal(422, str(refused), 'counterparty')
     if not (isinstance(counterparty, str) and counterparty):
         raise Refusal(422, 'counterparty {!r} names nobody: a survival curve is written for the '
                            'counterparty a netting set names'.format(counterparty), 'counterparty')
@@ -6916,11 +6872,8 @@ def status_of(document, etag):
                         'paths': calculation.get('MCMC_Simulations') or structures.declared_paths(),
                         'paths_note': structures.thin_paths(calculation)},
         'deals': sum(not is_set(node) for _, node in walk_job_deals(document, is_set)),
-        'netting_sets': (
-            sorted({*(deal_ref(node) for _, node in netting_sets(document)),
-                    *(row['agreement'] for row in spine.agreements())})
-            if spine.configured() else
-            [deal_ref(node) for _, node in netting_sets(document)]),
+        'netting_sets': sorted({*(deal_ref(node) for _, node in netting_sets(document)),
+                                *(row['agreement'] for row in spine.agreements())}),
         'curves': [{'curve': entry['curve'], 'currency': entry['currency'],
                     'snapped': entry['snapped'], 'interpolation': entry['interpolation'],
                     'knots': [row['tenor'] for row in entry['rows'] if row['use'] == 'Yes'],
@@ -7162,8 +7115,8 @@ def terminal_ready(request, act):
 
 
 def recorded_actor(request):
-    """The authenticated/stated seat name on a recorded desk, or None on an unrecorded desk."""
-    return spine.actor(request.get('actor')) if spine.configured() else None
+    """The authenticated/stated seat name on the desk."""
+    return spine.actor(request.get('actor'))
 
 
 @app.post('/book/bloomberg', summary="Fetch the desk's surfaces and curve rows and tick the book")
@@ -7874,12 +7827,14 @@ def book_setup(request: dict):
     bootstrap missing market factors for the named target (`SetupJob`)."""
     from derivus_bloomberg.errors import BloombergFXError
 
-    terminal_ready(request, 'market_setup')
+    marking(request, 'market_setup')
     live = live_book()
     document, etag = live.read()
     with refusals(BloombergFXError):
         bootstraps(market_of(document))
         scope = setup_scope(request, document, live.baseline(document, etag))
+    if not terminal_status()['present']:
+        raise HTTPException(422, NO_TERMINAL)
     return SetupJob(live, scope).submit(spine.TELEMETRY, {'book': etag, 'setup': scope},
                                         request.get('actor'), book_name(document))
 
@@ -8309,16 +8264,14 @@ class Booked(Answer):
 
 
 class Booking(Answer):
-    """`POST /book/deals` and `POST /book/quote`: a deal booked, filled, restruck or deleted, or a
-    quote accepted - or why not."""
+    """`POST /book/deals` and `POST /book/quote`: a deal booked, filled or restruck, or a quote
+    accepted - or why not."""
     fields = [
         F('written', 'Bool', description='Whether the book file was written'),
         F('etag', 'Text', description='The hash of the book file as the booking leaves it, which '
           'a client holding another reads the book again on'),
         F('deal_path', 'Text', default=None,
           description='Where the book file holds the trade booked, filled or restruck'),
-        F('deleted', 'Text', default=None,
-          description='The reference of the deal a delete took out of the book file'),
         F('refused', 'Table', default=None, description='Why nothing was booked, a sentence each'),
         F('validate', 'Container', default=None,
           description='What the book with the booking in it says against itself, the whole book '
@@ -8600,9 +8553,9 @@ def check_pins(pending, document, quote_id, held):
     """The record's firmness verdict on a quote before it books, `document` read before the trade
     lands: its pinned plan, the age of the board it was struck on and its market against the
     book's (`spine.check_firmness`, spine.md's acceptance), `held` where the desk's firm window
-    holds it; None with no home or nothing pinned."""
+    holds it; None where nothing is pinned."""
     pinned = pending.get('pinned')
-    if not spine.configured() or not pinned:
+    if not pinned:
         return None
     context = load(document)
     return spine.check_firmness(
@@ -8710,11 +8663,9 @@ class StructureJob(Progressing):
         self.actor, self.portfolio = actor, portfolio
 
     def pinned(self, quoted_at, context):
-        """What the acceptance will file, or None with no home: the two hashes of `context`, the
-        book loaded after the live spot lands on this copy, the values vector behind them and the
-        board's age at `quoted_at`."""
-        if not spine.configured():
-            return None
+        """What the acceptance will file: the two hashes of `context`, the book loaded after the
+        live spot lands on this copy, the values vector behind them and the board's age at
+        `quoted_at`."""
         return {'plan_hash': context.plan_hash(), 'values_hash': context.values_hash(),
                 'values': spine.values_of(context), 'pillar_age': board_age(
                     self.document, quoted_at)}
@@ -8792,14 +8743,15 @@ def book_structure(request: dict):
     # The margin is read against the book as it stands; the quote converts it again on its own
     # copy, at the spot it prices on
     with refusals():
-        # check the declared agreement on a copy so StructureJob pins the book as it stands
+        # check against every declared agreement on a copy so StructureJob pins the book as it stands
         checked = copy_deals(document)
-        with_agreement(checked, netting_set)
+        for ref in agreement_map():
+            with_agreement(checked, ref)
         structures.check_netting_set(checked, netting_set)
         structures.margin_value(document, margin)
         portfolio = placed(request.get('portfolio'), book_name(document))
     # the seat is resolved HERE, where a request's token is: the worker thread carries none
-    seat = spine.actor(request.get('actor')) if spine.configured() else request.get('actor')
+    seat = spine.actor(request.get('actor'))
     # base valuations under the hood, so a salesperson's ask jumps every XVA set still waiting
     return StructureJob(document, structure, params, netting_set, request.get('request'), margin,
                         seat, portfolio).submit(spine.CURIOSITY, {
@@ -8880,18 +8832,20 @@ def book_quote(request: dict):
         # the baseline before the client's declared set is spliced, as a booking takes it; the
         # record's questions are asked of the document THIS write lands in, never of the read
         # above: this runs under the book lock and that read did not
-        if spine.configured():
-            existing = next(((row['instrument'], clip['fill'])
-                             for row in spine.positions_of(book_name(book))
-                             for clip in row['tickets']
-                             if clip['execution_reference'] == quote_id), None)
-            if existing is not None:
-                inst, lsn = existing
-                deal_path = position_path(book, inst, parent)
-                booked = {'lsn': lsn, 'deal_path': deal_path}
-                pending_written(path, pending, booked=booked)
-                return True, {'deal_path': deal_path, 'recorded': {'lsn': lsn}, 'booked': booked,
-                              'accepted': pending.get('accepted')}
+        existing = next(((row['instrument'], clip['fill'])
+                         for row in spine.positions_of(book_name(book))
+                         for clip in row['tickets']
+                         if clip['execution_reference'] == quote_id), None)
+        if existing is not None:
+            inst, lsn = existing
+            deal_path = position_path(book, inst, parent)
+            booked = {'lsn': lsn, 'deal_path': deal_path}
+            pending_written(path, pending, booked=booked)
+            return True, {'deal_path': deal_path, 'recorded': {'lsn': lsn}, 'booked': booked,
+                          'accepted': pending.get('accepted')}
+        # check missing calibration before generic plan-hash firmness so the desk sees the factor name
+        if models:
+            structures.pin_models(book, pending['deal'], models, write=False)
         # a declared window not refused above holds the quote firm; check against the book as it
         # stands before splicing the agreement for quote_edit
         verdict = check_pins(pending, book, quote_id, firm is not None)
@@ -9016,7 +8970,13 @@ def blank_book():
 
 
 def open_book(path):
-    """The live book at `path`, created blank first when nothing is there yet."""
+    """The live book at `path`, created blank first when nothing is there yet, backed by a record
+    in `DV_HOME` (initialized as a local scratch home when none is configured)."""
+    if not spine.configured():
+        home = dv_home()
+        os.makedirs(home, exist_ok=True)
+        actor = os.environ.setdefault('DV_SPINE_ACTOR', 'desk')
+        spine.package().init_home(home, actor)
     if not os.path.isfile(path):
         write_file(path, json.dumps(blank_book(), indent=2))
     return Book(path)

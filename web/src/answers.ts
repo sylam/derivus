@@ -123,8 +123,6 @@ export type Booking = {
   etag: string | null;
   /** Where the book file holds the trade booked, filled or restruck */
   deal_path?: string | null;
-  /** The reference of the deal a delete took out of the book file */
-  deleted?: string | null;
   /** Why nothing was booked, a sentence each */
   refused?: unknown[] | null;
   /** What the book with the booking in it says against itself, the whole book judged as a validation judges it */
