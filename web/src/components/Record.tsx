@@ -16,13 +16,16 @@ export function ReconcileBanner() {
     ? <div className="recordbar drifted"><span>{spine.uncarried}</span></div> : null;
 }
 
-/** What waits on this seat, beside the reconcile banner, read ONCE for every screen that counts
- * it: the lists the service declares, read off what stands, so a row leaves the moment its fact
- * lands, held in the store
- * and asked again where the record's head or the seat moved (`wantsWorklist`), never on the beat
- * or the file alone - the answer compiles the diary. Nothing at all where nothing waits; a read
- * that failed says so. A row opens where it is cleared - the Back Office, the P&L, the trade. */
-export function WorklistBanner() {
+/** Count of worklist items waiting on this seat (where `may === null`). */
+export function waitingCount(worklist: ReturnType<typeof useApp>['state']['record']['worklist']): number {
+  if (!worklist) return 0;
+  return worklist.lists.reduce(
+    (sum, { name }) => sum + worklist[name].filter((row) => row.may === null).length, 0);
+}
+
+/** Compact top-bar pill for items waiting on this seat, fetching the worklist once per head/seat
+ * move (`wantsWorklist`) and revealing actionable rows in a lightweight popover on click. */
+export function WorklistPill() {
   const { state, dispatch } = useApp();
   const [open, setOpen] = useState(false);
   const spine = spineOf(state);
@@ -40,30 +43,41 @@ export function WorklistBanner() {
         if (live) dispatch({ type: 'WORKLISTED', at, worklist: null, error: failure(error).error });
       });
     return () => { live = false; };
-    // the answer's own position is not a dependency: it moves BECAUSE of this fetch
   }, [at, dispatch]);
 
   if (worklistError) {
-    return <div className="recordbar drifted"><span>worklist unread: {worklistError}</span></div>;
+    return (
+      <span className="topbar-pill warn" title={`worklist unread: ${worklistError}`}>
+        worklist unread
+      </span>
+    );
   }
+  const count = waitingCount(worklist);
   const line = worklistLine(worklist);
-  if (!line || !worklist) return null;
+  if (!count || !worklist) return null;
   const clearedOn: Record<string, string> = { unmarked: 'pnl' };
   return (
-    <div className="recordbar behind">
-      <span>{line}</span>
-      <button className="ghost" onClick={() => setOpen(!open)}>
-        {open ? 'hide' : 'show'} what waits
+    <div className="popover-anchor">
+      <button type="button" className="topbar-pill waiting" title={line ?? undefined}
+              onClick={() => setOpen((was) => !was)}>
+        {count} waiting
       </button>
       {open && (
-        <div className="rows">
+        <div className="popover-panel">
+          <div className="popover-head">
+            <span>{line}</span>
+            <button type="button" className="ghost" onClick={() => setOpen(false)}>×</button>
+          </div>
           <table className="data">
             <tbody>
               {worklist.lists.flatMap(({ name: list }) => worklist[list]
                 .filter((row) => row.may === null).map((row) => (
                 <tr key={`${row.kind}/${row.key}/${row.lsn}`} className="pick"
-                    onClick={() => (list === 'rejected' ? opened(dispatch, state.doc, row.deal_path)
-                      : dispatch({ type: 'TAB', tab: clearedOn[list] ?? 'backoffice' }))}>
+                    onClick={() => {
+                      setOpen(false);
+                      if (list === 'rejected') opened(dispatch, state.doc, row.deal_path);
+                      else dispatch({ type: 'TAB', tab: clearedOn[list] ?? 'backoffice' });
+                    }}>
                   <td><Term of={{ answer: 'WorkRow', name: 'kind' }}>{row.kind}</Term></td>
                   <td>{row.what}</td>
                   <td>{stampText(row.since)}</td>
@@ -75,6 +89,56 @@ export function WorklistBanner() {
       )}
     </div>
   );
+}
+
+/** Compact top-bar record LSN pill that opens the docked Activity Drawer on demand. */
+export function RecordPill({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const { state } = useApp();
+  const spine = spineOf(state);
+  if (spine === null) return null;
+  return (
+    <button type="button" className={`topbar-pill record${open ? ' active' : ''}`}
+            title={`Record head LSN ${spine.head_lsn} — click to toggle activity log`}
+            onClick={onToggle}>
+      <span className="dot" /> LSN {spine.head_lsn}
+    </button>
+  );
+}
+
+/** Collapsible docked Activity Drawer toggled from `RecordPill`. */
+export function ActivityDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { state } = useApp();
+  if (!open || spineOf(state) === null) return null;
+  const rows = [...state.record.rows ?? []].reverse();
+  return (
+    <div className="activity-drawer">
+      <div className="activity-drawer-head">
+        <b>Record Activity</b>
+        <span className="mono hint">{rows.length} rows held</span>
+        <span className="spacer" />
+        <button type="button" className="ghost" onClick={onClose}>Close</button>
+      </div>
+      <div className="activity-drawer-body">
+        {rows.length > 0 ? (
+          <table className="data">
+            <tbody>
+              {rows.map((row) => <RecordRow key={row.lsn} row={row} />)}
+            </tbody>
+          </table>
+        ) : (
+          <div className="hint" style={{ padding: '8px 14px' }}>
+            {unread({ data: state.record.rows })
+              ?? noneShown(state, 'nothing has been recorded here yet')}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** What waits on this seat, kept exported for callers needing the inline banner. */
+export function WorklistBanner() {
+  return null;
 }
 
 /** Who this browser acts as where the service checks no token: the seat a write is filed under

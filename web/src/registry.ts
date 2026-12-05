@@ -23,45 +23,48 @@ import { SettingsView } from './views/SettingsView';
 import { TradeView } from './views/TradeView';
 import { XvaView } from './views/XvaView';
 
-/** A tab: its view, and `acts`, each act it files and run it asks, which the tab shows the seat
- * on screen may or may not do here (`MayHere`) - a market entry's retire (`Whose`) files a tick. */
-type Workspace = { id: string; label: string; view: ComponentType; acts: Act[] };
+/** Domain groups for the collapsible left rail, in desk workflow order. */
+export const DOMAINS = ['Desk', 'Risk', 'Ops', 'Markets', 'System'] as const;
+export type Domain = (typeof DOMAINS)[number];
+
+/** A tab: its view, domain group, short rail badge, and `acts`, each act it files and run it asks,
+ * which the tab shows the seat on screen may or may not do here (`MayHere`). */
+export type Workspace = {
+  id: string; label: string; short: string; domain: Domain; view: ComponentType; acts: Act[];
+};
 
 export const WORKSPACES: Workspace[] = [
-  { id: 'portfolio', label: 'Portfolio', view: PortfolioView, acts: ['amendment', 'run'] },
-  { id: 'blotter', label: 'Blotter', view: BlotterView, acts: ['fill', 'amendment', 'run'] },
-  // the sales desk's ticket: a structure quoted, read to the client and accepted onto the book
-  { id: 'quote', label: 'Quote', view: QuoteView, acts: ['run', 'quote_filed', 'fill'] },
-  // one trade whole: its terms as the market says them, where it came from, what it is worth,
-  // what happened to it, and the amendment and the unwind
-  { id: 'trade', label: 'Trade', view: TradeView, acts: ['fill', 'amendment', 'run'] },
-  // the desk's data views, beside the blotter they belong to: what the book is worth and what it
-  // moves with, what it costs per counterparty, and what it made between two marked closes
-  { id: 'risk', label: 'Risk', view: RiskView, acts: ['run'] },
-  { id: 'xva', label: 'XVA', view: XvaView, acts: ['run'] },
-  { id: 'pnl', label: 'P&L', view: PnlView, acts: ['pnl_to_now', 'pnl_explain'] },
-  // the back office's seat over what waits on it and the day's close, and the paper the book trades
-  // under - its counterparties and their agreements
-  { id: 'backoffice', label: 'Back Office', view: BackOfficeView,
+  { id: 'blotter', label: 'Blotter', short: 'Bl', domain: 'Desk', view: BlotterView,
+    acts: ['fill', 'amendment', 'run'] },
+  { id: 'quote', label: 'Quotes', short: 'Qt', domain: 'Desk', view: QuoteView,
+    acts: ['run', 'quote_filed', 'fill'] },
+  { id: CLIENT, label: 'Clients', short: 'Cl', domain: 'Desk', view: ClientView,
+    acts: ['agreement_declared', 'survival_curve', 'run', 'market_tick'] },
+  { id: 'portfolio', label: 'Portfolio', short: 'Pf', domain: 'Desk', view: PortfolioView,
+    acts: ['amendment', 'run'] },
+  { id: 'trade', label: 'Trade', short: 'Tr', domain: 'Desk', view: TradeView,
+    acts: ['fill', 'amendment', 'run'] },
+  { id: 'risk', label: 'Risk', short: 'Rk', domain: 'Risk', view: RiskView, acts: ['run'] },
+  { id: 'xva', label: 'XVA', short: 'XV', domain: 'Risk', view: XvaView, acts: ['run'] },
+  { id: 'pnl', label: 'P&L', short: 'PL', domain: 'Risk', view: PnlView,
+    acts: ['pnl_to_now', 'pnl_explain'] },
+  { id: 'calculation', label: 'Calculations', short: 'Ca', domain: 'Risk', view: CalculationView,
+    acts: ['run'] },
+  { id: 'backoffice', label: 'Ops Inbox', short: 'Op', domain: 'Ops', view: BackOfficeView,
     acts: ['approval', 'rejection', 'status_transition', 'confirmed', 'collateral',
            'official_close_declared', 'standing'] },
-  { id: 'paper', label: 'Paper', view: PaperView, acts: ['entity_declared', 'agreement_declared'] },
-  // one client whole: whether it is ready to trade, its paper, its curve, its trades and its XVA
-  { id: CLIENT, label: 'Clients', view: ClientView,
-    acts: ['agreement_declared', 'survival_curve', 'run', 'market_tick'] },
-  // the market, in the order it is built: the quotes, the benchmark rows a curve is set up from,
-  // the dials that turn them into factors, the factors themselves
-  { id: 'prices', label: 'Market Prices', view: MarketPricesView,
+  { id: 'paper', label: 'Paper', short: 'Pa', domain: 'Ops', view: PaperView,
+    acts: ['entity_declared', 'agreement_declared'] },
+  { id: 'prices', label: 'Market Prices', short: 'Pr', domain: 'Markets', view: MarketPricesView,
     acts: ['market_tick', 'terminal_tick'] },
-  { id: 'curves', label: 'Curves', view: CurvesView, acts: ['curve', 'market_tick'] },
-  { id: 'bootstrap', label: 'Bootstrapper', view: BootstrapperView,
-    acts: ['market_configuration', 'market_tick'] },
-  // the tickers underneath all of it: what this desk could quote, what a terminal verified about
-  // those claims, and which print every knot was solved from
-  { id: 'securities', label: 'Securities', view: SecuritiesView,
-    acts: ['ticker_vocabulary', 'security_map'] },
-  { id: 'market', label: 'Market Data', view: MarketDataView,
+  { id: 'curves', label: 'Curves', short: 'Cu', domain: 'Markets', view: CurvesView,
+    acts: ['curve', 'market_tick'] },
+  { id: 'market', label: 'Market Data', short: 'Md', domain: 'Markets', view: MarketDataView,
     acts: ['market_tick', 'survival_curve'] },
-  { id: 'calculation', label: 'Calculation', view: CalculationView, acts: ['run'] },
-  { id: 'settings', label: 'Settings', view: SettingsView, acts: ['paths', 'market_tick'] },
+  { id: 'bootstrap', label: 'Bootstrapper', short: 'Bs', domain: 'Markets', view: BootstrapperView,
+    acts: ['market_configuration', 'market_tick'] },
+  { id: 'securities', label: 'Securities', short: 'Se', domain: 'Markets', view: SecuritiesView,
+    acts: ['ticker_vocabulary', 'security_map'] },
+  { id: 'settings', label: 'Settings', short: 'St', domain: 'System', view: SettingsView,
+    acts: ['paths', 'market_tick'] },
 ];

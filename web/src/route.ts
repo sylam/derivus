@@ -1,6 +1,6 @@
 // Structured hash routing and environment/brand theming — pure functions, zero router library.
 
-import type { Schema } from './types';
+import type { Descriptor, Schema } from './types';
 
 export const TONE_COLORS: Record<string, string> = {
   prod: '#16803c',
@@ -27,14 +27,15 @@ export function envStripeColor(tone: string | undefined): string {
   return TONE_COLORS[tone.toLowerCase()] ?? TONE_COLORS.legacy;
 }
 
+/** CSS custom-property suffix -> value (`'env-stripe'`, `'accent'`), applied with `--` at boot. */
 export function themeVars(schema: Schema | null): Record<string, string> {
   if (!schema) return {};
   const vars: Record<string, string> = {
-    '--env-stripe': envStripeColor(schema.environment?.tone),
+    'env-stripe': envStripeColor(schema.environment?.tone),
   };
   const accent = schema.brand?.accent;
   if (accent && /^#[0-9a-fA-F]{3,8}$/.test(accent)) {
-    vars['--accent'] = accent;
+    vars.accent = accent;
   }
   return vars;
 }
@@ -68,3 +69,45 @@ export function pickScreen(route: ParsedRoute | null): { screen: string; id: str
   if (!route || !route.target || !PICKABLE.has(route.tab)) return null;
   return { screen: route.tab, id: route.target };
 }
+
+/** Partition declared fields into Layer 2 (economic / required / stated / complex shapes) and
+ * Layer 3 (optional scalar fields left at their declared default). Only folds when there are at
+ * least `minFold` defaulted scalars beside at least one primary field so small cards stay flat.
+ * Undeclared keys are handled separately and never folded. */
+export function splitDefaults(
+  declared: [string, Descriptor][],
+  values: Record<string, unknown>,
+  isBlankFn: (v: unknown) => boolean,
+  minFold = 4,
+): { primary: [string, Descriptor][]; defaults: [string, Descriptor][] } {
+  const primary: [string, Descriptor][] = [];
+  const defaults: [string, Descriptor][] = [];
+  for (const entry of declared) {
+    const [key, desc] = entry;
+    const stated = !isBlankFn(values[key]);
+    const complex = desc.widget === 'Container' || desc.widget === 'Table'
+      || desc.widget === 'Curve' || desc.widget === 'Surface';
+    if (desc.required || stated || complex) {
+      primary.push(entry);
+    } else {
+      defaults.push(entry);
+    }
+  }
+  if (!primary.length || defaults.length < minFold) {
+    return { primary: declared, defaults: [] };
+  }
+  return { primary, defaults };
+}
+
+/** Short `g <key>` navigation chords matching the Examiner Workbench keyboard spec. */
+export const GO_CHORDS: Record<string, string> = {
+  b: 'blotter',
+  q: 'quote',
+  r: 'risk',
+  x: 'xva',
+  p: 'pnl',
+  o: 'backoffice',
+  c: 'client',
+  m: 'market',
+};
+

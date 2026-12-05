@@ -46,10 +46,35 @@ check(
     route.themeVars({ environment: { name: 'CUSTOM', tone: '#abcdef' }, brand: { name: 'derivus', accent: 'not-hex' } }),
   ],
   [
-    { '--env-stripe': '#16803c', '--accent': '#1e6f5c' },
-    { '--env-stripe': '#b42318' },
-    { '--env-stripe': '#abcdef' },
+    { 'env-stripe': '#16803c', accent: '#1e6f5c' },
+    { 'env-stripe': '#b42318' },
+    { 'env-stripe': '#abcdef' },
   ],
+);
+
+check(
+  'splitDefaults keeps required, stated, and complex fields open and folds 4+ optional defaulted scalars',
+  'splitDefaults hiding a required or stated field, or folding tiny cards with fewer than 4 defaults',
+  (() => {
+    const isBlank = (v) => v === undefined || v === null || v === '';
+    const big = [
+      ['Reference', { widget: 'Text', required: true }],
+      ['Amount', { widget: 'Float', required: false }],
+      ['Schedule', { widget: 'Table', required: false }],
+      ['DefA', { widget: 'Text', required: false }],
+      ['DefB', { widget: 'Text', required: false }],
+      ['DefC', { widget: 'Text', required: false }],
+      ['DefD', { widget: 'Text', required: false }],
+    ];
+    const split = route.splitDefaults(big, { Reference: 'T1', Amount: 100 }, isBlank);
+    const small = route.splitDefaults(big.slice(0, 5), { Reference: 'T1' }, isBlank);
+    return [
+      split.primary.map(([k]) => k),
+      split.defaults.map(([k]) => k),
+      small.defaults.length,
+    ];
+  })(),
+  [['Reference', 'Amount', 'Schedule'], ['DefA', 'DefB', 'DefC', 'DefD'], 0],
 );
 
 done();

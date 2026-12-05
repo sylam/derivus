@@ -4,14 +4,17 @@ import {
   getBookPortfolios, getBookPositions, getBookRisk, getBookStatus, getBookXva, getPaths, getSchema,
   getSeat, postDescribe,
 } from './api';
+import { CommandPalette } from './components/CommandPalette';
 import { MayHere } from './components/Desk';
 import { DocumentLoader } from './components/DocumentLoader';
 import { EmptyState } from './components/EmptyState';
 import { JobHeader } from './components/JobHeader';
-import { ActivityStrip, ReconcileBanner, SeatControl, WorklistBanner } from './components/Record';
+import {
+  ActivityDrawer, ReconcileBanner, RecordPill, SeatControl, WorklistPill, waitingCount,
+} from './components/Record';
 import { OPEN_FILE } from './desk';
-import { WORKSPACES } from './registry';
-import { parseHash, pickScreen, themeVars } from './route';
+import { DOMAINS, WORKSPACES } from './registry';
+import { GO_CHORDS, parseHash, pickScreen, themeVars } from './route';
 import {
   bookOwed, polled, ringsAhead, single, stripFrom, untilAnswered, worklistAt,
 } from './spine';
@@ -21,6 +24,7 @@ import {
 } from './state';
 
 const BOOK_POLL_MS = 2000;
+const RAIL_KEY = 'derivus:rail';
 
 /** Each tab's label by its id, for a page's way back. */
 const LABELS = Object.fromEntries(WORKSPACES.map((w) => [w.id, w.label]));
@@ -38,11 +42,61 @@ export function App() {
         : initial.selection,
     };
   });
+  const [railCollapsed, setRailCollapsed] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(RAIL_KEY);
+      if (saved === '1' || saved === '0') return saved === '1';
+    } catch { /* storage blocked */ }
+    return typeof window !== 'undefined' && window.innerWidth < 1280;
+  });
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const toggleRail = () => setRailCollapsed((was) => {
+    const next = !was;
+    try { localStorage.setItem(RAIL_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+    return next;
+  });
+
+  // global Ctrl+K omni-palette and `g <key>` view jump chords
+  useEffect(() => {
+    let chord = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((was) => !was);
+        return;
+      }
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      if (chord) {
+        chord = false;
+        if (timer) clearTimeout(timer);
+        const dest = GO_CHORDS[event.key.toLowerCase()];
+        if (dest) {
+          event.preventDefault();
+          dispatch({ type: 'TAB', tab: dest });
+        }
+        return;
+      }
+      if (event.key === 'g') {
+        chord = true;
+        timer = setTimeout(() => { chord = false; }, 800);
+      }
+    };
+    addEventListener('keydown', onKey);
+    return () => {
+      removeEventListener('keydown', onKey);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
 
   // apply environment stripe and optional per-bank accent when /schema arrives
   useEffect(() => {
     for (const [name, value] of Object.entries(themeVars(state.schema))) {
-      document.documentElement.style.setProperty(name, value);
+      document.documentElement.style.setProperty(`--${name}`, value);
     }
   }, [state.schema]);
 
@@ -265,12 +319,17 @@ export function App() {
 
   const env = state.schema?.environment;
   const brand = state.schema?.brand;
+  const opsCount = waitingCount(state.record.worklist);
 
   return (
     <AppContext.Provider value={{ state, dispatch, labels: LABELS }}>
       <div className="app">
         <div className="env-stripe" aria-hidden="true" />
         <header className="masthead">
+          <button type="button" className="rail-toggle ghost" onClick={toggleRail}
+                  title={railCollapsed ? 'Expand navigation rail' : 'Collapse navigation rail'}>
+            ☰
+          </button>
           <h1>
             {brand?.logo_url
               ? <img className="brand-logo" src={brand.logo_url} alt="" />
@@ -279,37 +338,58 @@ export function App() {
           </h1>
           {env && <span className={`env-pill env-${env.tone.toLowerCase()}`}>{env.name}</span>}
           <DocumentLoader />
+          <button type="button" className="omni-trigger" onClick={() => setPaletteOpen(true)}>
+            <span>Jump to view, trade, client…</span>
+            <kbd>Ctrl+K</kbd>
+          </button>
           <span className="spacer" />
+          <WorklistPill />
+          <RecordPill open={activityOpen} onToggle={() => setActivityOpen((was) => !was)} />
           <SeatControl />
-          {state.schema && <span className="version">engine {state.schema.engine_version}</span>}
+          {state.schema && <span className="version">v{state.schema.engine_version}</span>}
         </header>
-        <JobHeader />
         <ReconcileBanner />
-        <WorklistBanner />
-        <nav className="tabs">
-          {WORKSPACES.map((workspace) => (
-            <button
-              key={workspace.id}
-              className={state.tab === workspace.id ? 'active' : ''}
-              onClick={() => dispatch({ type: 'TAB', tab: workspace.id })}
-            >
-              {workspace.label}
-            </button>
-          ))}
-        </nav>
-        {state.schemaError && (
-          <div className="error-box">The service is not answering: {state.schemaError}</div>
-        )}
-        {state.docError && <div className="error-box">{state.docError}</div>}
-        {copy && <div className="note">{copy}</div>}
-        {state.market.error && <div className="error-box">{state.market.error}</div>}
-        {state.doc && <MayHere acts={open.acts} />}
-        {!state.doc ? (
-          <EmptyState title="No document loaded." hint={OPEN_FILE} />
-        ) : (
-          <Active />
-        )}
-        <ActivityStrip />
+        <div className="workbench">
+          <aside className={`rail${railCollapsed ? ' collapsed' : ''}`}>
+            {DOMAINS.map((domain) => (
+              <div key={domain} className="rail-group">
+                {!railCollapsed && <div className="rail-domain">{domain}</div>}
+                {WORKSPACES.filter((w) => w.domain === domain).map((workspace) => (
+                  <button
+                    key={workspace.id}
+                    type="button"
+                    className={`rail-item${state.tab === workspace.id ? ' active' : ''}`}
+                    title={workspace.label}
+                    onClick={() => dispatch({ type: 'TAB', tab: workspace.id })}
+                  >
+                    <span className="rail-glyph">{workspace.short}</span>
+                    {!railCollapsed && <span className="rail-label">{workspace.label}</span>}
+                    {workspace.id === 'backoffice' && opsCount > 0 && (
+                      <span className="rail-badge">{opsCount}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </aside>
+          <div className="canvas">
+            <JobHeader />
+            {state.schemaError && (
+              <div className="error-box">The service is not answering: {state.schemaError}</div>
+            )}
+            {state.docError && <div className="error-box">{state.docError}</div>}
+            {copy && <div className="note">{copy}</div>}
+            {state.market.error && <div className="error-box">{state.market.error}</div>}
+            {state.doc && <MayHere acts={open.acts} />}
+            {!state.doc ? (
+              <EmptyState title="No document loaded." hint={OPEN_FILE} />
+            ) : (
+              <Active />
+            )}
+          </div>
+        </div>
+        <ActivityDrawer open={activityOpen} onClose={() => setActivityOpen(false)} />
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       </div>
     </AppContext.Provider>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { failure } from '../api';
 import { factorNames } from '../desk';
+import { splitDefaults } from '../route';
 import { declared, marketOf, useApp, type TermOf } from '../state';
 import {
   SUPPORT_ROW, blankShape, choiceText, currencyOf, curveOf, defaultText, editRaw, encodeScalar,
@@ -171,51 +172,71 @@ export function DescriptorPanel({ title, fields, values, onAmend, editable, asid
   // a key nothing declares holding nothing states nothing, as a routing that routes nothing is not
   // drawn (`sectionAs`): a bootstrapped vol block's empty legacy `Property_Aliases` among them
   const undeclared = Object.keys(values)
-    .filter((key) => !(fields ?? {})[key] && values[key] !== null);
-  const rows = [
-    ...declared.map(([key, descriptor]) => ({ key, descriptor: descriptor as Descriptor | undefined })),
-    ...undeclared.map((key) => ({ key, descriptor: undefined })),
-  ].filter(({ key, descriptor }) => descriptor !== undefined || values[key] !== undefined);
-  if (!rows.length) return null;
+    .filter((key) => !(fields ?? {})[key] && values[key] !== null && values[key] !== undefined);
+  const { primary, defaults } = splitDefaults(declared, values, isBlank);
+  if (!primary.length && !defaults.length && !undeclared.length) return null;
   const inCurrency = currency ?? ((description: string) => currencyOf(
     description, [...declared.map(([key]) => key), ...undeclared],
     (key) => values[key] ?? fields?.[key]?.value));
 
+  const renderEntry = (key: string, descriptor: Descriptor | undefined) => {
+    const value = shownValue(values[key], descriptor);
+    // a container's children are stated only where it states them
+    const whole = isObject(values[key]) ? values[key] as Record<string, unknown> : {};
+    return descriptor?.widget === 'Container' ? (
+      <div key={key} style={{ gridColumn: '1 / -1' }}>
+        <DescriptorPanel
+          title={<>
+            <Labelled name={key} descriptor={descriptor} term={termOf(key)} />
+            {!descriptor.required && values[key] === undefined ? ' · default' : ''}</>}
+          fields={descriptor?.sub_fields} of={of} under={`${under}${key}.`}
+          values={whole} editable={editable} ask={ask} tables={tables} currency={inCurrency}
+          filled={filled}
+          onAmend={onAmend && (!editable || editable(key, descriptor!))
+            ? (field, wire) => onAmend(key, { ...whole, [field]: wire }) : undefined}
+        />
+      </div>
+    ) : (
+      <FieldRow key={key} name={key} descriptor={descriptor} value={value}
+                term={descriptor && termOf(key)} stated={!isBlank(values[key])}
+                declared={!!descriptor || !undeclared.includes(key)} tables={tables}
+                currency={descriptor && inCurrency(descriptor.description)}
+                onAmend={onAmend && !filled?.[under + key]
+                  && (!descriptor || !editable || editable(key, descriptor))
+                  ? onAmend : undefined} aside={aside?.(key)}
+                beside={beside && ((typed) => beside(key, typed))} turn={turned?.(key)}
+                filled={filled?.[under + key]}
+                normal={quotesNormal(fields, values)} ask={ask} />
+    );
+  };
+
+  const preview = defaults.slice(0, 3).map(([key, desc]) =>
+    `${fieldName(key)}: ${defaultText(desc) || '—'}`).join(' · ');
+
   return (
     <section className="card">
       <h3>{title}</h3>
-      <div className="fields">
-        {rows.map(({ key, descriptor }) => {
-          const value = shownValue(values[key], descriptor);
-          // a container's children are stated only where it states them
-          const whole = isObject(values[key]) ? values[key] as Record<string, unknown> : {};
-          return descriptor?.widget === 'Container' ? (
-            <div key={key} style={{ gridColumn: '1 / -1' }}>
-              <DescriptorPanel
-                title={<>
-                  <Labelled name={key} descriptor={descriptor} term={termOf(key)} />
-                  {!descriptor.required && values[key] === undefined ? ' · default' : ''}</>}
-                fields={descriptor?.sub_fields} of={of} under={`${under}${key}.`}
-                values={whole} editable={editable} ask={ask} tables={tables} currency={inCurrency}
-                filled={filled}
-                onAmend={onAmend && (!editable || editable(key, descriptor!))
-                  ? (field, wire) => onAmend(key, { ...whole, [field]: wire }) : undefined}
-              />
-            </div>
-          ) : (
-            <FieldRow key={key} name={key} descriptor={descriptor} value={value}
-                      term={descriptor && termOf(key)} stated={!isBlank(values[key])}
-                      declared={!!descriptor || !undeclared.includes(key)} tables={tables}
-                      currency={descriptor && inCurrency(descriptor.description)}
-                      onAmend={onAmend && !filled?.[under + key]
-                        && (!descriptor || !editable || editable(key, descriptor))
-                        ? onAmend : undefined} aside={aside?.(key)}
-                      beside={beside && ((typed) => beside(key, typed))} turn={turned?.(key)}
-                      filled={filled?.[under + key]}
-                      normal={quotesNormal(fields, values)} ask={ask} />
-          );
-        })}
-      </div>
+      {primary.length > 0 && (
+        <div className="fields">
+          {primary.map(([key, descriptor]) => renderEntry(key, descriptor))}
+        </div>
+      )}
+      {defaults.length > 0 && (
+        <details className="defaults-fold">
+          <summary>
+            <b>{defaults.length} at default</b>
+            {preview && <span className="hint"> ({preview}{defaults.length > 3 ? ' …' : ''})</span>}
+          </summary>
+          <div className="fields">
+            {defaults.map(([key, descriptor]) => renderEntry(key, descriptor))}
+          </div>
+        </details>
+      )}
+      {undeclared.length > 0 && (
+        <div className="fields undeclared-footer">
+          {undeclared.map((key) => renderEntry(key, undefined))}
+        </div>
+      )}
     </section>
   );
 }
