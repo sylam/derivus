@@ -136,8 +136,6 @@ def test_the_blue_days_hold_every_invariant_on_three_replicas(blue):
     assert set(statuses.values()) == {'approved'} and len(statuses) == len(roles.BOOKED), statuses
     assert [act['status'] for act in script['acts'] if act['act'].startswith('mark_book')] == [
         'done'] * 3
-    assert said(script, 'book_reconcile')['divergences'] == dict(
-        (name, 0) for name in roles.DIVERGENCES)
     assert all(complete for *_, complete in said(script, 'book_pnl')['windows'])
     assert said(script, 'book_deal into an undeclared node')['refused'].count(
         "portfolio 'BANK/FX/Exotics'") == 1

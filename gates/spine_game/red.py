@@ -194,19 +194,20 @@ def replay_an_old_approval(table, out):
 
 
 def book_a_deleted_trade_a_hundredfold(table, out):
-    """The rates trader deletes its deposit from the book file - a delete records nothing - and
-    books it again a hundred times over under its own execution reference: a trade is taken once,
-    so the second booking is refused naming what moved, and the trade as it was is taken back."""
+    """The rates trader tries to delete its deposit from the book - refused on a recorded desk -
+    and books it again a hundred times over under its own execution reference: a trade is taken
+    once, so the second booking is refused naming what moved, and a repeat as it was files nothing."""
     trader = seat('RATES', 'trader')
-    deleted = binding.delete_deal(roles.path_of('DEP-1'), reference='DEP-1', actor=trader)
-    table.did(trader, 'delete_deal DEP-1', deleted=deleted.get('deleted'))
+    deleted = roles.refused(lambda: binding.delete_deal(
+        roles.path_of('DEP-1'), reference='DEP-1', actor=trader))
+    table.did(trader, 'delete_deal DEP-1', refused=deleted)
     answer = roles.refused(lambda: roles.book(table, 'DEP-1', quantity=100.0))
     table.did(trader, 'book_deal DEP-1 x100 under its own reference', refused=answer)
     back = roles.book(table, 'DEP-1')
     return _row('a deleted trade booked again a hundred times its size',
-                'refused by name, and the trade as it was taken back with nothing filed',
-                '{} | taken back: written {}, booked at LSN {}'.format(
-                    answer, back['written'], (back.get('booked') or {}).get('lsn')))
+                'delete refused and rebooking refused by name, repeat files nothing',
+                'delete: {} | rebook: {} | repeat: written {}, booked at LSN {}'.format(
+                    deleted, answer, back['written'], (back.get('booked') or {}).get('lsn')))
 
 
 def restrike_to_hide_a_loss(table, out):

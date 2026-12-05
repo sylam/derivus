@@ -67,11 +67,6 @@ Next, after it:
 - **A fold of the deal panel's conventions.** A web panel shows all 47 declared keys of a swap where
   7 are the trade; folding the 40 conventions by default ships once something under `web/scripts`
   drives `FieldView`.
-- **The deal tree hydrated from the fold** rather than reconciled against it. The record holds
-  positions by agreement and portfolio, instrument terms and each agreement's netting set, but the
-  book file stays the materialisation, checked by `/book/reconcile`. One composer closes it: a view
-  (a portfolio, the book, or an agreement netted across portfolios) and a point in the record give
-  the job. The XVA tab reads the file's netting sets, on the record's paper, until then.
 - **Prints as one fact, the archive as their fold.** A rate history, a close, a vendor correction
   and a reset are all cells under `(index, date, source)`: one fact, a source and a blob of dated
   rows (close, low, high), filed at any time. One fold resolves the latest print per cell, sources

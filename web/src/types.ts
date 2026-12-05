@@ -498,24 +498,19 @@ export type XvaProfile = {
   profile: { columns: string[]; index: string[]; data: number[][] };
 };
 
-// ---- the record's readings: the spine block, /book/activity, /book/markets, /book/reconcile -----
+// ---- the record's readings: the spine block, /book/activity, /book/markets ----------------------
 // Every one is a READING: it refuses nothing, and a desk that records nothing answers `spine: null`
-// and 404s the three verbs - which is a state of the screen rather than an error on it.
+// and 404s the verbs - which is a state of the screen rather than an error on it.
 
-/** Where the book FILE stands against the record: the LSN it was last hydrated at, and how far the
- * record has moved since - in events, and in the fills and amendments among them. Null throughout
- * on a file nothing has pinned, which is a file with nothing to compare. `uncarried` is the
+/** Where the record stands on a desk that keeps one: the head's digest and LSN. `uncarried` is the
  * service's sentence for a book day moved past what the record carried, null otherwise. `paper` is
  * the LSN of the last entity or agreement declaration standing, which moves when the paper does
  * and only then. `close` is the market the record designates for the P&L, null where it designates
  * none, whether a close is declared on it, whether marks stand on it for the book's own day, and
  * whether the close of that day waits on them - never on a book holding nothing. */
 export type SpineBlock = {
-  lsn: number | null;
   head: string | null;
   head_lsn: number;
-  events_behind: number | null;
-  positions_behind: number | null;
   uncarried: string | null;
   paper: number;
   close: {
@@ -591,26 +586,6 @@ export type BookMarkets = {
   names: MarketName[];
   closes: MarketClose[];
   snapshots: MarketSnapshot[];
-};
-
-/** `GET /book/reconcile` - where the file and the record disagree, the record folded AT ITS HEAD,
- * the two meeting where the book prices: a position no node carries, and a node no position
- * carries, each named by its set, the trade's reference and the client. */
-export type Reconcile = {
-  lsn: number | null;
-  events_behind: number | null;
-  positions_behind: number | null;
-  uncarried: string | null;
-  in_record_not_in_file: {
-    instrument: string; netting_set: string; quantity: number; last_lsn: number;
-    reference: string | null; client: string | null;
-  }[];
-  in_file_not_in_record: {
-    instrument: string; deal_path: string; reference: string | null; netting_set: string | null;
-    client: string | null;
-  }[];
-  /** A client's netting set whose paper is not what legal declared, with the fields that moved. */
-  terms_mismatch: { agreement: string; deal_path: string; fields: string[] }[];
 };
 
 /** One row of `GET /book/worklist`: what waits, `key` the fact that clears it is filed against -

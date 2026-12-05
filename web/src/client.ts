@@ -18,7 +18,7 @@ import {
 import { markOf } from './trade';
 import type {
   ActivityRow, CollateralCall, CreditLimit, DealMark, Descriptor, Funding, JobDoc,
-  Reconcile, Schema, SpineBlock, WorkRow, Worklist, XvaSet,
+  Schema, SpineBlock, WorkRow, Worklist, XvaSet,
 } from './types';
 
 /** The screen a client's page is, and the store's pick of which client it shows. */
@@ -60,13 +60,13 @@ export type Line = {
  * (`unwalked`); on a desk that records, the credit limits it draws on (`limits`, the XVA read's)
  * or a note that none covers it. A group's holder (`groupLimit`) wants no paper or curve. */
 export function readiness(id: string, entities: Entity[] | null, agreements: Agreement[],
-                          doc: JobDoc | null, reconcile: Reconcile | null,
+                          doc: JobDoc | null,
                           factors: Record<string, unknown> | undefined,
                           unwalked: string[] | null = null,
                           limits: CreditLimit[] | null = null): Line[] {
   const credit = `${SURVIVAL}.${id}`;
   const group = groupLimit(id, agreements, limits);
-  const lines: Line[] = entities ? paperLines(id, entities, agreements, doc, reconcile, group) : [{
+  const lines: Line[] = entities ? paperLines(id, entities, agreements, doc, group) : [{
     tone: 'note', text: `This desk keeps no record: ${id} is the counterparty ${
       agreements.map((row) => row.agreement).join(', ')} name${agreements.length === 1 ? 's' : ''}.`,
   }];
@@ -111,7 +111,7 @@ function limitLines(id: string, entities: Entity[], limits: CreditLimit[]): Line
 }
 
 function paperLines(id: string, entities: Entity[], agreements: Agreement[], doc: JobDoc | null,
-                    reconcile: Reconcile | null, group?: CreditLimit): Line[] {
+                    group?: CreditLimit): Line[] {
   const entity = entities.find((row) => row.entity === id);
   const named = entity ? { tone: 'ok' as const, text: `${entityText(entities, id)} is declared as `
     + `a legal entity${entity.parent ? `, under ${entityText(entities, entity.parent)}` : ''}.` }
@@ -126,12 +126,10 @@ function paperLines(id: string, entities: Entity[], agreements: Agreement[], doc
     return [named, { tone: 'todo', fix: 'agreement', text: 'No agreement is in force.' }];
   }
   return [named, ...agreements.map((row): Line => {
-    const { path, moved } = standing(doc, reconcile, row);
+    const path = standing(doc, row);
     const force = `${row.agreement} (${row.kind}) is in force`;
     return path === null ? { tone: 'note', text: `${force}; no trade is booked under it yet.` }
-      : moved.length ? { tone: 'warn', text: `${force}, but its netting set in the book at ${path} `
-        + `is off the paper on ${moved.join(', ')}: runs read the declared terms.` }
-        : { tone: 'ok', text: `${force}, and the book holds its netting set at ${path} as declared.` };
+      : { tone: 'ok', text: `${force}, and the book holds its netting set at ${path} as declared.` };
   })];
 }
 

@@ -745,18 +745,9 @@ def visible(rows, sight, key='portfolio', verb=None):
     return [row for row in rows if reaches(sight, row.get(key), verb)]
 
 
-def pin():
-    """The record's head as the book file's pin - `{lsn, head, hydrated_at}` - or None where no
-    home is configured.
-
-    A SIBLING of `Calc` and never inside it: `Context.load_json` reads `Calc` alone and
-    `Context.plan_hash` hashes `params` and `deals`, so what is stamped here cannot move a plan.
-    """
-    import datetime
-
-    lsn, head = folded(lambda log: log.head())
-    return {'lsn': lsn, 'head': head, 'hydrated_at': datetime.datetime.now(
-        datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')}
+def head():
+    """`(lsn, event_hash)` where the configured home's log stands."""
+    return folded(lambda log: log.head())
 
 
 def platter():
@@ -862,54 +853,91 @@ def official_calculation(document, runs=None, lsn=None):
     return dict(block, **stated)
 
 
+def deal_node(terms):
+    """A wire deal tree node `{Instrument: {.Deal: ...}, Children?: [...]}` from canonical
+    `terms` (`schema.instrument_of`'s inverse)."""
+    deal = dict(terms)
+    children = deal.pop('Children', None)
+    return {'Instrument': {'.Deal': deal}, **({'Children': children} if children else {})}
+
+
+def hydrate_deals(book, lsn=None, folds=None, scale=False, strict=True):
+    """The `Deals.Children` tree of `book` at `lsn`, composed purely from the record's folds:
+    one `NettingCollateralSet` per agreement holding an open position (sorted by agreement id),
+    its terms off the standing `agreement_declared` declaration, and under each its open
+    positions in `(first_fill.lsn, instrument)` order. When `scale=True`, each open position is
+    scaled to its net quantity (`scaled`) and leg-vs-structure overlap is refused by name. When
+    `strict=False`, positions whose terms blob is absent locally are omitted rather than refused."""
+    if not configured() or not book:
+        return []
+    with (contextlib.nullcontext() if READ.get() is not None else one_read(folds)):
+        rows = positions_of(book, lsn)
+        by_key = {}
+        for row in rows:
+            key = (row['agreement'], row['instrument'])
+            entry = by_key.setdefault(key, {
+                'net': 0.0, 'first': row['first_fill']['lsn'],
+                'counterparty': row['counterparty']})
+            entry['net'] += row['quantity']
+            entry['first'] = min(entry['first'], row['first_fill']['lsn'])
+        open_by_set = {}
+        for (agreement, instrument), info in by_key.items():
+            if info['net']:
+                open_by_set.setdefault(agreement, []).append(
+                    (info['first'], instrument, info['net'], info['counterparty']))
+        if not open_by_set:
+            return []
+        declared = {row['agreement']: row['terms'] for row in agreements(lsn)}
+        children = []
+        for agreement in sorted(open_by_set, key=lambda key: key or ''):
+            entries = sorted(open_by_set[agreement])
+            terms = declared.get(agreement)
+            if terms is None:
+                terms = {'Object': 'NettingCollateralSet', 'Reference': agreement,
+                         'Netted': 'True', 'Collateralized': 'False',
+                         'Credit_Support_Amounts': {'Counterparty': entries[0][3]}}
+            held_set, inside = {inst for _, inst, _, _ in entries}, {}
+            nodes = []
+            for _, instrument, net, _ in entries:
+                try:
+                    node = deal_node(stored(instrument))
+                except SpineRefused:
+                    if strict:
+                        raise
+                    continue
+                if scale:
+                    holder = node['Instrument']['.Deal']
+                    for _, leg in schema.walk(node.get('Children', ())):
+                        inside[instrument_address(leg)] = (leg, holder)
+                    if net != 1:
+                        try:
+                            node = scaled(node, net)
+                        except ValueError as refused:
+                            raise SpineRefused(str(refused))
+                nodes.append(node)
+            if not nodes:
+                continue
+            for leg_addr, (leg_node, holder) in inside.items():
+                if leg_addr in held_set:
+                    leg = leg_node['Instrument']['.Deal']
+                    raise SpineRefused(
+                        'the record holds a position in {} {!r} and one in {} {!r}, the structure '
+                        'it sits in: a structure is held whole or through its legs, never both - '
+                        'close one of the two'.format(
+                            leg.get('Object'), leg.get('Reference'), holder.get('Object'),
+                            holder.get('Reference')))
+            children.append({'Instrument': {'.Deal': dict(terms)}, 'Children': nodes})
+        return children
+
+
 def compiled_job(document, lsn=None, strict=True, runs=None, folds=None, market=None,
                  official=False):
-    """The job the plan hashes, with every position the record holds at `lsn` written at its net
-    and every declared observation filled. Unchanged where no home is configured.
-
-    A position is units of the instrument, so the node carrying it prices at its NET - the fills
-    summed over every portfolio under its agreement's set - through `scaled`: a net of one
-    is the deal as written, of nothing is no deal, and a second node of the same terms under the
-    same set is the first one's clip, ignored rather than priced twice. Ignored rather than
-    removed, so every deal path a verb resolved against the file still names the node it named. A
-    node the record holds nothing for prices as written.
-
-    `strict` is what separates a PLAN from a READ. A plan may not read a fixing nobody vouched for,
-    so an index it compiles against that no `fixings` policy orders refuses by name. A read fills
-    what the declared orders can fill and leaves the rest of the document as the desk wrote it -
-    the row that named the unresolved index says so on itself, and no GET fails for it.
-
-    The plan is terms PLUS the observations the record holds, so an auditor recompiles from what
-    was printed rather than from what somebody typed. A deal type's own table is where its
-    observations live and its own `observes` declares which - a fixing the record holds
-    for a date the deal names overwrites the cell, and a date it holds nothing for is left standing.
-    A pair's cell is the ratio of its legs' prints against the book's base, whose own rate is one,
-    written once every leg is printed.
-
-    NOTHING AFTER THE BASE DATE is filled. A `fixing_observed` carries its date as text, so a print
-    dated forward is a legal fact; writing one onto a monitoring row would price a barrier as
-    already observed on a day that has not happened.
-
-    A collateralised netting set the record holds collateral under is written its BALANCE
-    (`_balances`) where the job is compiled for a run that reads one - `runs` the calculation it
-    runs as, the document's own where None. A base valuation runs no collateral recursion, so it is
-    written none and a settlement moves neither its plan nor what it caches; it still refuses a
-    balance its spots cannot cross, as every valuation does. `runs` False is a job that values
-    nothing - a diary's schedules - and reads no balance at all. The margin is never written, nor
-    a movement dated after the base date. The `cash` fold advances in `folds` (`advancing`).
-
-    A netting set materialising a declared agreement - its `Reference` the agreement's id - whose
-    paper is not the terms standing at `lsn` (`paper`) is written those terms, keeping its children,
-    its balance and its holdings' amounts, so a corrected agreement reaches every run from the event
-    that recorded it; a restatement brings the served file's copy with it
-    (`service.book_agreement_declared`), and a copy edited off it is what `/book/reconcile` names.
-
-    `official` is the caller's word that this compile is the served book's own run, which
-    `service.priced` gives and nothing else: such a job running as a type the `calculation` policy
-    states a block for - a credit run - is written that block standing at `lsn` over its own
-    (`official_calculation`). Every other compile reads no policy: a job a seat posts whole states
-    its own calculation, and the marks, a roll, a replay and a diary are none of them the book's
-    run, so a declaration moves none of their plans.
+    """The job the plan hashes at `lsn`: when the record holds positions for `book_name(document)`,
+    its deal tree is hydrated purely from the record (`hydrate_deals`, scaled to net quantities
+    under each agreement's declared terms); otherwise (standalone posted jobs and marks runs) the
+    document's own deal tree stands. Collateral balances (`_balances`), official calculation
+    policy (`official_calculation` when `official=True`), and declared observations up to the base
+    date are applied on top. Unchanged where no home is configured.
     """
     if not configured():
         return document
@@ -918,25 +946,27 @@ def compiled_job(document, lsn=None, strict=True, runs=None, folds=None, market=
     except ValueError:
         return document
     with (contextlib.nullcontext() if READ.get() is not None else one_read(folds, market)):
-        held = nets(positions_of(book_name(document), lsn))
-        papers = off_paper(document, lsn)
-        balances = {} if runs is False else _balances(document, papers, lsn, folds)
-        if (runs or document['Calc']['Calculation'].get('Object')) == BaseValuation.__name__:
-            balances = {}
+        book = book_name(document)
+        rows = positions_of(book, lsn) if book else []
+        hydrated = hydrate_deals(
+            book, lsn=lsn, folds=folds, scale=True, strict=strict) if rows else None
         calculation = (official_calculation(document, runs, lsn) if official
                        else document['Calc']['Calculation'])
-        if not held and not balances and not papers and not _observing(document) \
+        target = document if hydrated is None else dict(
+            document, Calc=dict(document['Calc'], Deals=dict(
+                document['Calc']['Deals'], Deals={'Children': hydrated})))
+        balances = {} if runs is False else _balances(target, lsn, folds)
+        if (runs or calculation.get('Object')) == BaseValuation.__name__:
+            balances = {}
+        if hydrated is None and not balances and not _observing(target) \
                 and calculation is document['Calc']['Calculation']:
             return document
-        # the calculation is replaced and every other write lands in the deal tree, so the market
-        # is shared and not copied
-        filled = dict(document, Calc=dict(document['Calc'], Calculation=calculation,
-                                          Deals=deepcopy(document['Calc']['Deals'])))
-        _hold(filled, held)
+        filled = dict(document, Calc=dict(
+            document['Calc'], Calculation=calculation,
+            Deals=dict(document['Calc']['Deals'], Deals={'Children': hydrated})
+            if hydrated is not None else deepcopy(document['Calc']['Deals'])))
         for _, node in netting_sets(filled):
             deal = node['Instrument']['.Deal']
-            if deal.get('Reference') in papers:
-                node['Instrument']['.Deal'] = deal = on_paper(deal, papers[deal['Reference']])
             if deal.get('Reference') in balances:
                 deal['Opening_Balance'] = balances[deal['Reference']]
         observing = _observing(filled)
@@ -973,16 +1003,12 @@ def nets(rows):
     return summed
 
 
-def _balances(document, papers, lsn=None, folds=None):
+def _balances(document, lsn=None, folds=None):
     """`{agreement: balance}` - the `Opening_Balance` of each collateralised netting set of
-    `document` the record holds collateral under at `lsn`, each read on the paper `papers` holds
-    for it where it holds one: what it holds by the job's base date, worth what the set the paper
-    constructs counts it (`Collateral.agreement`, `NettingCollateralSet.valued`), in its
-    `Balance_Currency`, every other asset crossed at the job's own spots (`PnL.rates`). The `cash`
-    fold is ADVANCED in `folds`, and folded only where such a set exists. A set holding an asset
-    those spots cannot cross REFUSES by name, a plan and a read alike: the book lacks that market,
-    and nothing is valued on a zero."""
-    sets = {deal.get('Reference'): papers.get(deal.get('Reference'), deal) for deal in (
+    `document` the record holds collateral under at `lsn`: what it holds by the job's base date,
+    worth what the set constructs counts it (`Collateral.agreement`, `NettingCollateralSet.valued`),
+    in its `Balance_Currency`, every other asset crossed at the job's own spots (`PnL.rates`)."""
+    sets = {deal.get('Reference'): deal for deal in (
         node['Instrument']['.Deal'] for _, node in netting_sets(document))}
     spine = package()
     sets = {agreement: terms for agreement, terms in sets.items()
@@ -1022,73 +1048,6 @@ def paper(block):
             if isinstance(row, dict) else row for row in rows or []]
             for table, rows in stated['Collateral_Assets'].items()}
     return stated
-
-
-def off_paper(document, lsn=None):
-    """`{agreement: paper}` - the terms declared at `lsn` for each netting set of `document`
-    materialising an agreement whose paper is not those terms; folded only where a set is."""
-    sets = [node['Instrument']['.Deal'] for _, node in netting_sets(document)]
-    declared = {row['agreement']: paper(row['terms']) for row in agreements(lsn)} if sets else {}
-    return {deal['Reference']: declared[deal['Reference']] for deal in sets
-            if deal.get('Reference') in declared and paper(deal) != declared[deal['Reference']]}
-
-
-def on_paper(deal, terms):
-    """The netting set `deal` on the paper `terms`, keeping what paper never says: its balance, and
-    the amount of the holding at each collateral row's position."""
-    papered = dict(terms, **{key: deal[key] for key in AGREEMENT_STATE if key in deal})
-    held = deal.get('Collateral_Assets')
-    if isinstance(terms.get('Collateral_Assets'), dict) and isinstance(held, dict):
-        papered['Collateral_Assets'] = {table: [
-            dict(row, **{key: holding[key] for key in HOLDING_AMOUNTS if key in holding})
-            if isinstance(row, dict) and isinstance(holding, dict) else row
-            for row, holding in zip(rows, list(held.get(table) or []) + [None] * len(rows))]
-            for table, rows in terms['Collateral_Assets'].items()}
-    return papered
-
-
-def _hold(document, nets):
-    """Every node of `document` the record holds a position in, IN PLACE at its net: scaled, the
-    same terms' second node under one set ignored, and a net of nothing ignored. A container the
-    record holds nothing for is walked through, a netting set naming the agreement below it.
-
-    A structure held whole is ONE instrument, its legs inside its own terms, so a position the
-    record holds in one of those legs has no node of its own to price at: it refuses by name
-    rather than being priced as the structure's."""
-    containers = mapping['Instrument']['containers']
-    carried, inside = set(), {}
-
-    def walk(children, agreement):
-        for position, node in enumerate(children):
-            deal = node['Instrument']['.Deal']
-            if schema.ignored(node):
-                continue
-            key = (instrument_address(node), agreement)
-            if key not in nets:
-                if deal.get('Object') in containers:
-                    walk(node.get('Children', []),
-                         deal.get('Reference') if schema.is_set(node) else agreement)
-                continue
-            inside.update(((instrument_address(leg), agreement), (leg, deal))
-                          for _, leg in schema.walk(node.get('Children', ())))
-            if key in carried or not nets[key]:
-                node['Ignore'] = 'True'
-            elif nets[key] != 1:
-                try:
-                    children[position] = scaled(node, nets[key])
-                except ValueError as refused:
-                    raise SpineRefused(str(refused))
-            carried.add(key)
-
-    walk(job_children(document), None)
-    for key, (node, holder) in inside.items():
-        if nets.get(key) and key not in carried:
-            leg = node['Instrument']['.Deal']
-            raise SpineRefused(
-                'the record holds a position in {} {!r} and one in {} {!r}, the structure it sits '
-                'in: a structure is held whole or through its legs, never both - close one of the '
-                'two'.format(leg.get('Object'), leg.get('Reference'), holder.get('Object'),
-                             holder.get('Reference')))
 
 
 def _scaled_value(field, value, factor):

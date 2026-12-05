@@ -102,7 +102,7 @@ def test_every_tool_is_registered_and_carries_its_contract():
                 'reject_ticket', 'worklist', 'declare_portfolio', 'describe_portfolios',
                 'describe_seat',
                 'calibrate_spot_model',
-                'book_risk_summary', 'xva_view', 'recalc_xva', 'book_reconcile', 'book_diary',
+                'book_risk_summary', 'xva_view', 'recalc_xva', 'book_diary',
                 'close_check', 'book_activity', 'book_markets', 'declare_market', 'declare_close',
                 'book_files', 'declare_file',
                 'export_settlements', 'file_status', 'file_lifecycle', 'describe_calculations',
@@ -179,7 +179,6 @@ def test_the_host_is_offered_three_walks_and_four_documents():
     assert prompts == {
         'quote_a_structure': [('structure', True), ('pair', True), ('notional', True),
                               ('notional_currency', True), ('expiry', True), ('client', False)],
-        'import_a_legacy_book': [('counterparty', True)],
         'morning_desk_check': []}
     assert [(str(found.uri), found.mime_type)
             for found in asyncio.run(mcp_server.MCP.list_resources())] == [
@@ -289,6 +288,10 @@ def test_a_booking_s_value_date_reaches_the_record_and_the_diary_announces_its_p
     path.write_text(json.dumps(document, indent=2), newline='\n')
     service.BOOK = service.Book(str(path))
     try:
+        mcp_server.declare_legal_entity('CPTY_A', 'Client A', actor='subject-desk-one')
+        mcp_server.declare_agreement('CLIENT_A', 'CPTY_A', 'ISDA 2002',
+                                     json.loads(dump(netting_set('CLIENT_A', 'CPTY_A')))['Instrument']['.Deal'],
+                                     actor='subject-desk-one')
         booked = mcp_server.book_deal(
             json.loads(dump(dict(CASHFLOW, Reference='CF-MCP'))), parent_reference='CLIENT_A',
             quantity=1.0, execution_reference='EXEC-MCP', actor='subject-desk-one',
@@ -306,7 +309,7 @@ def test_a_booking_s_value_date_reaches_the_record_and_the_diary_announces_its_p
 
 
 #: The record's tools, which a desk that keeps none lacks.
-RECORD_TOOLS = ('book_reconcile', 'close_check', 'book_activity', 'book_markets', 'book_positions',
+RECORD_TOOLS = ('close_check', 'book_activity', 'book_markets', 'book_positions',
                 'describe_seat', 'book_files', 'declare_file', 'declare_market', 'declare_close',
                 'export_settlements', 'file_status', 'file_lifecycle', 'book_cash',
                 'collateral_calls', 'mark_book', 'book_pnl', 'declare_legal_entity',
@@ -401,7 +404,7 @@ def test_the_record_reads_are_read_only_and_say_what_they_read(book):
     """
     tools = {tool.name: tool for tool in asyncio.run(mcp_server.MCP.list_tools())}
     for name, said in (('book_diary', 'determined'), ('close_check', 'legal'),
-                       ('book_reconcile', 'record'), ('book_activity', 'strip'),
+                       ('book_activity', 'strip'),
                        ('book_markets', 'close'), ('book_positions', 'portfolio'),
                        ('book_files', 'content'), ('describe_seat', 'nodes')):
         assert tools[name].annotations.read_only_hint is True, name
@@ -486,6 +489,12 @@ def test_the_mark_the_close_the_file_and_the_settlement_reach_a_model_as_four_ve
         mcp_server.export_settlements(due_before='2099-01-01')
     assert 'official' in str(unmarked.value), 'the export resolved a board nothing stands under'
 
+    mcp_server.declare_legal_entity('CPTY_BOOK', 'Book Client', actor=actor)
+    mcp_server.declare_agreement('BOOK_SET', 'CPTY_BOOK', 'ISDA 2002', {
+        'Object': 'NettingCollateralSet', 'Netted': 'True', 'Collateralized': 'False',
+        'Credit_Support_Amounts': {'Counterparty': 'CPTY_BOOK'}}, actor=actor)
+    mcp_server.book_deal(json.loads(dump(dict(BOOKED, Amount=AMOUNT))), parent_reference='BOOK_SET',
+                         quantity=1.0, execution_reference='EXEC-BOOK', actor=actor)
     marked = mcp_server.declare_market('official')
     closed = mcp_server.declare_close()
     assert closed['market'] == 'official' and closed['date'] == '2024-06-28'
@@ -550,9 +559,16 @@ def test_a_print_reaches_the_record_through_the_binding(book, recorded, tmp_path
                        {'sources': {'EquityPrice.EQ': ['EXCHANGE']}})
     finally:
         log.close()
-    book.write_text(json.dumps(json.loads(dump(job(deals=(dict(VANILLA, Reference='EQ-OPT'),),
+    book.write_text(json.dumps(json.loads(dump(job(deals=(),
                                                    factors=dict(FACTORS, **EQUITY)))), indent=2),
                     newline='\n')
+    mcp_server.declare_legal_entity('CPTY_EQ', 'Equity Client', actor=actor)
+    mcp_server.declare_agreement('EQ_SET', 'CPTY_EQ', 'ISDA 2002', {
+        'Object': 'NettingCollateralSet', 'Netted': 'True', 'Collateralized': 'False',
+        'Credit_Support_Amounts': {'Counterparty': 'CPTY_EQ'}}, actor=actor)
+    mcp_server.book_deal(json.loads(dump(dict(VANILLA, Reference='EQ-OPT'))),
+                         parent_reference='EQ_SET', quantity=1.0, execution_reference='EXEC-EQ',
+                         actor=actor)
     day = VANILLA['Expiry_Date'].strftime('%Y-%m-%d')
 
     def waiting():
@@ -1260,6 +1276,9 @@ def test_a_recorded_desk_books_and_accepts_through_the_binding(recorded, tmp_pat
     path.write_text(json.dumps(document, indent=2), newline='\n')
     service.BOOK = service.Book(str(path))
     try:
+        mcp_server.declare_legal_entity('CPTY_A', 'Client A', actor='subject-desk-one')
+        mcp_server.declare_agreement('CLIENT_A', 'CPTY_A', 'ISDA 2002', client,
+                                     actor='subject-desk-one')
         assert mcp_server.update_market_quotes(json.loads(dump(fx_vol_quotes())))['written']
         deal = {'Object': 'FixedCashflowDeal', 'Reference': 'CF-RECORDED', 'Currency': 'ZAR',
                 'Discount_Rate': 'ZAR', 'Amount': 250_000.0,
@@ -1279,7 +1298,7 @@ def test_a_recorded_desk_books_and_accepts_through_the_binding(recorded, tmp_pat
                                     execution_reference='EXEC-12', actor='subject-desk-one')[
             'written'] is True
         assert [row['closed'] for row in mcp_server.read_book()['deals']
-                if row['reference'] in ('CLIENT_A', 'CF-RECORDED')] == [None, True, True]
+                if row['reference'] in ('CLIENT_A', 'CF-RECORDED')] == []
 
         log = SpineLog(home)
         try:
@@ -1420,6 +1439,11 @@ def test_a_tool_that_asks_the_queue_answers_the_seat_it_names_and_refuses_none(
     path.write_text(json.dumps(json.loads(dump(document)), indent=2), newline='\n')
     service.BOOK = service.Book(str(path))
     try:
+        mcp_server.declare_legal_entity('CPTY_A', 'Client A', actor='subject-desk-one')
+        mcp_server.declare_agreement(
+            'CLIENT_A', 'CPTY_A', 'ISDA 2002',
+            json.loads(dump(netting_set('CLIENT_A', 'CPTY_A', ())))['Instrument']['.Deal'],
+            actor='subject-desk-one')
         assert mcp_server.update_market_quotes(json.loads(dump(fx_vol_quotes())))['written']
         if not admitted and not mcp_server.desk_status()['terminal']['present']:
             pytest.skip('the service refuses a box with no terminal before it asks the seat')

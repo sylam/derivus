@@ -569,14 +569,15 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   non-base legs' prints. A plan is `strict` and refuses an unordered index; a read names it on the
   row. **Held by** `test_spine_engine.py::test_a_print_dated_after_the_base_date_is_left_standing`,
   `test_diary.py::test_a_cross_is_the_ratio_of_its_legs_prints_and_waits_for_both`.
-- **Paper.** A netting set materialising a declared agreement, its `Reference` the agreement's id,
-  whose paper (`spine.paper`) is not the terms standing at the compile's LSN is written those terms,
-  its children, balance and holdings' amounts kept, so a correction prices from the event that
-  recorded it and a job compiled before it prices the earlier paper. A restatement writes the
-  served file's set onto the new paper in the same act, under the book lock and by the same writer
-  (`spine.on_paper`, `service.book_agreement_declared`), so the file is left on the paper and
-  reconcile names only a copy edited off it. **Held by**
-  `test_spine_engine.py::test_a_corrected_agreement_is_the_paper_every_run_prices_from_the_event_that_recorded_it`.
+- **Deal tree & paper (`spine.hydrate_deals`).** For a recorded book, `Calc.Deals.Deals.Children`
+  is composed purely from the record's folds: one `NettingCollateralSet` per agreement holding an
+  open position (sorted by agreement id), carrying the standing `agreement_declared` terms at the
+  compile's LSN, and under each its open positions in `(first_fill.lsn, instrument)` order scaled
+  to their net quantities. Restating an agreement updates the projected book file automatically on
+  the next read (`Book._project`), while a job compiled at an earlier LSN still prices the earlier
+  paper. **Held by**
+  `test_spine_engine.py::test_the_book_file_is_a_pure_projection_of_the_record`,
+  `::test_a_corrected_agreement_is_the_paper_every_run_prices_from_the_event_that_recorded_it`.
 - **Collateral balances**, for a run that reads one: [Collateral](#collateral).
 - **The calculation**, for the served book's own credit run (`official`): the `calculation`
   policy's block over the document's own, the one write outside the deal tree
@@ -594,7 +595,7 @@ stack and device ([replay](#replay)). The answer is declared as `service.ResultJ
 held while the service runs; a job a seat posts whole is its own document. **Held by**
 `test_spine_engine.py::test_the_job_a_result_ran_is_handed_out_whole_and_prices_its_numbers_alone`.
 
-## The diary, reconcile and the close {#the-diary}
+## The diary, projection and the close {#the-diary}
 
 `spine.diary` runs the `Diary` calculation, reading what it bound through `utils.walk_schedules`
 (the binding's own walk) and each amount through `pricing.fixed_payments` (the pricer's own line),
@@ -668,24 +669,14 @@ payment it reads.
 `test_mcp.py::test_a_booking_s_value_date_reaches_the_record_and_the_diary_announces_its_premium`,
 `test_diary.py::test_a_premium_keeps_its_fill_s_currency_when_the_book_s_is_restated`.
 
-The book file keeps its content and gains `Spine: {lsn, head, hydrated_at}`, a sibling of `Calc`,
-so the pin cannot move a plan. A booking appends first and writes the file second. `GET
-/book/reconcile` folds at the head, where a lost write lives, the positions of the book the file
-names (`spine.positions_of`, the reader the compile and the marks read too) - another book's fill
-is none of its drift, nor of its `positions_behind` - and compares the two where the book
-prices: a position is its instrument under its agreement, priced at the record's net on the first
-node of those terms under that agreement's set, so how many nodes carry it is no disagreement and a
-partial unwind filed against its node is none, nor a node of terms a restrike moved, which stand at
-nothing as a position closed out does (`service.record_positions` keys what `spine.nets` keys).
-It names a position no node carries, a node no
-position carries - each by its set, the trade's reference (off the record's copy of the terms
-where the file lost them) and the client's name - and paper that is not its declared terms; a
-reading, never a refusal. **Held by**
-`test_spine_engine.py::test_the_pin_cannot_move_the_plan_hash`,
-`::test_a_fill_the_file_never_took_is_what_reconcile_is_for`,
-`::test_another_book_on_the_record_is_none_of_this_books_drift`,
-`::test_terms_a_restrike_moved_reconcile_as_the_book_prices_them`,
-`::test_a_partial_unwind_leaves_the_file_and_the_record_agreeing`,
+On a recorded desk the served book file is a pure projection of the record: `Book._project`
+re-hydrates `Calc.Deals.Deals.Children` from `spine.hydrate_deals` whenever `spine.platter()` moves
+(or the file text changes on disk), writing no `Spine` pin into `book.json`. There is no separate
+file-vs-record divergence store and no `/book/reconcile` endpoint: a fill appended on the record
+appears immediately on the next read, another book's fills never appear here, an amendment replaces
+in place, and an offsetting fill netting to zero removes the node cleanly. **Held by**
+`test_spine_engine.py::test_the_book_file_is_a_pure_projection_of_the_record`,
+`::test_a_recorded_desk_refuses_file_delete_take_on_and_undeclared_agreement`,
 `test_service.py::test_a_booking_into_one_set_leaves_another_set_s_xva_run_where_it_was`.
 
 A close is legal when nothing that determines a value waits by its day (`service.close_verdict`,
@@ -739,7 +730,7 @@ its own key and due date, aged by the day asked, instructed for what is outstand
 filing against its key, and in the XVA view's `overdue`, until a carry finds it settled and carries
 it no further. An edit of the book file's day outside the service files nothing, so what fell due
 between the two days and no carry covers leaves every list. The status's record block and the
-reconcile name it (`uncarried`, `service.uncarried`, the sentence's one owner) while the book's day
+status names it (`uncarried`, `service.uncarried`, the sentence's one owner) while the book's day
 stands past the day after the latest carry (`spine.carried_to`, off the latest carry `spine._carry`
 selects for `spine.carried` too) and the roll from that day would carry a row the book's diary no
 longer announces - the diary read there as `service.trailed` reads it - so days over which nothing
@@ -893,9 +884,8 @@ bodies of the page it answers (`told`), so each row's `summary` names the trade 
 agreement or the entity it is about (a filing of the credit limits its act's declared words and
 what it moved, below), `by` says who did it - the seat a denial refused, the tier
 an automatic signature came from - and `deal_path`, `agreement` and `entity` are what it opens, a
-restruck deal opening the terms the file holds now. The web banner (`web/src/spine.ts`) follows
-reconcile's lists, never the behind counts, because every write re-pins the file at the head, a
-delete included, and names each disagreement's trade, what is wrong and what to do.
+restruck deal opening the terms the file holds now. The web banner (`web/src/components/Record.tsx`)
+surfaces `uncarried` when the book's day moved past what the record carried.
 `GET /book/worklist` lists what waits on somebody that the asking seat is shown, `seat` null
 where none was named. Its lists are declared once (`service.WORKLIST`): each with the acts that
 clear a row of it, the first the one a row is judged on, and the words a screen heads it with and
@@ -938,7 +928,6 @@ is read (`verbs.WHOLE_KEY`). Each position's ticket says what it `does` to the p
 `test_pnl.py::test_a_collateral_call_is_read_on_a_marked_close_and_settled_as_a_movement`,
 `test_pnl.py::test_a_disputed_confirmation_says_why_to_the_seat_that_confirms_and_the_seat_that_booked`,
 `test_spine_engine.py::test_a_page_walks_the_record_forward_one_event_at_a_time`,
-`::test_what_the_file_lost_is_drift_under_a_pin_that_has_seen_every_position`,
 `::test_a_strip_row_names_the_trade_who_did_it_and_what_it_opens`,
 `::test_the_strip_says_a_limits_filing_in_its_act_s_words`,
 `::test_a_client_s_history_holds_the_collateral_settled_under_its_agreement`,
@@ -953,8 +942,7 @@ its type declares it - a container's terms by their dotted path through it
 no rows (`'null'` or `[]`) as nothing - and a path its caller names never a change. A restrike's
 row on the strip carries what it moved (`changed`, `service.restrike`), each term with what it read
 and reads, its sentence naming them with their two values where they are few and saying no term
-moved where the two read alike; the reconcile's `terms_mismatch` names the terms a file's set
-reads differently from its paper (`spine.paper`) by the same reading. **Held by**
+moved where the two read alike. **Held by**
 `test_spine_engine.py::test_two_statements_of_terms_differ_on_what_they_read_differently`,
 `::test_a_restrike_row_says_what_it_moved`,
 `::test_the_first_booking_under_a_declared_agreement_brings_its_set`.
@@ -1357,7 +1345,8 @@ refused by name wherever it is read, the acceptance among them, with nothing wri
 !!! warning "An edit that appends before it writes takes `Book.transact`"
     The acceptance, and `/book/deals` under a home, run under the book lock in one pass, because
     `Book.mutate` redoes a losing edit and a redone append would leave a fill for a write that lost.
-    A write behind the service takes no lock and is a divergence reconcile names. **Held by**
+    A write behind the service takes no lock and is overwritten on the next read by `Book._project`.
+    **Held by**
     `test_spine_engine.py::test_a_write_racing_the_acceptance_leaves_no_half_act_in_either_order`,
     `::test_a_booking_raced_by_a_lockless_write_files_its_fill_exactly_once`.
 
@@ -1597,32 +1586,19 @@ candidate of a what-if or a solve land through the same seam (`service.deal_edit
 naming a field
 the type it leaves does not declare is refused by name, and a `reference` beside a `deal_path`
 names the deal the client read there, so an act on whoever now sits at the path is refused by name.
-Under a home a fill states its `quantity` and `execution_reference` and sits under a
-`NettingCollateralSet` naming a counterparty - under the set of the declared `agreement` it names,
-whose entity it takes - each refused by name where missing; a leg booked into a structure the
-record holds whole is refused, since it would move that instrument, while a leg amended restrikes
-the structure. A trade sent again that the file had lost is taken back with nothing filed. A delete
-files nothing: what ends a trade is an election, an expiry observation or a status transition.
+Under a home a fill states its `quantity` and `execution_reference` and sits under a declared
+agreement (`POST /book/agreements`), whose entity it takes - each refused by name where missing; a
+leg booked into a structure the record holds whole is refused, since it would move that instrument,
+while a leg amended restrikes the structure. File-only `action='delete'` is refused on a recorded
+desk: a trade closes by booking an offsetting fill.
 **Held by** `test_service.py::test_a_malformed_booking_is_refused_by_name_and_writes_nothing`,
 `::test_an_increment_of_a_held_trade_refuses_by_name`,
 `test_spine_engine.py::test_a_booking_through_the_book_verb_writes_the_event_before_the_file`,
 `::test_an_amendment_naming_a_field_its_type_does_not_declare_is_refused_and_files_nothing`,
 `::test_the_paper_is_declared_and_a_booking_names_the_agreement_it_sits_under`,
 `::test_a_structure_is_held_whole`,
-`::test_a_deal_booked_again_as_it_was_is_the_trade_the_record_holds`,
-`::test_a_delete_asks_book_at_the_node_holding_the_position`. **Not gated:** a book already failing
-elsewhere booking a correct change.
-
-**The take-on.** A deal the book file holds that nobody booked - a book written before its record,
-or landed by another system - prices as written, one unit, outside the positions, the marks and
-the P&L. `POST /book/deals` `{action: 'fill', deal_path}` books it where it stands, as an `add`
-books the node it splices: the record files the fill, the file takes only its pin. A fill of one
-under the node's own reference is its take-on and moves no number, the compile writing a net of
-one as the node is written; from then on it is a booked trade, and closing it files -1, which nets
-it to nothing where the compile would otherwise write the mirror. `GET /book/reconcile` names what
-waits under `in_file_not_in_record`, on a file nothing pinned too, a container nobody booked
-anything in whole, so a structure is taken on as the one instrument it is. **Held by**
-`test_pnl.py::test_a_book_written_before_its_record_is_taken_on_as_if_it_were_booked`.
+`::test_a_recorded_desk_refuses_file_delete_take_on_and_undeclared_agreement`. **Not gated:** a
+book already failing elsewhere booking a correct change.
 
 ## Cash, cost and P&L {#pnl}
 

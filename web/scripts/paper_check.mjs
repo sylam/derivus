@@ -118,18 +118,15 @@ const DOC = { Calc: { Deals: { Deals: { Children: [
   node(ISDA, [node({ Object: 'FXForwardDeal', Reference: 'FWD-1' })]),
   node({ Object: 'StructuredDeal', Reference: 'BOOK' }, [node(CSA)]),
 ] } } } };
-const RECONCILE = { terms_mismatch: [{ agreement: 'CSA-1', deal_path: '2/0', fields: ['Netted'] }] };
-check('an agreement stands where the book holds a set of its type under its id, off its paper on '
-      + 'the fields the reconcile names, and nowhere before its first booking',
+check('an agreement stands where the book holds a set of its type under its id, and nowhere before '
+      + 'its first open trade',
       'a set matched on its reference alone, which takes a trade named like the agreement for its '
-      + 'set; the walk kept to the top level, which loses a set nested under a book node; or the '
-      + "reconcile's fields read for another agreement",
-      [standing(DOC, RECONCILE, { agreement: 'ISDA-1', terms: ISDA }),
-       standing(DOC, RECONCILE, { agreement: 'CSA-1', terms: CSA }),
-       standing(DOC, RECONCILE, { agreement: 'CSA-2', terms: CSA }),
-       standing(null, null, { agreement: 'ISDA-1', terms: ISDA })],
-      [{ path: '1', moved: [] }, { path: '2/0', moved: ['Netted'] }, { path: null, moved: [] },
-       { path: null, moved: [] }]);
+      + 'set; or the walk kept to the top level, which loses a set nested under a book node',
+      [standing(DOC, { agreement: 'ISDA-1', terms: ISDA }),
+       standing(DOC, { agreement: 'CSA-1', terms: CSA }),
+       standing(DOC, { agreement: 'CSA-2', terms: CSA }),
+       standing(null, { agreement: 'ISDA-1', terms: ISDA })],
+      ['1', '2/0', null, null]);
 
 // ---- no record, no paper ------------------------------------------------------------------------
 
@@ -172,7 +169,7 @@ check('a booking re-reads the holdings on a screen showing them and the paper on
 
 const seen = (seat, etag = 'e1', paper = 27, stamp = 'm1') => ({
   source: { kind: 'book', etag }, seat, market: { data: { stamp } },
-  record: { spine: { lsn: 5, events_behind: 0, positions_behind: 0, paper } } });
+  record: { spine: { head_lsn: 5, paper } } });
 const asSales = paperAt(seen('sales-1'));
 check('what a seat holds is read for that seat: another seat named owes the holdings again and '
       + 'the paper not, as a booking does; a declaration owes the paper, and so does a move of the '
@@ -189,7 +186,7 @@ check('what a seat holds is read for that seat: another seat named owes the hold
        paperOwed('paper', HELD, asSales, paperAt(seen('sales-1', 'e2', 27, 'm2'))),
        paperAt({ source: { kind: 'local', name: 'a.json' }, seat: 'sales-1',
                  record: { spine: null } })],
-      [{ paper: '27@m1', holdings: 'e1@5/0/0|sales-1' }, { paper: false, holdings: true },
+      [{ paper: '27@m1', holdings: 'e1@5|sales-1' }, { paper: false, holdings: true },
        { paper: false, holdings: true }, { paper: true, holdings: false },
        { paper: false, holdings: false }, { paper: true, holdings: false }, null]);
 

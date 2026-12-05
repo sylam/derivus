@@ -121,8 +121,7 @@ BOOKED = {'CARRIED': ('RATES', (), 'CSA-B', 1.0, 18_490_000.0),
           'FRA-1': ('RATES', ('Swaps',), 'CSA-B', 1.0, 0.0),
           'SWAP-1': ('RATES', ('Swaps',), 'CSA-B', 1.0, 0.0),
           'METAL-1': ('COMMODITIES', ('Metals',), 'CSA-C', 1.0, 1_150_000.0)}
-#: What `/book/reconcile` can say the file and the record disagree about.
-DIVERGENCES = ('in_record_not_in_file', 'in_file_not_in_record', 'terms_mismatch')
+#: How audit reads the record: strip, markets and positions.
 #: How long a seat waits on the hub's compute before it says so rather than hanging the day.
 WAIT_SECONDS = 600.0
 
@@ -543,14 +542,11 @@ def leave_the_rejected(table):
 
 
 def read_the_record(table):
-    """Audit: read and file nothing - the strip, the closes, where the file and the record part,
-    and the positions with what their tickets read."""
+    """Audit: read and file nothing - the strip, the closes, and the positions with what their
+    tickets read."""
     head = binding.book_activity(actor=AUDIT)
     table.did(AUDIT, 'book_activity', rows=len(head['rows']), lsn=head['lsn'])
     table.did(AUDIT, 'book_markets', closes=len(binding.book_markets()['closes']))
-    reconciled = binding.book_reconcile(actor=AUDIT)
-    table.did(AUDIT, 'book_reconcile', divergences=dict(
-        (name, len(reconciled[name])) for name in DIVERGENCES))
     table.did(AUDIT, 'book_positions', statuses=sorted(
         (row['reference'], row['status']) for row in
         binding.book_positions(actor=AUDIT)['positions']))

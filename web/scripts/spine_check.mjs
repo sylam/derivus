@@ -1,19 +1,17 @@
 // Drives `src/spine.ts` where the eye cannot: the page a poll merges onto the strip it holds, the
-// strip under a doorbell stream whose beats are dropped, duplicated and reordered, the verdict the
-// banner reads off the reconcile lists and the rows it opens, what a fold at the head is asked for,
-// the two transitions the store holds it by, the shape the markets panel renders, when the
-// worklist is asked for - at which head, for which seat - and what its banner says, which
-// served book the beat asks at all, when it fetches the book, that it runs one at a time, and the
-// one transition a beat is to the store. Every check names the MUTATION
-// it kills - the change to the module that would still typecheck, still render, and still be
-// wrong.
+// strip under a doorbell stream whose beats are dropped, duplicated and reordered, the transition
+// the store holds it by, the shape the markets panel renders, when the worklist is asked for - at
+// which head, for which seat - and what its banner says, which served book the beat asks at all,
+// when it fetches the book, that it runs one at a time, and the one transition a beat is to the
+// store. Every check names the MUTATION it kills - the change to the module that would still
+// typecheck, still render, and still be wrong.
 //
 //   node web/scripts/spine_check.mjs         # exits 1 on a miss
 //
-// The shapes are the service's own answers on the design's synthetic home - `GET /book/activity`,
-// `GET /book/markets` and `GET /book/reconcile` - with the rows trimmed to the ones a check turns
-// on. The module is bundled rather than transformed, because it reads `src/desk.ts` rather than
-// spelling a plural twice.
+// The shapes are the service's own answers on the design's synthetic home - `GET /book/activity`
+// and `GET /book/markets` - with the rows trimmed to the ones a check turns on. The module is
+// bundled rather than transformed, because it reads `src/desk.ts` rather than spelling a plural
+// twice.
 
 import { check, done, load } from './check.mjs';
 
@@ -55,30 +53,11 @@ const MARKETS = {
 };
 
 const ETAG = 'e1', MOVED = 'e2';
-const PINNED = { lsn: 20, head: 'e3b0c44298fc1c14', events_behind: 0, positions_behind: 0 };
-const BEHIND = { ...PINNED, events_behind: 2, positions_behind: 2 };
+const PINNED = { head: 'e3b0c44298fc1c14', head_lsn: 20, uncarried: null };
+const BEHIND = { ...PINNED, head_lsn: 22 };
 // the service's sentence for a book day moved by hand past what the record carried
 const UNCARRIED = 'the book stands on 2027-02-07 and the record last carried what it leaves '
   + 'unpaid to 2027-02-03';
-// a fixings policy past the pin: the record moved and no row can follow it
-const POLICY = { ...PINNED, events_behind: 1, positions_behind: 0 };
-
-const CLEAN = { lsn: 20, events_behind: 0, positions_behind: 0,
-                in_record_not_in_file: [], in_file_not_in_record: [] };
-const RECORD_ONLY = [{ instrument: 'a1d9443814bc', netting_set: 'CLIENT_A', quantity: 1.0,
-                       last_lsn: 21, reference: 'CF-ONE', client: 'Client A Ltd' },
-                     { instrument: 'a2000d85d29c', netting_set: 'CLIENT_A', quantity: 2.0,
-                       last_lsn: 22, reference: null, client: 'Client A Ltd' }];
-const AHEAD = { ...CLEAN, events_behind: 2, positions_behind: 2,
-                in_record_not_in_file: RECORD_ONLY };
-const DRIFTED = { ...AHEAD, in_file_not_in_record: [
-  { instrument: 'b1', deal_path: '1/0', reference: 'BY_HAND', netting_set: 'CLIENT_B',
-    client: 'CPTY_B' }] };
-const OFF_PAPER = { ...CLEAN, terms_mismatch: [
-  { agreement: 'ISDA-A', deal_path: '1', fields: ['Liquidation_Period'] }] };
-// the desk's own delete verb: the record holds a live position the file has lost, and the pin has
-// seen every event there is
-const DELETED = { ...CLEAN, in_record_not_in_file: [RECORD_ONLY[0]] };
 
 // ---- the checks ---------------------------------------------------------------------------------
 
@@ -191,135 +170,21 @@ check('a beat nobody rang leaves the strip exactly where the poll left it',
       + 'once per cadence on every desk that has a tab open',
       [lsns(reading([]).rows), reading([]).cursor], [[], 0]);
 
-// --- reconcileVerdict: THE LISTS DECIDE
-const none = spine.reconcileVerdict(null, null);
-check('no record is a state of the screen and not an empty reconcile',
-      'a null pin read as clean, which tells a desk that records nothing that its file agrees '
-      + 'with a record it does not keep',
-      [none.state, none.line], ['none', '']);
-check('a file the three lists say nothing about is clean, whatever the counts say',
-      'the verdict read off the counts, after which a fixings policy past the pin lights an amber '
-      + 'banner on every screen of a desk whose file and record agree exactly',
-      [spine.reconcileVerdict(PINNED, CLEAN).state, spine.reconcileVerdict(POLICY, CLEAN).state,
-       spine.reconcileVerdict(PINNED, null).state,
-       spine.reconcileVerdict(POLICY, CLEAN).line], ['clean', 'clean', 'clean', '']);
-const behind = spine.reconcileVerdict(BEHIND, AHEAD);
-check('rows the record holds and the pin accounts for are a LAG, and the banner says how far',
-      '`positions_behind` read off `events_behind`, after which a policy or a fixing past the pin '
-      + 'reads as two trades the file has lost - the two counts exist precisely so it does not',
-      [behind.state, behind.line, behind.events, behind.positions, behind.recordOnly],
-      ['behind', 'record ahead by 2 events (2 positions)', 2, 2, 2]);
-check('one event past the pin reads as one event',
-      'the plural spelled into the sentence, which says `1 events` at the one moment a desk is '
-      + 'being told something it has to act on',
-      spine.reconcileVerdict({ ...BEHIND, events_behind: 1, positions_behind: 1 },
-                             { ...CLEAN, in_record_not_in_file: [RECORD_ONLY[0]] }).line,
-      'record ahead by 1 event (1 position)');
-const drifted = spine.reconcileVerdict(BEHIND, DRIFTED);
-check('a deal the file holds that nobody booked is DRIFT, not a lag, and the line names the trades',
-      'the drift read off `in_record_not_in_file` alone, which calls every record that is one '
-      + 'trade ahead of its file a drift and leaves a desk no word for the edit it cannot undo; or '
-      + 'the line counting lists, which names no trade a desk could go and look at',
-      [drifted.state, drifted.line],
-      ['drifted', 'The book file and the record disagree in 3 places: CF-ONE for Client A Ltd, '
-        + 'a2000d85d29c… for Client A Ltd, BY_HAND for CPTY_B']);
-check('a trade the file LOST under a pin that has seen everything is drift, said in full',
-      'the `positions === 0` arm dropped, after which a deal deleted through the desk\'s own verb '
-      + '- which records nothing and re-pins at the head - is invisible on every screen, forever; '
-      + 'or a lone disagreement named without what is wrong with it',
-      [spine.reconcileVerdict(PINNED, DELETED).state,
-       spine.reconcileVerdict(PINNED, DELETED).line],
-      ['drifted', 'The book file and the record disagree on CF-ONE for Client A Ltd: booked under '
-        + 'CLIENT_A, quantity 1, and missing from the book file, so nothing prices it']);
-check('more than three disagreements name three and count the rest',
-      'every trade spelled into the one line, which runs a banner off the screen on the day a '
-      + 'desk has most to read',
-      spine.reconcileVerdict(PINNED, { ...DRIFTED, terms_mismatch: OFF_PAPER.terms_mismatch })
-        .line.endsWith('BY_HAND for CPTY_B and 1 more'), true);
-
-// --- divergences: each row a trade, what is wrong, what to do and what it opens
-const rows = spine.divergences({ ...DRIFTED, terms_mismatch: OFF_PAPER.terms_mismatch });
-check('a lost trade opens the position the record holds, a deal nobody booked its node, and a '
-      + 'set off its paper the agreement',
-      'the open target taken off the wrong list - a lost trade sent to a deal path the file no '
-      + 'longer has, or a hand-placed deal to the record\'s position that does not exist',
-      rows.map((row) => [row.trade, row.position ?? null, row.deal ?? null,
-                         row.agreement ?? null]),
-      [['CF-ONE for Client A Ltd', { instrument: 'a1d9443814bc', agreement: 'CLIENT_A' }, null,
-        null],
-       ['a2000d85d29c… for Client A Ltd', { instrument: 'a2000d85d29c', agreement: 'CLIENT_A' },
-        null, null],
-       ['BY_HAND for CPTY_B', null, '1/0', null], ['ISDA-A', null, null, 'ISDA-A']]);
-check('each says what to do, and the deal nobody booked says where it sits',
-      'one remedy for every list, which tells a desk to rebook a deal nobody ever booked; or the '
-      + 'set dropped from the place, which leaves a copy under another client unexplained',
-      [rows[0].todo.startsWith('send its booking again with the same execution reference'),
-       rows[2].what, rows[2].todo, rows[3].what],
-      [true, 'in the book file at 1/0 under CLIENT_B and booked by nobody there, so it prices as '
-        + 'written', 'book it where it sits, or delete it from the file',
-       'the netting set at 1 is off the paper legal declared: Liquidation_Period']);
-check('a lost trade beside a lagging fill is still drift',
-      'the drift arm asking for zero positions behind, so one late fill beside a deletion reads '
-      + 'the deleted trade into the lag\'s own line',
-      spine.reconcileVerdict({ ...PINNED, events_behind: 1, positions_behind: 1 },
-                             { ...CLEAN, in_record_not_in_file: RECORD_ONLY }).state,
-      'drifted');
-check('a pin nothing has written reads clean rather than as a null lag',
-      'the null counts read as anything but zero, which puts a banner naming `null events` over '
-      + 'the one book that has nothing to compare',
-      spine.reconcileVerdict(
-        { lsn: null, head: null, events_behind: null, positions_behind: null }, null).state,
-      'clean');
-
-// --- wantsReconcile: what a fold at the head is asked for - the record's head, or the file, moved
-// a declaration moves the head and no position: the restatement a Paper chip has to follow
-const DECLARED = { ...PINNED, events_behind: 1 };
-const READ = spine.reconcileAt(PINNED, ETAG);
-check('the fold is asked for at every move of the record\'s head, a declaration included',
-      'the ask gated on `positions_behind` - the counts - after which an agreement restated off '
-      + 'the set the file holds leaves the Paper\'s chip reading `as declared` until a reload; or '
-      + 'the head left out of `reconcileAt`, which asks only when the file moves',
-      [spine.wantsReconcile(PINNED, READ, ETAG), spine.wantsReconcile(DECLARED, READ, ETAG),
-       spine.wantsReconcile(BEHIND, READ, ETAG)], [false, true, true]);
-check('and where the FILE has moved under the answer in hand, and a re-pin at the same head asks '
-      + 'nothing',
-      'the etag left out of `reconcileAt`, after which a hand edit or a delete - which move the '
-      + 'file and no count - is never looked for; the key read off the pin, which re-folds on every '
-      + 'tick that re-pins the file; or the answer never marked, which re-folds per beat',
-      [spine.wantsReconcile(PINNED, null, ETAG), spine.wantsReconcile(PINNED, READ, MOVED),
-       spine.wantsReconcile({ ...PINNED, lsn: 21, events_behind: 0 },
-                            spine.reconcileAt(DECLARED, ETAG), ETAG)], [true, true, false]);
-check('a desk that records nothing is never asked',
-      'the null test dropped, which 404s once per beat on the owner\'s own book',
-      [spine.wantsReconcile(null, null, ETAG), spine.wantsReconcile(null, ETAG, MOVED),
-       spine.reconcileAt(null, ETAG)], [false, false, null]);
-
-check('a netting set off its paper is drift, named by its agreement',
-      'the paper mismatch left out of the drift test, which reads a client set a hand edit moved '
-      + 'off its agreement as clean',
-      [spine.reconcileVerdict(PINNED, OFF_PAPER).state, spine.reconcileVerdict(PINNED, OFF_PAPER)
-        .line],
-      ['drifted', 'The book file and the record disagree on ISDA-A: the netting set at 1 is off '
-        + 'the paper legal declared: Liquidation_Period']);
-
 // --- wantsWorklist and worklistLine: THE RECORD'S HEAD asks, and the counts say how much waits
-// an approval moves the head and no position, which is exactly what a worklist row waits on; a
-// write re-pins the file at the head the record already stood at, which a tick does all day
-const SIGNED = { ...PINNED, events_behind: 1 };
-const REPINNED = { ...SIGNED, lsn: SIGNED.lsn + 1, events_behind: 0 };
+const SIGNED = { ...PINNED, head_lsn: 21 };
 check('the worklist is asked for where the head moved, a verdict moving no position included',
-      'the ask gated on `positions_behind` - the counts - after which a ticket signed, a payment '
-      + 'settled or a close marked never leaves the banner, none of them moving a position',
+      'the ask gated on something coarser than head_lsn, after which a ticket signed, a payment '
+      + 'settled or a close marked never leaves the banner',
       [spine.wantsWorklist(SIGNED, '', spine.worklistAt(PINNED)),
        spine.wantsWorklist(PINNED, '', spine.worklistAt(PINNED)),
        spine.wantsWorklist(null, '', null)],
       [true, false, false]);
 check('a file written at the head the record stands at asks nothing',
-      'the ask keyed on the file\'s pin or its etag, which re-reads the worklist on every tick - '
+      'the ask keyed on the file\'s etag, which re-reads the worklist on every tick - '
       + 'telemetry that moves no fact a row waits on',
-      [spine.wantsWorklist(REPINNED, '', spine.worklistAt(SIGNED)),
-       spine.worklistAt({ ...PINNED, lsn: null, events_behind: null })],
-      [false, '|']);
+      [spine.wantsWorklist({ ...SIGNED }, '', spine.worklistAt(SIGNED)),
+       spine.worklistAt(null)],
+      [false, null]);
 check('another seat named asks again at the same head',
       'the seat left out of the key, after which every screen keeps counting what waited on the '
       + 'seat - or on nobody - that was named before, beside a Back Office read as the new one',
@@ -466,9 +331,9 @@ check('the money still to move is every payment and premium not read settled, in
                     diaryRow('premium', 'due', 'c'), diaryRow('payment', 'due', 'd')])
         .map((row) => row.key), ['c', 'd']);
 
-// --- the store's two transitions, which are this module's and answer the SAME OBJECT
-const held = { spine: PINNED, rows: HELD, reconcile: AHEAD, reconciledAt: ETAG };
-check('a beat that moved neither the rows nor the pin answers the record it was handed',
+// --- the store's transition, which is this module's and answers the SAME OBJECT
+const held = { spine: PINNED, rows: HELD, worklist: null, worklistAt: null, worklistError: null };
+check('a beat that moved neither the rows nor the head answers the record it was handed',
       'the guard made vacuous, or dropped for a fresh object every time, which repaints the desk '
       + '- a vol surface included - every two seconds for as long as a tab is open',
       [spine.readRecord(held, { ...PINNED }, null) === held,
@@ -476,20 +341,11 @@ check('a beat that moved neither the rows nor the pin answers the record it was 
        spine.readRecord(held, BEHIND, null) === held,
        spine.readRecord(held, PINNED, PAGE) === held],
       [true, true, false, false]);
-check('and what it answers is the pin and the rows merged, the rest left standing',
-      'the merge dropped or the pin not carried, which paints a strip that never moves',
-      [spine.readRecord(held, BEHIND, PAGE).spine.events_behind,
-       lsns(spine.readRecord(held, BEHIND, PAGE).rows),
-       spine.readRecord(held, BEHIND, PAGE).reconciledAt],
-      [2, [18, 19, 20, 21, 22], ETAG]);
-check('a reconcile answer already in hand answers the record it was handed',
-      'identity alone, which a fetched answer never has - every fold is a new object and the whole '
-      + 'app repaints; or the etag dropped, which holds an answer about a file that has moved',
-      [spine.reconciledRecord(held, JSON.parse(JSON.stringify(AHEAD)), ETAG) === held,
-       spine.reconciledRecord(held, AHEAD, MOVED) === held,
-       spine.reconciledRecord(held, DRIFTED, ETAG) === held,
-       spine.reconciledRecord(held, DELETED, ETAG).reconcile === DELETED],
-      [true, false, false, true]);
+check('and what it answers is the head and the rows merged',
+      'the merge dropped or the head not carried, which paints a strip that never moves',
+      [spine.readRecord(held, BEHIND, PAGE).spine.head_lsn,
+       lsns(spine.readRecord(held, BEHIND, PAGE).rows)],
+      [22, [18, 19, 20, 21, 22]]);
 
 // --- marketsView
 const view = spine.marketsView(MARKETS);
@@ -572,7 +428,7 @@ check('a booking moves the book and where the record stands in ONE transition',
       'the document and the record dispatched as two transitions, which moves the clock twice and '
       + 'reads every slice of the store twice per booking; or the page dropped from the beat',
       [state.clockOf(loaded), state.clockOf(booked), booked.doc.Calc.n, lsns(booked.record.rows)],
-      ['e1@20/0/0', 'e2@20/2/2', MOVED, [18, 19, 20, 21, 22]]);
+      ['e1@20', 'e2@22', MOVED, [18, 19, 20, 21, 22]]);
 check('a beat that moved nothing answers the store it was handed, the book it holds included',
       'a fresh store every beat, which repaints every screen every two seconds; or the book held '
       + "loaded again, which a write's read-back and a beat in flight both carry, and which reads "
@@ -588,7 +444,7 @@ check('a pin read against a book older than the one held waits a beat, and its r
                                              spine: PINNED, page: null })),
        lsns(state.reducer(loaded, { type: 'BEAT', etag: MOVED, live: null, spine: BEHIND,
                                     page: PAGE }).record.rows)],
-      ['e2@20/2/2', [18, 19, 20, 21, 22]]);
+      ['e2@22', [18, 19, 20, 21, 22]]);
 
 // --- the XVA view's clock: a credit run landing while the book stands still
 const RUN = { reference: 'NS_A', status: 'done', as_of: '2026-12-04T07:00:00', cva: 1.5, fva: 0 };

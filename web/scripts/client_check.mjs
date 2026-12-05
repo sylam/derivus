@@ -121,26 +121,24 @@ const ENTITIES = [{ entity: 'KES', name: 'Kestrel', parent: null },
                   { entity: 'ALD', name: 'Alderby', parent: 'KES' },
                   { entity: 'MAR', name: 'Marrick', parent: null },
                   { entity: 'OFF', name: 'Offside', parent: null }];
-const RECONCILE = { terms_mismatch: [{ agreement: 'ISDA-OFF', deal_path: '2', fields: ['Netted'] }] };
 // the market as far as a client's readiness reads it: its credit curve, where one is stated
 const curved = (id, curve) => (curve ? { [`SurvivalProb.${id}`]: curve } : {});
 const lines = (id, entities, curve) => client.readiness(
-  id, entities, client.agreementsOf(id, entities && PAPER, ROWS, []), DOC, RECONCILE, curved(id, curve))
+  id, entities, client.agreementsOf(id, entities && PAPER, ROWS, []), DOC, curved(id, curve))
   .map((line) => [line.tone, line.fix ?? null]);
-check('a client is ready where nothing is wanting: an agreement not yet in the book, or a set off its '
-      + 'paper, is a fact and no want; no agreement, no entity or no credit curve is wanting',
+check('a client is ready where nothing is wanting: an agreement not yet in the book is a fact and '
+      + 'no want; no agreement, no entity or no credit curve is wanting',
       'an agreement awaiting its first booking counted as wanting, which calls a fresh client '
-      + 'unready twice; the credit curve not asked for; a set off its paper read as in order; or a '
-      + 'desk keeping no record asked for an entity and an agreement it has nowhere to declare',
+      + 'unready twice; the credit curve not asked for; or a desk keeping no record asked for an '
+      + 'entity and an agreement it has nowhere to declare',
       [lines('KES', ENTITIES, {}), lines('ALD', ENTITIES, undefined), lines('MAR', ENTITIES, {}),
-       lines('OFF', ENTITIES, {}), lines('NOBODY', ENTITIES, {}), lines('KES', null, {}),
+       lines('NOBODY', ENTITIES, {}), lines('KES', null, {}),
        ['KES', 'ALD', 'MAR'].map((id) => client.ready(client.readiness(
-         id, ENTITIES, client.agreementsOf(id, PAPER, ROWS, []), DOC, null,
+         id, ENTITIES, client.agreementsOf(id, PAPER, ROWS, []), DOC,
          curved(id, id === 'ALD' ? null : {}))))],
       [[['ok', null], ['ok', null], ['ok', null]],
        [['ok', null], ['note', null], ['todo', 'curve']],
        [['ok', null], ['todo', 'agreement'], ['ok', null]],
-       [['ok', null], ['warn', null], ['ok', null]],
        [['todo', 'entity'], ['todo', 'agreement'], ['ok', null]],
        [['note', null], ['ok', null]],
        [true, false, false]]);
@@ -149,7 +147,7 @@ const NO_ENTITY = [client.noEntity('declare a legal entity'),
   client.noEntity('declare a legal entity', 'desk-booker does not declare a legal entity'),
   client.noEntity()];
 const ENTITY_LINES = ['KES', 'ALD', 'NOBODY'].map((id) => client.readiness(
-  id, ENTITIES, client.agreementsOf(id, PAPER, ROWS, []), DOC, null, {})[0].text);
+  id, ENTITIES, client.agreementsOf(id, PAPER, ROWS, []), DOC, {})[0].text);
 const UNPAPERED = client.wrongWith([{ reference: 'S', paper: null, run: null, trades: 1,
                                       pending: 0 }]).find((wrong) => wrong.kind === 'unpapered');
 check('a client says whether it is a declared legal entity; on a desk with none yet the screen says '
@@ -176,7 +174,7 @@ const limitOn = (entity, clients, amount, currency) => ({
   usage: null, headroom: null, breached: null, not_comparable: null });
 const HOLDERS = [limitOn('KES', ['KES', 'ALD'], 5e6, 'USD'), limitOn('GRP', ['GRP', 'MAR'], 2e7, 'EUR')];
 const drawing = (id, entities, limits) => client.readiness(
-  id, entities, client.agreementsOf(id, entities && PAPER, ROWS, []), DOC, null,
+  id, entities, client.agreementsOf(id, entities && PAPER, ROWS, []), DOC,
   { [`SurvivalProb.${id}`]: {} }, null, limits);
 check("a client's readiness says the credit limit it draws on and whose it is, its own or one an "
       + 'entity above it holds, and as a note, never a want, that none covers it',
@@ -196,9 +194,9 @@ check("an entity holding a group's limit with no agreement of its own reads as t
       + 'for nothing - no agreement, no credit curve - while one holding no limit still wants both',
       'the holder asked for an agreement and a credit curve it has no use for, which files it as not '
       + 'ready to trade with two things to put right',
-      [client.readiness('GRP', GROUPED, [], DOC, null, {}, null, HOLDERS),
+      [client.readiness('GRP', GROUPED, [], DOC, {}, null, HOLDERS),
        client.groupLimit('GRP', [], HOLDERS)?.entity ?? null,
-       client.ready(client.readiness('GRP', GROUPED, [], DOC, null, {}, null, null))],
+       client.ready(client.readiness('GRP', GROUPED, [], DOC, {}, null, null))],
       [[{ tone: 'ok', text: 'Grange (GRP) is declared as a legal entity.' },
         { tone: 'ok', text: 'It holds a credit limit of 20,000,000 EUR for the entities under it, '
           + 'Marrick (MAR), which trade on their own agreements: it wants no agreement or credit '
@@ -225,7 +223,7 @@ check("a client's readiness says the gaps went unread where the book's calculati
       + "in the calculation's own words, and nothing of it where the walk was asked",
       'the refusal left unsaid, which reads a client whose gaps nobody read as having none',
       [null, ["Greeks is 'Maybe'"]].map((unwalked) => client.readiness(
-        'MAR', ENTITIES, [{ ...MAR_PAPER_NONE }], DOC, null, { 'SurvivalProb.MAR': {} }, unwalked)
+        'MAR', ENTITIES, [{ ...MAR_PAPER_NONE }], DOC, { 'SurvivalProb.MAR': {} }, unwalked)
         .filter((line) => line.tone === 'warn').map((line) => line.text)),
       [[], ["What its terms name that the market lacks is not read, the book's calculation "
             + "refusing it: Greeks is 'Maybe'."]]);
@@ -243,7 +241,7 @@ check("a set's own funding curve is no term a client's page reads, stated or at 
 
 const MAR_PAPER = [{ agreement: 'CSA-MAR', entity: 'MAR', kind: 'ISDA 2002 with CSA', terms: {},
                      lacks: ['FxRate.CHF', 'FxRate.SEK', 'SurvivalProb.MAR'] }];
-const said = (paper, factors) => client.readiness('MAR', ENTITIES, paper, DOC, null, factors)
+const said = (paper, factors) => client.readiness('MAR', ENTITIES, paper, DOC, factors)
   .slice(2).map((line) => [line.tone, line.text]);
 check("a client's readiness says each factor its paper names that the market lacks as the service "
       + "walked it, a thing to put right, its credit curve on its own line alone - each a fact, "
@@ -253,7 +251,7 @@ check("a client's readiness says each factor its paper names that the market lac
       + 'lacking everything',
       [said(MAR_PAPER, {}), said([{ ...MAR_PAPER[0], lacks: null }], { 'SurvivalProb.MAR': {} }),
        [MAR_PAPER, [{ ...MAR_PAPER[0], lacks: [] }]].map((paper) => client.ready(
-         client.readiness('MAR', ENTITIES, paper, DOC, null, { 'SurvivalProb.MAR': {} })))],
+         client.readiness('MAR', ENTITIES, paper, DOC, { 'SurvivalProb.MAR': {} })))],
       [[['todo', 'No credit curve SurvivalProb.MAR: its CVA cannot be read.'],
         ['todo', 'CSA-MAR names FxRate.CHF, which the market does not hold.'],
         ['todo', 'CSA-MAR names FxRate.SEK, which the market does not hold.']],
@@ -410,7 +408,7 @@ check("a run set's line counts the trades booked under it since its run off the 
        [null, null, null, null]]);
 
 const closed = (market, stands, marked = false, owes = !marked) => ({
-  lsn: 4, events_behind: 0, positions_behind: 0, paper: 1,
+  head: 'h', head_lsn: 4, paper: 1, uncarried: [],
   close: { market, stands, marked, owes } });
 const UNMARKED = [
   client.unmarked(closed(null, false), true), client.unmarked(closed('official', false), true),

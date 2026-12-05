@@ -75,7 +75,7 @@ export function ClientView() {
   const pages = [...ids].filter(Boolean).sort().map((id) => {
     const own = agreementsOf(id, reads.agreements, rows, xva.data?.sets ?? []);
     const limits = xva.data?.limits ?? null;
-    const lines = readiness(id, reads.entities, own, doc, state.record.reconcile,
+    const lines = readiness(id, reads.entities, own, doc,
                             market?.['Price Factors'], recording ? paper.data?.lacksRefused ?? null
                               : xva.data?.lacks_refused ?? null, limits);
     return { id, lines, own, group: !!groupLimit(id, own, limits) };
@@ -230,16 +230,14 @@ function AgreementCard({ agreement, schema, amend, hold }: {
 }) {
   const { state, dispatch } = useApp();
   const read = termsReading(agreement, schema);
-  const { path, moved } = standing(state.doc, state.record.reconcile, agreement);
+  const path = standing(state.doc, agreement);
   return (
     <div className="agreement">
       <div className="pager">
         <b className="mono">{agreement.agreement}</b>
         {agreement.kind && <span>{agreement.kind}</span>}
-        <span className={moved.length ? 'chip error' : 'chip'}>
-          {path === null ? 'no trade booked under it yet'
-            : moved.length ? `in the book at ${path}, off the paper on ${moved.join(', ')}`
-              : `in the book at ${path}`}
+        <span className="chip">
+          {path === null ? 'no trade booked under it yet' : `in the book at ${path}`}
         </span>
         {path !== null && (
           <button className="ghost" onClick={() => opened(dispatch, state.doc, path)}>open its set</button>
@@ -321,7 +319,7 @@ function OnBook({ own, reads, rows, market, schema }: {
       <h3>What the desk has on with it</h3>
       {!own.length && <div className="note">No agreement, so nothing on: a trade books under one.</div>}
       {own.map((agreement) => {
-        const { path } = standing(state.doc, state.record.reconcile, agreement);
+        const path = standing(state.doc, agreement);
         const held = reads.positions && reads.positions.filter(
           (position) => position.agreement === agreement.agreement);
         const trades = heldUnder(path, rows, held);

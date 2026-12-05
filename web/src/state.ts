@@ -11,13 +11,13 @@ import { rowsByPath, toRows } from './blotter';
 import { bookClock, lagsBook } from './desk';
 import { NO_PAPER, type Grouping, type Paper } from './positions';
 import { firmFor, pendingKey, ranAs } from './quote';
-import { pinnedAt, readRecord, reconciledRecord, type RecordHeld } from './spine';
+import { pinnedAt, readRecord, type RecordHeld } from './spine';
 import { isObject } from './tokens';
 import { readOn, recordKey, tradeAt, type RecordRows } from './trade';
 import type {
   ActivityPage, BookMarket, BookResponse, BookRisk, BookStatus, BookXva, Descriptor, DescribeResult,
   HeldSpreads, JobDoc, Section,
-  Market, PathsAnswer, QuoteGiven, Reconcile, RefusalCode, ResultSummary, Schema, SeatGrants,
+  Market, PathsAnswer, QuoteGiven, RefusalCode, ResultSummary, Schema, SeatGrants,
   SpineBlock, Standing, TablePage, ValidateResult, Worklist,
 } from './types';
 
@@ -114,8 +114,7 @@ const IDLE_MARKET: Fetched<BookMarket> = NOTHING_FETCHED;
 const IDLE_PATHS: Fetched<PathsAnswer> = NOTHING_FETCHED;
 const IDLE_PAPER: Fetched<Paper> = NOTHING_FETCHED;
 const NO_RECORD: RecordState = {
-  spine: null, rows: null, reconcile: null, reconciledAt: null, worklist: null, worklistAt: null,
-  worklistError: null,
+  spine: null, rows: null, worklist: null, worklistAt: null, worklistError: null,
 };
 
 export const INITIAL: AppState = {
@@ -161,11 +160,10 @@ export type Action =
   | { type: 'PAPER_FAILED'; error: string; status: number | null }
   | { type: 'GROUP'; grouping: Grouping }
   // one beat, the book and the record in ONE step - the document where its stamp moved, where
-  // the file stands at `etag`, the strip's next page and the credit runs - so a booking moves the
-  // clock once; then the reconcile answer, under the head and file it was read at (`reconcileAt`)
+  // the record stands at `etag`, the strip's next page and the credit runs - so a booking moves the
+  // clock once
   | { type: 'BEAT'; etag: string; live: BookResponse | null; spine: SpineBlock | null;
       page: ActivityPage | null; runs: string | null }
-  | { type: 'RECONCILED'; reconcile: Reconcile; at: string | null }
   // the one worklist every screen counts from, read at a head and seat (`worklistAt`)
   | { type: 'WORKLISTED'; at: string | null; worklist: Worklist | null; error: string | null }
   | { type: 'GRANTS'; grants: AppState['grants'] };
@@ -307,10 +305,6 @@ export function reducer(state: AppState, action: Action): AppState {
       const ran = action.runs === moved.runs ? moved : { ...moved, runs: action.runs };
       return record === moved.record ? ran : { ...ran, record };
     }
-    case 'RECONCILED': {
-      const record = reconciledRecord(state.record, action.reconcile, action.at);
-      return record === state.record ? state : { ...state, record };
-    }
     case 'WORKLISTED':
       return { ...state, record: { ...state.record, worklist: action.worklist,
                                    worklistAt: action.at, worklistError: action.error } };
@@ -451,17 +445,14 @@ export function holds(record: unknown, path: string[]): boolean {
   return true;
 }
 
-/** Where an agreement stands on the desk: the path of the set the book file holds for it - one of
- * its terms' type under its id, none before the first booking under it - and the fields that set
- * reads off the paper, as the record's reconcile names them. */
-export function standing(doc: JobDoc | null, reconcile: Reconcile | null,
+/** Where an agreement stands on the desk: the path of the set the book holds for it - one of
+ * its terms' type under its id, none before the first open trade under it. */
+export function standing(doc: JobDoc | null,
                          agreement: { agreement: string; terms: Record<string, unknown> }):
-  { path: string | null; moved: string[] } {
+  string | null {
   const held = [...rowsByPath(toRows(doc?.Calc.Deals.Deals.Children ?? [], [], undefined)).values()]
     .find((row) => row.reference === agreement.agreement && row.object === agreement.terms.Object);
-  return { path: held?.path ?? null,
-           moved: reconcile?.terms_mismatch?.find((row) => row.agreement === agreement.agreement)
-             ?.fields ?? [] };
+  return held?.path ?? null;
 }
 
 /** A tree item's word for an entry the block states over the file the book names; nothing on a

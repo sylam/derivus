@@ -187,13 +187,13 @@ FACTORS['SurvivalProb.ISSUER'] = {'Recovery_Rate': 0.4,
                                   'Curve': utils.Curve([], [[0.0, 0.0], [10.0, 0.2]])}
 
 
-def job(nodes, factors=None, **calculation):
+def job(nodes, factors=None, book='diary-desk', **calculation):
     """A job document as the objects a market data file holds, with a Hull-White model declared so
     the same book runs as a credit Monte Carlo as well as a base valuation."""
     return {'Calc': {
         'Calculation': dict({'Object': 'BaseValuation', 'Base_Date': BASE, 'Currency': 'ZAR',
                              'MCMC_Simulations': 1}, **calculation),
-        'Deals': {'Reference': 'diary-desk', 'Deals': {'Children': nodes}},
+        'Deals': {'Reference': book, 'Deals': {'Children': nodes}},
         'MergeMarketData': {'MarketDataFile': '', 'ExplicitMarketData': {
             'System Parameters': {'Base_Currency': 'ZAR', 'Base_Date': BASE},
             'Model Configuration': {'.ModelParams': {'modelfilters': {}, 'modeldefaults': {
@@ -222,11 +222,38 @@ def unrecorded(tmp_path, monkeypatch):
     yield tmp_path
 
 
-def serving(tmp_path, nodes, factors=None):
+def serving(tmp_path, nodes, factors=None, book='diary-desk'):
     """The live book this gate serves, taken down by `closed` after it."""
     path = tmp_path / 'book.json'
-    path.write_text(json.dumps(json.loads(dump(job(nodes, factors))), indent=2), newline='\n')
+    document = json.loads(dump(job(nodes, factors, book=book)))
+    path.write_text(json.dumps(document, indent=2), newline='\n')
     service.BOOK = service.Book(str(path))
+    if spine.configured():
+        for idx, entry in enumerate(document['Calc']['Deals']['Deals']['Children']):
+            deal = entry['Instrument']['.Deal']
+            if deal.get('Object') == 'NettingCollateralSet':
+                agreement = deal['Reference']
+                counterparty = deal['Credit_Support_Amounts']['Counterparty']
+                CLIENT.post('/book/entities',
+                            content=dump({'entity': counterparty, 'name': counterparty}),
+                            headers=JSON)
+                CLIENT.post('/book/agreements', content=dump(
+                    {'agreement': agreement, 'entity': counterparty, 'kind': 'ISDA 2002',
+                     'terms': deal}), headers=JSON)
+                for child_idx, child in enumerate(entry.get('Children', ())):
+                    spine.book(schema.instrument_of(child), 1.0, counterparty, agreement,
+                               'SERVE-{}-{}-{}'.format(book, idx, child_idx), actor_name=ACTOR,
+                               book_name=book)
+            else:
+                CLIENT.post('/book/entities',
+                            content=dump({'entity': 'CPTY_A', 'name': 'CPTY_A'}), headers=JSON)
+                CLIENT.post('/book/agreements', content=dump(
+                    {'agreement': CLIENT_SET, 'entity': 'CPTY_A', 'kind': 'ISDA 2002',
+                     'terms': json.loads(dump(netting_set(CLIENT_SET, 'CPTY_A')))['Instrument']['.Deal']}),
+                    headers=JSON)
+                spine.book(schema.instrument_of(entry), 1.0, 'CPTY_A', CLIENT_SET,
+                           'SERVE-{}-{}'.format(book, idx), actor_name=ACTOR, book_name=book)
+        service.BOOK.read()
     return path
 
 
@@ -922,10 +949,7 @@ def test_a_day_moved_by_hand_past_unpaid_money_is_named_and_holds_the_close(reco
         assert moved.status_code == 200, moved.text
 
     def named():
-        status, reconcile = CLIENT.get('/book/status').json(), CLIENT.get('/book/reconcile')
-        assert reconcile.status_code == 200, reconcile.text
-        assert status['spine']['uncarried'] == reconcile.json()['uncarried']
-        return status['spine']['uncarried']
+        return CLIENT.get('/book/status').json()['spine']['uncarried']
 
     def coupon():
         return [row for row in payments(diary_rows()['rows']) if row['due_date'] == on(0)]
@@ -1711,18 +1735,18 @@ def test_an_option_waits_for_its_fixing_and_its_settlement(option, recorded, tmp
     assert rows[(Diary.EXPIRY, expiry)]['needs'] is None, 'cash settlement vests no choice'
 
     # the settlement day is the TYPE'S OWN field where it declares one, not the expiry
-    serving(tmp_path, [node(FX_OPTION)], factors=dict(FACTORS, **EQUITY))
+    serving(tmp_path, [node(FX_OPTION)], factors=dict(FACTORS, **EQUITY), book='fx-1')
     assert [(row['due_date'], row['currency']) for row in payments(diary_rows()['rows'])] == [
         (expiry, 'ZAR')], 'in its own currency, the payoff currency it states none of'
     delivery = str((BASE + pd.DateOffset(days=62)).date())
     serving(tmp_path, [node(dict(FX_OPTION, Delivery_Date=BASE + pd.DateOffset(days=62)))],
-            factors=dict(FACTORS, **EQUITY))
+            factors=dict(FACTORS, **EQUITY), book='fx-2')
     paid = [row for row in payments(diary_rows()['rows'])]
     assert [row['due_date'] for row in paid] == [delivery], 'the payment stood on the expiry'
     assert [row['due_date'] for row in diary_rows()['rows']
             if row['kind'] == Diary.FIXING] == [expiry], 'the fixing is the expiry day'
     serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A', [option])],
-            factors=dict(FACTORS, **EQUITY))
+            factors=dict(FACTORS, **EQUITY), book='opt-close')
 
     after = str((BASE + pd.DateOffset(days=61)).date())
     verdict = CLIENT.get('/book/close/check', params={'date': after}).json()
@@ -1851,7 +1875,7 @@ def test_a_deal_the_compile_could_not_read_is_named_and_blocks_the_close(recorde
     serving(tmp_path, [node(dict(FX_OPTION, Reference='NOVOL'))], factors=FACTORS)
     rows = [row for row in diary_rows()['rows'] if row['kind'] == Diary.UNREADABLE]
     assert len(rows) == 1, diary_rows()['rows']
-    assert rows[0]['deal_path'] == '0' and rows[0]['state'] == Diary.UNREADABLE
+    assert rows[0]['deal_path'] == '0/0' and rows[0]['state'] == Diary.UNREADABLE
     assert rows[0]['due_date'] is None and rows[0]['amount'] is None and rows[0]['key'] is None
     assert 'NOVOL' in rows[0]['reason'] and 'FXOptionDeal' in rows[0]['reason']
     assert 'FXVol' in rows[0]['reason'], rows[0]['reason']
@@ -1861,7 +1885,8 @@ def test_a_deal_the_compile_could_not_read_is_named_and_blocks_the_close(recorde
     assert [row['kind'] for row in verdict['outstanding']] == [Diary.UNREADABLE]
 
     unpriced = {key: value for key, value in BARRIER_WATCHED.items() if key != 'Barrier_Price'}
-    serving(tmp_path, [node(dict(unpriced, Reference='NOPRICE'))], factors=dict(FACTORS, **EQUITY))
+    serving(tmp_path, [node(dict(unpriced, Reference='NOPRICE'))],
+            factors=dict(FACTORS, **EQUITY), book='diary-noprice')
     assert [(row['kind'], row['reference']) for row in diary_rows()['rows']] == [
         (Diary.UNREADABLE, 'NOPRICE')]
 
@@ -1942,6 +1967,7 @@ def test_a_book_saying_no_reads_as_one_saying_yes_and_its_valuation_keeps_the_de
     Killing mutation: the deal the compile could not read dropped from the rows.
     """
     answers = {}
+    serving(tmp_path, [node(dict(FX_OPTION, Reference='NOVOL'))], FACTORS)
     for seed, switch in ((2, 'Yes'), (3, 'No')):
         # a seed of its own: the diary's etag is the deals and the calculation, so the second
         # compile would otherwise be the first one's stored result
@@ -2026,10 +2052,11 @@ def test_a_diary_kept_for_a_book_is_never_served_once_its_text_or_its_record_mov
         pytest.approx(half, rel=1e-12), 'a fill on the record went unread'
 
     edited = json.loads(path.read_text())
-    edited['Calc']['Deals']['Deals']['Children'][0]['Children'].append(
-        json.loads(dump(node(fixed_leg('SECOND')))))
+    later = json.loads(dump({'day': COUPONS[0] + pd.DateOffset(days=10)}))['day']
+    edited['Calc']['Calculation']['Base_Date'] = edited['Calc']['MergeMarketData'][
+        'ExplicitMarketData']['System Parameters']['Base_Date'] = later
     path.write_text(json.dumps(edited, indent=2), newline='\n')
-    assert {row['reference'] for row in payments(diary_rows()['rows'])} == {'FIXLEG', 'SECOND'}, \
+    assert len(payments(diary_rows()['rows'])) == len(payments(first['rows'])) - 1, \
         'an edit of the book file went unread'
 
 
@@ -2049,7 +2076,7 @@ def test_a_fill_moving_a_net_moves_the_diary_and_the_settlement_file(recorded, t
     assert booked['written'] is True, booked
     half = {row['key']: row['amount'] / 2.0 for row in payments(diary_rows()['rows'])}
     unwound = CLIENT.post('/book/deals', content=dump(
-        {'action': 'fill', 'deal_path': booked['deal_path'], 'reference': 'FIXLEG',
+        {'action': 'add', 'deal': fixed_leg(), 'parent_reference': CLIENT_SET,
          'quantity': -0.5, 'execution_reference': 'EXEC-HALF'}), headers=JSON).json()
     assert unwound['written'] is True, unwound
     assert {row['key']: row['amount'] for row in payments(diary_rows()['rows'])} == \
@@ -2255,7 +2282,7 @@ def test_the_settlement_file_is_struck_on_the_market_the_record_designates(recor
                                          direct['values_hash'])
     assert exported['count'] == len(exported['rows']) == len(payments(diary_rows()['rows']))
 
-    serving(tmp_path, [node(swap())])
+    serving(tmp_path, [node(swap())], book='diary-swap')
     undetermined = CLIENT.post('/book/settlements', json={'due_before': ever})
     assert undetermined.status_code == 422
     assert 'not determined' in undetermined.json()['detail'], undetermined.text
@@ -2264,7 +2291,7 @@ def test_the_settlement_file_is_struck_on_the_market_the_record_designates(recor
     # deployment's - a request naming none refused by name rather than taken for it - and the
     # question is asked whether or not the cache can already answer it
     other = 'subject-desk-two'
-    serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A', [fixed_leg()])])
+    serving(tmp_path, [netting_set(CLIENT_SET, 'CPTY_A', [fixed_leg()])], book='diary-desk')
     log = SpineLog(recorded)
     try:
         blob = log.store.put(capability.canonical_document(

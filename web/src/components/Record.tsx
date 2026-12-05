@@ -1,66 +1,19 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { SEAT, TOKEN, failure, getBookReconcile, getWorklist, stored } from '../api';
+import { SEAT, TOKEN, failure, getWorklist, stored } from '../api';
 import { stampText } from '../desk';
-import { positionId } from '../positions';
-import {
-  divergences, reconcileAt, reconcileVerdict, wantsReconcile, wantsWorklist, worklistAt,
-  worklistLine,
-} from '../spine';
+import { wantsWorklist, worklistAt, worklistLine } from '../spine';
 import { grantsRead, noneShown, opened, spineOf, unread, useApp } from '../state';
 import { isScalarToken } from '../tokens';
 import { movedTerms } from '../trade';
-import type { ActivityRow, Moved, Reconcile } from '../types';
+import type { ActivityRow, Moved } from '../types';
 import { Term } from './Desk';
 import { FieldView } from './FieldView';
 
-/** Where the book FILE stands against the record, in the app frame beside the book's own header.
- *
- * Nothing at all when the two agree or when this desk records nothing - a banner that said `clean`
- * on every screen would be a banner nobody reads. `behind` is a lag the next write closes;
- * `drifted` is the two disagreeing about a trade, which no beat of the poll will close. A book day
- * moved past what the record carried is one line above it, in the service's own sentence.
- */
+/** A book day moved past what the record carried, in the service's own sentence; nothing otherwise. */
 export function ReconcileBanner() {
-  const { state, dispatch } = useApp();
-  const [open, setOpen] = useState(false);
-  const spine = spineOf(state);
-  const { reconcile, reconciledAt } = state.record;
-  const verdict = reconcileVerdict(spine, reconcile);
-  const etag = state.source?.kind === 'book' ? state.source.etag : null;
-  const at = reconcileAt(spine, etag);
-
-  // WHAT the two disagree about costs a fold at the head: asked where the record's head or the
-  // FILE moved under the answer in hand - a declaration among them - and never on the beat
-  useEffect(() => {
-    if (!wantsReconcile(spine, reconciledAt, etag)) return;
-    let live = true;
-    getBookReconcile()
-      .then((answer) => { if (live) dispatch({ type: 'RECONCILED', reconcile: answer, at }); })
-      .catch(() => undefined);
-    return () => { live = false; };
-    // where the answer in hand was read is not a dependency: it moves BECAUSE of this fetch
-  }, [at, dispatch]);
-
-  const uncarried = spine?.uncarried
+  const spine = spineOf(useApp().state);
+  return spine?.uncarried
     ? <div className="recordbar drifted"><span>{spine.uncarried}</span></div> : null;
-  if (verdict.state === 'none' || verdict.state === 'clean') return uncarried;
-
-  return (
-    <>
-      {uncarried}
-      <div className={`recordbar ${verdict.state}`}>
-        <span>{verdict.line}</span>
-        {reconcile && verdict.state === 'drifted' && (
-          <button className="ghost" onClick={() => setOpen(!open)}>
-            {open ? 'hide' : 'show'} which, and what to do
-          </button>
-        )}
-        <span className="spacer" />
-        <span className="mono">file pinned at LSN {spine?.lsn ?? '—'}</span>
-        {open && reconcile && <Divergences reconcile={reconcile} />}
-      </div>
-    </>
-  );
 }
 
 /** What waits on this seat, beside the reconcile banner, read ONCE for every screen that counts
@@ -147,35 +100,6 @@ export function SeatControl() {
     <input className="seat" placeholder="seat" value={seat} title="the seat this desk acts as"
            onChange={(event) => setSeat(event.target.value)} onBlur={commit}
            onKeyDown={(event) => { if (event.key === 'Enter') commit(); }} />
-  );
-}
-
-/** The disagreements as a desk reads them: the trade, what is wrong, what to do - each row opening
- * the deal the file holds, the position the record holds, or the agreement. */
-function Divergences({ reconcile }: { reconcile: Reconcile }) {
-  const { state, dispatch } = useApp();
-  const positions = state.paper.data?.positions ?? [];
-  return (
-    <div className="rows">
-      <table className="data">
-        <tbody>
-          {divergences(reconcile).map((row) => {
-            const held = row.position && positions.find((position) => (
-              position.instrument === row.position!.instrument
-              && position.agreement === row.position!.agreement));
-            return (
-              <tr key={row.key} className="pick"
-                  onClick={() => opened(dispatch, state.doc, held ? positionId(held) : row.deal,
-                                        row.agreement ?? row.position?.agreement)}>
-                <td>{row.trade}</td>
-                <td>{row.what}</td>
-                <td>{row.todo}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
   );
 }
 

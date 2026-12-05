@@ -63,18 +63,17 @@ export function PaperView() {
           <h3><Term of={{ answer: 'AgreementsView', name: 'agreements' }}>Agreements</Term>{' '}
             ({paper.agreements.length})</h3>
           {paper.agreements.map((row) => {
-            const { path, moved } = standing(state.doc, state.record.reconcile, row);
+            const path = standing(state.doc, row);
             return (
               <details className="fold" key={row.agreement}
                        open={picked === row.agreement || undefined}>
                 <summary>
                   <span className="mono">{row.agreement}</span> · {named(row.entity)} · {row.kind}
                   {' · '}
-                  <span className={moved.length ? 'chip error' : 'chip'}>
+                  <span className="chip">
                     {path === null ? 'no trade booked under it yet: its netting set enters the '
                       + 'book at the first booking'
-                      : moved.length ? `in the book, its set off the paper on ${moved.join(', ')}`
-                        : 'in the book, as declared'}
+                      : 'in the book, as declared'}
                   </span>
                   {path !== null && (
                     <button className="ghost" onClick={(event) => {

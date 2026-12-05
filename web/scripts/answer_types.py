@@ -67,8 +67,7 @@ HAND = {'QuotedLeg': 'QuotedLeg', 'Quote': 'Quote', 'Increment': 'Increment',
         'BookRisk': 'RiskView', 'XvaSet': 'XvaRow', 'BookXva': 'XvaView',
         'XvaProfile': 'XvaProfile', 'ActivityRow': 'ActivityRow', 'ActivityPage': 'ActivityPage',
         'WorkRow': 'WorkRow', 'CloseVerdict': 'CloseVerdict', 'BookCollateral': 'CollateralView',
-        'Worklist': 'WorklistView', 'Acceptance': 'Booking', 'SpineBlock': 'SpineBlock',
-        'Reconcile': 'ReconcileView'}
+        'Worklist': 'WorklistView', 'Acceptance': 'Booking', 'SpineBlock': 'SpineBlock'}
 
 #: Keys a hand type states that its answer does not declare, each the client's own: an increment's
 #: peak columns keyed by percentile, and the quote a quote view's row is of (`desk.quoteView`).

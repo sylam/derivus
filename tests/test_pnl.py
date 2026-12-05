@@ -81,6 +81,8 @@ def desk(tmp_path):
     path = tmp_path / 'book.json'
     path.write_text(json.dumps(body, indent=2), newline='\n')
     service.BOOK = service.Book(str(path))
+    if spine.configured():
+        agreed(CLIENT_SET, 'CPTY_A')
     yield path
     service.BOOK = None
 
@@ -158,7 +160,10 @@ def closed_and_marked():
 
 
 def with_set(path, reference, counterparty):
-    """The book with a second client's netting set, as the file holds one."""
+    """A second client's netting set, declared on the record when one is configured."""
+    if spine.configured():
+        agreed(reference, counterparty)
+        return
     body = json.loads(path.read_text())
     body['Calc']['Deals']['Deals']['Children'].append(netting_set(reference, counterparty))
     path.write_text(json.dumps(body, indent=2), newline='\n')
@@ -172,12 +177,21 @@ def due(reference, day, leg=None):
 
 
 def instrument_of(reference):
-    """The address the record books `reference` under - its terms in the book file, hashed as the
-    service hashes them, which a position that has rolled off still has."""
+    """The address the record books `reference` under - from the book file or the record's fills
+    for a position that has closed or rolled off."""
     document = service.BOOK.read()[0]
-    (address,) = {address for path, address in service.booked_instruments(document).items()
-                  if schema.deal_at(document, path)['Instrument']['.Deal'].get('Reference')
-                  == reference}
+    found = {address for path, address in service.booked_instruments(document).items()
+             if schema.deal_at(document, path)['Instrument']['.Deal'].get('Reference')
+             == reference}
+    if not found and spine.configured():
+        def in_record(log):
+            return {body['instrument'] for frame in log.frames()
+                    if frame['event_type'] == 'fill'
+                    for body in [log.open_body(frame)]
+                    if log.store.has(body['instrument'])
+                    and spine.stored(body['instrument'], log).get('Reference') == reference}
+        found = spine.folded(in_record)
+    (address,) = found
     return address
 
 
@@ -590,6 +604,7 @@ def test_a_book_s_first_day_is_read_since_it_began_and_adds_up_with_the_next(
     body['Calc']['Deals']['Deals']['Children'] = [netting_set(CLIENT_SET, 'CPTY_A')]
     (twin / 'book.json').write_text(json.dumps(body, indent=2), newline='\n')
     service.BOOK = service.Book(str(twin / 'book.json'))
+    agreed(CLIENT_SET, 'CPTY_A')
     played(twin / 'spine', twin / 'book.json', False)
     whole = CLIENT.get('/book/pnl', params={'end': '2024-07-01'}).json()
     assert whole['start'] == {'lsn': 0, 'beginning': True} and whole['complete'] is True
@@ -1004,114 +1019,6 @@ def test_a_structure_held_whole_is_paid_through_its_legs_and_ends_with_the_last(
     assert keyed(second)[after]['payments'] == pytest.approx(40_000.0 * 17.5)
     assert both['complete'] is True and both['unknown'] == [], both['unknown']
     summed(both, [first, second], (replaced, BOOK + '/FX'), after)
-
-
-#: A book written before its record, under the client's set: a cashflow paying inside the first
-#: window, one paying in two years and a structure of two, with what each was done at.
-LEGACY = (cashflow('CF-L1', 100_000.0, pd.Timestamp('2024-06-30')),
-          cashflow('CF-L2', 400_000.0, START + pd.DateOffset(years=2)),
-          structure('ST-L', [cashflow('LEG-L1', 60_000.0, START + pd.DateOffset(years=1)),
-                             cashflow('LEG-L2', 30_000.0, START + pd.DateOffset(years=2))]))
-DONE_AT = {'CF-L1': 1_850_000.0, 'CF-L2': 6_500_000.0, 'ST-L': 1_400_000.0}
-
-
-def test_a_book_written_before_its_record_is_taken_on_as_if_it_were_booked(recorded, minted, desk,
-                                                                           tmp_path, monkeypatch):
-    """THE TAKE-ON. A book file whose deals nobody booked - written before its record, or landed by
-    another system - prices each as written and stands outside the P&L; reconcile names each, a
-    structure whole, and a fill of one under each node, its own reference the execution and its
-    price what it was done at, takes it on: `Calc` keeps every byte, so the risk's etag does not
-    move, and a take-on sent again files nothing. From then on the book is the one booked natively:
-    every fill the same but its ticket's plan, and the diary, the positions, two marked closes'
-    P&L with its explain, and the risk once a taken-on deal is closed, the same to the byte. The
-    close files -1 and the compile nets the deal to nothing rather than writing its mirror.
-
-    Killing mutations: reconcile answering an unpinned file nothing to compare, which names no
-    node to take on; reconcile walking through a container nobody booked, which names the
-    structure's two legs for the take-on in place of the structure; a take-on sent again answered
-    as an `add` sent again, the file said to take back a node it never lost, which 500s; and the
-    fill writing no pin, which leaves reconcile's counts null.
-    """
-    def risk():
-        answer = CLIENT.get('/book/risk')
-        assert answer.status_code == 200, answer.text
-        # the positions are what a take-on adds; the numbers are the book's
-        return {key: value for key, value in answer.json().items() if key != 'per_position'}
-
-    def carried(path):
-        """What a book makes of the days after its deals stand on the record, and of a close."""
-        closed_and_marked()
-        rolled(path, END, 18.0)
-        settle({'subject': due('CF-L1', '2024-06-30')['key'], 'amount': 100_000.0,
-                'asset': 'ZAR', 'kind': 'payment', 'reference': 'PAY-L1',
-                'value_date': '2024-06-30'})
-        closed_and_marked()
-        answer = {'pnl': between('2024-06-28', '2024-07-01', explain=True),
-                  'diary': CLIENT.get('/book/diary').json()['rows'],
-                  'positions': sorted((row['reference'], row['quantity'], row['agreement'],
-                                       row['portfolio'], row['deal_paths'])
-                                      for row in held().values()),
-                  'fills': [{field: value for field, value in fill.items() if field != 'ticket'}
-                            for fill in fills(home)],
-                  'open': risk()['mtm']}
-        booked(LEGACY[1], -1.0, 'EXEC-CLOSE', BOOK, DONE_AT['CF-L2'])
-        answer['closed'] = {field: value for field, value in risk().items()
-                            if field not in ('as_of', 'etag')}
-        return answer
-
-    home = recorded
-    designated(home, fixings=False)
-    body = json.loads(desk.read_text())
-    body['Calc']['Deals']['Deals']['Children'][0]['Children'] = json.loads(dump([dict(
-        {'Instrument': {'.Deal': {key: value for key, value in deal.items() if key != 'Children'}}},
-        **({'Children': deal['Children']} if 'Children' in deal else {})) for deal in LEGACY]))
-    desk.write_text(json.dumps(body, indent=2), newline='\n')
-    unbooked = risk()
-    named = sorted(CLIENT.get('/book/reconcile').json()['in_file_not_in_record'],
-                   key=lambda row: row['deal_path'])
-    assert [(row['reference'], row['deal_path']) for row in named] == [
-        ('CF-L1', '0/0'), ('CF-L2', '0/1'), ('ST-L', '0/2')], 'a structure is named whole'
-
-    binding.configure(base_url='http://testserver', session=CLIENT)
-    try:
-        for row in named:
-            stated = dict(deal_path=row['deal_path'], reference=row['reference'], quantity=1.0,
-                          execution_reference=row['reference'], portfolio=BOOK,
-                          price=DONE_AT[row['reference']])
-            taken = binding.book_deal(**stated) if row['reference'] == 'ST-L' else CLIENT.post(
-                '/book/deals', content=dump(dict(stated, action='fill')), headers=JSON).json()
-            assert taken['written'] is True and taken['recorded']['lsn'], taken
-    finally:
-        binding.SERVICE = None
-    at = head(home)
-    again = CLIENT.post('/book/deals', content=dump(dict(stated, action='fill')), headers=JSON)
-    assert again.status_code == 200 and again.json()['written'] is False, again.text
-    assert again.json()['booked']['deal_path'] == '0/2' and head(home) == at
-    assert risk() == unbooked, 'the take-on moved a number'
-    clean = CLIENT.get('/book/reconcile').json()
-    assert clean['in_file_not_in_record'] == clean['in_record_not_in_file'] == []
-    assert clean['positions_behind'] == 0
-    migrated = carried(desk)
-
-    native = tmp_path / 'native'
-    shutil.copytree(str(minted), str(native / 'spine'))
-    monkeypatch.setenv('DV_SPINE_HOME', str(native / 'spine'))
-    home = native / 'spine'
-    body['Calc']['Deals']['Deals']['Children'][0]['Children'] = []
-    (native / 'book.json').write_text(json.dumps(body, indent=2), newline='\n')
-    service.BOOK = service.Book(str(native / 'book.json'))
-    designated(home, fixings=False)
-    for deal in LEGACY:
-        booked(deal, 1.0, deal['Reference'], BOOK, DONE_AT[deal['Reference']])
-    assert risk()['etag'] == unbooked['etag'], 'booked natively, the book prices the same'
-    booked_natively = carried(native / 'book.json')
-
-    assert migrated == booked_natively
-    assert migrated['pnl']['complete'] is True and len(migrated['pnl']['rows']) == 3
-    assert [row[:2] for row in migrated['positions']] == [('CF-L2', 1.0), ('ST-L', 1.0)], \
-        'CF-L1 paid on its day and rolled off'
-    assert migrated['closed']['mtm'] == pytest.approx(
-        migrated['open'] - unit(LEGACY[1], END, 18.0), rel=1e-12), 'closed, not mirrored'
 
 
 #: A structure over a rand swap's floating leg and a cashflow.
@@ -1699,14 +1606,12 @@ def test_a_fee_falls_to_who_dealt_it_and_a_position_traded_to_nothing_is_worth_n
 
 def test_an_expired_trade_the_file_lost_stands_until_it_settles(recorded, desk):
     """THE POSITIONS READ AN EXPIRY OFF THE RECORD'S OWN TERMS. The digital rolled past its
-    expiry stands expired on its `Expiry_Date` and settling on its `Settlement_Date`; its node
-    deleted from the file, it reads the same off the terms the record holds, with no path; and on
+    expiry stands expired on its `Expiry_Date` and settling on its `Settlement_Date`, and on
     its settlement day it rolls off. Another book's digital is not this book's to compile, and a
-    box whose store lacks the lost terms names neither day of that row and answers the rest.
+    box whose store lacks the terms names neither day of that row and answers the rest.
 
-    Killing mutations: the expiries read off the file's diary alone, which leaves the deleted
-    trade standing with no expiry for good; every book's positions compiled on this book's market;
-    the terms read whether the store holds them or not, which refuses the whole read.
+    Killing mutations: every book's positions compiled on this book's market; the terms read
+    whether the store holds them or not, which refuses the whole read.
     """
     booked(BINARY, 1.0, 'EXEC-Q', BOOK + '/FX', 5_000.0)
     spine.book(json.loads(dump(dict(BINARY, Reference='EQ-OTHER'))), 1.0, 'CPTY_B', 'CLIENT_B',
@@ -1722,14 +1627,10 @@ def test_an_expired_trade_the_file_lost_stands_until_it_settles(recorded, desk):
     assert (intact['expired'], intact['settles']) == ('2024-06-30', '2024-07-02')
     assert [(row['expired'], row['settles']) for row in standing().values()
             if row['book'] == 'another-desk'] == [(None, None)]
-    deleted = CLIENT.post('/book/deals', content=dump({
-        'action': 'delete', 'deal_path': intact['deal_paths'][0], 'reference': 'EQ-BIN'}),
-        headers=JSON).json()
-    assert deleted['written'] is True, deleted
-    assert standing()[digital] == dict(intact, deal_paths=[], reference=None, object=None)
     rolled(desk, THIRD, 17.5)
     assert digital not in standing(), 'on the day it settles it rolls off'
     (recorded / 'blobs' / digital[:2] / digital[2:4] / digital).unlink()
+    service.BOOK = service.Book(str(desk))
     assert standing()[digital] == dict(intact, deal_paths=[], reference=None, object=None,
                                        expired=None, settles=None)
 
@@ -2253,7 +2154,7 @@ def test_the_worklist_names_what_waits_and_each_row_leaves_when_its_fact_lands(r
     rolled(desk, END, 18.0)
     paid = due('CF-P', '2024-06-30')
     assert [(row['key'], row['amount'], row['currency'], row['agreement'])
-            for row in worklist()['payments']] == [(paid['key'], 100_000.0, 'ZAR', None)]
+            for row in worklist()['payments']] == [(paid['key'], 100_000.0, 'ZAR', CLIENT_SET)]
     settle({'subject': paid['key'], 'amount': -5.0, 'asset': 'ZAR', 'kind': 'fee',
             'reference': 'FEE-W', 'value_date': '2024-06-30'})
     assert waiting(worklist())['payments'] == [paid['key']], 'a fee settled a payment'
@@ -2549,10 +2450,11 @@ def test_the_worklist_counts_everything_and_answers_the_newest(recorded, desk):
     Killing mutation: the lists answered whole, which hands a browser every fill the desk ever
     booked on every move of the head.
     """
+    terms = dump(LONG).encode('utf-8')
     log = SpineLog(recorded)
     try:
         for clip in range(service.WORKLIST_ROWS + 1):
-            verbs.book(log, ACTOR, b'{"Reference":"CF-W"}', 1.0, 'CPTY_A', CLIENT_SET,
+            verbs.book(log, ACTOR, terms, 1.0, 'CPTY_A', CLIENT_SET,
                        'EXEC-{}'.format(clip), book=BOOK)
     finally:
         log.close()

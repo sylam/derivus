@@ -125,14 +125,11 @@ Never book it a second time. worklist names what waits on somebody: tickets to s
 due, fills to confirm, collateral calls, closes to mark, rejected trades.
 {written: false, refused: [...]} WITH `accepted` beside the two keys is a different answer: the
 client's price is already on the record and the desk's own policy will not book it, so say
-which bound it broke and do not re-quote. A legacy book - trades the book file holds and nobody
-booked - is taken on as the import_a_legacy_book prompt walks: book_reconcile lists each under
-in_file_not_in_record, and book_deal(deal_path, reference, quantity=1,
-execution_reference=its reference) books it where it sits, moving no number.
+which bound it broke and do not re-quote.
 
-THE RECORD: book_diary's rows carry the fact each waits on, close_check says whether a close on
-a day is legal and names what
-is outstanding, book_reconcile says where the book file and the record disagree, book_activity
+THE RECORD: the book file is a projection of the record; book_diary's rows carry the fact each
+waits on, close_check says whether a close on a day is legal and names what
+is outstanding, book_activity
 is one line per event with the head to page from, and book_markets the official close standing
 per market - its latest by day - with the close of its day each superseded; book_files lists the
 market data files and calendars the record declares by their content, each beside the file the
@@ -746,21 +743,13 @@ def book_deal(deal: dict | None = None, parent_reference: str | None = None,
     netting set the book does not carry yet is brought by its first booking, out of the terms legal
     declared.
 
-    A deal the book ALREADY HOLDS that nobody booked - each `book_reconcile` names under
-    `in_file_not_in_record`, a book written before its record or landed by another system - is
-    booked at its `deal_path` in place of `deal`, `reference` the deal you read there: the record
-    takes the fill and the deal stays as the file holds it. Its take-on is `quantity` 1 with its
-    own reference as the `execution_reference`, which moves no number; closing it later is a
-    booking of -1.
-
     On success the answer carries the new `deal_path`, and every other client (the web UI, Excel)
     sees the deal on its next read. The answer is about THIS booking; anything else outstanding in
     the book arrives as counts under `book_issues`, with `validate_book` for the detail. What every
     other key means is declared under `Booking` and `Booked`, which `describe_answer` reads.
     """
     return _booking(service().call('POST', '/book/deals', json=dict(
-        {'action': 'add', 'deal': deal} if deal_path is None else {
-            'action': 'fill', 'deal_path': deal_path},
+        {'action': 'add', 'deal': deal},
         **_stated(parent_reference=parent_reference, quantity=quantity,
                   execution_reference=execution_reference, actor=actor, agreement=agreement,
                   portfolio=portfolio, price=price, price_currency=price_currency,
@@ -1749,31 +1738,6 @@ async def recalc_xva(netting_sets: list | None = None, actor: str | None = None,
 
 
 @MCP.tool(annotations=READ_ONLY)
-def book_reconcile(actor: str | None = None) -> dict:
-    """Where the book file and the book of record disagree - the record read AT ITS HEAD.
-
-    A READING, never a refusal. The file is the desk's working copy and the record is what is true,
-    and they meet where the book prices - a position is its terms under its agreement's set, priced
-    at the record's net, so an unwind is no disagreement. This names two things, each row by its
-    `netting_set`, the trade's `reference` and the `client`: a trade the record holds that the file
-    has lost, which nothing prices (`in_record_not_in_file`) - book it again under its execution
-    reference to put it back - and a deal the file holds that nobody booked under that set, which
-    prices as written (`in_file_not_in_record`, with its `deal_path`) - book it or delete it.
-
-    The record is folded AT ITS HEAD, so a booking whose file write never landed is exactly what
-    shows up here. `events_behind` counts every event since the file was written and
-    `positions_behind` the fills and amendments among them; an empty answer with both at 0 is a
-    desk whose copy is exactly the record; `terms_mismatch` names a client's netting set whose
-    paper is not what legal declared; `uncarried`, where it is not null, says the book's day was
-    moved past what the record carried, which days nobody carried and what to do - say it to the
-    desk as it is written. `actor` is the seat reading. 404 on a box that records nothing. What
-    each key means is declared under `ReconcileView` and the rows it holds, which
-    `describe_answer` reads.
-    """
-    return service().call('GET', '/book/reconcile', params=_stated(actor=actor))
-
-
-@MCP.tool(annotations=READ_ONLY)
 def book_diary(due_before: str | None = None, actor: str | None = None) -> dict:
     """Everything the book OWES or is owed: every payment, fixing and expiry its deals carry, and
     a `premium` row for each booking whose price moves money - a quantity of nothing moves none -
@@ -2442,26 +2406,6 @@ def quote_a_structure(structure: str, pair: str, notional: str, notional_currenc
 
 
 @MCP.prompt()
-def import_a_legacy_book(counterparty: str) -> str:
-    """Take a counterparty's trades the book file holds and nobody booked onto the record, and
-    mark them."""
-    return (
-        '1. book_reconcile - every deal the book file holds that nobody booked is listed under '
-        'in_file_not_in_record with its deal_path and reference; take those under the netting '
-        'set "{0}" (read_book says which set a path sits in).\n'
-        '2. For each: book_deal(deal_path=its deal_path, reference=its reference, quantity=1, '
-        'execution_reference=its reference, price=what it was done at where the user says). The '
-        'record takes the fill and the file only its pin, so no number moves; a tier with '
-        'waits_on books it PENDING for another seat.\n'
-        '3. book_reconcile again: none of them is left under in_file_not_in_record.\n'
-        '4. price_candidate, then book_risk_summary for the mark and the gradient. Closing one '
-        'later is a booking of -1: book_deal(its terms, parent_reference="{0}", quantity=-1, a new '
-        'execution_reference).\n'
-        '5. recalc_xva(["{0}"]) only if the user asks for it - it is minutes.'.format(
-            counterparty))
-
-
-@MCP.prompt()
 def morning_desk_check() -> str:
     """Open the desk for the day: what it is set up with, today's market, the mark, and what is
     stale."""
@@ -2473,10 +2417,7 @@ def morning_desk_check() -> str:
         '3. book_risk_summary - the mark and the biggest gradient rows.\n'
         '4. xva_view - name every set whose as_of is older than today; recalc_xva is minutes, so '
         'ask before running it.\n'
-        '5. Where desk_status carries a spine block: book_reconcile - it folds the record and '
-        'names any trade the file and the record disagree about, which is the one check the '
-        'status read deliberately does not pay for.\n'
-        '6. set_base_date ONLY on the user\'s word - a tick already rolls the book onto the day '
+        '5. set_base_date ONLY on the user\'s word - a tick already rolls the book onto the day '
         'its prints came from.')
 
 

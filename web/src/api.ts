@@ -10,7 +10,7 @@ import type {
   CalculationOutcome, ChargeAsk, PendingQuote, QuoteGiven, QuoteRead,
   CalculationsAnswer, CloseVerdict, CurveOutcome, CurvesAnswer, Decided, DescribeResult,
   DiaryView, JobDoc, Moved, PathMaps,
-  PathsAnswer, Reconcile, Recorded, RefusalCode, ResultSummary, Schema, SeatGrants,
+  PathsAnswer, Recorded, RefusalCode, ResultSummary, Schema, SeatGrants,
   SecuritiesAnswer,
   SeedOutcome, SettlementState, TablePage, ValidateResult, Worklist, XvaProfile,
 } from './types';
@@ -162,9 +162,7 @@ export const postBookXva = () => call<{ queued: { reference: string; result_id: 
 // one set's exposure profile, off its row, read when the set is opened
 export const getXvaProfile = (reference: string) =>
   call<XvaProfile>('GET', `/book/xva/${encodeURIComponent(reference)}/profile`);
-// the record's four readings. `status` carries the pin and how far the record has moved since,
-// which is a walk; `reconcile` says what the two disagree ABOUT and folds at the head, so it is
-// asked for when the counts say there is something and never on the poll's own beat
+// the record's readings: `status` carries the record's head, and `activity` / `markets` read it
 export const getBookStatus = () => call<BookStatus>('GET', '/book/status');
 // an EMPTY cursor is no `since` at all - the newest page, which is a strip's first paint - and
 // the `lsn` a page answers is the cursor the next one is asked with; `about` asks for one trade's
@@ -177,8 +175,7 @@ export const getBookActivity = (since: number | '', about?: About) =>
 // rather than a call: a beat per head move, carrying a position and nothing else
 export const DOORBELL = '/spine/doorbell';
 export const getBookMarkets = () => call<BookMarkets>('GET', '/book/markets');
-export const getBookReconcile = () => call<Reconcile>('GET', '/book/reconcile');
-// what waits on somebody, asked where the head or the file moved and never on the beat
+// what waits on somebody, asked where the head or the seat moved and never on the beat
 export const getWorklist = () => call<Worklist>('GET', '/book/worklist');
 // the back office: the fact that clears a row, whether a day's close is legal, and the close
 // itself - which the service declares only behind that same verdict

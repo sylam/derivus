@@ -96,7 +96,7 @@ structure takes it as `name`. **Held by**
 | `close_check`, `declare_close` | `GET /book/close/check`, `POST /book/close`: whether a close is legal; the close |
 | `book_markets`, `declare_market` | `GET`/`POST /book/markets`: the closes, names and snapshots; a name declared |
 | `book_files`, `declare_file` | `GET`/`POST /book/files`: the files the record declares by content, beside the ones the book names by path; a file declared |
-| `book_reconcile`, `book_activity` | `GET /book/reconcile`, `/book/activity`: file against record; the record's strip |
+| `book_activity` | `GET /book/activity`: the record's strip |
 | `export_settlements` | `POST /book/settlements`: the settlement file for a day, its payments and premiums each with its kind, trade, client and who pays whom; no standing settlement instructions, which the bank's payment system owns |
 | `file_status`, `file_lifecycle` | `POST /book/transition`, `/book/lifecycle`: a payment, a premium or a fee under the agreement it names, a confirmation, collateral moved - `settle`, `confirm`, `collateral`; a fixing, a ruling, or an election, which asks `book` at the node its position sits at |
 | `book_cash`, `collateral_calls` | `GET /book/cash`, `/book/collateral`: money moved; what each CSA calls |
@@ -113,9 +113,8 @@ cannot do, and that whoever runs it gives it a record. **Held by**
 
 ## Prompts and resources
 
-A host offers prompts as commands and resources as documents, so both are contract. Three prompts,
-each a numbered walk: `quote_a_structure`, `import_a_legacy_book` (a counterparty's deals the file
-holds, each taken on at one) and `morning_desk_check`. Four resources: `derivus://book` (the job
+A host offers prompts as commands and resources as documents, so both are contract. Two prompts,
+each a numbered walk: `quote_a_structure` and `morning_desk_check`. Four resources: `derivus://book` (the job
 document), `derivus://schema/{store}` (any store `/schema` serves, as it serves it),
 `derivus://quote/{quote_id}` (the pending trade) and `derivus://quote/{quote_id}/sheet` (the
 `.xlsx`, so the client's workbook travels as a file rather than a path on the service's disk); a
@@ -204,16 +203,15 @@ gated on the two refusals alone, never on an admitted trip.
 `describe_instrument_type` marks the fields a position scales (`sized`), flips (`side`) and settles
 cash on (`settles`). **Held by** `test_a_recorded_desk_books_and_accepts_through_the_binding`,
 `test_a_tool_that_asks_the_queue_answers_the_seat_it_names_and_refuses_none`,
-`test_spine_engine.py::test_a_delete_asks_book_at_the_node_holding_the_position`,
 `test_service.py::test_the_market_is_the_marking_seats_on_a_recorded_desk`; **Not gated:** those
 three marks.
 
 ### Deals are addressed by position {#positional-addressing}
 
 `deal_path` (`"0/2/1"`) is the identity because references are not unique in a book. Another host's
-booking moves every position under a path, so `amend_deal`, `delete_deal` and a take-on through
-`book_deal` take the `reference` read there and refuse when the path no longer holds it, rather than
-acting on whoever sits there now. **Held by**
+booking moves every position under a path, so `amend_deal` and `delete_deal` take the `reference`
+read there and refuse when the path no longer holds it, rather than acting on whoever sits there
+now. **Held by**
 `test_service.py::test_a_tick_that_keeps_losing_to_bookings_lands_on_its_last_pass`.
 
 ### Answers are summaries and pointers

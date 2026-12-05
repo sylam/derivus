@@ -540,19 +540,6 @@ export type FactorRisk = {
   per: "per 1%" | "per bp" | "per vol point" | "per 1% of hazard" | "per unit" | null;
 };
 
-export type FileOnly = {
-  /** Where the book file holds the node */
-  deal_path: string | null;
-  /** The node's reference in the book file, blank where it states none */
-  reference: string | null;
-  /** The address of the node's terms */
-  instrument: string | null;
-  /** The reference of the netting set holding the node, blank where none does */
-  netting_set: string | null;
-  /** The name the record declares for that set's counterparty, blank where no set holds the node or the set names none */
-  client: string | null;
-};
-
 export type Funding = {
   /** The curve the next credit run funds its cost at, as the desk's official calculation states it now, blank where it states none */
   cost: string | null;
@@ -686,15 +673,6 @@ export type Movement = {
   effective_time: string | null;
   /** The record's position of the filing */
   lsn: number | null;
-};
-
-export type OffPaper = {
-  /** The agreement the netting set materialises */
-  agreement: string | null;
-  /** Where the book file holds the netting set */
-  deal_path: string | null;
-  /** The fields the netting set states otherwise than the agreement's declared terms */
-  fields: unknown[] | null;
 };
 
 export type PairRisk = {
@@ -1123,38 +1101,6 @@ export type RecalcQueued = {
   queued: Recalc[] | null;
 };
 
-export type ReconcileView = {
-  /** Each position the record holds that no node of the book file carries, which nothing prices */
-  in_record_not_in_file: RecordOnly[] | null;
-  /** Each node of the book file that no position on the record carries, which prices as written */
-  in_file_not_in_record: FileOnly[] | null;
-  /** Each netting set whose terms are not its agreement's declared paper */
-  terms_mismatch: OffPaper[] | null;
-  /** The record's position the book file was last written at, blank on a file the service never wrote while the record was kept */
-  lsn: number | null;
-  /** How many facts the record took since, blank on such a file: the next write of the book file clears it, and most such facts - a close, marks, a settlement - need none, which those behind its positions count */
-  events_behind: number | null;
-  /** How many of them are this book's fills and restrikes, the only facts its positions are made of, blank on such a file */
-  positions_behind: number | null;
-  /** Where the book's day was moved past the day after the record last carried its unpaid money, which only an edit outside the service does, over money that fell due and the book no longer announces, the days never carried and what a seat does about them, blank otherwise */
-  uncarried: string | null;
-};
-
-export type RecordOnly = {
-  /** The address of the position's terms */
-  instrument: string | null;
-  /** The agreement the position sits under, the netting set the file would hold it in */
-  netting_set: string | null;
-  /** The record's net position in units of the terms as written, over every portfolio it sits in */
-  quantity: number | null;
-  /** The record's position of the last fill or restrike that moved it */
-  last_lsn: number | null;
-  /** The trade's reference, off the record's own copy of its terms where the file lost them, blank where this desk holds neither */
-  reference: string | null;
-  /** The name the record declares for the position's counterparty, else the counterparty itself */
-  client: string | null;
-};
-
 export type ResultJob = {
   /** The identifier the run's numbers are filed under */
   result_id: string | null;
@@ -1266,20 +1212,14 @@ export type SettlementRow = {
 };
 
 export type SpineBlock = {
-  /** The record's position the book file was last written at, blank on a file the service never wrote while the record was kept */
-  lsn: number | null;
-  /** How many facts the record took since, blank on such a file: the next write of the book file clears it, and most such facts - a close, marks, a settlement - need none, which those behind its positions count */
-  events_behind: number | null;
-  /** How many of them are this book's fills and restrikes, the only facts its positions are made of, blank on such a file */
-  positions_behind: number | null;
-  /** Where the book's day was moved past the day after the record last carried its unpaid money, which only an edit outside the service does, over money that fell due and the book no longer announces, the days never carried and what a seat does about them, blank otherwise */
-  uncarried: string | null;
-  /** The hash of the record's last fact when the book file was last written, blank on a file the service never wrote while the record was kept */
+  /** The hash of the record's head fact */
   head: string | null;
   /** The record's position now, which a client reads the record's strip past */
   head_lsn: number | null;
   /** The record's position of the last declaration of a legal entity or an agreement standing, zero where none stands */
   paper: number | null;
+  /** Where the book's day was moved past the day after the record last carried its unpaid money, the days never carried and what a seat does about them, blank otherwise */
+  uncarried: string | null;
   /** The official close the profit and loss reads */
   close: {
     /** The market the desk's tiers policy designates for the profit and loss, blank where it designates none */
