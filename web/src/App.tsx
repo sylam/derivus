@@ -10,7 +10,7 @@ import { DocumentLoader } from './components/DocumentLoader';
 import { EmptyState } from './components/EmptyState';
 import { JobHeader } from './components/JobHeader';
 import {
-  ActivityDrawer, ReconcileBanner, RecordPill, SeatControl, WorklistPill, waitingCount,
+  ActivityDrawer, RecordPill, SeatControl, WorklistPill, waitingCount,
 } from './components/Record';
 import { ActivityToasts } from './components/Toast';
 import { OPEN_FILE } from './desk';
@@ -349,7 +349,6 @@ export function App() {
           <SeatControl />
           {state.schema && <span className="version">v{state.schema.engine_version}</span>}
         </header>
-        <ReconcileBanner />
         <div className="workbench">
           <aside className={`rail${railCollapsed ? ' collapsed' : ''}`}>
             {DOMAINS.map((domain) => (

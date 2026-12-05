@@ -9,13 +9,6 @@ import type { ActivityRow, Moved } from '../types';
 import { Term } from './Desk';
 import { FieldView } from './FieldView';
 
-/** A book day moved past what the record carried, in the service's own sentence; nothing otherwise. */
-export function ReconcileBanner() {
-  const spine = spineOf(useApp().state);
-  return spine?.uncarried
-    ? <div className="recordbar drifted"><span>{spine.uncarried}</span></div> : null;
-}
-
 /** Count of worklist items waiting on this seat (where `may === null`). */
 export function waitingCount(worklist: ReturnType<typeof useApp>['state']['record']['worklist']): number {
   if (!worklist) return 0;

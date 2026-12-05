@@ -506,8 +506,7 @@ export type XvaProfile = {
 // Every one is a READING: it refuses nothing, and a desk that records nothing answers `spine: null`
 // and 404s the verbs - which is a state of the screen rather than an error on it.
 
-/** Where the record stands on a desk that keeps one: the head's digest and LSN. `uncarried` is the
- * service's sentence for a book day moved past what the record carried, null otherwise. `paper` is
+/** Where the record stands on a desk that keeps one: the head's digest and LSN. `paper` is
  * the LSN of the last entity or agreement declaration standing, which moves when the paper does
  * and only then. `close` is the market the record designates for the P&L, null where it designates
  * none, whether a close is declared on it, whether marks stand on it for the book's own day, and
@@ -515,7 +514,6 @@ export type XvaProfile = {
 export type SpineBlock = {
   head: string | null;
   head_lsn: number;
-  uncarried: string | null;
   paper: number;
   close: {
     market: string | null; stands: boolean; marked: boolean; owes: boolean; tolerance: boolean;
@@ -654,9 +652,6 @@ export type CloseVerdict = {
   outstanding: { kind: string; leg: string; due_date: string | null; instrument: string | null;
                  reason: string | null; key: string | null; reference: string | null }[];
   unsettled: { key: string | null; outstanding: number | null; age: number }[];
-  /** The service's sentence for days the record never carried, which hold every close; null
-   * where none stand. */
-  uncarried: string | null;
   /** The record's position of the close standing for the day on that market, null where none
    * stands; whether marks stand for the day, and whether it waits on them. */
   close: number | null; marked: boolean; owes: boolean;

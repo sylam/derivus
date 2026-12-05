@@ -705,8 +705,7 @@ function CloseCheck({ check, worklist }: { check: CloseVerdict; worklist: Workli
       <div className="statusrow">
         <span className={`chip ${check.legal ? 'done' : 'error'}`}>
           {check.legal ? <Term of={{ answer: 'CloseVerdict', name: 'legal' }}>legal</Term>
-            : check.uncarried ? <Term of={{ answer: 'CloseVerdict', name: 'uncarried' }}>
-              days never carried</Term> : <>
+            : <>
               <Term of={{ answer: 'CloseVerdict', name: 'outstanding' }}>waits on</Term>{' '}
               {check.outstanding.length}</>}
         </span>
@@ -746,7 +745,6 @@ function CloseCheck({ check, worklist }: { check: CloseVerdict; worklist: Workli
         </div>)}
       {refused && <div className="error-box">{refused}</div>}
       {marking.error && <div className="error-box">{marking.error}</div>}
-      {check.uncarried && <div className="error-box">{check.uncarried}</div>}
       {check.outstanding.length > 0 && (
         <div className="tablewrap">
           <table className="data">

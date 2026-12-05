@@ -54,12 +54,9 @@ export function untilAnswered<T>(read: () => Promise<T>, answered: (value: T) =>
 }
 
 /** Where the record stands, as one comparable value - so a beat of the poll that moved nothing is
- * the same state and repaints nothing, and one where only the service's sentence for days nobody
- * carried moved, which an edit of the file moves and no record's head does, repaints. Null
- * throughout is a desk that records nothing. */
+ * the same state and repaints nothing. Null throughout is a desk that records nothing. */
 export function pinnedAt(spine: SpineBlock | null): string | null {
-  return spine === null
-    ? null : `${spine.head_lsn}${spine.uncarried ? `/${spine.uncarried}` : ''}`;
+  return spine === null ? null : String(spine.head_lsn);
 }
 
 /** What this client holds of the record: where the record stands, the strip as it has been merged -

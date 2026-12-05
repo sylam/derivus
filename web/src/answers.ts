@@ -266,7 +266,7 @@ export type CloseVerdict = {
   date: string | null;
   /** The market a close of the day is declared on, the one the desk designates for the P&L and official where it designates none */
   market: string | null;
-  /** True where nothing is outstanding, no day stands uncarried, and a close may be declared on the day */
+  /** True where nothing is outstanding and a close may be declared on the day */
   legal: boolean | null;
   /** How many diary rows of any kind and state fall due on or before the day */
   due: number | null;
@@ -274,8 +274,6 @@ export type CloseVerdict = {
   outstanding: DiaryRow[] | null;
   /** Every payment and premium due by the day that is not settled, each with what is outstanding and its age, which holds no close and which the close carries until the money moves */
   unsettled: DiaryRow[] | null;
-  /** The days the record never carried the book's unpaid money over and what a seat does about them, as the record block of the status says it, which hold every close until they are carried, blank where none stand */
-  uncarried: string | null;
   /** The record's position of the close standing for the day on that market, the latest where the day was declared again, blank where none stands */
   close: number | null;
   /** Whether marks stand for the day on that market */
@@ -1216,8 +1214,6 @@ export type SpineBlock = {
   head_lsn: number | null;
   /** The record's position of the last declaration of a legal entity or an agreement standing, zero where none stands */
   paper: number | null;
-  /** Where the book's day was moved past the day after the record last carried its unpaid money, the days never carried and what a seat does about them, blank otherwise */
-  uncarried: string | null;
   /** The official close the profit and loss reads */
   close: {
     /** The market the desk's tiers policy designates for the profit and loss, blank where it designates none */

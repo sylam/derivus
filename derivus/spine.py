@@ -1942,25 +1942,6 @@ def declare_market(name, values, actor_name=None, effective_time=None):
         log, actor(actor_name, log), name, values, effective_time=effective_time))
 
 
-def market_written(act, touched, before, after, actor_name=None, book_name=None, date=None,
-                   unsettled=()):
-    """File the trail of a write of `book_name`'s market under `act`: the names it `touched`, never
-    a value, and the market's stamp `before` and `after` it; one moving the book's day carries, to
-    `date`, the diary rows `unsettled` it leaves unpaid (`carried`), as a close does. `mark` at the
-    book, which the writer enforces."""
-    def append_trail(log):
-        body, cited = {'act': act, 'touched': touched, 'before': before, 'after': after}, ()
-        if date is not None:
-            body['date'] = date
-            if unsettled:
-                body['unsettled'] = log.store.put(package().canonical_bytes(list(unsettled)))
-                cited = (body['unsettled'],)
-        return log.append('market_written', body, actor(actor_name, log), book=book_name,
-                          blob_refs=cited)
-
-    return write(append_trail)
-
-
 def declare_close(market, values, actor_name=None, effective_time=None, date=None,
                   unsettled=()):
     """Declare the official close on `market` for the day `date` over a values vector, carrying
@@ -1992,13 +1973,6 @@ def carried(market, book, folds=None):
         return stored(cited, log) if cited else []
 
     return folded(read)
-
-
-def carried_to(market, book, folds=None):
-    """The day the latest carry on the record carried `book`'s unpaid money to (`_carry`), None
-    where none stands."""
-    latest = folded(lambda log: _carry(log, market, book, folds))
-    return latest and latest['date']
 
 
 def file_quote(quote_id, structure, plan_hash, values, solved, edge, request=None, ticket=None,

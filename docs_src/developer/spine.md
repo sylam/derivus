@@ -722,33 +722,15 @@ premium due by that day that is not settled, at what it still owes (`spine.owed`
 paid at what is outstanding - totalled by currency, each row naming the `kind` its settlement is
 filed under; a premium due on no day is never instructed.
 
-Nothing unpaid drops off when the day rolls. The compile reads a live deal's schedule from the
-book's day on, so whatever closes the day or moves it carries what it leaves unpaid
-(`service.carrying`): `POST /book/close` files the rows `unsettled` names, as the diary announced
-them, in a blob its declaration cites (`unsettled`, `verbs.declare_close`), and a write moving the
-book's day files on its trail (`market_written`, `service.trailed`) the rows the old day's diary
-leaves unpaid before the new day, carried to the day before it - that diary read on the writing
-thread, the write itself perhaps running on the one worker. The diary announces every row of the
-latest carry - the close standing on the desk's official market (`service.official_market`) or the
-book's last write moving its day, whichever carries to the later day, the later filed on a tie -
-that neither the compile nor the premiums announce (`spine.carried`, `service.announced`), under
-its own key and due date, aged by the day asked, instructed for what is outstanding, settled by a
-filing against its key, and in the XVA view's `overdue`, until a carry finds it settled and carries
-it no further. An edit of the book file's day outside the service files nothing, so what fell due
-between the two days and no carry covers leaves every list. The status's record block and the
-status names it (`uncarried`, `service.uncarried`, the sentence's one owner) while the book's day
-stands past the day after the latest carry (`spine.carried_to`, off the latest carry `spine._carry`
-selects for `spine.carried` too) and the roll from that day would carry a row the book's diary no
-longer announces - the diary read there as `service.trailed` reads it - so days over which nothing
-was lost name nothing: the days never carried and that the day is set back to the first of them
-and rolled forward through the service, which carries them. While it stands no close is
-declared, since a close would carry on from the moved day and bring back nothing: the close check
-is not legal and names the sentence under `uncarried`, and `POST /book/close` refuses in it with
-nothing filed - a hole only the seat can mend, never a counterparty's unpaid money, which holds no
-close. Blank on a book whose record never carried anything.
-**Held by** `test_diary.py::test_a_roll_of_the_book_s_day_carries_what_it_leaves_unpaid`,
-`::test_a_day_moved_by_hand_past_unpaid_money_is_named_and_holds_the_close`,
-`::test_the_close_check_is_the_catch_up_rule`,
+Nothing unpaid drops off when the day closes. The compile reads a live deal's schedule from the
+book's day on, so each official close carries what it leaves unpaid (`service.carrying`):
+`POST /book/close` files the rows `unsettled` names, as the diary announced them, in a blob its
+declaration cites (`unsettled`, `verbs.declare_close`). The diary announces every row of the latest
+close on the desk's official market (`service.official_market`, `spine.carried`, `service.announced`)
+that neither the compile nor the premiums announce, under its own key and due date, aged by the day
+asked, instructed for what is outstanding, settled by a filing against its key, and in the XVA
+view's `overdue`, until a later close finds it settled and carries it no further.
+**Held by** `test_diary.py::test_the_close_check_is_the_catch_up_rule`,
 `::test_a_live_deal_s_unpaid_payment_stays_on_the_diary_after_its_day_until_it_is_settled`,
 `::test_an_unpaid_premium_holds_no_close_and_is_carried_aged_and_shown_to_credit`,
 `::test_a_barrier_its_prints_knocked_out_owes_its_rebate_and_nothing_after`,
@@ -890,8 +872,7 @@ bodies of the page it answers (`told`), so each row's `summary` names the trade 
 agreement or the entity it is about (a filing of the credit limits its act's declared words and
 what it moved, below), `by` says who did it - the seat a denial refused, the tier
 an automatic signature came from - and `deal_path`, `agreement` and `entity` are what it opens, a
-restruck deal opening the terms the file holds now. The web banner (`web/src/components/Record.tsx`)
-surfaces `uncarried` when the book's day moved past what the record carried.
+restruck deal opening the terms the file holds now.
 `GET /book/worklist` lists what waits on somebody that the asking seat is shown, `seat` null
 where none was named. Its lists are declared once (`service.WORKLIST`): each with the acts that
 clear a row of it, the first the one a row is judged on, and the words a screen heads it with and
@@ -1389,13 +1370,12 @@ oracle's `every_close_marked` excuses, is listed unmarked nowhere and the status
 `::test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_something`,
 `test_spine_engine.py::test_a_market_resolves_by_name_and_a_private_one_resolves_for_its_owner`.
 
-**Market writes and date-roll carry.** Every write of the book's market or its date - a tick, a
-patch, the date, a curve, a credit curve, a configuration entry, a terminal tick, a set-up, a spot
-model - passes `service.marking`, which enforces `mark` at the book. Intraday market edits stay in
-local working state and file nothing on the record; only a write that rolls the book's base date
-(`service.trailed` when `spine.base_day` moves) files `market_written` at the book carrying the
-unpaid diary rows up to the day before the new date ([the diary](#the-diary)), answered as
-`recorded: {lsn}`. **Held by**
+**Local working-market writes.** Every write of the book's working market or its local base date -
+a tick, a patch, the date, a curve, a credit curve, a configuration entry, a terminal tick, a
+set-up, a spot model - passes `service.marking`, which enforces `mark` at the book. Working-market
+edits and local date rolls stay in local working state and file nothing onto the record; official
+market values reach the record through `POST /book/markets`, `POST /book/close`, and accepted
+quotes. **Held by**
 `test_spine_engine.py::test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_either_side`,
 `::test_a_synthetic_tick_sequence_mints_nothing_and_the_absence_is_asserted`.
 

@@ -53,11 +53,8 @@ const MARKETS = {
 };
 
 const ETAG = 'e1', MOVED = 'e2';
-const PINNED = { head: 'e3b0c44298fc1c14', head_lsn: 20, uncarried: null };
+const PINNED = { head: 'e3b0c44298fc1c14', head_lsn: 20 };
 const BEHIND = { ...PINNED, head_lsn: 22 };
-// the service's sentence for a book day moved by hand past what the record carried
-const UNCARRIED = 'the book stands on 2027-02-07 and the record last carried what it leaves '
-  + 'unpaid to 2027-02-03';
 
 // ---- the checks ---------------------------------------------------------------------------------
 
@@ -94,16 +91,10 @@ check('the strip holds nothing until its first page is read, and a first page ca
       [spine.mergeActivity(null, null), spine.mergeActivity(null, { lsn: 0, rows: [] }),
        lsns(spine.mergeActivity(null, PAGE))], [null, [], [21, 22]]);
 check('the pin reads as one comparable value, and no record as none',
-      'the counts left out of it, after which a record moving past a standing pin is the same '
-      + 'state and the banner never appears',
+      'the head left out of it, after which a record moving past a standing pin is the same '
+      + 'state and the strip never advances',
       [spine.pinnedAt(null), spine.pinnedAt(PINNED) === spine.pinnedAt(PINNED),
        spine.pinnedAt(BEHIND) === spine.pinnedAt(PINNED)], [null, true, false]);
-check('a beat where only the days nobody carried moved is another state, carrying the sentence',
-      'the sentence left out of the pin, after which a book day moved by hand - which moves no '
-      + 'head - keeps the block of the last beat and the banner never says so',
-      [spine.pinnedAt({ ...PINNED, uncarried: UNCARRIED }) === spine.pinnedAt(PINNED),
-       spine.readRecord({ spine: PINNED, rows: null }, { ...PINNED, uncarried: UNCARRIED },
-                        null).spine.uncarried], [false, UNCARRIED]);
 check('the merge leaves the rows it was handed standing',
       'an in-place sort or push, which reorders the array the strip is rendering from',
       lsns(HELD), [18, 19, 20]);
@@ -251,7 +242,7 @@ check('a file opened in this browser is told nothing waits on anyone for it, the
 
 // --- closeMarks: the close standing for the day, as the check answers it
 const VERDICT = { date: '2026-11-30', legal: true, due: 0, outstanding: [], unsettled: [],
-                  uncarried: null, close: null, marked: false, owes: false };
+                  close: null, marked: false, owes: false };
 check('a close standing for the day is said where it stands and how it stands with its marks, as '
       + 'the check answers it; none standing says nothing',
       "the check's verdict on the marks dropped, which tells a desk whose book holds something "

@@ -1767,12 +1767,9 @@ def close_check(date: str) -> dict:
     happen before the close is a list rather than a verdict. Money a party has not paid never
     holds a close: every payment and premium due by the day and not settled, wholly or in part, is
     named under `unsettled` with what is `outstanding` of it and its `age` in days past its due
-    date - carried, aged and shown until it moves. What does hold every close is `uncarried`, the
-    sentence the record block of `desk_status` says where the book's day was moved past what the
-    record carried: say it to the desk as written, since only moving the day back and rolling it
-    forward mends it. `close` is where the close already standing for the day sits on the record,
-    null where none does, beside whether it is `marked` and whether it `owes` marks - never over a
-    book holding nothing.
+    date - carried, aged and shown until it moves. `close` is where the close already standing for
+    the day sits on the record, null where none does, beside whether it is `marked` and whether it
+    `owes` marks - never over a book holding nothing.
 
     THIS DECLARES NOTHING. Declaring the close is a separate act; this says whether the record is
     ready for one. 404 on a box that records nothing. The verdict is declared under
@@ -1868,8 +1865,7 @@ def declare_close(market: str | None = None, date: str | None = None,
     `market` defaults to the one the desk designates for its P&L, and to `official` where it
     designates none, and `date` to the book's own base date. IT RUNS BEHIND
     `close_check`: a day that check calls illegal is refused here naming what it waits on, and
-    nothing is recorded - so call `close_check` first and file the missing fixings and elections;
-    days the record never carried (`uncarried`) refuse it in that sentence until they are mended.
+    nothing is recorded - so call `close_check` first and file the missing fixings and elections.
     An unpaid payment never refuses a close: it is carried under `unsettled` and aged, and the
     close files what it leaves unsettled, so the diary keeps announcing it after its day. A
     `private/<subject>/...` board belongs to that subject alone and a close on it is

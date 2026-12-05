@@ -6934,13 +6934,12 @@ def test_the_seat_keeping_the_paper_declares_the_credit_limits_and_no_other_poli
 
 def test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_either_side(recorded,
                                                                                         desk):
-    """Intraday market edits stay in local working state and file NO `market_written` trail, while
-    still enforcing `mark` capability (a refused seat files `capability_denied`); rolling the
-    book's date files ONE `market_written` carrying the day before the new date so unpaid diary
-    rows are carried, answered under `recorded` and told in the activity strip.
+    """Local working-market edits (including `POST /book/market` ticks and `POST /book/date` rolls)
+    stay in local working state and file NO `market_written` trail onto the record, while still
+    enforcing `mark` capability (a refused seat files `capability_denied`).
 
-    Killing mutations: `trailed` filing intraday `market_tick` writes into the record; `trailed`
-    dropping the date-roll carry fact; or `telling`'s `market_written` branch dropped.
+    Killing mutations: `Book._land` filing `market_written` on a tick or date roll; `marking`
+    dropping `spine.entitled` so an ungranted seat writes the market without a denial.
     """
     answered = []
 
@@ -6954,25 +6953,13 @@ def test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_eith
               posted('/book/market', patch={'FxRate.ZAR': {'Spot': 19.0}}),
               posted('/book/date', base_date='2024-07-01')]
     assert posted('/book/market', patch={'FxRate.ZAR': {'Spot': 19.0}}) == stamps[-1]
+    assert answered == [None, None, None], answered
     entitle(recorded, [(ACTOR, 'admin', '*')])
     refused = CLIENT.post('/book/market', content=dump({
         'patch': {'FxRate.ZAR': {'Spot': 20.0}}, 'actor': ACTOR}), headers=JSON)
     assert refused.status_code == 422, refused.text
     assert facts(recorded, 'capability_denied')[-1][2]['attempted_type'] == 'market_tick'
-
-    assert [body for _, _, body in facts(recorded, 'market_written')] == [
-        {'act': 'base_date', 'touched': ['Base_Date'], 'before': stamps[1], 'after': stamps[2],
-         'date': '2024-06-30'}]
-    log = opened(recorded)
-    try:
-        trails = [frame for frame in log.frames() if frame['event_type'] == 'market_written']
-        assert [(frame['actor'], frame['book']) for frame in trails] == [(ACTOR, 'spine-desk')]
-        assert answered == [None, {'lsn': trails[0]['lsn']}, None], answered
-    finally:
-        log.close()
-    assert [row['summary'] for row in CLIENT.get('/book/activity').json()['rows']
-            if row['event_type'] == 'market_written'] == [
-        "move the book's date: moved Base_Date"]
+    assert facts(recorded, 'market_written') == []
     assert oracle.failed(oracle.report(recorded)) == []
 
 

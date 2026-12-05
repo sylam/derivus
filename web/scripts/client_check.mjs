@@ -408,7 +408,7 @@ check("a run set's line counts the trades booked under it since its run off the 
        [null, null, null, null]]);
 
 const closed = (market, stands, marked = false, owes = !marked) => ({
-  head: 'h', head_lsn: 4, paper: 1, uncarried: [],
+  head: 'h', head_lsn: 4, paper: 1,
   close: { market, stands, marked, owes } });
 const UNMARKED = [
   client.unmarked(closed(null, false), true), client.unmarked(closed('official', false), true),
