@@ -58,6 +58,7 @@ export function TradeView() {
   const held = (trade && byPath(paper.positions).get(trade.path)) || [];
   const units = netOf(held);
   const listed = useQuoteList();
+  const [copied, setCopied] = useState(false);
 
   if (!doc) return null;
   if (!trade || !row) {
@@ -68,11 +69,21 @@ export function TradeView() {
   }
   const quote = listed.data ? quoteAt(listed.data.quotes, trade.path, row.reference) ?? null
     : undefined;
+  const copyRef = () => {
+    navigator.clipboard?.writeText(row.reference || trade.path).catch(() => undefined);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1400);
+  };
 
   return (
     <div className="main">
       <div className="panel tradepage">
-        <div className="pager"><Back /></div>
+        <div className="pager">
+          <Back />
+          <button type="button" className="ghost" onClick={copyRef} title="Copy trade reference">
+            {copied ? 'Copied' : 'Copy ref'}
+          </button>
+        </div>
         <h2 className="tradetitle">{row.reference || '(no reference)'}
           <span className="hint" title="where the book file holds it">{row.object} at{' '}
             <span className="mono">{trade.path}</span></span></h2>

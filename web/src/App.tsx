@@ -12,6 +12,7 @@ import { JobHeader } from './components/JobHeader';
 import {
   ActivityDrawer, ReconcileBanner, RecordPill, SeatControl, WorklistPill, waitingCount,
 } from './components/Record';
+import { ActivityToasts } from './components/Toast';
 import { OPEN_FILE } from './desk';
 import { DOMAINS, WORKSPACES } from './registry';
 import { GO_CHORDS, parseHash, pickScreen, themeVars } from './route';
@@ -390,6 +391,7 @@ export function App() {
         </div>
         <ActivityDrawer open={activityOpen} onClose={() => setActivityOpen(false)} />
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+        <ActivityToasts />
       </div>
     </AppContext.Provider>
   );

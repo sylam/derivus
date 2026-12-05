@@ -51,6 +51,7 @@ function useTrades() {
  * fact lands. A refusal is the service's own sentence. */
 export function BackOfficeView() {
   const { state } = useApp();
+  const [scope, setScope] = useState<'all' | 'mine'>('all');
   const { spine, worklist, worklistError } = state.source?.kind === 'book'
     ? state.record : { spine: null, worklist: null, worklistError: null };
   // the day's close is checked again at every read of what waits, which is every head move
@@ -66,31 +67,48 @@ export function BackOfficeView() {
       <div className="main"><div className="panel"><div className="error-box">{error}</div></div></div>
     ) : <EmptyState title="Reading what waits…" hint="The tickets, the diary's payments, the fills, the day's calls." />;
   }
+  const myTotal = worklist.lists.reduce(
+    (sum, { name }) => sum + worklist[name].filter((row) => row.may === null).length, 0);
+  const allTotal = worklist.lists.reduce((sum, { name }) => sum + worklist[name].length, 0);
   return (
     <div className="main">
       <div className="panel">
+        <div className="ops-scope-bar">
+          <button type="button" className={`ghost${scope === 'mine' ? ' on' : ''}`}
+                  onClick={() => setScope('mine')}>
+            My Actions ({myTotal})
+          </button>
+          <button type="button" className={`ghost${scope === 'all' ? ' on' : ''}`}
+                  onClick={() => setScope('all')}>
+            All Desk ({allTotal})
+          </button>
+          <span className="spacer" />
+          <span className="hint">as of <span className="mono">{worklist.date}</span></span>
+        </div>
         {error && <div className="error-box">{error}</div>}
         {check && <CloseCheck check={check} worklist={worklist} />}
         {worklist.lists.map((declared) => {
           const { name: list, title, acts } = declared;
           if (list === 'pending') {
             return <Tickets key={`${list}/${worklist.seat ?? ''}`} worklist={worklist}
-                            declared={declared} />;
+                            declared={declared} mineOnly={scope === 'mine'} />;
           }
           // a list held for one reason - a refused read, the one act clearing it performed nowhere,
           // or every row's own `may` alike - says it once, each row's control on its hover; a list
           // of other seats' rows says so rather than counting them as this seat's
           const act = acts[0] as Act;
-          const rows = worklist[list];
+          const allRows = worklist[list];
+          const rows = scope === 'mine' ? allRows.filter((row) => row.may === null) : allRows;
+          if (scope === 'mine' && rows.length === 0) return null;
           const hold = acts.length > 1 && rows.length ? null : clearsNone(state, act);
           const once = hold ?? heldOnce(rows);
           const head = listHead(worklist, list);
           return (
             <section className="card" key={list}>
               <h3><Term of={{ answer: 'WorklistView', name: list }}>{title}</Term>
-                {head.others ? <> · <Term of={{ answer: 'WorkRow', name: 'may' }}>
+                {head.others && scope !== 'mine' ? <> · <Term of={{ answer: 'WorkRow', name: 'may' }}>
                   waiting on another seat</Term></>
-                  : !hold && ` (${head.count})`}<Clears acts={acts} /></h3>
+                  : !hold && ` (${scope === 'mine' ? rows.length : head.count})`}<Clears acts={acts} /></h3>
               {list === 'payments' && <Coming worklist={worklist} />}
               {list === 'calls' && <Agreements worklist={worklist} />}
               {rows.length > 0 && (
@@ -112,6 +130,9 @@ export function BackOfficeView() {
             </section>
           );
         })}
+        {scope === 'mine' && myTotal === 0 && (
+          <div className="card"><div className="nested hint">Nothing waits on this seat.</div></div>
+        )}
       </div>
     </div>
   );
@@ -134,17 +155,20 @@ type Said = { status: string | null; text: string };
  * why, which it reads and never clears. What a verdict answered stays after its row leaves, which
  * it does when the record's head moves past it. Titled and held as the list is declared, by its
  * first act. */
-function Tickets({ worklist, declared }: { worklist: Worklist; declared: ListDeclared }) {
+function Tickets({ worklist, declared, mineOnly }: {
+  worklist: Worklist; declared: ListDeclared; mineOnly: boolean;
+}) {
   const { state } = useApp();
   const trades = useTrades();
   const [said, setSaid] = useState<Said | null>(null);
-  // how long each has waited is read on the service's clock (`serviceNow`), again every half minute
+  // live 1s tick while pending tickets wait, so waiting age never goes stale
   const [now, setNow] = useState(Date.now());
   const read = useMemo(() => Date.now(), [worklist]);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    if (!worklist.pending.length) return;
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [worklist.pending.length]);
   // the tickets this seat signs, and those it is shown waiting on another seat, by each one's `may`
   const signs = worklist.pending.filter((row) => row.may === null);
   const elsewhere = worklist.pending.filter((row) => row.may !== null);
@@ -196,7 +220,7 @@ function Tickets({ worklist, declared }: { worklist: Worklist; declared: ListDec
             && nothing(signsNone ?? hold, 'nothing waits on this seat to sign')}
         </div>
       </section>
-      {elsewhere.length > 0 && (
+      {!mineOnly && elsewhere.length > 0 && (
         <section className="card">
           <h3>
             <Term of={{ answer: 'WorkRow', name: 'may' }}>Waiting on another seat</Term>
@@ -667,6 +691,17 @@ function CloseCheck({ check, worklist }: { check: CloseVerdict; worklist: Workli
   return (
     <section className="card">
       <h3><Term of={{ answer: 'CloseVerdict', name: 'date' }}>The close of</Term> {check.date}</h3>
+      <div className="close-progress">
+        <span className={`chip ${check.owes ? 'error' : 'done'}`}>
+          {check.owes ? '✗ Marks owed' : '✓ Marks'}
+        </span>
+        <span className={`chip ${check.outstanding.length ? 'error' : 'done'}`}>
+          {check.outstanding.length ? `✗ ${check.outstanding.length} outstanding` : '✓ 0 outstanding'}
+        </span>
+        <span className={`chip ${check.unsettled.length ? 'running' : 'done'}`}>
+          {check.unsettled.length} unsettled
+        </span>
+      </div>
       <div className="statusrow">
         <span className={`chip ${check.legal ? 'done' : 'error'}`}>
           {check.legal ? <Term of={{ answer: 'CloseVerdict', name: 'legal' }}>legal</Term>

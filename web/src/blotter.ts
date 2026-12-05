@@ -652,17 +652,51 @@ const rollsWithin = (row: BlotterRow, horizon: number | null): boolean =>
 export const rollingCount = (rows: BlotterRow[], horizon: number | null): number =>
   tradesOf(rows).filter((row) => !row.closed && rollsWithin(row, horizon)).length;
 
-/** Sorted WITHIN the tree, never across it: siblings order by days-to-roll (undated last), and a
- * container keeps its own children. The blotter is a tree read as a list, and a sort that broke
- * the grouping would be a different screen. */
-export function sortRows(rows: BlotterRow[], key: 'days' | 'reference'): BlotterRow[] {
+/** Search filter over the blotter tree: keeps rows whose reference, object, underlying/currencies,
+ * or held record metadata (client/portfolio/booker) match all whitespace-separated terms. */
+export function searchRows(
+  rows: BlotterRow[],
+  query: string,
+  extra?: (row: BlotterRow) => string,
+): BlotterRow[] {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return rows;
+  return keptRows(rows, (row) => {
+    const deal = row.deal;
+    const bag = [
+      row.reference, row.object, row.expiry ?? '', row.next ?? '',
+      deal.Currency, deal.Underlying_Currency, deal.Buy_Currency, deal.Sell_Currency,
+      deal.Commodity, deal.Equity, deal.Index,
+      extra ? extra(row) : '',
+    ].filter(Boolean).join(' ').toLowerCase();
+    return terms.every((term) => bag.includes(term));
+  });
+}
+
+export type SortKey = 'days' | 'reference' | 'type' | 'expiry';
+
+/** Sorted WITHIN the tree, never across it: siblings order by the chosen column (undated last on
+ * days/expiry), and a container keeps its own children. The blotter is a tree read as a list, and
+ * a sort that broke the grouping would be a different screen. */
+export function sortRows(
+  rows: BlotterRow[],
+  key: SortKey,
+  dir: 'asc' | 'desc' = 'asc',
+): BlotterRow[] {
+  const sign = dir === 'desc' ? -1 : 1;
   const sorted = [...rows].sort((a, b) => {
-    if (key === 'reference') return a.reference.localeCompare(b.reference);
+    if (key === 'reference') return sign * a.reference.localeCompare(b.reference);
+    if (key === 'type') return sign * a.object.localeCompare(b.object);
+    if (key === 'expiry') {
+      if (!a.expiry) return b.expiry ? 1 : 0;
+      if (!b.expiry) return -1;
+      return sign * a.expiry.localeCompare(b.expiry);
+    }
     if (a.days === undefined) return b.days === undefined ? 0 : 1;
     if (b.days === undefined) return -1;
-    return a.days - b.days;
+    return sign * (a.days - b.days);
   });
-  return sorted.map((row) => ({ ...row, children: sortRows(row.children, key) }));
+  return sorted.map((row) => ({ ...row, children: sortRows(row.children, key, dir) }));
 }
 
 /** The tree as the flat run of rows the table paints, collapsed subtrees omitted. */

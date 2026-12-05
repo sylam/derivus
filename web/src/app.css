@@ -956,3 +956,65 @@ fieldset.gated .held { color: var(--text-muted); font-size: 12px; margin-left: 8
 button:disabled { opacity: 0.5; cursor: default; }
 /* at full ink while its term's sentence is open, which the fade would leave see-through */
 button:disabled:has(.term:hover, .term:focus-within) { opacity: 1; }
+
+/* ---- UX Phase 2: Blotter search/drawer, Ops scope/progress, Doorbell toasts ---- */
+
+.blotter-layout { display: flex; flex: 1; min-height: 0; gap: 0; }
+.blotter-main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.search-wrap { position: relative; display: flex; align-items: center; }
+.blotter-search {
+  width: 240px; padding: 4px 26px 4px 9px; font-size: 12.5px;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 5px;
+}
+.blotter-search:focus { outline: none; border-color: var(--accent); }
+.search-clear { position: absolute; right: 2px; padding: 0 6px; border: none; }
+table.data th.sortable { cursor: pointer; user-select: none; }
+table.data th.sortable:hover { color: var(--text); }
+.sort-ind { color: var(--accent); font-weight: 700; }
+
+.blotter-foot {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 6px 14px; border-top: 1px solid var(--border); background: var(--surface);
+  font-size: 12px; color: var(--text-muted); flex-shrink: 0;
+}
+.blotter-foot b { color: var(--text); }
+
+.blotter-drawer {
+  width: 420px; max-width: 44vw; flex-shrink: 0; display: flex; flex-direction: column;
+  border-left: 1px solid var(--border); background: var(--surface); min-height: 0;
+}
+.drawer-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  padding: 10px 14px; border-bottom: 1px solid var(--border);
+}
+.drawer-title { font-weight: 650; font-size: 14px; }
+.drawer-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.drawer-tabs {
+  display: flex; gap: 2px; padding: 4px 14px 0; border-bottom: 1px solid var(--border);
+}
+.drawer-tabs button {
+  background: none; border: none; border-bottom: 2px solid transparent; padding: 5px 10px;
+  font-size: 12px; color: var(--text-muted); cursor: pointer;
+}
+.drawer-tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.drawer-body { flex: 1; overflow-y: auto; padding: 12px 14px; }
+
+.ops-scope-bar {
+  display: flex; align-items: center; gap: 6px; padding: 0 0 10px;
+}
+.close-progress {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 14px 6px;
+}
+
+.toast-stack {
+  position: fixed; right: 16px; bottom: 16px; z-index: 45;
+  display: flex; flex-direction: column; gap: 8px; max-width: 380px; pointer-events: none;
+}
+.toast {
+  pointer-events: auto; background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  border-radius: 7px; padding: 8px 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  font-size: 12px;
+}
+.toast-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 11.5px; }
+.toast-body { color: var(--text-muted); line-height: 1.4; }

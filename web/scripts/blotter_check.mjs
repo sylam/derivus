@@ -463,4 +463,29 @@ check('a side names who holds it: the client on a quote\'s leg, the desk on the 
        blotter.sideWords('Pay', 'desk'), blotter.sideWords('Payer', 'desk')],
       ['client buys', 'desk sells', 'desk pays', 'desk is payer']);
 
+const SEARCH_TREE = blotter.toRows([
+  node({ Object: 'NettingCollateralSet', Reference: 'ISDA-KESTREL' }, [
+    node({ ...ON_USD, Reference: 'ZCC-001', Expiry_Date: { '.Timestamp': '2027-05-16' } }),
+    node({ ...FORWARD, Reference: 'FWD-002', Settlement_Date: { '.Timestamp': '2027-01-10' } }),
+  ]),
+], ['NettingCollateralSet'], '2026-11-16');
+
+check('searchRows filters the blotter tree by multi-term query across deal fields and extra text',
+      'searchRows dropping parent containers or matching only one term',
+      [
+        blotter.flatten(blotter.searchRows(SEARCH_TREE, 'zcc usd'), new Set()).map((r) => r.reference),
+        blotter.flatten(blotter.searchRows(SEARCH_TREE, 'kestrel'), new Set()).map((r) => r.reference),
+        blotter.flatten(blotter.searchRows(SEARCH_TREE, 'alpha', (r) => r.reference === 'FWD-002' ? 'alpha' : ''), new Set()).map((r) => r.reference),
+      ],
+      [['ISDA-KESTREL', 'ZCC-001'], ['ISDA-KESTREL', 'ZCC-001', 'FWD-002'], ['ISDA-KESTREL', 'FWD-002']]);
+
+check('sortRows orders siblings by reference, type, expiry, or days in either direction keeping undated last',
+      'descending sort putting undated rows ahead of dated ones, or breaking tree nesting',
+      [
+        blotter.sortRows(SEARCH_TREE, 'days', 'desc')[0].children.map((r) => r.reference),
+        blotter.sortRows(SEARCH_TREE, 'reference', 'asc')[0].children.map((r) => r.reference),
+        blotter.sortRows(SEARCH_TREE, 'type', 'desc')[0].children.map((r) => r.reference),
+      ],
+      [['ZCC-001', 'FWD-002'], ['FWD-002', 'ZCC-001'], ['ZCC-001', 'FWD-002']]);
+
 done();
