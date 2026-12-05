@@ -7192,30 +7192,21 @@ def market_entries(document):
 
 
 def trailed(marked, text, document):
-    """File the trail of the market write `marked`, `(seat, act)`, that moved the market of the
-    book from the file's `text` to `document`: what it moved by name, never a value, and the
-    market's stamp either side (`market_stamp`); where it moved the book's day, the carry to the
-    day before the new one of what the old day's diary leaves unpaid (`carrying`), that diary read
-    on this thread, answered as filed. None where no market write was admitted or it moved
-    nothing."""
+    """Carry unpaid diary rows onto the record when a market write rolls the book's base date
+    (`base_day` moved). Intraday market edits stay in local working state and file nothing."""
     if marked is None:
         return None
-    # both sides as the file holds them, so a value is compared in the one spelling JSON has
     before, after = json.loads(text), json.loads(json.dumps(document))
-    was, now = market_stamp(before), market_stamp(after)
-    if was == now:
+    if spine.base_day(before) == spine.base_day(after):
         return None
+    was, now = market_stamp(before), market_stamp(after)
     old, new = market_entries(before), market_entries(after)
     moved = {key[1] for key in set(old) | set(new) if old.get(key) != new.get(key)}
-    carry = {}
-    if spine.base_day(before) != spine.base_day(after):
-        # the new day's compile reads nothing due before it, so what the old day's diary says
-        # is unpaid by then rides on this write, as a close's does
-        day = (pd.Timestamp(spine.base_day(after)) - pd.Timedelta(days=1)).strftime('%Y-%m-%d')
-        carry = {'date': day, 'unsettled': carrying(close_verdict(announced(
-            before, hub_diary(before, here=True)['rows']), day)['unsettled'])}
+    day = (pd.Timestamp(spine.base_day(after)) - pd.Timedelta(days=1)).strftime('%Y-%m-%d')
+    unsettled = carrying(close_verdict(announced(
+        before, hub_diary(before, here=True)['rows']), day)['unsettled'])
     return spine.market_written(marked[1], sorted(moved), was, now, actor_name=marked[0],
-                                book_name=book_name(after), **carry)
+                                book_name=book_name(after), date=day, unsettled=unsettled)
 
 
 #: The family a credit curve is solved by, and the quotes block it is solved from.

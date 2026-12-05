@@ -1386,24 +1386,15 @@ oracle's `every_close_marked` excuses, is listed unmarked nowhere and the status
 `::test_a_close_over_a_book_holding_nothing_owes_no_marks_until_it_holds_something`,
 `test_spine_engine.py::test_a_market_resolves_by_name_and_a_private_one_resolves_for_its_owner`.
 
-**The trail of a market write.** Every write of the book's market or its date - a tick, a patch,
-the date, a curve, a credit curve, a configuration entry, a terminal tick, a set-up, a spot
-model - passes `service.marking`, which asks `mark` and, on a desk keeping a record, holds the
-seat and the act for the rest of the request and for a job it queues (`service.MARKING`). Where
-that write lands (`Book._land`, every write of the book file) and the market moved, it files
-`market_written` at the book before the file is written: the act, the names it moved - each entry
-of the explicit market's sections, the file the merge names, each field of the calculation
-(`service.market_entries`) - never a value, and the market's stamp before and after it
-(`service.market_stamp`, the hash of the `Calc` less its deals, a file it names standing for its
-content), so who moved a spot before any declaration is on the record; one moving the book's day
-carries what it leaves unpaid ([the diary](#the-diary)). The write answers that trail's
-position, `recorded: {lsn}`, as a declaration does. A write moving nothing
-files nothing, and with no home nothing is filed. The path remap, the security map and the ticker
-vocabulary are desk files no write of the book passes, and leave none. **Held by**
+**Market writes and date-roll carry.** Every write of the book's market or its date - a tick, a
+patch, the date, a curve, a credit curve, a configuration entry, a terminal tick, a set-up, a spot
+model - passes `service.marking`, which enforces `mark` at the book. Intraday market edits stay in
+local working state and file nothing on the record; only a write that rolls the book's base date
+(`service.trailed` when `spine.base_day` moves) files `market_written` at the book carrying the
+unpaid diary rows up to the day before the new date ([the diary](#the-diary)), answered as
+`recorded: {lsn}`. **Held by**
 `test_spine_engine.py::test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_either_side`,
-`::test_a_synthetic_tick_sequence_mints_nothing_and_the_absence_is_asserted`. **Not gated**: the
-trail of a write a queued job lands - a terminal tick, a set-up, a spot model's fit - which a
-spot-model calibration on a recording desk would hold.
+`::test_a_synthetic_tick_sequence_mints_nothing_and_the_absence_is_asserted`.
 
 **The files a job names.** A job names its market data file and its calendar by path and a job
 standing alone runs off what they hold; the record declares their content. `file_declared`

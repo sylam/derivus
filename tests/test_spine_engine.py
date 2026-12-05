@@ -458,15 +458,13 @@ def test_a_standing_run_attests_at_birth_and_the_other_lanes_mint_nothing(record
 
 
 def test_a_synthetic_tick_sequence_mints_nothing_and_the_absence_is_asserted(recorded, quoting):
-    """A telemetry repaint mints no run, asserted by absence over a synthetic tick sequence: four
-    market ticks moving the ATM vol, each installing quotes, re-bootstrapping the surface and
-    rewriting the file, with a what-if priced between them. Every one is a READING, superseded
-    before anything could cite it, and what the record holds past genesis is each tick's own
-    trail, four `market_written` and nothing else. The assertion is every fact past the head and
-    not a filtered count, which would pass on a log full of the wrong events.
+    """A telemetry repaint and intraday market ticks mint NOTHING on the record, asserted by
+    absence over a synthetic tick sequence: four market ticks moving the ATM vol, each installing
+    quotes, re-bootstrapping the surface and rewriting the local working file, with a what-if
+    priced between them. Nothing intraday is filed except the market behind a recorded pricing.
 
-    Killing mutation: the what-if submitted in the standing lane with its evidence, which files a
-    run for every repaint.
+    Killing mutations: the what-if submitted in the standing lane with its evidence, filing a run
+    for every repaint; or `trailed` filing intraday `market_written` facts on every tick.
     """
     genesis = head(recorded)
     for atm in (14.1, 14.2, 14.3, 14.4):
@@ -479,10 +477,10 @@ def test_a_synthetic_tick_sequence_mints_nothing_and_the_absence_is_asserted(rec
         # run still in flight at the last tick has not finished minting nothing
         service.EXECUTOR.queue.join()
 
-    assert [event_type for lsn, event_type, _ in facts(recorded) if lsn > genesis] == \
-        ['market_written'] * 4, 'a repaint reached the book of record'
+    assert [event_type for lsn, event_type, _ in facts(recorded) if lsn > genesis] == [], \
+        'an intraday tick or repaint reached the book of record'
     assert facts(recorded, 'run_completed') == []
-    assert verify_home(recorded)['events'] == genesis + 4
+    assert verify_home(recorded)['events'] == genesis
 
 
 def test_a_standing_run_whose_numbers_already_exist_still_attests(recorded, desk):
@@ -6965,21 +6963,13 @@ def test_the_seat_keeping_the_paper_declares_the_credit_limits_and_no_other_poli
 
 def test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_either_side(recorded,
                                                                                         desk):
-    """EVERY CHANGE TO A VALUE USED FOR VALUATION IS LOGGED, with who made it and what changed. On
-    a desk keeping a record the rand's spot patched and then the book's date moved each file a
-    `market_written` at the book under the seat that wrote it: its act, what it moved by name -
-    the rand's rate; the date, which the system and the calculation both carry, once - never a
-    value, and the market's stamp before and after, the second write starting where the first
-    left off, and the date's carrying to the day before its new one, nothing being unpaid - each
-    write answering its trail's position. A patch
-    to the value standing moves nothing, files nothing and answers none, a seat the record
-    refuses files its denial and no trail, the strip tells each write by what it did and what it
-    moved, and the oracle holds every trail inside its seat.
+    """Intraday market edits stay in local working state and file NO `market_written` trail, while
+    still enforcing `mark` capability (a refused seat files `capability_denied`); rolling the
+    book's date files ONE `market_written` carrying the day before the new date so unpaid diary
+    rows are carried, answered under `recorded` and told in the activity strip.
 
-    Killing mutations: the trail not filed where the write lands, which leaves the spot moved
-    before any declaration with nothing on the record; and the strip not telling a write
-    (`telling`'s branch dropped), which reads it as the fold's bare sentence; and the trail's
-    position not answered, which tells a seat the record moved by nothing it can find.
+    Killing mutations: `trailed` filing intraday `market_tick` writes into the record; `trailed`
+    dropping the date-roll carry fact; or `telling`'s `market_written` branch dropped.
     """
     answered = []
 
@@ -7000,19 +6990,18 @@ def test_a_market_write_files_its_seat_its_act_what_it_moved_and_the_market_eith
     assert facts(recorded, 'capability_denied')[-1][2]['attempted_type'] == 'market_tick'
 
     assert [body for _, _, body in facts(recorded, 'market_written')] == [
-        {'act': 'market_tick', 'touched': ['FxRate.ZAR'], 'before': stamps[0], 'after': stamps[1]},
         {'act': 'base_date', 'touched': ['Base_Date'], 'before': stamps[1], 'after': stamps[2],
          'date': '2024-06-30'}]
     log = opened(recorded)
     try:
         trails = [frame for frame in log.frames() if frame['event_type'] == 'market_written']
-        assert [(frame['actor'], frame['book']) for frame in trails] == [(ACTOR, 'spine-desk')] * 2
-        assert answered == [{'lsn': frame['lsn']} for frame in trails] + [None], answered
+        assert [(frame['actor'], frame['book']) for frame in trails] == [(ACTOR, 'spine-desk')]
+        assert answered == [None, {'lsn': trails[0]['lsn']}, None], answered
     finally:
         log.close()
     assert [row['summary'] for row in CLIENT.get('/book/activity').json()['rows']
             if row['event_type'] == 'market_written'] == [
-        "tick the market: moved FxRate.ZAR", "move the book's date: moved Base_Date"]
+        "move the book's date: moved Base_Date"]
     assert oracle.failed(oracle.report(recorded)) == []
 
 

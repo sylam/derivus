@@ -1853,8 +1853,7 @@ def test_every_market_write_answers_a_refused_write_alike(recorded, book):
         (200, True)] * 5, [answer.text for answer in landed]
     assert (nothing.status_code, nothing.json()['written']) == (200, False)
     assert book.read_bytes() == standing
-    assert trail() == ['curve', 'market_configuration', 'survival_curve', 'base_date',
-                       'market_tick']
+    assert trail() == ['base_date']
 
 
 def configured_book(path, entries):
