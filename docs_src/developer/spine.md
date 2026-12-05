@@ -1483,14 +1483,18 @@ fact, any cited blobs, the request's bearer token (`spine.BEARER_TOKEN`), and th
 claim, the hub checks `expected_head` and answers 409 (`HeadBehind`) if its head moved ahead;
 `spine.write` catches `HeadBehind`, pulls frames and blobs via `replica.catch_up`, and retries up
 to `spine.FOLLOW_RETRIES` times against the newer state. When the hub accepts, it returns the
-envelope beside the verbatim sealed frame, which `FollowingLog.append` lands locally through
-`SpineLog.accept`; `DV_Service` starts `spine.Follower` on a following home to keep the replica
-current between writes. **Held by**
+envelope beside the verbatim sealed frame (or both frames where `spine._auto_tier` verifies that a
+forwarded fill or amendment routes to an automatic tier in force and signs in `WRITER`'s own voice
+atomically before chaining the fill), which `FollowingLog.append` lands locally through
+`SpineLog.accept`; a local read/curiosity admission refusal (`spine.deny`) on a following home
+raises `NOT_GRANTED` directly without writing to the replica, and `DV_Service` starts
+`spine.Follower` on a following home to keep the replica current between writes. **Held by**
 `test_spine_follows.py::test_a_following_home_refuses_direct_local_append_while_accept_still_lands`,
 `::test_verbs_on_a_following_home_forward_to_the_hub_and_land_locally`,
 `::test_a_behind_follower_catches_up_and_retries_against_the_newer_hub_head`,
 `::test_hub_capability_denial_and_follower_loop_propagation`,
-`::test_bearer_token_is_forwarded_and_enforced_by_the_hub`.
+`::test_bearer_token_is_forwarded_and_enforced_by_the_hub`,
+`::test_automatic_tier_booking_and_local_denial_on_a_following_home`.
 
 A local scratch home is seeded from any prefix (`1..cutoff`, by LSN or `YYYY-MM-DD` record date) of
 a hub or entitled replica via `replica.scratch` (`DV_Spine scratch`): it copies the prefix frames

@@ -47,6 +47,7 @@ verbs' `except ValueError -> 422` handlers surface the library's own wording.
 """
 import contextlib
 import contextvars
+import hashlib
 import json
 import logging
 import numbers
@@ -402,10 +403,42 @@ def write(act, retries=FOLLOW_RETRIES):
                 raw.close()
 
 
+def _auto_tier(log, event_type, body, subject, book_name, effective_time, pending=()):
+    """True when `body` is a fill or amendment whose named tier is an automatic (non-four-eyes)
+    tier in force covering its booking scope (and within its notional cap if stated), every cited
+    blob is present, and `log.admits` the act, so the hub signs before chaining the fill."""
+    spine = package()
+    if event_type not in ('fill', 'amendment') or not body.get('tier') or not body.get('ticket'):
+        return False
+    tiers = spine.policy.tiers_in_force(log)
+    if not tiers:
+        return False
+    where = body.get('portfolio') or book_name
+    matched = next((row for row in tiers.get(spine.policy.TIERS_SECTION, ())
+                    if row['name'] == body['tier'] and not row.get('four_eyes')
+                    and spine.capability.under(
+                        where, row.get(spine.tiers.SCOPE, spine.capability.ANY_BOOK))),
+                   None)
+    if matched is None:
+        return False
+    cap = matched.get(spine.tiers.NOTIONAL)
+    if cap is not None:
+        size = body.get('size')
+        if not isinstance(size, dict) or size.get(cap['currency']) is None \
+                or size[cap['currency']] > cap['amount']:
+            return False
+    incoming = {hashlib.sha256(data).hexdigest() for data in pending}
+    if any(ref not in incoming and not log.store.has(ref)
+           for _, ref in spine.vocabulary.cited_blobs(event_type, body)):
+        return False
+    return log.admits(event_type, body, subject, book_name, effective_time)
+
+
 def hub_append(event_type, body, actor_name=None, book_name=None, effective_time=None,
                blob_refs=(), pending=(), expected_head=None):
     """The hub's single append entry point (`POST /spine/append`): checks `expected_head` under
-    the exclusive writer claim, appends through `SpineLog.append`, and returns `{envelope, frame}`."""
+    the exclusive writer claim, appends through `SpineLog.append` (preceded by the hub's own
+    automatic-tier approval where `_auto_tier` holds), and returns `{envelope, frame, frames?}`."""
     spine = package()
     name = where()
     with _WRITER:
@@ -420,10 +453,18 @@ def hub_append(event_type, body, actor_name=None, book_name=None, effective_time
                     raise spine.HeadBehind(log.head()[0], expected_head)
                 subject = actor(actor_name, log)
                 refs = tuple(blob_refs) if isinstance(blob_refs, list) else blob_refs
+                approval = log.own(
+                    'approval', {'plan_hash': body['ticket']}, book=book_name) if _auto_tier(
+                        log, event_type, body, subject, book_name, effective_time, pending) else None
                 envelope = log.append(
                     event_type, body, subject, book=book_name, effective_time=effective_time,
                     blob_refs=refs, pending=pending)
-                return {'envelope': envelope, 'frame': log.frame_at(envelope['lsn'])}
+                frame = log.frame_at(envelope['lsn'])
+                if approval is not None:
+                    return {'envelope': dict(envelope, approval_lsn=approval['lsn']),
+                            'frame': frame,
+                            'frames': [log.frame_at(approval['lsn']), frame]}
+                return {'envelope': envelope, 'frame': frame}
             finally:
                 log.close()
 
@@ -1385,18 +1426,21 @@ def routed(log, event_type, body, subject, book_name, effective_time, plan, term
         answer['tier'] = {'name': route['tier'], 'four_eyes': bool(route['four_eyes']),
                           'approval_lsn': route['approval_lsn'], 'fell_past': route['refusals'],
                           'size': route['size']}
-        if not route['four_eyes']:
+        if not route['four_eyes'] and not isinstance(log, package().replica.FollowingLog):
             answer['tier']['approval_lsn'] = log.own(
                 'approval', {'plan_hash': body['ticket']}, book=book_name)['lsn']
-        elif route['approval_lsn'] is None:
+        elif route['four_eyes'] and route['approval_lsn'] is None:
             answer['waits_on'] = route['waits_on']
     if standing is not None and log.held(
             event_type, body, subject, book_name, effective_time) is not None:
         body = package().verbs.restated(log, standing, body)
-    answer['recorded'] = dict(log.append(event_type, body, subject, book=book_name,
-                                         effective_time=effective_time),
-                              **{field: body[field] for field in package().vocabulary.BLOB_FIELDS[
-                                  event_type]})
+    recorded = dict(log.append(event_type, body, subject, book=book_name,
+                               effective_time=effective_time),
+                    **{field: body[field] for field in package().vocabulary.BLOB_FIELDS[
+                        event_type]})
+    if 'approval_lsn' in recorded and 'tier' in answer:
+        answer['tier']['approval_lsn'] = recorded.pop('approval_lsn')
+    answer['recorded'] = recorded
     return answer
 
 
@@ -2244,7 +2288,9 @@ def entitled(verb, actor_name, book, attempted, refused, anywhere=False):
 
 def deny(subject, verb, book, attempted, said):
     """Land the denial of `attempted` by `subject` under `verb` over `book`, then refuse it saying
-    `said` before where the denial stands."""
+    `said` before where the denial stands. A following replica refuses locally without chaining."""
+    if follows() is not None:
+        raise SpineRefused(said, NOT_GRANTED)
     with writing() as log:
         denial = log.refuse(subject, verb, book, attempted)
     raise SpineRefused(said + package().log.RECORDED.format(denial['lsn']), NOT_GRANTED)

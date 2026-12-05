@@ -542,3 +542,107 @@ def test_scratch_seeds_a_writable_local_prefix_with_local_admin_and_one_home_det
     replica.scratch(rep, rep_scratch, until=cutoff, actor=seat)
     assert verify_home(rep_scratch)['events'] == SpineLog(rep_scratch).head()[0]
     assert oracle.failed(oracle.report(rep_scratch)) == []
+
+
+def test_automatic_tier_booking_and_local_denial_on_a_following_home(tmp_path, monkeypatch):
+    """On a following home under a tiers policy:
+    - a trade routing to an automatic tier forwards the fill to `POST /spine/append`, where the
+      hub verifies `_auto_tier` against the policy in force, signs in `WRITER`'s own voice and
+      chains the fill atomically, returning both frames so the follower lands both via `accept`,
+      and `oracle.report` passes with zero findings on hub and replica;
+    - a trade exceeding the automatic tier's cap lands PENDING under four eyes (hub signs nothing);
+    - a forged fill claiming the automatic tier above its cap receives no hub approval;
+    - an unauthorized curiosity `admit` on the following home refuses with `NOT_GRANTED` rather
+      than attempting a local `log.refuse` append (`ReplicaWriteRefused`).
+
+    Killing mutations: `routed` calling `log.own` locally on a `FollowingLog` (raises
+    `ReplicaWriteRefused`); `FollowingLog.append` accepting only `answered['frame']` instead of
+    `answered['frames']` (raises `ChainBroken` on the skipped approval LSN); `_auto_tier` skipping
+    the cap or four-eyes check (hub forges approval on an over-cap or four-eyes trade); `deny`
+    calling `log.refuse` on a following home (raises `ReplicaWriteRefused` instead of `NOT_GRANTED`).
+    """
+    from derivus_spine import oracle, policy, verbs
+    from derivus_spine.capability import CAPABILITIES_POLICY, canonical_document
+
+    hub = tmp_path / 'hub'
+    trader, viewer = 'subject-trader', 'subject-viewer'
+    init_home(hub, ACTOR)
+    hub_log = SpineLog(hub)
+    try:
+        cap_bytes = canonical_document({
+            'grants': [
+                {'subject': ACTOR, 'verb': 'admin', 'book': '*'},
+                {'subject': ACTOR, 'verb': 'document', 'book': '*'},
+                {'subject': trader, 'verb': 'book', 'book': BOOK},
+                {'subject': trader, 'verb': 'validate', 'book': BOOK},
+                {'subject': viewer, 'verb': 'book', 'book': BOOK},
+            ],
+            'read': [{'subject': ACTOR, 'class': 'firm'},
+                     {'subject': trader, 'class': 'firm'},
+                     {'subject': viewer, 'class': 'firm'}]})
+        cap_blob = hub_log.store.put(cap_bytes)
+        hub_log.append('policy_declared', {'policy': CAPABILITIES_POLICY, 'blob': cap_blob},
+                       actor=ACTOR, blob_refs=(cap_blob,))
+        tiers_bytes = canonical_bytes({'tiers': [
+            {'name': 'auto', 'scope': BOOK, 'four_eyes': False,
+             'max_notional': {'amount': 500_000.0, 'currency': 'USD'}},
+            {'name': 'four_eyes', 'scope': BOOK, 'four_eyes': True}]})
+        tiers_blob = hub_log.store.put(tiers_bytes)
+        hub_log.append('policy_declared', {'policy': policy.TIERS_POLICY, 'blob': tiers_blob},
+                       actor=ACTOR, blob_refs=(tiers_blob,))
+        verbs.declare_entity(hub_log, ACTOR, 'LEI-AUTO', 'Auto Corp')
+        verbs.declare_agreement(
+            hub_log, ACTOR, 'CSA-AUTO', 'LEI-AUTO', 'ISDA',
+            canonical_bytes({'Reference': 'CSA-AUTO', 'Currency': 'USD'}))
+    finally:
+        hub_log.close()
+
+    with hub_process(hub, tmp_path / 'hub_dv') as url:
+        follower = make_following_replica(tmp_path, hub, url, seat=trader)
+        monkeypatch.setenv('DV_SPINE_HOME', str(follower))
+        monkeypatch.setenv('DV_SPINE_ACTOR', trader)
+
+        # 1. Trade within automatic tier cap -> hub signs WRITER approval + fill atomically.
+        auto = spine.book(
+            CASHFLOW, 1.0, 'LEI-AUTO', 'CSA-AUTO', 'EXEC-AUTO-1',
+            actor_name=trader, book_name=BOOK, plan='a' * 64,
+            terms={'notional_in': {'USD': 100_000.0}, 'tenor_years': 1.0, 'values_hash': 'b' * 64})
+        assert auto['tier']['name'] == 'auto'
+        assert auto['tier']['four_eyes'] is False
+        assert auto['tier']['approval_lsn'] == auto['recorded']['lsn'] - 1
+
+        # 2. Trade above automatic cap -> routes to four_eyes, hub signs nothing, lands pending.
+        big = spine.book(
+            CASHFLOW, 1.0, 'LEI-AUTO', 'CSA-AUTO', 'EXEC-BIG-1',
+            actor_name=trader, book_name=BOOK, plan='c' * 64,
+            terms={'notional_in': {'USD': 1_000_000.0}, 'tenor_years': 1.0, 'values_hash': 'b' * 64})
+        assert big['tier']['name'] == 'four_eyes'
+        assert big['tier']['four_eyes'] is True
+        assert big['tier']['approval_lsn'] is None
+
+        # 3. Direct forged append claiming tier='auto' above cap gets NO hub WRITER approval.
+        forged_body = {
+            'instrument': auto['recorded']['instrument'], 'quantity': 1.0,
+            'counterparty': 'LEI-AUTO', 'netting_set': 'CSA-AUTO',
+            'execution_reference': 'EXEC-FORGED-1', 'ticket': 'd' * 64,
+            'tier': 'auto', 'size': {'USD': 900_000.0}}
+        hub_client = replica.Hub(url, actor=trader)
+        forged = hub_client.append('fill', forged_body, trader, book=BOOK)
+        assert 'approval_lsn' not in forged['envelope']
+        assert 'frames' not in forged
+        spine.catch_up_once()
+
+        # 4. Unauthorized curiosity admit on the following home raises NOT_GRANTED cleanly.
+        with pytest.raises(spine.SpineRefused) as denied:
+            spine.admit(spine.CURIOSITY, viewer, BOOK)
+        assert denied.value.code == spine.NOT_GRANTED
+
+        hub_log, fol_log = SpineLog(hub), SpineLog(follower)
+        try:
+            assert fol_log.head() == hub_log.head()
+            assert verify_home(follower)['head_hash'] == verify_home(hub)['head_hash']
+            assert oracle.failed(oracle.report(hub)) == []
+            assert oracle.failed(oracle.report(follower)) == []
+        finally:
+            fol_log.close()
+            hub_log.close()

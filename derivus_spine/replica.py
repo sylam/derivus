@@ -347,9 +347,10 @@ class FollowingLog:
             blob_refs=blob_refs, blobs=blobs, expected_head=self._log.head()[0])
         for data in pending:
             self._log.store.put(bytes(data))
-        envelope, frame = answered['envelope'], answered['frame']
-        if frame['lsn'] == self._log.head()[0] + 1:
-            self._log.accept(frame)
+        envelope = answered['envelope']
+        for frame in answered.get('frames') or [answered['frame']]:
+            if frame['lsn'] == self._log.head()[0] + 1:
+                self._log.accept(frame)
         return envelope
 
 
