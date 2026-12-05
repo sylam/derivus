@@ -49,12 +49,12 @@ export function TradeView() {
   const rows = useMemo(() => rowsByPath(toRows(children, schema?.Instrument.containers ?? [], base)),
                        [children, schema, base]);
   const picked = state.selection.picks.trade;
-  const trade = picked === undefined ? undefined : tradeAt(children, picked);
+  const paper = state.paper.data ?? NO_PAPER;
+  const trade = picked === undefined ? undefined : tradeAt(children, picked, paper.positions);
   const row = trade && rows.get(trade.path);
   const recording = spineOf(state) !== null;
   const history = useHistory(trade?.path, recording, state.record.spine?.head_lsn ?? null,
                              state.source?.kind === 'book' ? state.source.etag : '');
-  const paper = state.paper.data ?? NO_PAPER;
   const held = (trade && byPath(paper.positions).get(trade.path)) || [];
   const units = netOf(held);
   const listed = useQuoteList();
@@ -62,6 +62,10 @@ export function TradeView() {
 
   if (!doc) return null;
   if (!trade || !row) {
+    if (picked !== undefined && !/^\d+(?:\/\d+)*$/.test(picked)
+        && state.source?.kind === 'book' && state.paper.data === null) {
+      return <EmptyState title="Reading the record…" hint="Resolving the trade address on the record." />;
+    }
     return (
       <EmptyState title="No trade is open." hint={'A trade opens from its name in the blotter, its '
                   + 'node in the portfolio or a booked quote.'} />
@@ -69,8 +73,10 @@ export function TradeView() {
   }
   const quote = listed.data ? quoteAt(listed.data.quotes, trade.path, row.reference) ?? null
     : undefined;
+  const execRef = held.flatMap((pos) => pos.tickets ?? []).find((t) => t.execution_reference)
+    ?.execution_reference;
   const copyRef = () => {
-    navigator.clipboard?.writeText(row.reference || trade.path).catch(() => undefined);
+    navigator.clipboard?.writeText(execRef || row.reference || trade.path).catch(() => undefined);
     setCopied(true);
     setTimeout(() => setCopied(false), 1400);
   };

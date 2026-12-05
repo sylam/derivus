@@ -17,24 +17,58 @@ import type {
   Quote, QuoteGiven, Schema,
 } from './types';
 
-/** The trade a deal path names: the outermost node on the path that is no netting set - a leg
- * naming its structure - beside the reference of the set it sits in, null at the book's root.
- * Undefined where the path is a set or names nothing. */
-export function tradeAt(nodes: DealNode[], path: string):
+const POSITIONAL = /^\d+(?:\/\d+)*$/;
+
+/** The trade a deal path OR stable record address names: a positional path (`0/1`), a fill's
+ * `execution_reference`, an `instrument` digest (or `<agreement>/<instrument>`), or a unique deal
+ * `Reference` fallback. Resolves to the outermost non-netting-set node beside its enclosing set's
+ * reference (null at root), or undefined when absent or ambiguous. */
+export function tradeAt(nodes: DealNode[], path: string, positions?: Position[]):
   { path: string; set: string | null } | undefined {
-  let level = nodes;
-  let at = '';
-  let set: string | null = null;
-  for (const step of path.split('/')) {
-    const node = level[Number(step)];
-    if (!node) return undefined;
-    at = at ? `${at}/${step}` : step;
-    const deal = node.Instrument['.Deal'];
-    if (deal.Object !== SET) return { path: at, set };
-    set = String(deal.Reference ?? '');
-    level = node.Children ?? [];
+  if (POSITIONAL.test(path)) {
+    let level = nodes;
+    let at = '';
+    let set: string | null = null;
+    for (const step of path.split('/')) {
+      const node = level[Number(step)];
+      if (!node) return undefined;
+      at = at ? `${at}/${step}` : step;
+      const deal = node.Instrument['.Deal'];
+      if (deal.Object !== SET) return { path: at, set };
+      set = String(deal.Reference ?? '');
+      level = node.Children ?? [];
+    }
+    return undefined;
   }
-  return undefined;
+  if (positions?.length) {
+    const pick = (matches: Position[]) =>
+      matches.find((row) => row.deal_paths.length > 0 && row.quantity !== 0)
+      ?? matches.find((row) => row.deal_paths.length > 0);
+    const slash = path.indexOf('/');
+    const matched = pick(positions.filter((row) =>
+      row.tickets?.some((clip) => clip.execution_reference === path)))
+      ?? (slash > 0 ? pick(positions.filter((row) =>
+        row.agreement === path.slice(0, slash) && row.instrument === path.slice(slash + 1))) : undefined)
+      ?? pick(positions.filter((row) => row.instrument === path));
+    if (matched?.deal_paths.length) {
+      return tradeAt(nodes, matched.deal_paths[0]);
+    }
+  }
+  // unique Reference fallback (for local files or before positions resolve)
+  const found: { path: string; set: string | null }[] = [];
+  const walk = (level: DealNode[], prefix: string, set: string | null) => {
+    level.forEach((node, index) => {
+      const at = prefix ? `${prefix}/${index}` : String(index);
+      const deal = node.Instrument['.Deal'];
+      if (deal.Object === SET) {
+        walk(node.Children ?? [], at, String(deal.Reference ?? ''));
+      } else if (String(deal.Reference ?? '') === path) {
+        found.push({ path: at, set });
+      }
+    });
+  };
+  walk(nodes, '', null);
+  return found.length === 1 ? found[0] : undefined;
 }
 
 /** A trade's mark among the risk answer's rows: its own where they hold one - a top-level node's,

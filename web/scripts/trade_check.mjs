@@ -54,6 +54,23 @@ check('a netting set is no trade, and a path naming nothing is none either',
 check('a trade at the book\'s root sits in no set',
       'the set\'s reference left from a walk that never met one, naming a client nobody declared',
       trade.tradeAt(BOOK, '1'), { path: '1', set: null });
+const POSITIONS = [
+  { instrument: 'inst-call-sha', agreement: 'ISDA-A', portfolio: 'desk', deal_paths: ['0/0'],
+    quantity: 1, tickets: [{ execution_reference: 'EXEC-CALL-1' }] },
+  { instrument: 'inst-collar-sha', agreement: 'ISDA-A', portfolio: 'desk', deal_paths: ['0/1'],
+    quantity: 1, tickets: [{ execution_reference: 'EXEC-COLLAR-1' }] },
+];
+check('a trade resolves by stable execution_reference, instrument digest, agreement/instrument, '
+      + 'or unique Reference fallback (and refuses an ambiguous Reference)',
+      'tradeAt only accepting numeric paths, breaking deep links when positions shift; or picking '
+      + 'arbitrarily when two deals share a Reference',
+      [trade.tradeAt(BOOK, 'EXEC-CALL-1', POSITIONS),
+       trade.tradeAt(BOOK, 'inst-collar-sha', POSITIONS),
+       trade.tradeAt(BOOK, 'ISDA-A/inst-call-sha', POSITIONS),
+       trade.tradeAt(BOOK, 'CALL'),
+       trade.tradeAt([...BOOK, node({ Object: 'FXForwardDeal', Reference: 'FWD' })], 'FWD')],
+      [{ path: '0/0', set: 'ISDA-A' }, { path: '0/1', set: 'ISDA-A' },
+       { path: '0/0', set: 'ISDA-A' }, { path: '0/0', set: 'ISDA-A' }, undefined]);
 
 // --- the mark
 const MARKS = [{ reference: 'ISDA-A', deal_path: '0', value: 5.5 },

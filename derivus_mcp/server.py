@@ -628,8 +628,8 @@ def desk_status() -> dict:
     Names come back exactly as the book spells them, so a curve or surface named here is the
     string a deal's `Discount_Rate` or `FX_Volatility` must match. Numbers are elsewhere:
     `book_risk_summary` for the mark, `xva_view` for the projection, `describe_curve` for the rows.
-    On a desk keeping a record `spine` says where the book file stands against it, each key
-    declared under `SpineBlock`, which `describe_answer` reads; null on one keeping none.
+    `spine` says where the book stands on the record, each key declared under `SpineBlock`, which
+    `describe_answer` reads.
     """
     return service().call('GET', '/book/status')
 
@@ -729,7 +729,7 @@ def book_deal(deal: dict | None = None, parent_reference: str | None = None,
     booking's own board, so never convert it by hand. `value_date` (`YYYY-MM-DD`) is the day that
     consideration settles - `book_diary` then announces it as a `premium` row due that day, and
     one booked without it is due on no day; stated without a price it is refused. `actor` is the
-    seat the fact is filed under. A desk that keeps no record ignores all of them.
+    seat the fact is filed under.
 
     EVERY BOOKING IS A TICKET, which the answer carries: where the desk's tiers policy caps sizes
     or tenors, the size is read off the deal as booked at its `quantity` - nothing you state - a
@@ -1681,7 +1681,7 @@ def xva_view(reference: str | None = None) -> dict:
     is - shown beside the exposure and the limit usage and added to neither; null until the
     book's diary has compiled, so ask again. Its `trades`, `waiting` and `rejected` count the
     positions standing under the set on the record, those waiting on a second seat and those
-    rejected and still standing, the same whichever seat asks, null where the desk keeps no record.
+    rejected and still standing, the same whichever seat asks.
     What each key means is declared under `XvaView`, `XvaRow`, `CreditLimit` and `XvaProfile`,
     which `describe_answer` reads.
     """
@@ -2429,9 +2429,10 @@ def web_view(surface: str, target: str = None, params: dict = None) -> dict:
 
     Use after quoting, booking, running risk or P&L, or investigating a client so the user can
     click straight into the matching browser view (`blotter`, `trade`, `quote`, `client`, `risk`,
-    `xva`, `pnl`, `ops`, `paper`, `market`, `prices`, `curves`, `portfolio`). Answers
-    `{url, surface, target, environment}` where `environment` names the active record (prod, UAT,
-    scratch or local) read off `/schema`.
+    `xva`, `pnl`, `ops`, `paper`, `market`, `prices`, `curves`, `portfolio`). For `surface='trade'`,
+    pass the stable `execution_reference` (preferred), `instrument` digest, `<agreement>/<instrument>`,
+    or positional `deal_path`. Answers `{url, surface, target, environment}` where `environment`
+    names the active record (prod, UAT, scratch or local) read off `/schema`.
     """
     env = service().call('GET', '/schema').get('environment')
     return {'url': web_link(surface, target, params), 'surface': surface,
