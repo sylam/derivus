@@ -46,7 +46,6 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 
 import pytest
 
@@ -57,7 +56,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from derivus import spine
 from derivus_spine import (
-    HeadBehind, HubUnreachable, ReplicaWriteRefused, SpineLog, canonical_bytes, init_home,
+    HeadBehind, ReplicaWriteRefused, SpineLog, canonical_bytes, init_home,
     replica, verify_home)
 from derivus_spine.capability import CAPABILITIES_POLICY, canonical_document
 from derivus_spine.custody import enroll, materialize, rewrap, seat_key_path
@@ -299,7 +298,7 @@ def test_a_behind_follower_catches_up_and_retries_against_the_newer_hub_head(tmp
 
         # Advance the hub twice out-of-band (including a blob-citing declaration) while follower sleeps.
         hub_client = replica.Hub(url, actor=ACTOR)
-        first = hub_client.append(
+        hub_client.append(
             'entity_declared', {'entity': 'LEI-AHEAD-1', 'name': 'Ahead 1'}, ACTOR)
         second = hub_client.append(
             'entity_declared', {'entity': 'LEI-AHEAD-2', 'name': 'Ahead 2'}, ACTOR)

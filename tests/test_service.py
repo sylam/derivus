@@ -685,7 +685,8 @@ def seed_book(path, document=None, monkeypatch=None, *, indent=4, actor='desk', 
         if not wire['Calc']['Deals']['Deals']['Children']:
             ensure_agreement(DEFAULT_SET, DEFAULT_ENTITY)
     served = service.Book(str(path))
-    served.read()
+    if not external:
+        served.read()
     return served
 
 
@@ -1989,7 +1990,7 @@ def test_every_market_write_answers_a_refused_write_alike(recorded, book):
         (200, True)] * 5, [answer.text for answer in landed]
     assert (nothing.status_code, nothing.json()['written']) == (200, False)
     assert book.read_bytes() == standing
-    assert trail() == ['base_date']
+    assert trail() == []
 
 
 def configured_book(path, entries):
@@ -6780,10 +6781,15 @@ def test_a_pending_trade_the_book_would_refuse_is_refused_in_the_booking_wording
     pending.mkdir(parents=True, exist_ok=True)
     broken = json.loads(dump(dict(CASHFLOW, Reference='BROKEN', Currency='GBP',
                                   Discount_Rate='GBP')))
+    ctx = service.load(service.BOOK.read()[0])
+    values_bytes = spine.values_of(ctx)
+    values_hash = ctx.values_hash()
+    (pending / (values_hash + service.VALUES_SUFFIX)).write_bytes(values_bytes)
     (pending / 'authored.json').write_text(json.dumps({
         'quote': {'quote_id': 'authored', 'netting_set': DEFAULT_SET,
                   'premium': {'amount': 0.0, 'currency': 'GBP'}},
         'deal': broken, 'terms': service.quoted_terms(broken, DEFAULT_SET, None),
+        'pinned': {'values_hash': values_hash, 'plan_hash': ctx.plan_hash()},
         'quoted_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}, indent=2),
         newline='\n')
 
@@ -10118,6 +10124,47 @@ def test_a_market_data_file_may_compose_section_files_in_order(tmp_path, monkeyp
     bad.write_text(json.dumps({'MarketDataFiles': 'a.json'}))
     bad_resp = post_file(bad)
     assert bad_resp.status_code == 422 and 'MarketDataFiles' in bad_resp.json()['detail']
+
+
+def test_split_market_files_resolve_embedded_deals_against_merged_valuation_config(tmp_path):
+    """`.Deal` blocks inside a market data file (or inside any member of a `MarketDataFiles` list)
+    stay deferred until the merged `Valuation Configuration` is known, so a single combined file
+    and a split file — whether `Valuation Configuration` appears before or after the `.Deal` rows —
+    construct identical deals carrying the non-default valuation options.
+
+    KILLING MUTATIONS: `Config.parse_json` decoding `.Deal` eagerly during `json.loads` (single
+    file and deals-before-options split drop `val_opts` and disagree with options-before-deals);
+    `Context.load_config` resolving deals per member instead of once after merging all members.
+    """
+    deal_block = {'.Deal': {'Object': 'FixedCashflowDeal', 'Reference': 'BM-CF',
+                            'Currency': 'USD', 'Amount': 100.0, 'Payment_Date': '2026-06-01'}}
+    val_opts = {'FixedCashflowDeal': {'Custom_Mode': 'NonDefault'}}
+    prices_block = {'InterestRate.USD': {'instrument': {'Benchmark_Deal': deal_block}}}
+
+    combined = tmp_path / 'combined.json'
+    combined.write_text(json.dumps({'MarketData': {
+        'Market Prices': prices_block,
+        'Valuation Configuration': val_opts,
+    }}))
+
+    opts_file = tmp_path / 'opts.json'
+    opts_file.write_text(json.dumps({'MarketData': {'Valuation Configuration': val_opts}}))
+    prices_file = tmp_path / 'prices.json'
+    prices_file.write_text(json.dumps({'MarketData': {'Market Prices': prices_block}}))
+
+    opts_first = tmp_path / 'opts_first.json'
+    opts_first.write_text(json.dumps({'MarketDataFiles': ['opts.json', 'prices.json']}))
+    deals_first = tmp_path / 'deals_first.json'
+    deals_first.write_text(json.dumps({'MarketDataFiles': ['prices.json', 'opts.json']}))
+
+    ctx = derivus.Context()
+    loaded = [ctx.load_config(str(p), p.read_bytes()) for p in (combined, opts_first, deals_first)]
+    constructed = [cfg.params['Market Prices']['InterestRate.USD']['instrument']['Benchmark_Deal']
+                   for cfg in loaded]
+    for inst in constructed:
+        assert isinstance(inst, derivus.instruments.FixedCashflowDeal)
+        assert inst.options == {'Custom_Mode': 'NonDefault'}
+    assert all(inst.field == constructed[0].field for inst in constructed[1:])
 
 
 # --------------------------------------------------------------------------------------------

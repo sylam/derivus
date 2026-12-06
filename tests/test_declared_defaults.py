@@ -854,6 +854,15 @@ def booked(document, body, tmp_path, monkeypatch):
                 for cidx, child in enumerate(entry.get('Children', ())):
                     spine.book(schema.instrument_of(child), 1.0, cpty, ref,
                                'SEED-{}-{}'.format(idx, cidx), actor_name='desk', book_name=book_id)
+        if body.get('action', 'add') == 'add' and not (
+                body.get('agreement') or body.get('parent_reference')):
+            client.post('/book/entities', json={'entity': 'CPTY_DEF', 'name': 'CPTY_DEF'})
+            client.post('/book/agreements', json={
+                'agreement': 'NS_DEF', 'entity': 'CPTY_DEF', 'kind': 'ISDA',
+                'terms': {'Object': 'NettingCollateralSet', 'Reference': 'NS_DEF',
+                          'Netted': 'True', 'Collateralized': 'False',
+                          'Credit_Support_Amounts': {'Counterparty': 'CPTY_DEF'}}})
+            body = dict(body, agreement='NS_DEF', quantity=1.0, execution_reference='EXEC-DEF')
         service.BOOK.read()
         return client.post(
             '/book/deals', content=json.dumps(body, cls=CustomJsonEncoder),
@@ -895,7 +904,7 @@ def test_a_netting_set_stating_it_is_not_netted_is_refused_by_name_and_a_run_say
         'NettingCollateralSet.Netted 1, SwapInterestDeal.Rate_Multiplier 1 (NS, HALF)']
 
 
-def test_a_swap_stating_a_rate_multiplier_other_than_one_is_refused_by_name(tmp_path):
+def test_a_swap_stating_a_rate_multiplier_other_than_one_is_refused_by_name(tmp_path, monkeypatch):
     """The floating leg pays the index plus `Floating_Margin`, so a swap stating a multiple of the
     index other than one is refused by name at validation and at booking, and the full ticket
     stating one passes.
@@ -908,11 +917,11 @@ def test_a_swap_stating_a_rate_multiplier_other_than_one_is_refused_by_name(tmp_
             'index plus Floating_Margin')
 
     assert validated([swap, half]) == {'HALF': [said]}
-    outcome = booked(book([swap]), {'action': 'add', 'deal': half}, tmp_path)
+    outcome = booked(book([swap]), {'action': 'add', 'deal': half}, tmp_path, monkeypatch)
     assert outcome['written'] is False and outcome['refused'] == [said]
 
 
-def test_an_option_stated_on_a_forward_is_refused_by_name(tmp_path):
+def test_an_option_stated_on_a_forward_is_refused_by_name(tmp_path, monkeypatch):
     """Every option is priced on spot, so `Option_On_Forward` offers `No` alone: an option stating
     `Yes` is refused by name at validation and at booking rather than priced as the option on spot
     it would silently have been.
@@ -922,7 +931,7 @@ def test_an_option_stated_on_a_forward_is_refused_by_name(tmp_path):
     said = "Option_On_Forward is 'Yes', not one of No"
 
     assert validated([option]) == {'FXO': [said]}
-    outcome = booked(book([]), {'action': 'add', 'deal': option}, tmp_path)
+    outcome = booked(book([]), {'action': 'add', 'deal': option}, tmp_path, monkeypatch)
     assert outcome['written'] is False and outcome['refused'] == [said]
 
 

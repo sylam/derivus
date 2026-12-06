@@ -1378,15 +1378,36 @@ class Config(object):
         verb. Both load sites read it, the market-data file and a job's explicit block."""
         self.params[name].update(correlation_pairs(data) if name == 'Correlations' else data)
 
-    def parse_json(self, filename, data=None):
+    @staticmethod
+    def resolve_deferred(obj, val_config):
+        """Materialise every `utils.DeferredDeal` inside `obj` against `val_config`."""
+        if isinstance(obj, utils.DeferredDeal):
+            return construct_instrument(obj.payload, val_config)
+        if isinstance(obj, dict):
+            return {k: Config.resolve_deferred(v, val_config) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [Config.resolve_deferred(v, val_config) for v in obj]
+        return obj
+
+    def resolve_deals(self):
+        """Materialise any deferred `.Deal` blocks in `Market Prices` or `self.deals` against the
+        merged `Valuation Configuration`."""
+        val_config = self.params['Valuation Configuration']
+        if self.params['Market Prices']:
+            self.params['Market Prices'] = self.resolve_deferred(
+                self.params['Market Prices'], val_config)
+        if self.deals:
+            self.deals = self.resolve_deferred(self.deals, val_config)
+
+    def parse_json(self, filename, data=None, defer_deals=False):
         """One market-data file MERGED onto the declared sections, read from `filename` unless the
         caller holds its bytes as `data`. Several files may be loaded onto one config, each carrying
         the sections it has, so a section no file carries is empty rather than missing; a section
-        name this engine does not declare refuses by name."""
+        name this engine does not declare refuses by name. `.Deal` rows stay deferred until the
+        merged `Valuation Configuration` is known (caller calls `resolve_deals` when `defer_deals`)."""
 
         def as_internal(dct):
-            return decode_wire(dct, lambda block: construct_instrument(
-                block, self.params['Valuation Configuration']))
+            return decode_wire(dct, utils.DeferredDeal)
 
         if data is None:
             with open(filename, 'rb') as f:
@@ -1404,6 +1425,8 @@ class Config(object):
 
         if 'Deals' in data:
             self.deals = data['Deals']
+        if not defer_deals:
+            self.resolve_deals()
 
         if 'CalibrationConfig' in data:
             self.calibrations = data['CalibrationConfig']

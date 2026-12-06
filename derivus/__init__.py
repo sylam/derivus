@@ -31,7 +31,6 @@ from ._version import version_info, __version__
 # first would have it read a half-initialised module
 from . import schema
 from . import utils
-from .instruments import construct_instrument
 from .schema import deal_at
 from .config import (CustomJsonEncoder, Config, compress_deal_data, correlation_names,
                      wire_sections)
@@ -364,7 +363,8 @@ class Context:
         merging any `MarketDataFiles` it references in order underneath its own sections."""
         new_cfg = Config()
         for member_path, member_bytes in self.market_files(path_name, data):
-            new_cfg.parse_json(member_path, member_bytes)
+            new_cfg.parse_json(member_path, member_bytes, defer_deals=True)
+        new_cfg.resolve_deals()
         return new_cfg
 
     @staticmethod
@@ -418,19 +418,6 @@ class Context:
         return Context(self.path_map, self.file_map, parsed=self.parsed)
 
     def load_json(self, jobfilename, compress=True):
-
-        def resolve_deferred_deals(obj, val_config):
-            if isinstance(obj, utils.DeferredDeal):
-                return construct_instrument(obj.payload, val_config)
-
-            if isinstance(obj, dict):
-                return {k: resolve_deferred_deals(v, val_config) for k, v in obj.items()}
-
-            if isinstance(obj, list):
-                return [resolve_deferred_deals(v, val_config) for v in obj]
-
-            return obj
-
         # read the raw json data (skips deals) - needs to load later
         data = Config().read_json(jobfilename)
         named = self.named(data)
@@ -448,8 +435,11 @@ class Context:
             files['MarketDataFile'] = None
             cfg = Config()
         cfg.stressed_config_file = market_data.get('StressedMarketDataFile')
-        for section, section_data in market_data.get('ExplicitMarketData', {}).items():
+        explicit_md = market_data.get('ExplicitMarketData', {})
+        for section, section_data in explicit_md.items():
             cfg.merge_section(section, section_data)
+        if 'Market Prices' in explicit_md:
+            cfg.resolve_deals()
 
         # the calendars are the file the job names, none where it names none
         cfg.holidays = {}
@@ -463,7 +453,7 @@ class Context:
         if 'Deals' in data['Calc']:
             cfg.deals = {'Attributes': {'Reference': data['Calc']['Deals'].get('Reference')}}
             valuation_config = cfg.params.get('Valuation Configuration', {})
-            deals = resolve_deferred_deals ( data['Calc']['Deals']['Deals'], valuation_config )
+            deals = Config.resolve_deferred(data['Calc']['Deals']['Deals'], valuation_config)
             # TODO: the compression only reaches one level of nesting
             if compress:
                 for i in deals['Children']:

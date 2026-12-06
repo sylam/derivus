@@ -42,7 +42,7 @@ from .errors import (
 from .seal import Keys
 from .store import BlobStore
 from .vocabulary import (
-    FIRM_CLASS, RECOVERY, WRITER, WRITER_VOICE, cited_blobs, classify, is_hash, validate)
+    RECOVERY, WRITER, WRITER_VOICE, cited_blobs, classify, is_hash, validate)
 
 LOG = logging.getLogger(__name__)
 

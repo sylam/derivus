@@ -85,7 +85,6 @@ from .schema import (EXPOSURES, PRICES_KEY, mapping, ancestors, completed, deal_
                      declared_defaults, declared_factors, declared_fields, declared_settlements,
                      engine_default, explicit, ignored, instrument_of, is_set, job_children,
                      live_deals, netting_sets, partition_market_price, quote_stamps, quote_table,
-                     remove_deal,
                      settlement_days, sniff_indent, splice_deal, stated_messages, tables_of,
                      tenor_fields, update_market_quote, validate_instrument, value_message, walk,
                      walk_job_deals, Answer, F, UNSET, emit_answers, holds, read_row, deal_class,
@@ -1283,11 +1282,15 @@ def spine_fill(document, deal_path, quantity, execution_reference, actor=None, a
             'two facts by construction - post the venue exec id or the ticket id')
     parent = deal_path.rsplit('/', 1)[0] if '/' in str(deal_path) else None
     if parent and not is_set(deal_at(document, parent)):
-        before = deepcopy(document)
-        remove_deal(before, deal_path)
-        holder = held_structure(before, deal_path)
+        parent_node = deal_at(document, parent)
+        idx = int(str(deal_path).rsplit('/', 1)[1])
+        spliced = parent_node['Children'].pop(idx)
+        try:
+            holder = held_structure(document, deal_path)
+        finally:
+            parent_node['Children'].insert(idx, spliced)
         if holder is not None:
-            structure = deal_at(before, holder)['Instrument']['.Deal']
+            structure = deal_at(document, holder)['Instrument']['.Deal']
             raise spine.SpineRefused(
                 'this booking sits in {} {!r}, which the record holds as a position: a structure '
                 'held whole carries its legs as its terms, so a leg booked into it would move the '
@@ -2791,7 +2794,7 @@ class Position(Answer):
           description="Where the position's confirmations stand, the first of disputed, "
                       'unconfirmed and confirmed its clips read'),
         F('judged_at', 'Text', description="The deepest node of the book's tree holding every "
-          'position in the instrument, where a restrike, an election or a delete of it is '
+          'position in the instrument, where a restrike or an election on it is '
           'judged, blank where none is held'),
         F('expired', 'Date',
           description="The day the trade expired, as of the book's date, blank where it has not"),
@@ -2826,7 +2829,7 @@ def book_positions(actor: str = None):
     the instrument, the agreement and the portfolio it sits under, its counterparty, the NET
     quantity in units of the instrument and the clips behind it, `first_fill`, the fill that opened
     it - `{actor, lsn, at}` - which a restrike carries onto the terms it moves it to, and
-    `judged_at`, the node a restrike, an election or a delete of its instrument is judged at, null
+    `judged_at`, the node a restrike or an election on its instrument is judged at, null
     where nothing of it is held and such an act is judged at the book (`spine.standing`)."""
     document, _ = recording().read()
     standing = spine.visible(positions_standing(), spine.sight(actor))
@@ -2847,19 +2850,14 @@ def book_positions(actor: str = None):
         expired, settles = ended.get(row['instrument'], (None, None))
         if expired is None or settles is not None:
             rows.append(dict(row, expired=expired, settles=settles))
-    def terms_of(instruments):
-        def read(log):
-            return {inst: spine.stored(inst, log) for inst in instruments if log.store.has(inst)}
-        return spine.folded(read) if instruments else {}
-
     missing_paths = {row['instrument'] for row in rows
                      if not held.get((row['instrument'], row['agreement']))}
-    stored_terms = terms_of(missing_paths)
+    fallback_terms = stored_terms(missing_paths)
     answer = []
     for row in rows:
         paths = [node['deal_path'] for node in held.get((row['instrument'], row['agreement']), ())]
         deal = (deal_at(document, paths[0])['Instrument']['.Deal'] if paths
-                else stored_terms.get(row['instrument'], {}))
+                else fallback_terms.get(row['instrument'], {}))
         answer.append(dict(row, deal_paths=paths, reference=deal.get('Reference'),
                            object=deal.get('Object')))
     return {'positions': answer}
@@ -5158,12 +5156,11 @@ def read_projection():
 
 def write_row(reference, row):
     """One set's row into the projection under one lock: read, replace that row, write it back
-    (`write_file`)."""
+    (`write_desk_file`)."""
     with XVA_LOCK:
         projection = read_projection()
         projection.setdefault('sets', {})[reference] = row
-        os.makedirs(dv_home(), exist_ok=True)
-        write_file(xva_path(), json.dumps(projection, indent=2))
+        write_desk_file(XVA_FILE, projection)
     return row
 
 

@@ -835,8 +835,9 @@ def test_the_synthetic_book_reads_as_of_and_as_at_across_a_restatement(tmp_path)
     home, log, marks = synthetic_book(tmp_path)
     assert verify_home(home) == {'mode': 'entitled', 'events': 23, 'checkpoints_verified': 1,
                                  'head_lsn': 23, 'head_hash': log.head()[1]}
-    assert set(frame['event_type'] for frame in log.frames()) == set(FACT_TYPES), \
-        'every fact in the closed vocabulary reaches the writer in this fixture'
+    # `market_written` stays in `FACT_TYPES` for historical replay compatibility only.
+    assert set(frame['event_type'] for frame in log.frames()) == set(FACT_TYPES) - {'market_written'}, \
+        'every active fact in the closed vocabulary reaches the writer in this fixture'
 
     pairs = [(frame, log.open_body(frame)) for frame in log.frames(start_lsn=5)]
     as_at = [frame['lsn'] for frame, _ in pairs]

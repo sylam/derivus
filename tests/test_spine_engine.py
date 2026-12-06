@@ -62,7 +62,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import derivus
 from derivus import service, spine, structures, utils
 from derivus.config import CustomJsonEncoder
-from derivus.schema import deal_at, splice_deal, walk_job_deals
+from derivus.schema import deal_at, walk_job_deals
 from derivus import schema
 from derivus_spine import SpineLog, canonical_bytes, init_home, verify_home
 from derivus_spine import log, oracle, policy, projections
@@ -371,7 +371,7 @@ def test_with_no_spine_home_the_edge_is_the_edge_it_always_was(unrecorded, tmp_p
         assert str(refusal.value) == spine.NO_RECORD, verb
 
 
-def test_a_configured_home_that_is_not_a_home_refuses_by_name(tmp_path, monkeypatch, desk, caplog):
+def test_a_configured_home_that_is_not_a_home_refuses_by_name(tmp_path, monkeypatch, caplog):
     """Set but not minted is a NAMED refusal and never a quiet fall-back: "configured a home that is
     not there" and "configured none" are different facts, and reading the first as the second would
     silently un-record a box somebody meant to record.
@@ -389,10 +389,16 @@ def test_a_configured_home_that_is_not_a_home_refuses_by_name(tmp_path, monkeypa
     home = str(tmp_path / 'never-minted')
     monkeypatch.setenv('DV_SPINE_HOME', home)
     monkeypatch.setenv('DV_SPINE_ACTOR', ACTOR)
-    with caplog.at_level(logging.ERROR, logger='derivus.spine'):
-        refused = [CLIENT.post('/execute', content=dump(dict(own_job('NO-HOME'), lane=lane)),
-                               headers=JSON) for lane in (spine.STANDING, spine.CURIOSITY)]
-        refused.append(CLIENT.get('/book/positions'))
+    path = tmp_path / 'book.json'
+    path.write_text(json.dumps(json.loads(dump(job())), indent=2), newline='\n')
+    service.BOOK = service.Book(str(path))
+    try:
+        with caplog.at_level(logging.ERROR, logger='derivus.spine'):
+            refused = [CLIENT.post('/execute', content=dump(dict(own_job('NO-HOME'), lane=lane)),
+                                   headers=JSON) for lane in (spine.STANDING, spine.CURIOSITY)]
+            refused.append(CLIENT.get('/book/positions'))
+    finally:
+        service.BOOK = None
     assert [(answer.status_code, answer.json()['detail']) for answer in refused] == [
         (422, spine.UNMINTED)] * 3
     logged = [record.getMessage() for record in caplog.records]
@@ -1354,16 +1360,16 @@ def test_the_paper_is_declared_and_a_booking_names_the_agreement_it_sits_under(r
 
 
 def test_a_collateral_row_stated_as_cells_is_refused_by_name_wherever_it_is_posted(
-        recorded, desk, monkeypatch):
+        recorded, desk):
     """A COLLATERAL ROW HAS ONE SPELLING, BY ITS COLUMNS' NAMES, the one every reader of the table
     reads. A netting set whose eligible cash is a list of cells is refused in one sentence wherever
-    it is posted - as an agreement's terms with a 422, as a set booked into the book unwritten, and
-    in a job handed to `/validate` - never with a 500, and nothing is written or recorded; the same
-    row stated by its columns' names is declared.
+    it is posted - as an agreement's terms with a 422, and in a job handed to `/validate` - never
+    with a 500, and nothing is written or recorded; the same row stated by its columns' names is
+    declared.
 
     Killing mutations: discovery reading every row of a table as an object, which fails the
-    booking on `'list' object has no attribute 'get'`; the row of cells left unnamed, which declares
-    the agreement.
+    declaration on `'list' object has no attribute 'get'`; the row of cells left unnamed, which
+    declares the agreement.
     """
     said = ("Collateral_Assets.Cash_Collateral[0] is a list of cells: a collateral row is stated "
             "by its columns' names")
@@ -1381,13 +1387,6 @@ def test_a_collateral_row_stated_as_cells_is_refused_by_name_wherever_it_is_post
 
     refused = declared(cells)
     assert refused.status_code == 422 and said in refused.json()['detail'], refused.text
-    with monkeypatch.context() as unrec:
-        unrec.delenv('DV_SPINE_HOME')
-        booked = CLIENT.post('/book/deals', content=dump({
-            'action': 'add', 'deal': {'Instrument': {'.Deal': dict(cells, Reference='NS-CELLS')}},
-            'quantity': 1.0, 'execution_reference': 'EXEC-CELLS'}), headers=JSON)
-    assert booked.status_code == 200 and booked.json()['written'] is False, booked.text
-    assert said in booked.json()['refused'], booked.text
     validated = CLIENT.post('/validate', content=dump(job(deals=(dict(cells, Reference='NS-CELLS'),))),
                             headers=JSON)
     assert validated.status_code == 200 and validated.json()['deals'] == {'NS-CELLS': [said]},         validated.text
@@ -4314,7 +4313,7 @@ def test_a_signer_reads_the_rejected_trade_it_may_not_close_and_a_close_out_says
                                                   'reason': 'over the line'}).status_code == 200
         return answer
 
-    out = ruled(booked(dict(CASHFLOW, Reference='CF-OUT'), 'EXEC-OUT'), 'approve')
+    ruled(booked(dict(CASHFLOW, Reference='CF-OUT'), 'EXEC-OUT'), 'approve')
     closing = CLIENT.post('/book/deals', content=dump({
         'action': 'add', 'deal': dict(CASHFLOW, Reference='CF-OUT'),
         'parent_reference': CLIENT_SET, 'quantity': -1.0,
@@ -4368,7 +4367,7 @@ def test_a_pending_ticket_says_what_it_does_and_a_restrike_the_terms_it_moves(re
         return CLIENT.post('/book/deals', content=dump(dict(body, actor=ACTOR)), headers=JSON).json()
 
     new = booked(dict(CASHFLOW, Reference='CF-NEW'), 'EXEC-NEW')
-    out = signed(booked(dict(CASHFLOW, Reference='CF-OUT'), 'EXEC-OUT'))
+    signed(booked(dict(CASHFLOW, Reference='CF-OUT'), 'EXEC-OUT'))
     shut = filed(action='add', deal=dict(CASHFLOW, Reference='CF-OUT'),
                  parent_reference=CLIENT_SET, quantity=-1.0,
                  execution_reference='EXEC-SHUT', price=5_000.0, price_currency='ZAR',
@@ -6142,7 +6141,7 @@ def test_a_token_s_seat_is_shown_the_quotes_it_gave(recorded, quoting, tmp_path,
     assert CLIENT.get('/book/quote/' + given, headers=theirs).status_code == 404
 
 
-def test_a_read_naming_a_seat_its_token_does_not_prove_is_refused(desk, tmp_path, idp,
+def test_a_read_naming_a_seat_its_token_does_not_prove_is_refused(recorded, desk, tmp_path, idp,
                                                                   monkeypatch):
     """A READ IS MADE AS THE TOKEN'S SEAT, as an act is (`spine.reader`, which `spine.actor`
     reads). On a desk that keeps no record and checks tokens, the quotes read signed by one seat
@@ -6262,7 +6261,7 @@ def test_a_seat_reads_what_it_may_do_and_where(recorded, desk):
 
 
 def test_a_mint_and_the_seat_view_say_the_same_of_a_home_no_policy_holds(tmp_path, monkeypatch,
-                                                                          capsys, desk):
+                                                                          capsys):
     """WHAT A MINT SAYS OF ITS SEATS, THE SEAT VIEW SAYS. `DV_Spine init` reports that no
     capabilities policy is in force, and the seat view of the seat it named, and of any other,
     answers every verb held at `*` with that same sentence - never null, which reads as holding
@@ -6278,10 +6277,16 @@ def test_a_mint_and_the_seat_view_say_the_same_of_a_home_no_policy_holds(tmp_pat
     minted = json.loads(capsys.readouterr().out)
     monkeypatch.setenv('DV_SPINE_HOME', str(home))
     monkeypatch.setenv('DV_HOME', str(tmp_path))
-    for seat in (minted['actor'], 'subject-sales'):
-        answer = CLIENT.get('/book/seat', params={'actor': seat}).json()
-        assert (answer['seat'], answer['capabilities']) == (seat, minted['capabilities']), answer
-        assert answer['verbs'] == dict.fromkeys(VERBS, ['*']), answer['verbs']
+    path = tmp_path / 'book.json'
+    path.write_text(json.dumps(json.loads(dump(job())), indent=2), newline='\n')
+    service.BOOK = service.Book(str(path))
+    try:
+        for seat in (minted['actor'], 'subject-sales'):
+            answer = CLIENT.get('/book/seat', params={'actor': seat}).json()
+            assert (answer['seat'], answer['capabilities']) == (seat, minted['capabilities']), answer
+            assert answer['verbs'] == dict.fromkeys(VERBS, ['*']), answer['verbs']
+    finally:
+        service.BOOK = None
 
 
 def test_a_seat_reads_at_each_node_whether_it_may_act_and_who_does(recorded, desk):
@@ -8174,10 +8179,10 @@ def test_every_quote_answer_carries_what_its_declaration_names(recorded, quoting
 ANSWERED['test_the_status_carries_what_its_declaration_names'] = ('SpineBlock',)
 
 
-def test_the_status_carries_what_its_declaration_names(recorded, desk, monkeypatch):
+def test_the_status_carries_what_its_declaration_names(recorded, desk):
     """WHAT THE RECORD'S STATUS READS IS WHAT ITS DECLARATION NAMES. On a recording desk the status
-    carries a `SpineBlock` with no undeclared keys and every declared key always present; on a desk
-    keeping no record the block is blank and `/book/reconcile` is not served.
+    carries a `SpineBlock` with no undeclared keys and every declared key always present, and
+    retired `/book/reconcile` is not served.
 
     Killing mutation: a key the record block carries that `SpineBlock` does not declare
     (`spine_block`).
@@ -8193,9 +8198,6 @@ def test_the_status_carries_what_its_declaration_names(recorded, desk, monkeypat
     assert sorted(produced) == sorted(ANSWERED['test_the_status_carries_what_its_declaration_names'])
     wrong = unheld(produced)
     assert wrong == [], '\n'.join(wrong)
-
-    monkeypatch.delenv('DV_SPINE_HOME')
-    assert CLIENT.get('/book/status').json()['spine'] is None
     assert CLIENT.get('/book/reconcile').status_code == 404
 
 

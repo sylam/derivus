@@ -1106,19 +1106,6 @@ def ancestors(document, deal_path):
             ('/'.join(positions[:depth]) for depth in range(1, len(positions)))]
 
 
-def remove_deal(document, deal_path):
-    """Remove and return the node at a positional `deal_path`, in place - the whole subtree goes
-    with it, which is what deleting a structure means."""
-    children = job_children(document)
-    try:
-        positions = _positions(deal_path)
-        for position in positions[:-1]:
-            children = children[position]['Children']
-        return children.pop(positions[-1])
-    except (ValueError, KeyError, IndexError):
-        raise ValueError('no deal at path {!r}'.format(deal_path))
-
-
 def instrument_of(node):
     """The canonical TERMS of a booked node - the deal block with its legs written back under it.
     One reading, used by the booking, the amendment and the compile alike, so an amended container

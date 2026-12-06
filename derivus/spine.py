@@ -1494,8 +1494,8 @@ def _resolve_file(log, name, kind=None, lsn=None, folds=None):
     entry = standing.get(name)
     if entry is None:
         raise SpineRefused(
-            'file {!r} is not declared in this record: declare it with `POST /book/files` '
-            'first'.format(name))
+            'file {!r} is not declared in this record: declare it before referencing it'.format(
+                name))
     if kind is not None and entry.get('kind') != kind:
         raise SpineRefused(
             'file {!r} is declared as a {} file, not a {} file'.format(
@@ -2068,7 +2068,7 @@ def declare_close(market, values, actor_name=None, effective_time=None, date=Non
 
 def _carry(log, market, book, folds=None):
     """The latest carry on the record, `{date, lsn}`: the close standing on `market`
-    (`declare_close`) or the last write of `book`'s market that moved its day (`market_written`),
+    (`declare_close`) or the last historical carry (`market_written`) on `book`,
     whichever carries to the later day, ties to the later filed; None where neither stands."""
     state = _state(log, package().projections.PROJECTORS['markets'], folds=folds)
     return max(filter(None, (state['closes'].get(market), state['carries'].get(book))),
