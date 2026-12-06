@@ -36,7 +36,8 @@ from .canon import canonical_bytes, content_hash
 from .errors import (
     ChainBroken, CheckpointInvalid, MissingBlobRefusal, SealedBodyUnreadable)
 from .genesis import VERIFYING_KEY_POLICY
-from .log import GENESIS_PREV, SpineLog, check_frame, ciphertext, event_hash, semantic_tuple
+from .log import (
+    GENESIS_PREV, SpineLog, check_frame, ciphertext, event_hash, fork_lsn, semantic_tuple)
 from .seal import Keys
 from .vocabulary import cited_blobs, is_hash
 
@@ -61,7 +62,8 @@ def verify_home(home, entitled=True):
             'ciphertext, and read the bodies on a replica that still holds the key'.format(
                 log.home))
     blinded = entitled and keys.has_blind()
-    events, previous, read = _walk(log, 0, GENESIS_PREV, entitled, blinded)
+    blind_after = fork_lsn(log.home) if blinded else 0
+    events, previous, read = _walk(log, 0, GENESIS_PREV, entitled, blinded, blind_after)
 
     verified = NOT_ASSESSED
     if entitled:
@@ -97,7 +99,7 @@ def verify_chain(home, stood):
             'head_lsn': events, 'head_hash': previous}
 
 
-def _walk(log, stood, previous, entitled, blinded):
+def _walk(log, stood, previous, entitled, blinded, blind_after=0):
     """Re-derive every frame after `stood`, and answer `(head lsn, head hash, what was read)`.
 
     The one loop `verify_home` and `verify_chain` share, so a range and a whole history cannot part
@@ -130,7 +132,7 @@ def _walk(log, stood, previous, entitled, blinded):
                     lsn, recomputed, frame['event_hash']))
 
         if entitled:
-            payload = _interior(log, frame, blinded)
+            payload = _interior(log, frame, blinded and lsn > blind_after)
             # Bodies are not re-validated against today's vocabulary - a v1 event must stay
             # verifiable under a v(n+1) writer - so only these two shapes are read.
             if frame['event_type'] == 'checkpoint':

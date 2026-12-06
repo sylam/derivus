@@ -151,6 +151,21 @@ def check(policy, ticket, standing):
     return verdict
 
 
+def is_automatic(policy, tier_name, portfolio, size=None):
+    """True when `tier_name` is an automatic (non-four-eyes) tier in `policy` whose scope and
+    notional cap (where declared) admit `(portfolio, size)`, sharing `_read` with `assess`."""
+    if not policy or not tier_name:
+        return False
+    tier = next((row for row in _tiers(policy) if row['name'] == tier_name), None)
+    if tier is None or tier.get('four_eyes'):
+        return False
+    notional = ({k: v for k, v in size.items() if is_number(v) and v > 0}
+                if isinstance(size, dict) else {})
+    ticket = {'portfolio': portfolio, 'notional_in': notional}
+    return all(_read(name, tier, ticket, {})[2] is None
+               for name in (SCOPE, NOTIONAL) if name in tier)
+
+
 def refuses(tier, booker, seat):
     """The sentence `tier` turns away a verdict `seat` files on a ticket `booker` booked with, None
     where it reads it: under `four_eyes`, the booker's own."""

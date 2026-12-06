@@ -69,6 +69,9 @@ FOLLOWS = 'follows'
 #: If present at the home's root, one spine home path per line whose `blobs/` are unioned read-only
 #: behind this home's own `blobs/` (local over shared, content-addressed).
 SHARED_BLOBS = 'shared_blobs'
+#: If present at a scratch home's root, the last prefix LSN seeded from a replica that lacked
+#: `blind.key`: blind-tag verification applies to frames written locally after this LSN.
+FORK_LSN = 'fork_lsn'
 
 #: Called `(home, lsn, event_hash)` after every frame this process lands, which is the one place a
 #: head moves under a writer. The record announcing a POSITION and never a fact, so a listener that
@@ -243,6 +246,16 @@ def shared_blob_homes(home):
     except OSError:
         return ()
     return tuple(line.strip() for line in lines if line.strip())
+
+
+def fork_lsn(home):
+    """Prefix cutoff LSN recorded in `FORK_LSN` at `home`'s root, or `0` where none is written."""
+    path = Path(home) / FORK_LSN
+    try:
+        raw = path.read_text(encoding='utf-8').strip()
+    except OSError:
+        return 0
+    return int(raw) if raw else 0
 
 
 def platter(home):

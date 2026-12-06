@@ -297,10 +297,11 @@ def _cited(log, hub):
 class FollowingLog:
     """Write-forwarding facade over a local replica `SpineLog` and its `Hub`.
 
-    Reads stay local; `append` sends the fact, any locally stored blobs it cites, and this
-    replica's head to the hub (`POST /spine/append`) and lands the hub's sealed frame via
-    `SpineLog.accept`. `held` compares canonical semantic bytes against opened local frames so a
-    following replica never needs `blind.key`.
+    Reads stay local; `append` sends the fact, any `pending` blob bytes, and this replica's head
+    to the hub (`POST /spine/append`) — retrying with locally stored cited blobs only if the hub
+    reports one missing — and lands the hub's sealed frame(s) via `SpineLog.accept`. `held` compares
+    canonical semantic bytes against opened local frames so a following replica never needs
+    `blind.key`.
     """
 
     def __init__(self, log, hub):
@@ -336,15 +337,29 @@ class FollowingLog:
 
     def append(self, event_type, body, actor, book=None, effective_time=None, blob_refs=(),
                pending=()):
-        """Forward an append to the hub at this replica's head and land the returned frame."""
+        """Forward an append to the hub at this replica's head and land the returned frame.
+
+        Sends only `pending` bytes first so hub-originated blobs are never re-uploaded; retries
+        once with locally stored cited blobs only if the hub reports a missing blob.
+        """
         blobs = {hashlib.sha256(data).hexdigest(): bytes(data) for data in pending}
-        refs = [] if isinstance(blob_refs, str) else list(blob_refs)
-        for ref in refs + [digest for _, digest in cited_blobs(event_type, body)]:
-            if ref not in blobs and self._log.store.has(ref):
-                blobs[ref] = self._log.store.get(ref)
-        answered = self._hub.append(
-            event_type, body, actor, book=book, effective_time=effective_time,
-            blob_refs=blob_refs, blobs=blobs, expected_head=self._log.head()[0])
+        expected = self._log.head()[0]
+        try:
+            answered = self._hub.append(
+                event_type, body, actor, book=book, effective_time=effective_time,
+                blob_refs=blob_refs, blobs=blobs, expected_head=expected)
+        except SpineRefusal as refused:
+            if 'is not in the store' not in str(refused):
+                raise
+            refs = [] if isinstance(blob_refs, str) else list(blob_refs)
+            extra = {ref: self._log.store.get(ref)
+                     for ref in refs + [digest for _, digest in cited_blobs(event_type, body)]
+                     if ref not in blobs and self._log.store.has(ref)}
+            if not extra:
+                raise
+            answered = self._hub.append(
+                event_type, body, actor, book=book, effective_time=effective_time,
+                blob_refs=blob_refs, blobs=dict(blobs, **extra), expected_head=expected)
         for data in pending:
             self._log.store.put(bytes(data))
         envelope = answered['envelope']
@@ -367,13 +382,11 @@ def scratch(source_home, dest_home, until=None, actor=None):
     from pathlib import Path
     from .capability import (
         ADMIN, ANY_BOOK, CAPABILITIES_POLICY, canonical_document, evaluate, state_at)
-    from .checkpoint import write_checkpoint
     from .errors import HomeExists, MalformedEvent
-    from .genesis import VERIFYING_KEY_POLICY
-    from .log import SHARED_BLOBS, SpineLog, shared_blob_homes
-    from .seal import BLIND, Keys
+    from .log import FORK_LSN, SHARED_BLOBS, SpineLog, fork_lsn, shared_blob_homes
+    from .seal import BLIND, KEY_BYTES, Keys
     from .verbs import day
-    from .vocabulary import FIRM_CLASS, VERBS, WRITER, cited_blobs
+    from .vocabulary import FIRM_CLASS, VERBS
 
     source_root, dest_root = Path(source_home), Path(dest_home)
     if (dest_root / 'log').is_dir() and any((dest_root / 'log').glob('segment-*.jsonl')):
@@ -411,48 +424,27 @@ def scratch(source_home, dest_home, until=None, actor=None):
         roots = [str(source_root.resolve())] + [
             one for one in shared_blob_homes(source_root) if one != str(source_root.resolve())]
         (dest_root / SHARED_BLOBS).write_text('\n'.join(roots) + '\n', encoding='utf-8')
+        # Keep the class key so 1..cutoff accepts verbatim (same LSNs, record_times, checkpoints);
+        # where the source is a replica without blind.key, mint a fresh one and record fork_lsn.
+        dest_keys = Keys(dest_root)
+        dest_keys._write(dest_keys.keys / FIRM, (source.keys.keys / FIRM).read_bytes())
         if source.keys.has_blind():
-            dest_keys = Keys(dest_root)
-            dest_keys._write(dest_keys.keys / FIRM, (source.keys.keys / FIRM).read_bytes())
             dest_keys._write(dest_keys.keys / BLIND, (source.keys.keys / BLIND).read_bytes())
-            dest = SpineLog(dest_root)
-            try:
-                for frame in source.frames(1, cutoff):
-                    dest.accept(frame)
-                _grant_scratch_admin(dest, actor, ADMIN, ANY_BOOK, CAPABILITIES_POLICY,
-                                     canonical_document, evaluate, state_at, FIRM_CLASS, VERBS)
-                end_lsn, end_hash = dest.head()
-            finally:
-                dest.close()
+            inherited = min(cutoff, fork_lsn(source_root))
+            if inherited:
+                (dest_root / FORK_LSN).write_text(str(inherited) + '\n', encoding='utf-8')
         else:
-            # Replica without blind.key: mint fresh scratch keys and replay the opened prefix facts.
-            dest_keys = Keys.generate(dest_root)
-            verify_blob = None
-            dest = SpineLog(dest_root)
-            try:
-                for frame in source.frames(1, cutoff):
-                    kind = frame['event_type']
-                    if kind == 'checkpoint':
-                        continue
-                    body = source.open_body(frame)
-                    if (kind == 'policy_declared' and isinstance(body, dict)
-                            and body.get('policy') == VERIFYING_KEY_POLICY):
-                        verify_blob = dest.store.put(dest_keys.verifying_key())
-                        body = dict(body, blob=verify_blob)
-                    refs = tuple(digest for _, digest in cited_blobs(kind, body))
-                    if frame['actor'] == WRITER:
-                        dest.own(kind, body, book=frame['book'],
-                                 effective_time=frame['effective_time'], blob_refs=refs)
-                    else:
-                        dest.append(kind, body, frame['actor'], book=frame['book'],
-                                    effective_time=frame['effective_time'], blob_refs=refs)
-                if verify_blob is not None:
-                    write_checkpoint(dest, actor=dest.genesis_actor)
-                _grant_scratch_admin(dest, actor, ADMIN, ANY_BOOK, CAPABILITIES_POLICY,
-                                     canonical_document, evaluate, state_at, FIRM_CLASS, VERBS)
-                end_lsn, end_hash = dest.head()
-            finally:
-                dest.close()
+            dest_keys._write(dest_keys.keys / BLIND, os.urandom(KEY_BYTES))
+            (dest_root / FORK_LSN).write_text(str(cutoff) + '\n', encoding='utf-8')
+        dest = SpineLog(dest_root)
+        try:
+            for frame in source.frames(1, cutoff):
+                dest.accept(frame)
+            _grant_scratch_admin(dest, actor, ADMIN, ANY_BOOK, CAPABILITIES_POLICY,
+                                 canonical_document, evaluate, state_at, FIRM_CLASS, VERBS)
+            end_lsn, end_hash = dest.head()
+        finally:
+            dest.close()
     finally:
         source.close()
     verified = verify_home(dest_root)

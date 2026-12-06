@@ -331,13 +331,33 @@ class Context:
                 member = os.path.join(folder, ref)
                 if not os.path.isfile(self.parse_path(member)) and len(ref) == 64 \
                         and all(c in '0123456789abcdef' for c in ref):
-                    # resolve content-addressed section blob in the spine store (local + shared)
-                    from . import spine
-                    if spine.configured():
-                        member = spine.blob_path(ref)
+                    # resolve content-addressed sibling in the same blobs/ tree or its shared_blobs
+                    found = self._blob_member(resolved, ref)
+                    if found is not None:
+                        member = found
             ordered.extend(self.market_files(member, seen=branch))
         ordered.append((resolved, raw))
         return ordered
+
+    @staticmethod
+    def _blob_member(resolved, digest):
+        """Locate a 64-hex `digest` inside the `blobs/<2>/<2>/<64>` tree containing `resolved`,
+        falling back to any read-only home listed in its sibling `shared_blobs` file."""
+        cur = pathlib.Path(resolved).resolve()
+        blobs = cur.parent.parent.parent
+        if blobs.name != 'blobs':
+            return None
+        roots = [blobs]
+        shared = blobs.parent / 'shared_blobs'
+        if shared.is_file():
+            for line in shared.read_text(encoding='utf-8').splitlines():
+                if line.strip():
+                    roots.append(pathlib.Path(line.strip()) / 'blobs')
+        for root in roots:
+            candidate = root / digest[:2] / digest[2:4] / digest
+            if candidate.is_file():
+                return str(candidate)
+        return None
 
     def load_config(self, path_name, data):
         """A new `Config` holding the market data file `path_name` as its bytes `data` state it,

@@ -481,7 +481,7 @@ def test_scratch_seeds_a_writable_local_prefix_with_local_admin_and_one_home_det
     `scratch` omitting `shared_blobs` (prefix blobs missing in scratch); `spine.home()` ignoring
     `DV_HOME` containing `log/` and `blobs/` (`spine.configured()` stays False).
     """
-    from derivus_spine import cli, oracle, verbs
+    from derivus_spine import checkpoint, cli, oracle, verbs
     from derivus_spine.capability import CAPABILITIES_POLICY, canonical_document
 
     source, seat = tmp_path / 'hub', 'subject-desk-two'
@@ -499,12 +499,14 @@ def test_scratch_seeds_a_writable_local_prefix_with_local_admin_and_one_home_det
         hub_log.append('policy_declared', {'policy': CAPABILITIES_POLICY, 'blob': blob},
                        actor=ACTOR, blob_refs=(blob,))
         verbs.declare_entity(hub_log, ACTOR, 'LEI-PREFIX', 'Prefix Corp')
-        agr = verbs.declare_agreement(
+        verbs.declare_agreement(
             hub_log, ACTOR, 'CSA-PREFIX', 'LEI-PREFIX', 'ISDA',
             canonical_bytes({'Reference': 'CSA-PREFIX', 'Currency': 'USD'}))
-        cutoff = agr['lsn']
+        cp = checkpoint.write_checkpoint(hub_log)
+        cutoff = cp['lsn']
         # A later fact on the hub that must NOT appear in the prefix scratch home.
         verbs.declare_entity(hub_log, ACTOR, 'LEI-AFTER', 'After Cutoff Corp')
+        source_prefix = list(hub_log.frames(1, cutoff))
         source_head = hub_log.head()
     finally:
         hub_log.close()
@@ -533,15 +535,59 @@ def test_scratch_seeds_a_writable_local_prefix_with_local_admin_and_one_home_det
     assert verify_home(scratch_home)['events'] == SpineLog(scratch_home).head()[0]
     assert oracle.failed(oracle.report(scratch_home)) == []
 
-    # Seeding from an entitled replica (holding class_firm.key, NO blind.key) also works cleanly.
+    # Seeding from an entitled replica (holding class_firm.key, NO blind.key) produces a VERBATIM
+    # prefix (same LSNs, record_times, event_hashes, and checkpoints), records `fork_lsn`, verifies
+    # cleanly, and still catches tampering both before and after `fork_lsn`.
     import shutil
+    from derivus_spine.errors import ChainBroken
+    from derivus_spine.log import FORK_LSN, fork_lsn
+
     rep = tmp_path / 'rep_no_blind'
     shutil.copytree(str(source), str(rep))
     (rep / 'keys' / 'blind.key').unlink()
     rep_scratch = tmp_path / 'scratch_from_rep'
     replica.scratch(rep, rep_scratch, until=cutoff, actor=seat)
+    assert fork_lsn(rep_scratch) == cutoff
+    assert (rep_scratch / FORK_LSN).is_file()
+    rep_log = SpineLog(rep_scratch)
+    try:
+        assert list(rep_log.frames(1, cutoff)) == source_prefix
+        assert any(f['event_type'] == 'checkpoint' for f in rep_log.frames(1, cutoff))
+    finally:
+        rep_log.close()
     assert verify_home(rep_scratch)['events'] == SpineLog(rep_scratch).head()[0]
     assert oracle.failed(oracle.report(rep_scratch)) == []
+
+    # Scratch-of-scratch inherits `fork_lsn` and verifies cleanly as well.
+    rep_scratch_2 = tmp_path / 'scratch_from_rep_scratch'
+    replica.scratch(rep_scratch, rep_scratch_2, actor=seat)
+    assert fork_lsn(rep_scratch_2) == cutoff
+    assert verify_home(rep_scratch_2)['events'] == SpineLog(rep_scratch_2).head()[0]
+
+    # Tampering a post-fork frame's idempotency_tag is caught by verify_home.
+    tampered_post = tmp_path / 'tampered_post'
+    shutil.copytree(str(rep_scratch), str(tampered_post))
+    seg = next((tampered_post / 'log').glob('segment-*.jsonl'))
+    lines = seg.read_text(encoding='utf-8').splitlines()
+    last = json.loads(lines[-1])
+    assert last['lsn'] > cutoff
+    last['idempotency_tag'] = ('0' if last['idempotency_tag'][0] != '0' else '1') + last['idempotency_tag'][1:]
+    lines[-1] = json.dumps(last)
+    seg.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    with pytest.raises(ChainBroken):
+        verify_home(tampered_post)
+
+    # Tampering a pre-fork frame is also caught by verify_home (chain hash / GCM seal).
+    tampered_pre = tmp_path / 'tampered_pre'
+    shutil.copytree(str(rep_scratch), str(tampered_pre))
+    seg_pre = next((tampered_pre / 'log').glob('segment-*.jsonl'))
+    lines_pre = seg_pre.read_text(encoding='utf-8').splitlines()
+    first_after_gen = json.loads(lines_pre[1])
+    first_after_gen['actor'] = 'tampered-actor'
+    lines_pre[1] = json.dumps(first_after_gen)
+    seg_pre.write_text('\n'.join(lines_pre) + '\n', encoding='utf-8')
+    with pytest.raises(ChainBroken):
+        verify_home(tampered_pre)
 
 
 def test_automatic_tier_booking_and_local_denial_on_a_following_home(tmp_path, monkeypatch):
@@ -646,3 +692,133 @@ def test_automatic_tier_booking_and_local_denial_on_a_following_home(tmp_path, m
         finally:
             fol_log.close()
             hub_log.close()
+
+
+def test_following_log_avoids_reuploading_hub_held_blobs_and_refuses_official_run(
+        tmp_path, monkeypatch):
+    """On a following home:
+    - `FollowingLog.append` sends ONLY `pending` bytes on the first `POST /spine/append`, so a fact
+      citing a blob the hub already holds uploads `blobs={}` on the wire;
+    - if a caller stored a blob locally (`store.put`) without passing `pending`, `FollowingLog`
+      retries once with the locally stored cited blob when the hub reports it missing;
+    - `complete_run` (which files `run_completed` in the writer's own voice via `log.own`) is
+      refused on a following home (`ReplicaWriteRefused` / `SpineRefused`) and leaves the hub
+      untouched.
+
+    Killing mutations: `FollowingLog.append` eagerly bundling every locally stored cited blob
+    (`sent_blobs` non-empty on the hub-held fill); `FollowingLog.append` omitting the missing-blob
+    retry (locally-put blob append fails); `FollowingLog` forwarding `own` to the hub (official run
+    lands from a seat instead of raising `ReplicaWriteRefused`).
+    """
+    from derivus_spine import verbs
+
+    hub = tmp_path / 'hub'
+    init_home(hub, ACTOR)
+    with hub_process(hub, tmp_path / 'hub_dv') as url:
+        follower = make_following_replica(tmp_path, hub, url, seat=ACTOR)
+        monkeypatch.setenv('DV_SPINE_HOME', str(follower))
+        monkeypatch.setenv('DV_SPINE_ACTOR', ACTOR)
+
+        spine.declare_entity('LEI-BLOB', 'Blob Corp', actor_name=ACTOR)
+        spine.declare_agreement(
+            'CSA-BLOB', 'LEI-BLOB', 'ISDA', {'Reference': 'CSA-BLOB', 'Currency': 'USD'},
+            actor_name=ACTOR)
+        first = spine.book(
+            CASHFLOW, 1.0, 'LEI-BLOB', 'CSA-BLOB', 'EXEC-BLOB-1',
+            actor_name=ACTOR, book_name=BOOK)
+        inst_digest = first['recorded']['instrument']
+
+        class RecordingHub(replica.Hub):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.sent_blobs = []
+
+            def append(self, event_type, body, actor, book=None, effective_time=None,
+                       blob_refs=(), blobs=None, expected_head=None):
+                self.sent_blobs.append(dict(blobs or {}))
+                return super().append(
+                    event_type, body, actor, book=book, effective_time=effective_time,
+                    blob_refs=blob_refs, blobs=blobs, expected_head=expected_head)
+
+        recorder = RecordingHub(url, actor=ACTOR)
+        fol_log = SpineLog(follower)
+        try:
+            following = replica.FollowingLog(fol_log, recorder)
+            # 1. Second fill citing hub-held instrument blob with pending=(): wire sends blobs={}.
+            second = following.append(
+                'fill', {
+                    'instrument': inst_digest, 'quantity': 2.0,
+                    'counterparty': 'LEI-BLOB', 'netting_set': 'CSA-BLOB',
+                    'execution_reference': 'EXEC-BLOB-2'},
+                ACTOR, book=BOOK, blob_refs=(inst_digest,))
+            assert second['lsn'] == first['recorded']['lsn'] + 1
+            assert recorder.sent_blobs == [{}]
+
+            # 2. Locally put blob not yet on hub with pending=(): first attempt sends {}, hub
+            #    refuses missing blob, retry sends the blob and succeeds.
+            raw = canonical_bytes({'MarketData': {'Price Factors': {'FX.USD': 1.0}}})
+            local_only = fol_log.store.put(raw)
+            recorder.sent_blobs.clear()
+            declared = following.append(
+                'file_declared', {'name': 'local-only-mkt', 'kind': 'market',
+                                  'blob': local_only, 'supersedes': None},
+                ACTOR, blob_refs=(local_only,))
+            assert declared['lsn'] == second['lsn'] + 1
+            assert recorder.sent_blobs == [{}, {local_only: raw}]
+
+            # 3. Official run completion (`log.own('run_completed', ...)`) is refused on a follower.
+            hub_head_before = SpineLog(hub).head()
+            values_bytes = canonical_bytes({'Price Factors': {}})
+            import hashlib
+            values_hash = hashlib.sha256(values_bytes).hexdigest()
+            claim = {
+                'plan_hash': 'a' * 64, 'values_hash': values_hash,
+                'engine_version': '0.1', 'seed': 1, 'quasi_seed': 1}
+            with pytest.raises(ReplicaWriteRefused):
+                verbs.complete_run(
+                    following, 'standing', claim, b'{}', values_bytes, b'{}', book=BOOK)
+            with pytest.raises(spine.SpineRefused):
+                spine.complete_run(claim, 'standing', b'{}', values_bytes, b'{}', book_name=BOOK)
+            assert SpineLog(hub).head() == hub_head_before
+        finally:
+            fol_log.close()
+
+
+def test_engine_has_no_spine_import_and_resolves_shared_section_blobs(tmp_path):
+    """`Context.market_files` resolves 64-hex section digests both inside a home's own `blobs/`
+    and across a scratch home's `shared_blobs` parent using pure stdlib path lookup, without
+    importing `derivus.spine` or `derivus_spine`.
+
+    Killing mutations: reintroducing `from . import spine` in `Context.market_files` (fresh
+    subprocess sees `derivus.spine` in `sys.modules`); `Context._blob_member` ignoring
+    `shared_blobs` (composite market file in scratch fails to load its hub-held section blob).
+    """
+    from derivus_spine.store import BlobStore
+
+    parent = tmp_path / 'hub'
+    scratch_home = tmp_path / 'scratch'
+    parent_store = BlobStore(parent)
+    section = parent_store.put(b'{"MarketData": {"Price Factors": {"FX.USD": {"Spot": 1.0}}}}')
+    (scratch_home / 'blobs').mkdir(parents=True)
+    (scratch_home / 'shared_blobs').write_text(str(parent) + '\n', encoding='utf-8')
+    scratch_store = BlobStore(scratch_home, shared=(parent,))
+    composite = scratch_store.put(
+        json.dumps({'MarketDataFiles': [section]}).encode('utf-8'))
+    composite_path = str(scratch_store.path(composite))
+
+    probe = (
+        'import json, sys, derivus; '
+        'ordered = derivus.Context().market_files(sys.argv[1]); '
+        'print(json.dumps({"paths": [p for p, _ in ordered], '
+        '"has_spine": "derivus.spine" in sys.modules or "derivus_spine" in sys.modules}))'
+    )
+    done = subprocess.run(
+        [sys.executable, '-c', probe, composite_path],
+        cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    assert done.returncode == 0, done.stderr
+    out = json.loads(done.stdout)
+    assert out['has_spine'] is False
+    assert len(out['paths']) == 2
+    assert out['paths'][0].endswith(section)
+    assert out['paths'][1].endswith(composite)

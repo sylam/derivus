@@ -1399,11 +1399,13 @@ and every named market or calendar file must already be declared with matching k
 `spine.hydrate` composes a complete runnable job purely from the record at any LSN: declared file
 names resolve directly to their content-addressed `BlobStore.path` paths (including composite
 `MarketDataFiles` lists referencing member section blobs by 64-hex SHA-256 digest via
-`spine.blob_path`), standing market values overlay onto `ExplicitMarketData`, any seat-local
+`Context._blob_member`, with zero `derivus.spine` import in `Context.market_files`), standing market
+values overlay onto `ExplicitMarketData`, any seat-local
 `market_overlay` sits on top, and `compiled_job` hydrates positions, collateral balances, official
 calculation overrides, and observations. When `service.open_book` opens a path with no file on disk
 yet, it projects the declared book via `spine.hydrate` rather than writing a blank book. **Held by**
-`test_spine_engine.py::test_a_book_policy_hydrates_a_complete_job_from_the_record_alone`.
+`test_spine_engine.py::test_a_book_policy_hydrates_a_complete_job_from_the_record_alone`,
+`test_spine_follows.py::test_engine_has_no_spine_import_and_resolves_shared_section_blobs`.
 the MCP's `declare_file` and `book_files`). Named files are immutable by name, so `spine.executor`
 and every reader of a past marks job (`service.diary_rows`, `sensed`, `rolled`, `quote_run`,
 `curve_edit`, `Collateral.calls`) load off the paths the document names, while `Stats['Files']`
@@ -1470,34 +1472,42 @@ is covered by the next. Its generator is async, so an open stream holds no share
 A home with a `follows` file at its root (`log.FOLLOWS`, read by `log.follows_url` and
 `spine.follows`) follows the hub URL written inside it: one program runs everywhere, and that one
 file is the whole difference between an owned home and a seat's instance. Local `SpineLog.append`
-(and `SpineLog.own`) refuses outright (`ReplicaWriteRefused`) so a following home can never fork
-the chain, while `SpineLog.accept` still lands frames authored by the hub. Every write verb opens
-through `spine.writing` / `spine.write`, which wraps the local log in `replica.FollowingLog`: reads
-stay local, `FollowingLog.held` checks without `blind.key`, and `FollowingLog.append` sends the
-fact, any cited blobs, the request's bearer token (`spine.BEARER_TOKEN`), and the replica's head to
-`POST /spine/append` (`replica.Hub.append` -> `spine.hub_append`). Under its exclusive writer
-claim, the hub checks `expected_head` and answers 409 (`HeadBehind`) if its head moved ahead;
-`spine.write` catches `HeadBehind`, pulls frames and blobs via `replica.catch_up`, and retries up
-to `spine.FOLLOW_RETRIES` times against the newer state. When the hub accepts, it returns the
-envelope beside the verbatim sealed frame (or both frames where `spine._auto_tier` verifies that a
-forwarded fill or amendment routes to an automatic tier in force and signs in `WRITER`'s own voice
-atomically before chaining the fill), which `FollowingLog.append` lands locally through
-`SpineLog.accept`; a local read/curiosity admission refusal (`spine.deny`) on a following home
-raises `NOT_GRANTED` directly without writing to the replica, and `DV_Service` starts
-`spine.Follower` on a following home to keep the replica current between writes. **Held by**
+and `SpineLog.own` (including official run completion `verbs.complete_run` / `spine.complete_run`)
+refuse outright (`ReplicaWriteRefused`) so a following home can neither fork the chain nor attest
+an official run in `WRITER`'s voice, while `SpineLog.accept` still lands frames authored by the
+hub. Every write verb opens through `spine.writing` / `spine.write`, which wraps the local log in
+`replica.FollowingLog`: reads stay local, `FollowingLog.held` checks without `blind.key`, and
+`FollowingLog.append` sends the fact, any `pending` blob bytes (retrying once with locally stored
+cited blobs only if the hub reports one missing, so hub-held blobs are never re-uploaded), the
+request's bearer token (`spine.BEARER_TOKEN`), and the replica's head to `POST /spine/append`
+(`replica.Hub.append` -> `spine.hub_append`). Under its exclusive writer claim, the hub checks
+`expected_head` and answers 409 (`HeadBehind`) if its head moved ahead; `spine.write` catches
+`HeadBehind`, pulls frames and blobs via `replica.catch_up`, and retries up to
+`spine.FOLLOW_RETRIES` times against the newer state. When the hub accepts, it returns the
+envelope beside the verbatim sealed frame (or both frames where `spine._auto_tier` — sharing
+`tiers.is_automatic` with `tiers.assess` — verifies that a forwarded fill or amendment routes to
+an automatic tier in force and signs in `WRITER`'s own voice atomically before chaining the fill),
+which `FollowingLog.append` lands locally through `SpineLog.accept`; a local read/curiosity
+admission refusal (`spine.deny`) on a following home raises `NOT_GRANTED` directly without writing
+to the replica, and `DV_Service` starts `spine.Follower` on a following home to keep the replica
+current between writes. **Held by**
 `test_spine_follows.py::test_a_following_home_refuses_direct_local_append_while_accept_still_lands`,
 `::test_verbs_on_a_following_home_forward_to_the_hub_and_land_locally`,
 `::test_a_behind_follower_catches_up_and_retries_against_the_newer_hub_head`,
 `::test_hub_capability_denial_and_follower_loop_propagation`,
 `::test_bearer_token_is_forwarded_and_enforced_by_the_hub`,
-`::test_automatic_tier_booking_and_local_denial_on_a_following_home`.
+`::test_automatic_tier_booking_and_local_denial_on_a_following_home`,
+`::test_following_log_avoids_reuploading_hub_held_blobs_and_refuses_official_run`.
 
 A local scratch home is seeded from any prefix (`1..cutoff`, by LSN or `YYYY-MM-DD` record date) of
 a hub or entitled replica via `replica.scratch` (`DV_Spine scratch`): it copies the prefix frames
-via `SpineLog.accept`, unions the source's `blobs/` read-only behind its own store through
-`log.SHARED_BLOBS` (`log.shared_blob_homes`, `BlobStore`), copies the class key beside a fresh
-`blind.key`, and grants the seat full local admin in scratch while leaving the source untouched.
-**Held by**
+verbatim via `SpineLog.accept` (preserving LSNs, `record_time`s, and checkpoints), unions the
+source's `blobs/` read-only behind its own store through `log.SHARED_BLOBS`
+(`log.shared_blob_homes`, `BlobStore`), copies the class key beside the source's `blind.key` (or a
+fresh `blind.key` plus `log.FORK_LSN` / `log.fork_lsn` when seeding from a replica without
+`blind.key`, so `verify_home` enforces `blind_tag` for `lsn > fork_lsn` while verifying chain
+hashes, GCM seals, content hashes, checkpoints, and blob closure across `1..head`), and grants the
+seat full local admin in scratch while leaving the source untouched. **Held by**
 `test_spine_follows.py::test_blob_store_unions_shared_homes_read_only`,
 `::test_scratch_seeds_a_writable_local_prefix_with_local_admin_and_one_home_detection`.
 

@@ -406,29 +406,16 @@ def write(act, retries=FOLLOW_RETRIES):
 
 
 def _auto_tier(log, event_type, body, subject, book_name, effective_time, pending=()):
-    """True when `body` is a fill or amendment whose named tier is an automatic (non-four-eyes)
-    tier in force covering its booking scope (and within its notional cap if stated), every cited
-    blob is present, and `log.admits` the act, so the hub signs before chaining the fill."""
+    """True when `body` is a fill or amendment whose named tier is admitted as automatic by
+    `tiers.is_automatic` under `tiers_in_force`, every cited blob is present, and `log.admits`
+    the act, so the hub signs before chaining the fill."""
     spine = package()
-    if event_type not in ('fill', 'amendment') or not body.get('tier') or not body.get('ticket'):
+    if event_type not in ('fill', 'amendment') or not body.get('ticket'):
         return False
     tiers = spine.policy.tiers_in_force(log)
-    if not tiers:
+    if not spine.tiers.is_automatic(
+            tiers, body.get('tier'), body.get('portfolio') or book_name, body.get('size')):
         return False
-    where = body.get('portfolio') or book_name
-    matched = next((row for row in tiers.get(spine.policy.TIERS_SECTION, ())
-                    if row['name'] == body['tier'] and not row.get('four_eyes')
-                    and spine.capability.under(
-                        where, row.get(spine.tiers.SCOPE, spine.capability.ANY_BOOK))),
-                   None)
-    if matched is None:
-        return False
-    cap = matched.get(spine.tiers.NOTIONAL)
-    if cap is not None:
-        size = body.get('size')
-        if not isinstance(size, dict) or size.get(cap['currency']) is None \
-                or size[cap['currency']] > cap['amount']:
-            return False
     incoming = {hashlib.sha256(data).hexdigest() for data in pending}
     if any(ref not in incoming and not log.store.has(ref)
            for _, ref in spine.vocabulary.cited_blobs(event_type, body)):
@@ -1499,11 +1486,6 @@ def limits(lsn=None):
     record at `lsn` declares, empty where this home declared none."""
     policy = package().policy
     return _policy_section(policy.LIMITS_POLICY, policy.LIMITS_SECTION, lsn)
-
-
-def blob_path(digest):
-    """The filesystem path of `digest` across the home's local and shared blob stores."""
-    return folded(lambda log: str(log.store.path(digest)))
 
 
 def _resolve_file(log, name, kind=None, lsn=None, folds=None):
