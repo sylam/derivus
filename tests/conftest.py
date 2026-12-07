@@ -19,10 +19,14 @@ on its draw), and is skipped where no CUDA device is visible, so a red on the CP
 No test asks a real terminal: `blpapi` reads as absent in every test, as on a workstation with
 none, so a session refuses before it opens, unless the test enters a fake of its own or
 `DERIVUS_LIVE_BLOOMBERG` asks for the live smokes' pull.
+
+No test reads the workstation's own home: a session naming no `DV_HOME` is given a temporary one,
+since a home holding a record is a recording desk and a test must never file on it.
 """
 import os
 import shutil
 import sys
+import tempfile
 
 import pytest
 import torch
@@ -33,6 +37,8 @@ ACTOR = 'subject-desk-one'
 
 def pytest_configure(config):
     config.addinivalue_line('markers', 'card: reads the card or a number read on it')
+    if 'DV_HOME' not in os.environ:
+        os.environ['DV_HOME'] = tempfile.mkdtemp(prefix='derivus_home_')
 
 
 def pytest_collection_modifyitems(items):

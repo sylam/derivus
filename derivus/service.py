@@ -8897,13 +8897,18 @@ def blank_book():
 
 def open_book(path):
     """The live book at `path`, hydrated from the record's `books` policy when declared and
-    missing on disk (or created blank otherwise), backed by a record in `DV_HOME` (initialized as
-    a local scratch home when none is configured)."""
+    missing on disk (or created blank otherwise), backed by a record in the desk's home (minted
+    there, under the desk's seat or `desk`, when none is configured). Where the deployment names
+    no seat, a home it owns and no policy governs acts as the seat that home was minted under."""
     if not spine.configured():
         home = dv_home()
         os.makedirs(home, exist_ok=True)
-        actor = os.environ.setdefault('DV_SPINE_ACTOR', 'desk')
-        spine.package().init_home(home, actor)
+        spine.package().init_home(home, spine.hub() or 'desk')
+    if spine.follows() is None:
+        # on every start, not the minting one alone: a restart must take the acts the first run took
+        governed, minted = spine.folded(lambda log: (log.capabilities()[0], log.genesis_actor))
+        if governed is None:
+            os.environ.setdefault(spine.SPINE_ACTOR, minted)
     if not os.path.isfile(path):
         parent = os.path.dirname(os.path.abspath(path))
         if parent:

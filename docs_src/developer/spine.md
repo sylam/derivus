@@ -55,10 +55,13 @@ module the service reads the record's rules through imports with the standard li
 desk installed without the extra still reads a day by the record's one rule
 (`derivus_spine.verbs.day`, which `service.read_day` reads). Only `derivus/spine.py` imports the
 package, lazily, so `import derivus` never needs the extra.
-`DV_SPINE_HOME` selects the spine home, read per call; if unset and `DV_HOME` itself holds `log/`
-and `blobs/`, that single folder is the spine home. Every served book (`service.open_book`) records
-— when no home is configured, `open_book` initialises a local scratch home under `DV_HOME` rather
-than serving an unrecorded book, while `service.Book` refuses to start without a configured home.
+`DV_SPINE_HOME` selects the spine home, read per call; if unset, the desk's own home (`dv_home`:
+`DV_HOME`, or `~/.derivus` where that is unset) is the spine home where it holds `log/` and
+`blobs/`, so one folder is the environment. Every served book (`service.open_book`) records
+— when no home is configured, `open_book` mints one in the desk's home rather than serving an
+unrecorded book, while `service.Book` refuses to start without a configured home. A home the desk
+owns and no capabilities document governs acts, where `DV_SPINE_ACTOR` names no seat, as the seat
+it was minted under, on every start.
 Only stateless `--no-book` legacy mode (`/execute`, `/validate`, `/schema`, `/results/*`) runs with
 no home configured, where lanes are inert and it never falls back to the CLI's default home.
 **Held by**
@@ -66,7 +69,8 @@ no home configured, where lanes are inert and it never falls back to the CLI's d
 `::test_the_record_s_rules_import_with_the_standard_library_alone`,
 `::test_one_module_under_derivus_imports_the_spine_and_it_is_the_seam`,
 `test_spine_engine.py::test_with_no_spine_home_the_edge_is_the_edge_it_always_was`,
-`test_spine_follows.py::test_scratch_seeds_a_writable_local_prefix_with_local_admin_and_one_home_detection`.
+`test_spine_follows.py::test_scratch_seeds_a_writable_local_prefix_with_local_admin_and_one_home_detection`,
+`test_service.py::test_a_desk_naming_no_home_records_in_its_default_home_on_every_start`.
 
 `Context` has nine delegators (`book`, `amend`, `apply_lifecycle`, `transition`, `declare_market`,
 `declare_close`, `approve`, `reject`, `pin_result`) that hand the spine engine-canonical bytes.

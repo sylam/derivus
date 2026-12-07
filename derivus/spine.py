@@ -28,10 +28,11 @@ The spine is an extra, so the import is lazy and inside the function - `import d
 need `cryptography` any more than it needs `fastapi`. A tree without it refuses by name with the
 install line.
 
-No spine home configured means bit-identical behaviour. `DV_SPINE_HOME` is the whole switch, read on
-every call, and it does not fall back to the CLI's `~/.derivus_spine` default - a box that once ran
-`DV_Spine init` must not silently start recording. Unset, every call site here is a no-op; set but
-not minted is a named refusal rather than a quiet fall-back.
+No spine home configured means bit-identical behaviour. The switch is `home`, read on every call:
+`DV_SPINE_HOME`, else the desk's own home where that holds a record - never the CLI's
+`~/.derivus_spine` default, so a box that once ran `DV_Spine init` does not silently start
+recording. With neither, every call site here is a no-op; `DV_SPINE_HOME` set but not minted is a
+named refusal rather than a quiet fall-back.
 
 Every event carries a pseudonymous subject reference, so the actor is the seat a request's bearer
 token proves where the deployment checks tokens, else what the caller names - never the writer's
@@ -55,7 +56,7 @@ import os
 import threading
 from copy import deepcopy
 
-from . import Context, canonical, content_hash, instruments, riskfactors, utils
+from . import Context, canonical, content_hash, dv_home, instruments, riskfactors, utils
 from ._version import __version__
 from .calculation import BaseValuation, Diary, calculation_class
 from . import schema
@@ -174,18 +175,16 @@ class SpineRefused(ValueError):
 def home():
     """The configured spine home, or None where the deployment configured none.
 
-    Explicit `DV_SPINE_HOME` wins; otherwise if `DV_HOME` itself holds `log/` and `blobs/`, that
-    single folder is the spine home. No fallback to `~/.derivus_spine`, so an unrecorded desk stays
-    unrecorded.
+    Explicit `DV_SPINE_HOME` wins; otherwise the desk's own home (`dv_home`: `DV_HOME`, or its
+    default where that is unset) is the spine home where it holds `log/` and `blobs/`. No fallback
+    to `~/.derivus_spine`, so an unrecorded desk stays unrecorded.
     """
     named = os.environ.get(SPINE_HOME)
     if named:
         return os.path.abspath(os.path.expanduser(named))
-    desk = os.environ.get('DV_HOME')
-    if desk:
-        root = os.path.abspath(os.path.expanduser(desk))
-        if os.path.isdir(os.path.join(root, 'log')) and os.path.isdir(os.path.join(root, 'blobs')):
-            return root
+    root = os.path.abspath(dv_home())
+    if os.path.isdir(os.path.join(root, 'log')) and os.path.isdir(os.path.join(root, 'blobs')):
+        return root
     return None
 
 

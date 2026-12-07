@@ -742,6 +742,48 @@ def test_a_missing_book_file_starts_blank_and_takes_its_first_booking(tmp_path, 
         service.BOOK = None
 
 
+def test_a_desk_naming_no_home_records_in_its_default_home_on_every_start(tmp_path, monkeypatch):
+    """WITH `DV_HOME` UNSET THE DESK'S HOME IS `~/.derivus`, AND THAT ONE FOLDER IS ITS RECORD. A
+    first start mints the record there under the seat `desk` and takes a declaration no request
+    signs. A second start, in an environment naming no home and no seat, finds that record, files
+    nothing of its own on it and takes the next declaration under the same seat.
+
+    Killing mutations: `spine.home` reading the `DV_HOME` variable where it reads `dv_home`, which
+    refuses the first start as a desk keeping no record; `open_book` naming the seat only on the
+    start that mints, which refuses the second start's declaration for want of an actor.
+    """
+    for name in ('DV_HOME', 'DV_SPINE_HOME', 'DV_SPINE_ACTOR'):
+        # set, then removed, so what a start writes to the environment goes with the test
+        monkeypatch.setenv(name, '')
+        monkeypatch.delenv(name)
+    for name in ('USERPROFILE', 'HOME'):
+        monkeypatch.setenv(name, str(tmp_path))
+    home = tmp_path / '.derivus'
+    path = home / 'book.json'
+
+    def declared():
+        return {row['entity']: row['actor']
+                for row in CLIENT.get('/book/entities').json()['entities']}
+
+    try:
+        service.BOOK = service.open_book(str(path))
+        assert spine.home() == str(home) and (home / 'log').is_dir()
+        assert CLIENT.post('/book/entities', json={'entity': 'CPTY_1', 'name': 'Client 1'}
+                           ).status_code == 200
+        minted = CLIENT.get('/spine/frames', params={'limit': 1}).json()
+
+        # the restart: a new process inherits no seat the first one named for itself
+        monkeypatch.delenv('DV_SPINE_ACTOR')
+        service.BOOK = service.open_book(str(path))
+        again = CLIENT.get('/spine/frames', params={'limit': 1}).json()
+        assert (again['frames'], again['head']) == (minted['frames'], minted['head'])
+        answer = CLIENT.post('/book/entities', json={'entity': 'CPTY_2', 'name': 'Client 2'})
+        assert answer.status_code == 200, answer.json()
+        assert declared() == {'CPTY_1': 'desk', 'CPTY_2': 'desk'}
+    finally:
+        service.BOOK = None
+
+
 def test_without_a_book_the_book_verbs_are_a_404():
     """A miss is a refusal naming who puts it right, never a book invented in memory that no file
     backs.
