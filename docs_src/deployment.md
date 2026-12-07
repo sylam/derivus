@@ -235,7 +235,7 @@ Bloomberg terminal and a spine home. This is the Getting Started stack.
 | what | writer |
 | --- | --- |
 | the book file | `DV_Service`, by atomic replace. Its deal tree is re-projected from the spine record on every read when the record moves |
-| `calculations.json`, `xva.json`, `tmp/`, `paths.json`, `inbox/` | `DV_Service` |
+| `calculations.json`, `xva.json`, `tmp/`, `paths.json` | `DV_Service` |
 | `seed.json`, `security_map.json` | `DV_Service` (provisioning, `POST /book/securities`, `POST /book/securities/verify`); `DV_Bloomberg discover` writes the map |
 | the hub's `log/` and `blobs/` | the hub's `DV_Service` and the `DV_Spine` verbs run against that home, one append at a time under `.writer.lock`; an act that finds another process writing is refused with `WriterBusy`, to be run again |
 | a replica's `log/` and `blobs/` | `DV_Spine follow` alone |
@@ -297,8 +297,8 @@ timestamp. The full table is [Trust limits](developer/spine.md#trust-limits).
 The record is files, so a backup is a copy and a restore is a copy back.
 
 - **What to copy.** The spine home's `log/`, `blobs/`, `keys/` and `names.json`; `DV_HOME`'s
-  `book.json`, `calculations.json`, `seed.json`, `security_map.json`, `paths.json`, `inbox/` and
-  `tmp/`; and every file the book names by path. `seeds/`, `index.json`, `xva.json` and the
+  `book.json`, `calculations.json`, `seed.json`, `security_map.json`, `paths.json` and `tmp/`;
+  and every file the book names by path. `seeds/`, `index.json`, `xva.json` and the
   service's in-memory state are rebuilt.
 - **When.** Copy a home while no writer runs, with the service stopped, or copy a replica, which
   `DV_Spine follow` keeps byte-identical to the hub's log (with the blobs too where it follows with
@@ -307,8 +307,9 @@ The record is files, so a backup is a copy and a restore is a copy back.
 - **Keys apart.** `keys/` is the confidentiality of every body: keep its copy under the same custody
   as the hub, separately from the copies of `log/` and `blobs/`.
 - **Verify after.** Run `DV_Spine verify --home DIR` on every copy taken and every restore made
-  (`--chain-only` where the copy holds no keys), then start the service and read
-  `GET /book/reconcile`, which names any trade the book file and the record disagree on.
+  (`--chain-only` where the copy holds no keys), then start the service. The record alone hydrates
+  the book: its first read projects the book file's deal tree from the record, so there is
+  nothing to reconcile.
 
 ## Upgrades
 
@@ -324,8 +325,8 @@ did not witness only by bit-equality or within a declared `tolerance` policy
 - A replica chains event types it has never seen, so the hub may be upgraded before its replicas.
 - A wheel carries the web UI it was released with, so the UI upgrades with the package.
 
-An upgrade is: stop the service, back up as above, install, `DV_Spine verify`, start, check
-`engine_version` on `GET /schema`, and read `GET /book/reconcile`.
+An upgrade is: stop the service, back up as above, install, `DV_Spine verify`, start, and check
+`engine_version` on `GET /schema`.
 
 ## Hardware
 

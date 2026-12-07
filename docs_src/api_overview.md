@@ -481,10 +481,11 @@ same; `/book/xva` keeps its `funding` the same way and reads its rows on every a
 `GET /book/quote/{quote_id}` answers a pending quote's pins without the values vector behind
 them, which the service keeps once per market beside the pending files.
 
-The book's FILE is the source of truth: every client — the web UI, an MCP tool, the Excel add-in —
-reads and writes it through these verbs, so a deal booked by one appears to the others on their
-next etag poll. Deals are addressed by positional `deal_path` (`"0/2/1"`), because references are
-not unique in a book. A write is read-edit-write AGAINST THE ETAG IT READ, and the edit runs
+The RECORD is the source of truth and the book's file its projection: every client — the web UI,
+an MCP tool, the Excel add-in — reads and writes through these verbs, so a deal booked by one
+appears to the others on their next etag poll. A held trade is addressed by its
+`execution_reference`, by `(agreement, instrument)`, or by positional `deal_path` (`"0/2/1"`),
+which names where it stands now, because references are not unique in a book. A write is read-edit-write AGAINST THE ETAG IT READ, and the edit runs
 outside the book's lock: a read or a booking never waits behind a tick's bootstrap, and a write
 that lands in between costs the edit a redo on the document that now stands rather than costing
 the other client its wait — three passes, the last of them under the lock, so an edit that keeps
@@ -497,12 +498,11 @@ UNDER A SPINE HOME THE BOOK PRICES AT ITS NET. The verbs that price the live boo
 and `/prepare` - price it compiled: every position the record holds written at its net, the same
 terms' second node under one set ignored as the first one's clip, every print the declared
 sources order filled in, and every netting set a declared agreement materialises on the terms the
-record holds for it, the file's own copy being what `GET /book/reconcile` compares; a credit run of
-the live book is written the `calculation` policy's block over the file's own as well, which a job
-posted to `/execute` or `/prepare` is not. A deal the file holds that nobody booked prices as written, one unit,
-outside the P&L until `POST /book/deals` `{action: 'fill', deal_path}` takes it on, a fill of one
-under its own reference that moves no number; `GET /book/reconcile` names each such deal under
-`in_file_not_in_record`, on a file nothing has pinned as on any other. Every deal type declares which of its fields are
+record holds for it; a credit run of the live book is written the `calculation` policy's block over
+the file's own as well, which a job posted to `/execute` or `/prepare` is not. The record alone
+hydrates the served book: the file's deal tree is a projection of the record, written again from
+it whenever either moves, so a deal edited into the file by hand is overwritten on the next read
+and nothing is reconciled between the two. Every deal type declares which of its fields are
 amounts (`sized` on the descriptor, `magnitude` for an amortisation step, which scales and never
 takes a short's sign),
 which says the side a short flips (`side`), and which dates settle cash it builds no schedule for
@@ -538,10 +538,10 @@ on a USD book, 1/19.0), and it is applied *before* the hashes are taken — so `
 describes what actually ran.
 
 **Who is asking.** The reads by node — `/book/positions`, `/book/pnl`, `/book/cash`,
-`/book/collateral`, `/book/reconcile`, `/book/diary`, `/book/activity` and `/book/worklist` —
+`/book/collateral`, `/book/diary`, `/book/activity` and `/book/worklist` —
 take the seat reading as `?actor=` - a seat that may act at a node sees the rows it acts on,
 whichever verb it holds there: the positions and the P&L under its nodes, every total summed over
-them alone, the diary and the reconcile rows of the instruments held there - their amounts the
+them alone, the diary rows of the instruments held there - their amounts the
 book's own compile at the instrument's net, presentation and not a per-node compile - the calls
 of the agreements a position there sits under, and the money and the strip of the books it holds
 a grant at, so a node seat reads neither; one reading unnamed on a box

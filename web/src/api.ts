@@ -102,8 +102,7 @@ export type BookDealOutcome = {
 
 export const getSchema = () => call<Schema>('GET', '/schema');
 export const getBook = () => call<BookResponse>('GET', '/book');
-// one endpoint and a deal's vocabularies, each signed: fields merged into the deal at a path, and
-// a fill of the position the node at a path is held in
+// one endpoint, signed: fields merged into the deal at a path
 const postDeal = <T>(body: Record<string, unknown>) =>
   call<T>('POST', '/book/deals', signed(body));
 export const amendDeal = (dealPath: string, fields: Record<string, unknown>) =>
@@ -148,8 +147,7 @@ export const configureSecurities = (request: Record<string, unknown>) =>
 export const verifySecurities = (scope: Record<string, unknown>) =>
   call<{ result_id: string; status: string }>('POST', '/book/securities/verify', signed(scope));
 // the desk's two data views. Both are GETs: the risk verb runs the book on a cache miss and
-// answers from the cache afterwards, and the XVA verb never runs anything at all - a recalc is
-// asked for through the MCP verbs, and this client does not have that vocabulary on purpose.
+// answers from the cache afterwards, and the XVA verb never runs anything at all.
 export const getBookRisk = () => call<BookRisk>('GET', '/book/risk');
 export const getBookXva = () => call<BookXva>('GET', '/book/xva');
 // every set's credit run asked, as the chat asks it: the sets queued, each row moving as it lands
@@ -252,11 +250,6 @@ export const askCharge = (of: ChargeAsk) =>
 // ---- the desk's quotes ----
 // every quote the desk has given, newest first, with where each stands at the read
 export const getQuotes = () => call<QuoteRead & { quotes: QuoteGiven[] }>('GET', '/book/quotes');
-// ---- a trade's own page ----
-// a signed change of the position the file's node at `dealPath` is held in, at a price - an unwind
-// is a fill toward nothing - answered with the booking fields an acceptance answers
-export const fillDeal = (dealPath: string, fill: Record<string, unknown>) =>
-  postDeal<Acceptance>({ action: 'fill', deal_path: dealPath, ...fill });
 export const postDescribe = (doc: JobDoc) =>
   call<DescribeResult>('POST', '/describe', signed(doc));
 export const postValidate = (doc: JobDoc) =>

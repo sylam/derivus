@@ -129,11 +129,6 @@ export function ActivityDrawer({ open, onClose }: { open: boolean; onClose: () =
   );
 }
 
-/** What waits on this seat, kept exported for callers needing the inline banner. */
-export function WorklistBanner() {
-  return null;
-}
-
 /** Who this browser acts as where the service checks no token: the seat a write is filed under
  * and a read narrowed to, kept in this browser and in the store once committed - on leaving the
  * box or Enter - so every read waiting on it asks again once, not at each letter. A stored sign-in
@@ -157,48 +152,6 @@ export function SeatControl() {
     <input className="seat" placeholder="seat" value={seat} title="the seat this desk acts as"
            onChange={(event) => setSeat(event.target.value)} onBlur={commit}
            onKeyDown={(event) => { if (event.key === 'Enter') commit(); }} />
-  );
-}
-
-/** The record's strip at the foot of the frame: one line per event, newest first, as far back as
- * this client has merged - each the service's sentence for what it is about and who did it, and a
- * row naming a deal, an agreement or an entity opens it. Every type shows, including one this
- * deployment has no sentence for, which renders its own name. Collapsed it is the last thing that
- * happened; expanded it is the sequence. A seat shown no row is told so, not that none is recorded.
- */
-export function ActivityStrip() {
-  const { state } = useApp();
-  const [open, setOpen] = useState(false);
-  if (spineOf(state) === null) return null;
-
-  const rows = [...state.record.rows ?? []].reverse();
-  const newest = rows[0];
-
-  return (
-    <div className="recordbar foot">
-      <button className="ghost" onClick={() => setOpen(!open)}>
-        {open ? '▾' : '▸'} the record
-      </button>
-      {newest ? (
-        <span>
-          <b className="mono"><Term of={{ answer: 'ActivityRow', name: 'lsn' }}>LSN</Term>{' '}
-            {newest.lsn}</b> {newest.by}: {newest.summary}
-          {' · '}{stampText(newest.record_time)}
-        </span>
-      ) : <span>{unread({ data: state.record.rows })
-        ?? noneShown(state, 'nothing has been recorded here yet')}</span>}
-      <span className="spacer" />
-      {newest && <span className="mono">{rows.length} rows held</span>}
-      {open && (
-        <div className="rows">
-          <table className="data">
-            <tbody>
-              {rows.map((row) => <RecordRow key={row.lsn} row={row} />)}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
   );
 }
 

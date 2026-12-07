@@ -335,7 +335,7 @@ export function firmText(read: QuoteRead): string {
   return 'This desk declares no firm window: a quote books while the book has not moved under it.';
 }
 
-/** An acceptance as a desk reads it - a booking, a restrike or an unwind alike: where the trade
+/** An acceptance as a desk reads it - a booking or a restrike alike: where the trade
  * landed, the service's own words, the notional the last cap on its route read it at (`size`), and
  * whether quoting again is the thing to do - never where the client's price already stands on the
  * record and the desk's own tiers declined it. */
@@ -377,7 +377,7 @@ export function standingIn<T>(rows: T[], stands: (row: T) => string | null, stat
 }
 
 /** Whether a quote's booking is the trade at `path` under `reference`: by the reference its trade
- * books under (`named`), which a node deleted ahead of the trade does not move - the trade now at
+ * books under (`named`), which a close ahead of the trade does not move - the trade now at
  * its path under another reference being none of its - and by the path only where it names none. */
 const tied = (booked: Booked, named: unknown, path: string, reference: unknown) =>
   (named ? named === reference : booked.deal_path === path);

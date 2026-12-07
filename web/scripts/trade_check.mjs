@@ -1,6 +1,6 @@
 // Drives `src/trade.ts` where the eye cannot: which node a path's trade is, which mark is its own,
 // how the record is read and read on, what of it is the trade's, who booked it, its size and dates,
-// what an unwind files and says, and what a ticket to sign says to the seat reading it - and the
+// and what a ticket to sign says to the seat reading it - and the
 // store's way onto the page from a row naming a trade and back to where it was opened from.
 // Every check names the MUTATION it kills - the change that would still typecheck, still render,
 // and still be wrong.
@@ -195,42 +195,8 @@ check('a structure\'s dates are each field once where its legs agree, in date or
       trade.datesOf(rows.get('0/1')).map(({ key, date }) => `${key} ${date}`),
       ['Trade_Date 2026-11-16', 'Expiry_Date 2027-05-14', 'Delivery_Date 2027-05-18']);
 
-// --- the unwind
-check('an unwind fills toward nothing from either side, the cash in the desk\'s own sign',
-      'the fill signed as a sale whatever is held, which doubles a short instead of closing it',
-      [trade.unwindOf(1, 0.5, 15000), trade.unwindOf(-2, 2, 300)],
-      [{ quantity: -0.5, left: 0.5, receives: 7500 }, { quantity: 2, left: 0, receives: -600 }]);
-const CALL = { amount: { key: 'Underlying_Amount', value: 2000000 },
-               of: { key: 'Underlying_Currency', value: 'USD' } };
-const SPOT = { amount: 15000, currency: 'USD', day: '2026-11-20' };
-check('a priced unwind settles on its day, and one at a price of nothing names none',
-      'the day sent whatever the price, a value date on a fill with no consideration to date; or '
-        + 'dropped, a priced unwind due on no day',
-      [trade.unwindFill(1, 0.5, SPOT), trade.unwindFill(-1, 1, { ...SPOT, amount: 0 })],
-      [{ quantity: -0.5, price: 15000, price_currency: 'USD', value_date: '2026-11-20' },
-       { quantity: 1, price: 0, price_currency: 'USD' }]);
-const PAIRS = [{ pair: 'EURUSD', spot_date: '2026-11-19' }, { pair: 'USDZAR', spot_date: '2026-11-20' },
-               { pair: null, spot_date: null }];
-check('an unwind typed no day settles on the spot date the service reads for the trade\'s pair, and '
-        + 'one on no pair the service reads on none',
-      'the day left blank, a close-out\'s cash due on no day; or another pair\'s spot date',
-      [trade.spotDay(PAIRS, 'USDZAR'), trade.spotDay(PAIRS, 'GBPUSD'), trade.spotDay(PAIRS, undefined),
-       trade.spotDay(undefined, 'USDZAR')],
-      ['2026-11-20', '', '', '']);
-check('the confirm says how much of what is held, who pays whom what on which day, and what is '
-        + 'left, in the trade\'s size',
-      'what is left said as what was unwound, a confirm that cannot tell half from all; the '
-        + 'client said as paying whatever the sign of the cash; or the day left out',
-      [trade.unwindWords(1, 0.25, CALL, SPOT, 'Kestrel'),
-       trade.unwindWords(-1, 1, {}, { amount: 0, currency: 'USD' }, 'Kestrel'),
-       trade.unwindWords(-2, 1, {}, { amount: 300, currency: 'USD', day: '2026-11-18' },
-                         'Kestrel')],
-      ['Unwind 0.25 (500,000 USD) of the 1 (2,000,000 USD) held, at 15,000 USD a unit: Kestrel '
-        + 'pays the bank 3,750 USD on 2026-11-20, and 0.75 (1,500,000 USD) is left.',
-       'Unwind 1 of the 1 short held, at 0 USD a unit: no cash moves, and nothing is left.',
-       'Unwind 1 of the 2 short held, at 300 USD a unit: the bank pays Kestrel 300 USD on '
-        + '2026-11-18, and 1 short is left.']);
-check("a mark is said as the desk's side, on a client's page, a trade's and an unwind's line: "
+// --- the mark in words
+check("a mark is said as the desk's side, on a client's page and a trade's: "
         + 'worth something to the desk is in its favour, and worth nothing is flat',
       "the sign read the client's way, which tells a desk owed money that it owes it; or a "
         + "mark of nothing said to stand in the desk's favour",
@@ -238,38 +204,6 @@ check("a mark is said as the desk's side, on a client's page, a trade's and an u
        trade.favour(0), trade.favour(-1)],
       ["1,250.50 USD, in the desk's favour", "-20,213.34 USD, in the client's favour", '0, flat',
        'flat', "in the client's favour"]);
-const priced = (amount, currency = 'USD') => ({ amount, currency });
-check('an unwind\'s price is set against the desk\'s mark of the units unwound, in the mark\'s '
-        + 'currency and favour: the position\'s unit mark times the units unwound, '
-        + 'a price over it is made and one under it given up, a short\'s cash is '
-        + 'paid against a mark in the client\'s favour, a price in another currency is set '
-        + 'against nothing, and no units read no mark',
-      'the position\'s unit mark shown for a part unwind, 60,000 read against the price of a '
-        + 'quarter unit; the sign turned, a price over the mark said as given up; the units '
-        + 'unwound taken as long whatever is held, a short\'s liability read as worth to the '
-        + 'desk; a difference struck across two currencies; or the favour dropped',
-      [trade.unwindAgainst(1, 0.25, 60000, 'USD'),
-       trade.unwindAgainst(1, 0.25, 60000, 'USD', priced(70000)),
-       trade.unwindAgainst(1, 0.25, 60000, 'USD', priced(50000)),
-       trade.unwindAgainst(1, 0.25, 60000, 'USD', priced(60000)),
-       trade.unwindAgainst(-2, 1, 300, 'USD', priced(250)),
-       trade.unwindAgainst(-2, 1, 300, 'USD', priced(350)),
-       trade.unwindAgainst(1, 0.25, 60000, 'USD', priced(1300000, 'ZAR')),
-       trade.unwindAgainst(1, 0, 60000, 'USD', priced(70000)) ?? 'none'],
-      ['The desk marks the 0.25 unwound at 15,000 USD, in the desk\'s favour.',
-       'The desk marks the 0.25 unwound at 15,000 USD, in the desk\'s favour, so at this price '
-        + 'it makes 2,500 USD against its mark.',
-       'The desk marks the 0.25 unwound at 15,000 USD, in the desk\'s favour, so at this price '
-        + 'it gives up 2,500 USD against its mark.',
-       'The desk marks the 0.25 unwound at 15,000 USD, in the desk\'s favour, and this price is '
-        + 'that mark.',
-       'The desk marks the 1 unwound at -300 USD, in the client\'s favour, so at this price it '
-        + 'makes 50 USD against its mark.',
-       'The desk marks the 1 unwound at -300 USD, in the client\'s favour, so at this price it '
-        + 'gives up 50 USD against its mark.',
-       'The desk marks the 0.25 unwound at 15,000 USD, in the desk\'s favour: a price in ZAR is '
-        + 'not set against it.',
-       'none']);
 const READ = { data: {}, error: null };
 check('a page reading no mark of a trade\'s own says why: the line holding the seat or the '
         + 'service\'s refusal, that the book is pricing, that the answer has no row of its own '

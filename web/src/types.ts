@@ -212,7 +212,7 @@ export type QuoteGiven = Pick<Quote, 'quote_id' | 'structure' | 'variation' | 'n
   unreadable?: string;
 };
 
-/** What `POST /book/quote` answers short of a 422 - and a booking, a restrike or an unwind through
+/** What `POST /book/quote` answers short of a 422 - and a booking or a restrike through
  * `POST /book/deals`: a booking, a refusal in words, or the quote already booked; on a desk keeping
  * a record, the tier it was routed through and the sentence of each check it `fell_past` first. */
 export type Acceptance = {

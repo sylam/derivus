@@ -227,11 +227,6 @@ body {
 
 .source-chip.local { background: var(--surface-2); color: var(--text-muted); }
 
-/* the question leaving an opened document asks, on the masthead's own line */
-.masthead .banner { margin: 0; padding: 2px 10px; }
-
-.masthead .banner button { margin-left: 8px; }
-
 /* ---- job summary strip ---- */
 
 .jobbar {
@@ -245,48 +240,6 @@ body {
 .jobbar b { color: var(--text); font-weight: 600; }
 
 .bad { color: var(--bad); }
-
-/* ---- the record: the drift banner under the job bar, the activity strip at the foot ---- */
-
-.recordbar {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
-  padding: 6px 18px;
-  background: var(--surface); border-bottom: 1px solid var(--border);
-  font-size: 12.5px; color: var(--text-muted);
-}
-
-.recordbar b { color: var(--text); font-weight: 600; }
-
-.recordbar .spacer { flex: 1; }
-
-.recordbar .rows { flex-basis: 100%; max-height: 190px; overflow: auto; }
-
-.recordbar.foot { border-bottom: none; border-top: 1px solid var(--border); }
-
-/* the record has moved past the file's pin: a lag, which the next write closes */
-.recordbar.behind {
-  background: color-mix(in srgb, var(--warn) 8%, var(--surface)); color: var(--warn);
-}
-
-/* the two disagree about a trade: not a lag, and no beat of the poll closes it */
-.recordbar.drifted {
-  background: color-mix(in srgb, var(--bad) 8%, var(--surface)); color: var(--bad);
-}
-
-/* ---- tabs ---- */
-
-.tabs { display: flex; gap: 2px; padding: 0 18px; background: var(--surface); border-bottom: 1px solid var(--border); }
-
-.tabs button {
-  appearance: none; border: none; background: none; cursor: pointer;
-  padding: 9px 14px; margin-bottom: -1px;
-  font: 550 13.5px var(--sans); color: var(--text-muted);
-  border-bottom: 2px solid transparent;
-}
-
-.tabs button:hover { color: var(--text); }
-
-.tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
 
 /* ---- main layout ---- */
 
@@ -891,13 +844,6 @@ button.tradelink {
   text-decoration: underline dotted var(--text-muted); text-underline-offset: 3px;
 }
 button.tradelink:hover { color: var(--accent); text-decoration-color: var(--accent); }
-.unwind input {
-  font: 12.5px var(--mono); font-variant-numeric: tabular-nums; color: var(--text);
-  background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: 3px 8px;
-}
-.unwind input.amount { width: 110px; }
-.unwind input.ccy { width: 64px; }
-.unwind .banner button { margin-left: 6px; }
 .tradetitle { margin: 6px 0 12px; font-size: 19px; font-weight: 650; }
 .tradetitle .hint { margin-left: 12px; font-size: 12.5px; font-weight: 400; color: var(--text-muted); }
 .tradepage div.hint { margin: 8px 0; }
@@ -957,7 +903,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* at full ink while its term's sentence is open, which the fade would leave see-through */
 button:disabled:has(.term:hover, .term:focus-within) { opacity: 1; }
 
-/* ---- UX Phase 2: Blotter search/drawer, Ops scope/progress, Doorbell toasts ---- */
+/* ---- blotter search and drawer, ops scope and close progress, doorbell toasts ---- */
 
 .blotter-layout { display: flex; flex: 1; min-height: 0; gap: 0; }
 .blotter-main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
@@ -1019,7 +965,7 @@ table.data th.sortable:hover { color: var(--text); }
 .toast-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 11.5px; }
 .toast-body { color: var(--text-muted); line-height: 1.4; }
 
-/* ---- UX Phase 3: P&L waterfall, Risk inline magnitude bars, Quote countdown ---- */
+/* ---- P&L waterfall, risk magnitude bars, quote countdown ---- */
 
 .pnl-waterfall {
   width: 100%; height: 240px; margin: 10px 0 14px;

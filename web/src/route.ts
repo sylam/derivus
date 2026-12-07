@@ -70,9 +70,9 @@ export function pickScreen(route: ParsedRoute | null): { screen: string; id: str
   return { screen: route.tab, id: route.target };
 }
 
-/** Partition declared fields into Layer 2 (economic / required / stated / complex shapes) and
- * Layer 3 (optional scalar fields left at their declared default). Only folds when there are at
- * least `minFold` defaulted scalars beside at least one primary field so small cards stay flat.
+/** Partition declared fields into the primary (economic / required / stated / complex shapes) and
+ * the defaults (optional scalar fields left at their declared default). Only folds when there are
+ * at least `minFold` defaulted scalars beside at least one primary field so small cards stay flat.
  * Undeclared keys are handled separately and never folded. */
 export function splitDefaults(
   declared: [string, Descriptor][],
@@ -99,7 +99,7 @@ export function splitDefaults(
   return { primary, defaults };
 }
 
-/** Short `g <key>` navigation chords matching the Examiner Workbench keyboard spec. */
+/** Short `g <key>` navigation chords: the key after `g` and the tab it opens. */
 export const GO_CHORDS: Record<string, string> = {
   b: 'blotter',
   q: 'quote',

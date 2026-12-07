@@ -1,6 +1,6 @@
 // One trade as a desk reads it - pure, free of React and the network, the way `blotter.ts` and
-// `quote.ts` are: which node of the file a path's trade is, what it is worth, what happened to it
-// on the record, and what an unwind of it files and leaves.
+// `quote.ts` are: which node of the file a path's trade is, what it is worth, and what happened to
+// it on the record.
 
 import {
   SET, cellText, currencyFor, dateOf, fieldsOf, levelOf, quoted, sideWords, sizeOf,
@@ -135,7 +135,7 @@ export async function readOn(held: RecordRows | null, key: string,
 }
 
 /** What a held read of the record is keyed on: its questions, the seat asking, which is shown
- * its own rows, and the book's text a path is read against (`paths`), a delete renumbering them. */
+ * its own rows, and the book's text a path is read against (`paths`), a close renumbering them. */
 export const recordKey = (questions: unknown[], seat: string, paths = ''): string =>
   JSON.stringify([questions, seat, paths]);
 
@@ -189,68 +189,6 @@ export function datesOf(row: BlotterRow): { key: string; date: string }[] {
   }
   return [...seen.values()].sort((a, b) => a.date.localeCompare(b.date)
     || a.key.localeCompare(b.key));
-}
-
-/** What one unit of a trade changes hands at: an amount in a currency, and the day it settles. */
-export type Price = { amount: number; currency: string; day?: string };
-
-/** What an unwind of `units` of a position holding `held` does: the fill's signed quantity,
- * taking the position toward nothing, what is left, and the cash the desk receives at `price`
- * per unit - the consideration from its own side, negative where it pays. */
-export function unwindOf(held: number, units: number, price: number):
-  { quantity: number; left: number; receives: number } {
-  const quantity = -Math.sign(held) * units;
-  return { quantity, left: held + quantity, receives: -quantity * price };
-}
-
-/** What an unwind's price is set against, in a line: the desk's mark of the `units` unwound - the
- * position's `unit` mark (`positionMark`) times them, from the side `held` - in its `currency` and
- * in whose favour it stands (`markText`) - and, once a `price` is typed in that currency, what the
- * desk makes at it over that mark - the cash it receives less the worth it parts with - or gives
- * up against it. Undefined where no units are. */
-export function unwindAgainst(held: number, units: number, unit: number, currency: string,
-                              price?: Price): string | undefined {
-  if (!units) return undefined;
-  const worth = unit * Math.sign(held) * units;
-  const money = (value: number) => `${formatNumber(Math.abs(value), 'money')} ${currency}`.trim();
-  const makes = price && unwindOf(held, units, price.amount).receives - worth;
-  return `The desk marks the ${formatNumber(units)} unwound at ${markText(worth, currency)}${
-    makes === undefined ? '.' : price!.currency !== currency
-      ? `: a price in ${price!.currency || 'no currency'} is not set against it.`
-      : makes === 0 ? ', and this price is that mark.'
-        : `, so at this price it ${makes > 0 ? 'makes' : 'gives up'} ${money(makes)} against `
-          + 'its mark.'}`;
-}
-
-/** The day an unwind's cash settles where none is typed: the spot date the service reads for the
- * pair the trade is `on` (`PairRisk.spot_date`), none where it reads none. */
-export const spotDay = (pairs: { pair: string | null; spot_date: string | null }[] | undefined,
-                        on: unknown): string =>
-  pairs?.find((row) => !!on && row.pair === on)?.spot_date || '';
-
-/** The fill an unwind posts: its signed quantity and its price a unit, settling on the price's day
- * - a price of nothing moves no cash and names no day. */
-export function unwindFill(held: number, units: number, price: Price): Record<string, unknown> {
-  return { quantity: unwindOf(held, units, price.amount).quantity, price: price.amount,
-           price_currency: price.currency, ...(price.amount ? { value_date: price.day } : {}) };
-}
-
-/** The confirm an unwind asks: how much of what is held, at what price, who pays whom what on
- * which day, and what is left - in the trade's own size where it states one. */
-export function unwindWords(held: number, units: number, size: Size, price: Price,
-                            client: string): string {
-  const { left, receives } = unwindOf(held, units, price.amount);
-  const amount = size.amount?.value;
-  const told = (count: number, short = count < 0) => `${formatNumber(Math.abs(count))}${
-    typeof amount === 'number' ? ` (${[formatNumber(Math.abs(count) * amount, 'money'),
-      size.of?.value].filter(Boolean).join(' ')})` : ''}${short ? ' short' : ''}`;
-  const cash = `${formatNumber(Math.abs(receives), 'money')} ${price.currency}${
-    price.day ? ` on ${price.day}` : ''}`;
-  return `Unwind ${told(units, false)} of the ${told(held)} held, at `
-    + `${formatNumber(price.amount, 'money')} ${price.currency} a unit: ${receives === 0
-      ? 'no cash moves' : receives > 0 ? `${client} pays the bank ${cash}`
-        : `the bank pays ${client} ${cash}`}, and ${left === 0 ? 'nothing is left'
-      : `${told(left)} is left`}.`;
 }
 
 // ---- a ticket to sign ---------------------------------------------------------------------------

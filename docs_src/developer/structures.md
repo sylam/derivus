@@ -460,8 +460,7 @@ rather than `1.0`, so a consumer can tell "did not run" from "ran and decided no
 **Quote** (`POST /book/structure` → `StructureJob.run_job`). Queued at a base valuation's cost class
 in the curiosity lane: a desk quotes many times and the record holds only the one a client accepts.
 
-1. Stamp `quoted_at`; under a spine home, pin the book's `plan_hash`, `values_hash` and board age
-   before anything changes the copy, since what an acceptance asks is whether the book has moved.
+1. Stamp `quoted_at`.
 2. `patch_live_spot` writes the terminal's spot onto the job's own copy through `with_live_spots`
    (`crossed_spots`, the inverse of `engine_spot`), the moved `FxRate` block written into the copy's
    explicit block. Only the spot moves: a delta-quoted FX surface is sticky-delta,
@@ -470,8 +469,11 @@ in the curiosity lane: a desk quotes many times and the record holds only the on
    `SPOT_TIMEOUT_MS`, a failure that reached the terminal remembered for `SPOT_BACKOFF_SECONDS` so
    consecutive quotes skip it. `spot.value_market` is read back off the priced document, so the
    reported spot and the priced one cannot disagree.
-3. `structures.quote`.
-4. File the pending trade as `DV_HOME/tmp/<quote_id>.json` (the outcome, the composed deal,
+3. Pin the copy's `plan_hash`, `values_hash` and board age (`pinned`), loaded after the live spot
+   lands: the market the quote is priced on. Spot is value-plane data, so the `plan_hash` stays
+   the book's.
+4. `structures.quote`.
+5. File the pending trade as `DV_HOME/tmp/<quote_id>.json` (the outcome, the composed deal,
    `quoted_at`, and under a home what the acceptance will file), with the sheet beside it when
    `xlsxwriter` is installed, else `files['sheet_note']` — a missing writer never refuses a quote.
 
@@ -482,7 +484,7 @@ queued job. **Held by** `test_a_quote_is_an_act_not_a_lookup`,
 `test_a_live_cross_lands_exactly_where_engine_spot_reads_it_back`,
 `test_service.py::test_a_quote_with_no_map_prices_on_the_book_and_names_the_spot_it_used`,
 `test_service.py::test_a_terminal_that_failed_a_live_spot_is_not_asked_again_inside_the_backoff`,
-`test_spine_engine.py::test_a_quote_pins_the_book_before_the_live_spot_lands_on_its_copy`.
+`test_spine_engine.py::test_a_quote_pins_the_live_spot_market_it_priced_on`.
 
 **Accept** (`POST /book/quote {quote_id, actor}`): reads the pending file, refuses a `portfolio`
 (stated when quoting), answers `booked` for a quote already on the book, refuses a quote older than

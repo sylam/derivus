@@ -1,26 +1,24 @@
 import { Fragment, useMemo, useState } from 'react';
-import { failure, fillDeal } from '../api';
 import {
   baseDateOf, cellText, levelOn, nameOf, quoted, rowsByPath, sizeOf, toRows, type BlotterRow,
 } from '../blotter';
 import { EmptyState } from '../components/EmptyState';
-import { reportCurrency, lagsBook, stampText } from '../desk';
+import { lagsBook, stampText } from '../desk';
 import {
-  NO_PAPER, byPath, clientName, closed, heldLines, netOf, nodeAt, type Position, type Ticket,
+  NO_PAPER, byPath, closed, heldLines, netOf, nodeAt, type Position, type Ticket,
 } from '../positions';
-import { clientText, quoteAt, verdictOf, type Verdict } from '../quote';
+import { clientText, quoteAt } from '../quote';
 import {
-  bookRisk, clearsNone, clockOf, heldBack, marketOf, noneShown, readAs, riskNow, spineOf, unread,
-  useApp, useQuoteList, useQuotes, useRecordRows, written, type TermOf,
+  bookRisk, clockOf, marketOf, noneShown, readAs, spineOf, unread,
+  useApp, useQuoteList, useQuotes, useRecordRows, type TermOf,
 } from '../state';
-import { formatNumber, ungrouped } from '../tokens';
+import { formatNumber } from '../tokens';
 import {
-  datesOf, favour, historyOf, legsOf, markOf, noMark, positionMark, spotDay,
-  tradeAt, tradeName, tradeSize, unwindAgainst, unwindFill, unwindWords, type Price,
+  datesOf, favour, historyOf, legsOf, markOf, noMark, tradeAt, tradeName,
 } from '../trade';
 import type { Moved, QuoteGiven } from '../types';
 import {
-  Back, DealEditor, Gated, OnStrip, SIDE, Stat, Term, TicketSize, TradeCells,
+  Back, DealEditor, OnStrip, SIDE, Stat, Term, TradeCells,
 } from '../components/Desk';
 import { MovedTerms, RecordRow } from '../components/Record';
 import { CreditCharge, TicketCard } from '../components/TicketCard';
@@ -38,8 +36,8 @@ function useHistory(path: string | undefined, recording: boolean, head: number |
 type History = ReturnType<typeof useHistory>;
 
 /** One trade on one page: what it is in the market's words, where it came from, what it is
- * worth, what happened to it on the record, and the amendment and the unwind (or read-only notes
- * when viewing a local file). A leg opens its structure's page. */
+ * worth, what happened to it on the record, and its amendment (or read-only notes when viewing a
+ * local file). A leg opens its structure's page. */
 export function TradeView() {
   const { state } = useApp();
   const { doc, schema } = state;
@@ -99,7 +97,7 @@ export function TradeView() {
         <Worth path={trade.path} reference={row.reference} legs={row.children.length}
                shut={closed(held)} />
         <History recording={recording} history={history} row={row} rows={rows} />
-        <Actions key={`act ${trade.path}`} row={row} held={held} recording={recording} />
+        <Actions key={`act ${trade.path}`} row={row} />
       </div>
     </div>
   );
@@ -418,22 +416,12 @@ function History({ recording, history, row, rows }: {
   );
 }
 
-/** What can be done to the trade: its terms amended through the editor the portfolio uses, and
- * on a desk that records, the position unwound at a price - the service's answer kept in view
- * once the position it moved has gone. */
-function Actions({ row, held, recording }: {
-  row: BlotterRow; held: Position[]; recording: boolean;
-}) {
+/** What can be done to the trade: its terms amended through the editor the portfolio uses. */
+function Actions({ row }: { row: BlotterRow }) {
   const { state } = useApp();
   const [editing, setEditing] = useState(false);
-  const [verdict, setVerdict] = useState<Verdict | null>(null);
   const children = state.doc?.Calc.Deals.Deals.Children ?? [];
   const live = state.source?.kind === 'book';
-  // each position is judged where it sits; a trade this seat is shown none of, at the book
-  const hold = heldBack(state, 'fill');
-  // a seat unwinding nowhere is told once, each position's control holding its own sentence
-  const none = clearsNone(state, 'fill');
-  const open = held.filter((position) => !closed([position]));
   return (
     <section className="card">
       <h3>What can be done</h3>
@@ -456,137 +444,7 @@ function Actions({ row, held, recording }: {
             </details>
           ));
         })}
-        {!recording ? (
-          <div className="note">{live
-            ? 'Reading the record…'
-            : 'A file opened here has no record, so nothing is unwound at a price here.'}</div>
-        ) : open.length ? <>
-          {none && <div className="note">{none}</div>}
-          {open.map((position) => {
-            const key = `${position.agreement}/${position.portfolio}`;
-            const kept = heldBack(state, 'fill', position.portfolio);
-            return <Gated key={key} hold={kept} repeated={none !== null}><Unwind row={row}
-              position={position} onVerdict={setVerdict} /></Gated>;
-          })}
-        </> : (
-          <Gated hold={hold}><div className="note">{unread(state.paper) ?? `${held.length
-            ? 'Closed: the record holds none of it' : noneShown(state)}, so there is nothing to unwind.`}
-          </div></Gated>
-        )}
-        {verdict && (verdict.booked ? (
-          <>
-            <div className="statusrow">
-              <span className="chip done">filed</span>
-              <span>the unwind is on the record at position {verdict.booked.lsn ?? '—'}</span>
-            </div>
-            {verdict.words.filter(Boolean).map((words) => (
-              <div key={words} className="note">{words}</div>
-            ))}
-            {verdict.size && (
-              <div className="hint">
-                <TicketSize size={verdict.size} of={{ answer: 'Booking', name: 'tier.size' }} />
-              </div>
-            )}
-          </>
-        ) : verdict.words.map((words) => <div key={words} className="error-box">{words}</div>))}
       </div>
     </section>
-  );
-}
-
-/** One position unwound: how much of it - all of it unless typed - at what price, in which
- * currency and, where the price moves cash, settling on which day, asked once more in words saying
- * who pays whom what and when and what is left, then filed as a fill toward nothing under an
- * execution reference minted for that confirm. */
-function Unwind({ row, position, onVerdict }: {
-  row: BlotterRow; position: Position; onVerdict: (said: Verdict | null) => void;
-}) {
-  const { state, dispatch } = useApp();
-  const held = position.quantity;
-  const [units, setUnits] = useState(String(Math.abs(held)));
-  const [price, setPrice] = useState('');
-  const [currency, setCurrency] = useState(reportCurrency(state.doc));
-  const [day, setDay] = useState('');
-  const [asking, setAsking] = useState<string | null>(null);
-  const [filing, setFiling] = useState(false);
-  const count = Number(ungrouped(units.trim()));
-  const at = Number(ungrouped(price.trim()));
-  // the day the cash settles: as typed, else the spot date the service reads for the trade's pair
-  const settles = day || spotDay(riskNow(state).data?.pairs,
-                                 quoted(row, marketOf(state), state.schema).on?.value);
-  const cost: Price = { amount: at, currency: currency.trim(), day: settles || undefined };
-  const typed = units.trim() !== '' && price.trim() !== '' && isFinite(count) && isFinite(at);
-  const size = tradeSize(row, marketOf(state), state.schema);
-  const client = clientName(state.paper.data?.entities ?? [], position.counterparty)
-    || 'the client';
-  // the reference the price is typed beside: the desk's mark of these units, or why none is read
-  const risk = riskNow(state);
-  const unit = positionMark(risk, row.path, position)?.unit;
-  const against = unit == null ? `the desk's mark of these units: ${noMark(risk)}`
-    : unwindAgainst(held, count, unit, risk.data!.currency ?? '',
-                    price.trim() !== '' && isFinite(at) ? cost : undefined);
-
-  async function file(execution: string) {
-    setFiling(true);
-    try {
-      const answer = await fillDeal(position.deal_paths[0], {
-        reference: row.reference, execution_reference: execution, portfolio: position.portfolio,
-        ...unwindFill(held, count, cost) });
-      onVerdict(verdictOf(answer));
-      if (answer.written) await written(dispatch, answer);
-      setAsking(null);
-    } catch (error) {
-      onVerdict({ words: [failure(error).error], requote: false });
-    } finally {
-      setFiling(false);
-    }
-  }
-
-  return (
-    <div className="unwind">
-      <div className="statusrow">
-        <span className="hint">unwind</span>
-        <input className="amount" type="text" inputMode="decimal" value={units}
-               onChange={(event) => { setUnits(event.target.value); setAsking(null); }} />
-        <button className={`ghost${count === Math.abs(held) ? ' on' : ''}`}
-                onClick={() => { setUnits(String(Math.abs(held))); setAsking(null); }}>
-          all of it
-        </button>
-        <span className="hint">of the {formatNumber(held)} <Term of={QUANTITY}>held</Term>
-          {position.portfolio ? ` in ${position.portfolio}` : ''}, at</span>
-        <input className="amount" type="text" inputMode="decimal" placeholder="price a unit"
-               value={price}
-               onChange={(event) => { setPrice(event.target.value); setAsking(null); }} />
-        <input className="ccy" type="text" value={currency}
-               onChange={(event) => { setCurrency(event.target.value); setAsking(null); }} />
-        {at !== 0 && isFinite(at) && (
-          <>
-            <span className="hint">settling on</span>
-            <input type="date" value={settles}
-                   onChange={(event) => { setDay(event.target.value); setAsking(null); }} />
-          </>
-        )}
-        <button className="primary" disabled={!typed || filing}
-                onClick={() => {
-                  onVerdict(null);
-                  setAsking(`unwind ${new Date().toISOString()}`);
-                }}>
-          <Term of={{ act: 'fill' }}>unwind</Term>
-        </button>
-        <span className="hint">a unit is the trade as written, and the price is what one unit
-          changes hands at</span>
-      </div>
-      {against && <div className="hint">{against}</div>}
-      {asking && typed && (
-        <div className="banner">
-          {unwindWords(held, count, size, cost, client)}{' '}
-          <button className="primary" disabled={filing} onClick={() => file(asking)}>
-            {filing ? 'filing…' : <Term of={{ act: 'fill' }}>file the unwind</Term>}
-          </button>{' '}
-          <button className="ghost" onClick={() => setAsking(null)}>not yet</button>
-          <div className="hint">filed as execution <span className="mono">{asking}</span></div>
-        </div>
-      )}
-    </div>
   );
 }

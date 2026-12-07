@@ -891,7 +891,7 @@ export type Position = {
   pending: number | null;
   /** Where the position's confirmations stand, the first of disputed, unconfirmed and confirmed its clips read */
   confirmation: Confirmation | null;
-  /** The deepest node of the book's tree holding every position in the instrument, where a restrike, an election or a delete of it is judged, blank where none is held */
+  /** The deepest node of the book's tree holding every position in the instrument, where a restrike or an election on it is judged, blank where none is held */
   judged_at: string | null;
   /** The day the trade expired, as of the book's date, blank where it has not */
   expired: string | null;

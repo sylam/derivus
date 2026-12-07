@@ -314,19 +314,17 @@ so a home moves the limits to `document` at its next capabilities declaration an
 a limit declared before that under `admin`. **Held by**
 `test_spine_engine.py::test_the_seat_keeping_the_paper_declares_the_credit_limits_and_no_other_policy`.
 
-**What the service asks where nothing is filed.** Four writes change what the book prices or
-pays and append no event, so the service asks their verb itself (`spine.entitled`): a delete
-through `POST /book/deals` asks `book` at the deepest node holding the position, anywhere under
-the book where the record holds none; `POST /paths` and each beat of the scheduled tick ask
-`mark`, the beat of the hub's own seat filing as `terminal_tick`, the act `POST /book/bloomberg`
-names; `POST /book/settlements` asks `settle` over the book.
+**What the service asks where nothing is filed.** Three writes change what the book prices or
+pays and append no event, so the service asks their verb itself (`spine.entitled`):
+`POST /paths` and each beat of the scheduled tick ask `mark`, the beat of the hub's own seat
+filing as `terminal_tick`, the act `POST /book/bloomberg` names; `POST /book/settlements` asks
+`settle` over the book.
 `POST /book/close` asks, over the firm and before it compiles anything, the verb its
 declaration demands under the map in force, `mark` unless a document moves the act. The close and the
 settlement file read the diary as the hub compiles it (`hub_diary`), so neither seat needs
 `validate`. A tick the hub's seat may not mark submits nothing: the cadence warns once a beat,
 naming the seat that can grant it, and beats on. **Held by**
-`test_spine_engine.py::test_a_delete_asks_book_at_the_node_holding_the_position`,
-`::test_a_path_save_asks_mark_over_the_book`,
+`test_spine_engine.py::test_a_path_save_asks_mark_over_the_book`,
 `::test_a_close_asks_mark_over_the_firm_before_its_verdict_and_never_validate`,
 `::test_a_settlement_file_asks_settle_over_the_book_and_never_validate`,
 `::test_a_tick_the_hub_may_not_mark_is_refused_and_the_cadence_lives`.
@@ -341,11 +339,10 @@ node) and, once it lands, the LSN its denial stands at (`log.RECORDED`). **Held 
 A seat that holds the verb an act demands at no node at all is told so before anything its
 request names is read - the ticket, the quote, the deal or the subject of a settlement - in the
 act's own words as the seat view says them at the book (`service.seated`, `spine.nowhere`,
-`WHO_DOES`), its denial landed at the book served: signing or refusing a ticket, booking, taking
-on a node, amending, accepting a quote, recording a settlement, a confirmation, collateral or
-margin, filing a print, an election or a ruling, and declaring the close. Deleting a deal and
-striking the settlement file are not seated: neither files a fact the map names, a delete asking
-`book` where the deal is held and the file `settle` over the book before either reads the request.
+`WHO_DOES`), its denial landed at the book served: signing or refusing a ticket, booking,
+amending, accepting a quote, recording a settlement, a confirmation, collateral or margin, filing
+a print, an election or a ruling, and declaring the close. Striking the settlement file is not
+seated: it files no fact the map names, and asks `settle` over the book before it reads the request.
 A seat holding the verb somewhere is judged where the act lands; a request naming no
 seat, and one under no readable capabilities document, meet the act's own refusals. **Held by**
 `test_mcp.py::test_a_seat_holding_an_act_s_verb_nowhere_is_told_so_before_what_it_named`,
@@ -429,15 +426,14 @@ the book. **Held by**
 `test_spine_capability.py::test_a_grant_at_a_node_reaches_every_path_under_it_and_nothing_beside_it`,
 `test_spine_oracle.py::test_the_firms_own_facts_are_judged_at_the_firm_whatever_their_envelope_names`.
 
-An act on an instrument - a restrike, an election, a delete - is judged where its positions sit:
+An act on an instrument - a restrike, an election - is judged where its positions sit:
 the deepest node holding every position in it under the book (`capability.judged_at`), read off
 the positions fold and never stated by a caller. `spine.amend` and `spine.apply_lifecycle` file
 that node as the body's `portfolio`, and the oracle names a frame judged narrower than what it
 moved. An election of an instrument the record holds no position in, and one whose body names no
 node, is judged at its book. Each position `GET /book/positions` answers names that node
 (`judged_at`, `spine.standing`), null where nothing of its terms is held; the web client holds a
-trade's amend at it, and each position's unwind - a fill - at the position's own `portfolio`.
-**Held by**
+trade's amend at it. **Held by**
 `test_spine_engine.py::test_an_election_is_judged_where_its_position_sits`,
 `::test_a_declared_tree_is_where_a_book_books_and_a_restrike_is_judged`,
 `test_spine_oracle.py::test_an_election_is_judged_at_the_node_its_body_names_and_else_at_its_book`,
@@ -970,8 +966,8 @@ sentence at the book (`clearsNone`), and so do the close card
 and the Paper workspace's entity and agreement forms, a seat that may not declare them told which
 verb does over the firm; the client builds no sentence of its own. A list of rows held for one
 reason says it once, each row's control keeping the sentence on its hover alone (`Gated`'s
-`repeated`): the tickets, each list the back office clears, the amend beside each agreement on
-Paper and on a client's page, and a trade's unwinds where the seat unwinds nowhere. Each payment
+`repeated`): the tickets, each list the back office clears, and the amend beside each agreement
+on Paper and on a client's page. Each payment
 row (`Clearing` in `web/src/views/BackOfficeView.tsx`) says what the worklist states of it - what
 it still owes and how long past due (`WorkRow.amount`, `WorkRow.age`, the age in words `pastDue`
 in `web/src/desk.ts`), and the hold over one the bank pays, its reason, since when and the
@@ -1126,7 +1122,7 @@ policy: its official calculation comes with its document. **Held by**
 `::test_the_increment_and_the_credit_charge_start_from_the_policy`,
 `::test_a_seat_s_own_credit_calculation_goes_over_the_policy`,
 `::test_a_block_declared_past_the_engine_s_judge_refuses_the_credit_run_by_name`,
-`test_service.py::test_a_desk_that_keeps_no_record_funds_at_what_its_document_states_and_declares_no_policy`.
+`test_service.py::test_a_desk_with_no_calculation_policy_funds_at_what_its_document_states`.
 
 ### Credit limits {#credit-limits}
 
@@ -1216,7 +1212,7 @@ named and answered as it was. No tier reads a limit: a breach is reported and
 `::test_a_set_whose_peak_is_not_a_number_is_unrun_against_the_limit_a_charge_reads`,
 `::test_a_set_the_book_has_moved_under_counts_at_its_last_peak_in_usage_and_headroom`,
 `::test_a_stale_set_stands_in_a_limit_s_usage_and_headroom_alike`,
-`test_service.py::test_a_desk_that_keeps_no_record_declares_no_credit_limit_and_claims_none`,
+`test_service.py::test_a_desk_with_no_credit_limits_declared_claims_none`,
 `::test_a_set_s_exposure_is_its_cva_run_s_unweighted_by_survival_and_its_fva_its_funding_run_s`.
 
 ## Tiers and tickets {#tiers}
@@ -1579,10 +1575,8 @@ one, and the `pending` quantity waiting on a second seat - nothing netted (`held
 `web/src/positions.ts`). The book marks a node two positions hold at their net, and
 a screen showing one of them shows the risk answer's own share of that mark for the position
 (`per_position`, read by `markShown` in `web/src/trade.ts`), off a risk read of the book as it
-stands (`riskNow` in `web/src/state.ts`). An unwind's price is typed beside the position's unit
-mark times the units unwound, with what
-the desk makes or gives up against it at the price (`unwindAgainst`), or why no mark is read
-(`noMark`). Its amend shows, takes and hints a strike, a barrier or a rate on a pair on the pair's
+stands (`riskNow` in `web/src/state.ts`). The page says why no mark is read (`noMark`); its
+amend shows, takes and hints a strike, a barrier or a rate on a pair on the pair's
 axis through the leg table's own road (`levelOn` in `web/src/blotter.ts`, `EditableScalar`'s
 `turn`), filing the deal's own figure, the control that files it beside the input and the
 restrike's sentence after it; its history says each term a restrike moved in a line - its

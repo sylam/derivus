@@ -574,7 +574,7 @@ check("a seat shown the whole book is told each place's own sentence - no fill o
 check('a read of the record not answered yet is said as being read and a refused one in its '
       + 'words, never as holding none; one answered, empty or not, leaves the place its own line',
       'the unread read let through as answered, which tells a trade on a slow first load that the '
-      + 'record holds none of it and there is nothing to unwind; or a refusal said as being read',
+      + 'record holds none of it; or a refusal said as being read',
       [state.unread({ data: null, error: null }), state.unread({ data: null }),
        state.unread({ data: null, error: 'refused' }), state.unread({ data: [], error: null }),
        state.unread({ data: { positions: [] } })],

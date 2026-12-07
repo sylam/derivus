@@ -22,7 +22,7 @@ export type Position = {
   last_lsn: number;
   /** The fill that opened it: who filed it, where on the record and when it is true. */
   first_fill: { actor: string; lsn: number; at: string };
-  /** The node a restrike, an election or a delete of its terms is judged at, null where nothing
+  /** The node a restrike or an election on its terms is judged at, null where nothing
    * of them is held and the book judges it. */
   judged_at: string | null;
   deal_paths: string[];

@@ -64,9 +64,6 @@ Next, after it:
   schedule's. Beside it, the diary's cache key covers the deals and the calculation but not the
   record, so a print filed after a read does not recompile (the rows stay right, `answered`
   resolving prints per request); keying on the record's last fill, amendment or fixing would.
-- **A fold of the deal panel's conventions.** A web panel shows all 47 declared keys of a swap where
-  7 are the trade; folding the 40 conventions by default ships once something under `web/scripts`
-  drives `FieldView`.
 - **Prints as one fact, the archive as their fold.** A rate history, a close, a vendor correction
   and a reset are all cells under `(index, date, source)`: one fact, a source and a blob of dated
   rows (close, low, high), filed at any time. One fold resolves the latest print per cell, sources
