@@ -11,13 +11,15 @@
 # warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 ########################################################################
 
-"""The follower - a read-only copy of a hub's home, pulled frame by frame and verified here.
+"""The follower - a copy of a hub's home, pulled frame by frame and verified here - and the scratch
+home seeded from a prefix of one (`scratch`).
 
 A replica is `log/` and `blobs/`, written only through `SpineLog.accept`, which takes what the hub
-already chained and changes no byte of it. Nothing here submits: writes are never peer to peer, in
-any phase, so there is no path from this module back to the hub.
+already chained and changes no byte of it. A following home's own act is submitted to the hub at
+this replica's head (`FollowingLog.append`) and lands here as the frame the hub chained: writes are
+never peer to peer.
 
-Two seams and no third. `Hub` is the hub as this package reaches it - two reads and a stream over
+`Hub` is the hub as this package reaches it - two reads, a stream and an append over
 `urllib.request`, because the import budget is stdlib plus `cryptography` and a follower is not
 where to spend it. `follow` takes an ITERABLE of beats, so the doorbell's stream, a metronome and a
 list a gate wrote are one loop over one `catch_up`: A BEAT IS A NOTIFICATION AND NEVER A DELIVERY,
@@ -69,7 +71,7 @@ DATA = b'data:'
 
 
 class Hub:
-    """The hub as a replica reaches it: two reads and a stream, over `urllib.request`.
+    """The hub as a replica reaches it: two reads, a stream and an append, over `urllib.request`.
 
     `actor` is the seat the blob read is served under, which a chain-only follower never needs -
     the chain is re-derived over ciphertext and a frames read opens no body. `token` is the ID
@@ -194,9 +196,8 @@ def catch_up(log, hub, blobs=False, page=PAGE, bounded=False, whole=False):
     THE REPLICA VERIFIES WHAT IT LANDED, off the platter and over ciphertext it may not be able to
     read, because a copy that took bytes off a network and did not check them is a copy of nothing.
     It verifies the RANGE and not the history: what is behind was re-derived when it landed, and a
-    from-genesis pass on every beat is O(the record) per EVENT, which is the cost 6a just took out
-    of the reader. `whole` asks for the from-genesis pass - what a first catch-up and `DV_Spine
-    verify` do.
+    from-genesis pass on every beat is O(the record) per EVENT. `whole` asks for the from-genesis
+    pass - what a first catch-up and `DV_Spine verify` do.
     """
     stood, taken, ceiling = log.head()[0], 0, None
     while True:

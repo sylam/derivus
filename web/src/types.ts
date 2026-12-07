@@ -503,8 +503,8 @@ export type XvaProfile = {
 };
 
 // ---- the record's readings: the spine block, /book/activity, /book/markets ----------------------
-// Every one is a READING: it refuses nothing, and a desk that records nothing answers `spine: null`
-// and 404s the verbs - which is a state of the screen rather than an error on it.
+// Every one is a READING: it refuses nothing, and a desk that records nothing serves no book and
+// 404s all three - which is a state of the screen rather than an error on it.
 
 /** Where the record stands on a desk that keeps one: the head's digest and LSN. `paper` is
  * the LSN of the last entity or agreement declaration standing, which moves when the paper does

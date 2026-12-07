@@ -96,8 +96,8 @@ declared: describe_structure lists them with the parameters they take; never com
 or a seagull from legs by hand.
 
 REFUSALS ARE ANSWERS: {written: false, refused: [...]} names what to fix - fix that one thing
-and post again. Deals are addressed by deal_path, which is positional, so pass the reference
-you read at a path whenever you amend or delete.
+and post again. A held trade is named by its execution_reference, by agreement and instrument,
+or by its positional deal_path with the reference you read there, so a path that moved refuses.
 
 THE MARKET: update_market_quotes and patch_market_values move values; configure_curve,
 configure_book and set_base_date change structure and re-solve; tick_market_from_bloomberg
@@ -713,8 +713,8 @@ def book_deal(deal: dict | None = None, parent_reference: str | None = None,
               quantity: float | None = None, execution_reference: str | None = None,
               actor: str | None = None, agreement: str | None = None,
               portfolio: str | None = None, price: float | None = None,
-              price_currency: str | None = None, deal_path: str | None = None,
-              reference: str | None = None, value_date: str | None = None) -> dict:
+              price_currency: str | None = None, reference: str | None = None,
+              value_date: str | None = None) -> dict:
     """Book one deal into the live book. VALIDATED FIRST: the service splices it into a copy,
     validates the whole document, and only writes the file if nothing is said against this deal -
     its own authoring rules, or market data the book does not carry. A refusal comes back as
@@ -1520,7 +1520,7 @@ def list_quotes(actor: str | None = None) -> dict:
     opening it: `quote_id`, the `structure` and the `variation` it was dealt as, the client's
     `netting_set`, the `net` in its `currency`, when it was given (`quoted_at`) and by whom
     (`quoted_by`), the `portfolio` it books at, `reference` the reference its trade books under,
-    which still finds it after a node ahead of it is deleted moves the path, `accepted` and
+    which still finds it after a closed position ahead of it moves the path, `accepted` and
     `booked` null while it is only quoted, `booked.deal_path` where the trade landed once it is on
     the book - and where it stands as of the read's `as_of`: `stands` is `booked`,
     `accepted`, `firm` until `firm_until`, `lapsed` past it (`book_quote` refuses it: re-quote),
@@ -2290,9 +2290,8 @@ def declare_survival_curve(counterparty: str, spread: float | list[dict], curren
     the currency the default swaps are struck in and the curve they discount on, both required;
     and `recovery` the share recovered on default, the convention where unstated. The curve's last
     hazard runs on past its last quote. Never look a spread up or guess one: it is the desk's
-    number. On a recorded desk the counterparty is a declared legal entity and the seat holds
-    `mark`. Answers `{written, block, factor}`, and on a recorded desk `recorded: {lsn}`, the
-    record's trail of the write; a solve that fails writes nothing and answers
+    number. The counterparty is a declared legal entity and the seat holds `mark`. Answers
+    `{written, block, factor}`; a solve that fails writes nothing and answers
     `{written: false, refused}` in the engine's words; `recalc_xva` then prices the set.
     """
     return service().call('POST', '/book/survival', json=dict(
@@ -2416,7 +2415,8 @@ def quote_a_structure(structure: str, pair: str, notional: str, notional_currenc
             ', netting_set {!r}'.format(client) if client else ''))
 
 
-#: Web UI surfaces a deep link may open (`web_view`), matching `web/src/route.ts`.
+#: Web UI surfaces a deep link may open (`web_view`): the tabs `web/src/registry.ts` declares,
+#: `ops` naming `backoffice` as `web/src/route.ts` reads it.
 WEB_SURFACES = ('blotter', 'trade', 'quote', 'client', 'portfolio', 'risk', 'xva', 'pnl', 'ops',
                 'paper', 'market', 'prices', 'curves', 'bootstrap', 'securities', 'calculation',
                 'settings')
@@ -2450,8 +2450,9 @@ def web_view(surface: str, target: str = None, params: dict = None) -> dict:
     click straight into the matching browser view (`blotter`, `trade`, `quote`, `client`, `risk`,
     `xva`, `pnl`, `ops`, `paper`, `market`, `prices`, `curves`, `portfolio`). For `surface='trade'`,
     pass the stable `execution_reference` (preferred), `instrument` digest, `<agreement>/<instrument>`,
-    or positional `deal_path`. Answers `{url, surface, target, environment}` where `environment`
-    names the active record (prod, UAT, scratch or local) read off `/schema`.
+    positional `deal_path`, or a `Reference` one trade alone carries. Answers
+    `{url, surface, target, environment}` where `environment` names the active record (prod, UAT,
+    scratch or local) read off `/schema`.
     """
     env = service().call('GET', '/schema').get('environment')
     return {'url': web_link(surface, target, params), 'surface': surface,
@@ -2511,8 +2512,9 @@ def quote_sheet(quote_id: str) -> bytes:
 
 
 def orient():
-    """Install the orientation of the mode the service is in, read off its status, whose `spine` is
-    null on a desk that keeps no record. A service that does not answer leaves what stands."""
+    """Install the orientation of the mode the service is in, read off its status's `spine`. A
+    service that does not answer, a desk keeping no record among them (it serves no book, so its
+    status is a 404), leaves what stands."""
     try:
         recording = service().call('GET', '/book/status')['spine'] is not None
     except ToolError:

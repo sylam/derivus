@@ -369,7 +369,7 @@ def holders(positions, instrument, book):
 
 
 def judged_at(positions, instrument, book):
-    """The node an act on `instrument` - a restrike, an election, a delete - is judged at: the
+    """The node an act on `instrument` - a restrike or an election - is judged at: the
     deepest one holding every position in it under `book`, or None where `positions`, the positions
     fold's state, holds none."""
     return deepest(holders(positions, instrument, book))

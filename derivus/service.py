@@ -2636,13 +2636,6 @@ def recorded():
         raise HTTPException(404, spine.NO_RECORD)
 
 
-def recording():
-    """The live book under a configured home, or the 404 a box that records nothing answers."""
-    live = live_book()
-    recorded()
-    return live
-
-
 def recorded_at(filed, **fields):
     """What an act the record `filed` answers: where the fact stands, `{lsn}` under `recorded`,
     and then `fields`."""
@@ -2831,7 +2824,7 @@ def book_positions(actor: str = None):
     it - `{actor, lsn, at}` - which a restrike carries onto the terms it moves it to, and
     `judged_at`, the node a restrike or an election on its instrument is judged at, null
     where nothing of it is held and such an act is judged at the book (`spine.standing`)."""
-    document, _ = recording().read()
+    document, _ = live_book().read()
     standing = spine.visible(positions_standing(), spine.sight(actor))
     wanted = {row['instrument'] for row in standing}
     held, legs = held_at(document, wanted), PnL.held_legs(job_children(document), wanted)
@@ -3143,7 +3136,7 @@ def book_markets():
 @app.post('/book/markets', summary='Point a market name at the values the book is carrying')
 def book_market_declared(request: dict):
     """`{name, actor}` - declare the market `name` over the live book's own values vector."""
-    document, _ = recording().read()
+    document, _ = live_book().read()
     declared = load(document).declare_market(request.get('name'), actor=request.get('actor'))
     return recorded_at(declared, name=declared['name'], values_hash=declared['values_hash'])
 
@@ -3155,7 +3148,7 @@ def book_files():
     and `matches`, which of the files the live book names - `MarketDataFile` or `CalendDataFile` -
     holds that content now, by digest (`Context.files`), null where neither does. 404 where no
     home is configured."""
-    document, _ = recording().read()
+    document, _ = live_book().read()
     named = {digest: key for key, digest in Context().files(document).items() if digest}
     return {'files': [dict(row, matches=named.get(row['blob'])) for row in spine.files()]}
 
@@ -3221,7 +3214,7 @@ def book_transition(request: dict):
     """`{subject, status, actor, amount?, asset?, kind?, reference?, value_date?, agreement?,
     reason?}` - file the state a party moved `subject` to: a diary row's key, the address a trade
     books under, or an agreement."""
-    document, _ = recording().read()
+    document, _ = live_book().read()
     seated(spine.package().capability.act_of('status_transition', request), request.get('actor'))
     value_date = request.get('value_date')
     if request.get('kind') == spine.package().verbs.PAYMENT and request.get('agreement') is None:
@@ -3254,7 +3247,7 @@ def book_lifecycle(request: dict):
     the `determination` an agent ruled `{subject, ruling}`."""
     if request.get('event_type') in spine.package().verbs.LIFECYCLE_TYPES:
         seated(request['event_type'], request.get('actor'))
-    document, _ = recording().read()
+    document, _ = live_book().read()
     filed = spine.apply_lifecycle(request.get('event_type'), request.get('body'),
                                   actor_name=request.get('actor'), book_name=book_name(document),
                                   effective_time=request.get('effective_time'), folds=folds())
@@ -3344,7 +3337,7 @@ def book_marks(request: dict):
     marks, on the close standing under the market the `tiers` policy designates for `pnl`, as a
     standing run whose job a later P&L replays the close from: `{result_id, status, market,
     close_lsn, instruments}`."""
-    document, _ = recording().read()
+    document, _ = live_book().read()
     book = book_name(document)
     with spine.one_read(folds(), market_of):
         market, closes, marks = pnl_marks(document)
@@ -3402,7 +3395,7 @@ def book_marked_days():
     """`{market, days}` - every day the book was marked on the market the desk designated for
     `pnl`, oldest first, each with the position of its marks: the days `GET /book/pnl` runs
     between. Refused where no market is designated. 404 where no home is configured."""
-    market, _, marks = pnl_marks(recording().read()[0])
+    market, _, marks = pnl_marks(live_book().read()[0])
     return {'market': market['name'],
             'days': [{'day': day, 'lsn': marks[day]['lsn']} for day in sorted(marks)]}
 
@@ -3538,7 +3531,7 @@ def book_pnl(start: str = None, end: str = None, portfolio: str = None, agreemen
     settlement or fee in the window it was filed in, a settlement moving another amount than its
     payment under `breaks`, and a number nobody can know named under `unknown` and never read as
     zero, a total over one null."""
-    document, _ = recording().read()
+    document, _ = live_book().read()
     book = book_name(document)
     if end is None or explain:
         spine.admit(spine.CURIOSITY, actor, book)
@@ -3839,7 +3832,7 @@ def book_collateral(date: str = None, actor: str = None):
     that close, the support required less the collateral held as of the day, and `call`, what the
     settlement moves, received positive, filed through `POST /book/transition` as `collateral`
     against the agreement."""
-    document, _ = recording().read()
+    document, _ = live_book().read()
     market, closes, marks = pnl_marks(document)
     day = read_day(date) if date is not None else spine.base_day(document)
     if day not in marks:
@@ -4613,7 +4606,7 @@ def book_worklist(actor: str = None):
     `age` in days past due, `currency` and the `agreement` it is due under where it is one
     (`answered`), a call's its `amount`, `currency` and the kinds of money held under an agreement
     it is settled as (`settles_as`) - and `may` null where the row waits on THIS seat."""
-    document, _ = recording().read()
+    document, _ = live_book().read()
     book, seat, sight = book_name(document), spine.reader(actor), spine.sight(actor)
     capability = spine.package().capability
     day = spine.base_day(document)
@@ -5027,7 +5020,7 @@ def close_for(document, etag, day):
 def book_close_check(date: str):
     """`?date=YYYY-MM-DD` - `CloseVerdict` for `date` on the designated P&L market."""
     day = read_day(date)
-    document, etag = recording().read()
+    document, etag = live_book().read()
     market = official_market()
     closes, marks = marks_on(document, market)
     close = {row['date']: row for row in closes}.get(day)
@@ -5040,7 +5033,7 @@ def book_close_check(date: str):
 def book_close(request: dict):
     """`{market?, date?, actor}` - declare the official close if `close_for` calls the day legal."""
     seated('official_close_declared', request.get('actor'))
-    document, etag = recording().read()
+    document, etag = live_book().read()
     # the verb the declaration itself demands under the map in force, asked before the diary
     spine.entitled(spine.demands()['official_close_declared'], request.get('actor'), None,
                    'official_close_declared', 'no close is declared')
@@ -5100,7 +5093,7 @@ def book_settlements(request: dict):
     (`announced`) due by `due_before` that is not settled, each at what it still owes, totalled by
     currency and struck on the market the `tiers` policy designates for the export, which the verb
     does not take."""
-    document, etag = recording().read()
+    document, etag = live_book().read()
     spine.entitled(spine.SETTLE, request.get('actor'), book_name(document), EXPORT,
                    EXPORT_REFUSED)
     if request.get('due_before') is None:
@@ -8196,14 +8189,14 @@ class Booked(Answer):
 
 
 class Booking(Answer):
-    """`POST /book/deals` and `POST /book/quote`: a deal booked, filled or restruck, or a quote
-    accepted - or why not."""
+    """`POST /book/deals` and `POST /book/quote`: a deal booked or restruck, or a quote accepted -
+    or why not."""
     fields = [
         F('written', 'Bool', description='Whether the book file was written'),
         F('etag', 'Text', description='The hash of the book file as the booking leaves it, which '
           'a client holding another reads the book again on'),
         F('deal_path', 'Text', default=None,
-          description='Where the book file holds the trade booked, filled or restruck'),
+          description='Where the book file holds the trade booked or restruck'),
         F('refused', 'Table', default=None, description='Why nothing was booked, a sentence each'),
         F('validate', 'Container', default=None,
           description='What the book with the booking in it says against itself, the whole book '
@@ -8225,8 +8218,7 @@ class Booking(Answer):
               F('record_time', 'Text',
                 description="When the record took the fact, on its writer's clock in UTC"),
               F('event_type', 'Text', values=['fill', 'amendment'],
-                description='The kind of fact: fill for a booking or a fill, amendment for a '
-                            'restrike'),
+                description='The kind of fact: fill for a booking, amendment for a restrike'),
               F('event_version', 'Integer',
                 description="The version of the record's grammar the fact is written in"),
               F('entitlement_class', 'Text',
@@ -8956,9 +8948,11 @@ def main():
                              'under /docs/, where a screen links a key to its own section, as '
                              '/docs/answers/#XvaRow.cva; /docs itself stays the routes\' own page')
     parser.add_argument('-k', '--book', type=str, default=None,
-                        help='job JSON file to serve live at /book - created blank if missing; '
-                             'the file is the book of record. Defaults to book.json in DV_HOME '
-                             '(~/.derivus); --no-book serves the verbs with no book')
+                        help='job JSON file to serve live at /book, a projection of the record '
+                             '(minted in DV_HOME where no home is configured); a missing file is '
+                             'hydrated from the record\'s books policy or created blank. Defaults '
+                             'to book.json in DV_HOME (~/.derivus); --no-book serves the verbs '
+                             'with no book')
     parser.add_argument('--no-book', action='store_true',
                         help='serve no live book - /book answers 404')
     parser.add_argument('-t', '--tick', type=float, nargs='?', const=TICK_SECONDS, default=None,

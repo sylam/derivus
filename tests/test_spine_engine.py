@@ -2480,8 +2480,8 @@ def test_a_write_racing_the_acceptance_leaves_no_half_act_in_either_order(record
     so the record holds it too. First the other write lands before the acceptance reads: the plan
     refuses and the head does not move. Then the acceptance lands from INSIDE another edit's body -
     which is where `mutate` runs an edit, outside the lock - so that write meets a file that moved
-    and redoes onto the booked one. After each: one `quote_filed` and one `fill` per acceptance, a
-    reconcile with nothing in any of its three lists, and no answer naming a path the file lacks.
+    and redoes onto the booked one. After each: one `quote_filed` and one `fill` per acceptance, the
+    file holding the record's hydrated deal tree, and no answer naming a path the file lacks.
     The order NO lock can order is the gate below, and it is what holds the acceptance on `transact`:
     in both orders here the acceptance's own pass is never raced, so `mutate` lands it alike.
 
@@ -2536,11 +2536,11 @@ def test_a_lockless_write_inside_the_act_leaves_no_half_act(recorded, quoting):
 
     THE HUB IS THE GATEKEEPER AND THE FILE IS ITS PROJECTION, so what such a write meets is not a
     race to be ordered - it loses to the land, as every write the act read before does, and a copy
-    of it that outlived the act would be a divergence `/book/reconcile` names. What is gated is the
+    of it that outlived the act would leave the file apart from the record. What is gated is the
     INVARIANT, which holds whichever way the race falls rather than the way it fell here: at most
     one `quote_filed` and one `fill`, a `booked.deal_path` naming a deal the file holds, a REFUSED
-    acceptance leaving the head where it found it, and the record and the file reconciling on all
-    three lists. Self-contained: one home, one book, one acceptance.
+    acceptance leaving the head where it found it, and the file holding the record's hydrated deal
+    tree. Self-contained: one home, one book, one acceptance.
 
     Killing mutation: the acceptance back on `mutate`, whose second pass meets the plan check the
     first passed - the caller is told to re-quote while the record keeps the quote and the fill the
@@ -2575,7 +2575,7 @@ def test_a_booking_raced_by_a_lockless_write_files_its_fill_exactly_once(recorde
     verdict now says something about the deal being booked and `newly_said` returns it.
 
     Killing mutation: `/book/deals` back on `mutate` - the booking is refused over somebody else's
-    authoring while the record already holds its fill, and reconcile reports a trade the file lacks.
+    authoring while the record already holds its fill, which the file then lacks.
     """
     booked_only(quoting)
     raced = []
@@ -5869,14 +5869,14 @@ def test_a_corrected_agreement_is_the_paper_every_run_prices_from_the_event_that
     set's CVA falls with it - every run compiles the paper standing at its own position in the
     record over the file's copy, the set's children, balance and holdings' amounts kept, a book
     holding nothing under it included - and the correction writes the served file's set onto the
-    new paper in the same act, so `/book/reconcile` names nothing. The book compiled at the position
-    before the correction is the first paper's: its xVA job is the first run's and values to the
-    first number. A copy edited off the paper by hand is still compiled onto it.
+    new paper in the same act, so the file states the new threshold. The book compiled at the
+    position before the correction is the first paper's: its xVA job is the first run's and values
+    to the first number. A copy edited off the paper by hand is still compiled onto it.
 
     Killing mutations: the paper not written over the file's set, under which the pinned book is the
     second paper's; the compile returning the file where only the paper moved, which hands the book
     holding nothing the hand-edited paper; and the correction leaving the file's set on the paper it
-    was spliced with, which reconcile names.
+    was spliced with, so the file states the first threshold.
     """
     desk.write_text(json.dumps(json.loads(dump(job(factors=dict(FACTORS, **EQUITY), sections={
         'Price Models': {'GBMAssetPriceModel.EQ': {'Vol': 0.25, 'Drift': 0.0}},

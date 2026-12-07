@@ -426,12 +426,11 @@ the dates of the set with the trade in it and are read as a difference: the side
 is not the set's row, which runs on the set's own dates, and a limit's headroom on the charge is not
 the row's headroom less the increment.
 
-WHAT A CREDIT RUN RUNS AT is its calculation: the book file's `Calculation` block and, on a desk
-that records, the `calculation` policy's `CreditMonteCarlo` block laid over it key by key, a
-container it states replacing the file's whole. That is the OFFICIAL calculation - on a desk that
-keeps no record it comes with the document - and the recalc, the increment and every other credit
-run of the live book start from it, while a credit job posted whole to `/execute` or `/prepare`
-states its own and reads no policy; a recalc lays its own floor under both - deterministic
+WHAT A CREDIT RUN RUNS AT is its calculation: the book file's `Calculation` block and, where one
+is declared, the `calculation` policy's `CreditMonteCarlo` block laid over it key by key, a
+container it states replacing the file's whole. That is the OFFICIAL calculation, and the recalc,
+the increment and every other credit run of the live book start from it, while a credit job
+posted whole to `/execute` or `/prepare` states its own and reads no policy; a recalc lays its own floor under both - deterministic
 deflation and hazard rates, no gradient - and switches on, against the set's counterparty, the
 one adjustment each of its two runs reads, and one stating no path count runs at the engine's
 declared default,
@@ -467,8 +466,7 @@ different percentiles, are not added: `usage`, `headroom` and `breached` are nul
 An increment whose set draws on a limit answers the entries under `stats.Increment.limits`, each
 at the usage with the trade beside `usage_without` and `breached_without`, the usage without it
 and whether that is above the limit, null where not comparable. A breach is reported and nothing
-is blocked. On a desk keeping no record the list is empty and both routes
-answer 404.
+is blocked. A desk keeping no record serves no book, and both routes answer 404.
 
 THE POLL IS `GET /book/status`. Its `etag` names the book's text, so a client fetches the book only
 where it moved, and under a spine home its `spine.paper` is the LSN of the last entity or agreement

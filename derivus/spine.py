@@ -303,10 +303,10 @@ def bearer(authorization):
                                os.environ.get(SPINE_AUDIENCE))['subject']
 
 
-#: What a verb of the record answers on a desk that keeps none, and who gives it one. The book
-#: verbs still answer: this is no failure.
-NO_RECORD = ('this desk keeps no record, so there is nothing for this to read or file on and the '
-             'book file is the whole truth here; whoever runs the desk gives it a record to keep')
+#: What a verb of the record answers on a desk that keeps none, and who gives it one: a state, no
+#: failure.
+NO_RECORD = ('this desk keeps no record, so there is nothing for this to read or file on; whoever '
+             'runs the desk gives it a record to keep')
 #: What a desk set to keep a record is told where that record is not set up: the home's own
 #: refusal, naming the folder and the command that sets it up, is its operator's and is logged.
 UNMINTED = ('this desk is set to keep a record and that record is not set up, so nothing is read '

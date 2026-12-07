@@ -121,7 +121,7 @@ export type Booking = {
   written: boolean | null;
   /** The hash of the book file as the booking leaves it, which a client holding another reads the book again on */
   etag: string | null;
-  /** Where the book file holds the trade booked, filled or restruck */
+  /** Where the book file holds the trade booked or restruck */
   deal_path?: string | null;
   /** Why nothing was booked, a sentence each */
   refused?: unknown[] | null;
@@ -146,7 +146,7 @@ export type Booking = {
     effective_time: string | null;
     /** When the record took the fact, on its writer's clock in UTC */
     record_time: string | null;
-    /** The kind of fact: fill for a booking or a fill, amendment for a restrike */
+    /** The kind of fact: fill for a booking, amendment for a restrike */
     event_type: "fill" | "amendment" | null;
     /** The version of the record's grammar the fact is written in */
     event_version: number | null;

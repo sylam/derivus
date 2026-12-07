@@ -58,8 +58,8 @@ package, lazily, so `import derivus` never needs the extra.
 `DV_SPINE_HOME` selects the spine home, read per call; if unset, the desk's own home (`dv_home`:
 `DV_HOME`, or `~/.derivus` where that is unset) is the spine home where it holds `log/` and
 `blobs/`, so one folder is the environment. Every served book (`service.open_book`) records
-— when no home is configured, `open_book` mints one in the desk's home rather than serving an
-unrecorded book, while `service.Book` refuses to start without a configured home. A home the desk
+— when no home is configured, `open_book` mints one in the desk's home, and `service.Book`
+refuses to start without a configured home. A home the desk
 owns and no capabilities document governs acts, where `DV_SPINE_ACTOR` names no seat, as the seat
 it was minted under, on every start.
 Only stateless `--no-book` legacy mode (`/execute`, `/validate`, `/schema`, `/results/*`) runs with
@@ -675,10 +675,9 @@ payment it reads.
 `test_mcp.py::test_a_booking_s_value_date_reaches_the_record_and_the_diary_announces_its_premium`,
 `test_diary.py::test_a_premium_keeps_its_fill_s_currency_when_the_book_s_is_restated`.
 
-On a recorded desk the served book file is a pure projection of the record: `Book._project`
-re-hydrates `Calc.Deals.Deals.Children` from `spine.hydrate_deals` whenever `spine.platter()` moves
-(or the file text changes on disk), writing no `Spine` pin into `book.json`. There is no separate
-file-vs-record divergence store and no `/book/reconcile` endpoint: a fill appended on the record
+The served book file is a pure projection of the record: `Book._project` re-hydrates
+`Calc.Deals.Deals.Children` from `spine.hydrate_deals` whenever `spine.platter()` moves (or the
+file text changes on disk), writing no `Spine` pin into `book.json`. A fill appended on the record
 appears immediately on the next read, another book's fills never appear here, an amendment replaces
 in place, and an offsetting fill netting to zero removes the node cleanly. **Held by**
 `test_spine_engine.py::test_the_book_file_is_a_pure_projection_of_the_record`,
@@ -1016,11 +1015,9 @@ and in `describe_agreements` alike.
 The service serves it and reads it through `spine.package()`, never the web's reading of
 the flag: `collateralized` and `balance_currency` on each agreement `GET /book/agreements` answers,
 and on each row of `GET /book/xva` `collateralized` beside `held`, the set's stated holding and the
-currency it is kept in (nothing where its terms collateralise nothing), which a client's page reads
-for that currency where the desk keeps no record (`agreementsOf` in `web/src/client.ts`), and the
-record's balances. The engine parses both fields as stated for its own
-calculations (`NettingCollateralSet.collateralised`, the `collateralized_sets` a job's `/describe`
-names): `Collateralized` is required of every set and `Balance_Currency` of a collateralised one,
+currency it is kept in (nothing where its terms collateralise nothing), and the record's balances.
+The engine parses both fields as stated for its own calculations
+(`NettingCollateralSet.collateralised`, the `collateralized_sets` a job's `/describe` names): `Collateralized` is required of every set and `Balance_Currency` of a collateralised one,
 terms breaking either refused by name when an agreement is declared, at a booking and by the run.
 No screen shows a
 set's own `Funding_Rate`, the term of its collateral adjustment: every view of a deal's fields
@@ -1111,8 +1108,8 @@ never official. Every other compile reads none: a job a seat posts whole to `/ex
 diary are none of them the book's credit run, so a declaration moves none of their plans. A
 recalc's own floor (`service.xva_document`) sits under both. A block declared past the judge, through
 `DV_Spine declare`, is judged where it is read and refuses the run by name, in a sentence saying
-that a seat holding `admin` declares it again and naming no route. A desk keeping no record has no
-policy: its official calculation comes with its document. **Held by**
+that a seat holding `admin` declares it again and naming no route. Where the policy states no
+block for the type, the document's own is the official calculation. **Held by**
 `test_spine_engine.py::test_a_credit_run_under_the_policy_is_the_run_of_the_same_block_written_in_the_book_file`,
 `::test_the_policy_stands_over_the_book_file_which_stands_where_the_policy_says_nothing`,
 `::test_a_field_an_adjustment_block_states_stands_over_the_recalc_s_floor`,
@@ -1202,8 +1199,8 @@ each above it (`service.limits_against`): this set's peak is the run's own in pl
 so `usage`, `headroom` and `breached` are with the trade, and `usage_without` and
 `breached_without` are the same sum and the same test at the peak of the run without it. What the other sets draw is read where the charge is asked and its
 hash is part of what the result is named by, so the charge asked again after a limit is restated
-or another row moves runs again. A set drawing on no limit, and every desk keeping no record, is
-named and answered as it was. No tier reads a limit: a breach is reported and
+or another row moves runs again. A set drawing on no limit is named and answered as it was. No
+tier reads a limit: a breach is reported and
 [the approval it needs](#open) is not built. **Held by**
 `test_spine_engine.py::test_usage_against_a_limit_is_the_peak_exposure_of_the_entity_s_sets_and_of_those_under_it`,
 `::test_a_limit_on_an_entity_with_no_set_uses_nothing`,
