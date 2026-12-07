@@ -266,6 +266,34 @@ def test_under_a_credit_monte_carlo_the_knock_out_pays_its_rebate_on_the_grid_an
     assert (profile.loc[before, 'EE'] > 0.0).all() and (profile.loc[after].abs().to_numpy() == 0.0).all()
 
 
+def test_a_spot_commodity_barrier_bridges_crossings_on_a_coarse_grid():
+    """The trial's knock-out without a rebate on a weekly-knotted fuel curve under a risk-neutral
+    Clewlow-Strickland forward (`Alpha = 0`, `Sigma = 0.25`, matching the flat 25% vol surface) on
+    a quarterly grid: with the Brownian bridge active, the 9-month EE matches the exact discounted
+    martingale `V_0 exp(r t)` to within 5% (`60.63` against `60.07`).
+
+    KILLING MUTATION: `CSForwardPriceModel.bridge_variance_rate` returning `None` or
+    `Barrier_Underlying` left `None` - the endpoint-only walk misses crossings between quarterly
+    dates and marks `98.36` (+63.7%).
+    """
+    ko = [dict(d, Cash_Rebate=0.0) for d in trial_commodity.DEALS if d['Object'] == 'CommodityBarrierOption']
+    base_days = (book.WORLD_BASE - utils.excel_offset).days
+    factors = {
+        **trial_commodity.FACTORS,
+        'ForwardPrice.FUEL': {'Currency': 'USD', 'Curve': utils.Curve(
+            [], [[base_days + d, 80.0 + 4.0 * d / 365.0] for d in range(0, 366, 7)])},
+        'CommodityPriceVol.FUEL': {
+            'Surface_Type': 'Explicit', 'Moneyness_Rule': 'Sticky_Moneyness',
+            'Surface': utils.Curve([], [[m, t, 0.25] for m in (0.5, 1.0, 1.5) for t in (0.1, 1.0, 3.0)])}}
+    models = {'ForwardPrice.FUEL': ('CSForwardPriceModel', {'Alpha': 0.0, 'Drift': 0.0, 'Sigma': 0.25})}
+    _, out = book.simulated(ko, ['USD'], factors, sigma=0.0, models=models,
+                            Batch_Size=4096, Time_Grid='0d 3m 6m 9m')
+    ee = out['Results']['exposure_profile']['EE']
+    nine_m = ee.index[-1]
+    expected = ee.iloc[0] * math.exp(book.R_USD * (nine_m - book.WORLD_BASE).days / 365.0)
+    assert ee.iloc[-1] == pytest.approx(expected, rel=0.05)
+
+
 #: The trial's knock-out with its 2,000 rebate, without one, and its knock-in, each with
 #: `Settlement_Date` blank, stated on its expiry, and stated forty days after it
 FUEL = {'KOR': trial_commodity.BARRIER, 'KO': dict(trial_commodity.BARRIER, Cash_Rebate=0.0),

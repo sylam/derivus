@@ -6718,7 +6718,6 @@ class CommodityFixingWatch:
             'Discount': get_interest_factor(field['Discount_Rate'], static_offsets, stochastic_offsets, all_tenors),
             'Volatility': get_commodity_vol_factor(
                 field['Reference_Volatility'], static_offsets, stochastic_offsets, all_tenors),
-            'Barrier_Underlying': None,
             'Barrier_Monitoring': self.barrier_monitoring(base_date),
             'Expiry': expiry - base,
             # the delivery each row's fixing reads, off the days since the base date
@@ -6728,6 +6727,10 @@ class CommodityFixingWatch:
         field_index['ForwardPrice'], _, _ = get_forwardprice_factor(
             field['Payoff_Currency'], static_offsets, stochastic_offsets, all_tenors,
             all_factors, reference_factor, forward_factor)
+        # spot/T+N references bridge on the forward process's spot variance rate; single-contract
+        # references decay with time to delivery and observe endpoints
+        field_index['Barrier_Underlying'] = None if (
+            step.size and np.allclose(step, 0.0)) else field_index['ForwardPrice'][0][utils.FACTOR_INDEX_Offset]
         self.check_option_data(
             field, field_index, static_offsets, stochastic_offsets, all_tenors, all_factors, reference_fx_correlation)
 
@@ -6774,8 +6777,9 @@ class CommodityOneTouchOption(TouchLifecycle, CommodityFixingWatch, Deal):
         'date (a spot-like reference); a reference that rolls from one contract to another before the',
         'expiry jumps at the roll, which the closed form cannot price, and is refused by name. The',
         "vol is the **Reference_Volatility** surface at the forward's moneyness over the barrier, as",
-        'the digital and the barrier below read theirs. The bridge observes endpoints: the',
-        'forward-price process publishes no bridge variance.',
+        'the digital and the barrier below read theirs. A spot or T+N reference uses the Brownian',
+        "bridge off the forward-price process's spot variance rate (`Sigma^2`); a single-contract",
+        'reference observes endpoints.',
         '',
         'Paid in another currency than the forward curve\'s, a `Quanto` or `Compo` **Payoff_Type** reads',
         '`Correlation.FxRate.<forward>.<payoff>/ReferencePrice.<reference>.<forward>`, stated local to',

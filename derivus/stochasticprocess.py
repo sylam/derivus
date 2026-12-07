@@ -2001,6 +2001,12 @@ class CSForwardPriceModel(StochasticProcess):
             self.drift = torch.unsqueeze(-0.5 * var, dim=2)
 
     @property
+    def bridge_variance_rate(self):
+        """Spot-end annualized log-variance rate, for continuously monitored spot/T+N barriers."""
+        sigma = self.implied.param['Sigma'] if getattr(self, 'implied', None) is not None else self.param['Sigma']
+        return float(sigma) ** 2
+
+    @property
     def correlation_name(self):
         return 'ClewlowStricklandProcess', [()]
 
