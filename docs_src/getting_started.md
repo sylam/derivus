@@ -135,7 +135,7 @@ from excel_integration.service_client import ServiceClient
 desk = ServiceClient('http://127.0.0.1:8000')
 desk.book()                                   # the live document and its etag
 desk.book_deal({...})                         # validate, then atomic write
-desk.amend_deal('0', {'Amount': 750_000.0})   # deals are addressed by positional path
+desk.amend_deal('0/0', {'Amount': 750_000.0}) # by positional path: set 0, its first trade
 desk.solve_deal({...}, 'Strike_Price', target=500_000.0, bounds=[12.0, 30.0])
 desk.update_market(quotes={...})              # quote blocks in, bootstrap judged, one write
 desk.submit(job); desk.poll(result_id); desk.fetch_table(result_id, 'mtm')

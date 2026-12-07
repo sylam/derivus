@@ -961,10 +961,11 @@ def test_a_designated_process_resolves_the_market_the_policy_names_and_never_a_p
         spine.resolve_market('official', process='settlement_export')
     assert 'nothing at all' in str(undesignated.value)
 
-    assert spine.tiers_policy() is None
+    assert spine.policy_in_force(policy.TIERS_POLICY)[1] is None
     declare(recorded, policy.TIERS_POLICY, {'tiers': [{'name': 'desk', 'four_eyes': True}],
                                             'designations': {'settlement_export': 'official'}})
-    assert spine.tiers_policy()['designations'] == {'settlement_export': 'official'}
+    assert spine.policy_in_force(policy.TIERS_POLICY)[1]['designations'] == {
+        'settlement_export': 'official'}
 
     assert spine.resolve_market('official', process='settlement_export')['values_hash'] == \
         context.values_hash()
@@ -2023,17 +2024,17 @@ def test_a_trade_a_set_holds_is_marked_inside_its_set(recorded, desk):
 
 
 def test_a_structure_is_held_whole(recorded, desk):
-    """A STRUCTURE BOOKED WHOLE IS ONE INSTRUMENT, its legs inside its terms. A leg booked into it
-    refuses by name, since it would move the instrument the position is in; a leg amended amends
-    the structure, the position carried onto the terms the edit leaves - the clip left on the old
-    terms naming nothing, so the restruck leg's payment carries its own key and settling it leaves
-    nothing unsettled on the day with that clip still in the file; and a position the record holds
-    in a leg of a structure it also holds refuses the read, where pricing the leg as the
-    structure's would read neither.
+    """A STRUCTURE BOOKED WHOLE IS ONE INSTRUMENT, its legs inside its terms. A leg booked under it
+    refuses, a booking sitting under a declared agreement's set and a structure being none; a leg
+    amended amends the structure, the position carried onto the terms the edit leaves - the clip
+    left on the old terms naming nothing, so the restruck leg's payment carries its own key and
+    settling it leaves nothing unsettled on the day with that clip still in the file; and a
+    position the record holds in a leg of a structure it also holds refuses the read, where
+    pricing the leg as the structure's would read neither.
 
-    Killing mutations: the refusal dropped, which books the leg into the held structure; the
-    amendment filed against the leg rather than the structure, which prices the edited structure
-    as written beside its old terms at half; and the stranded legs priced as their structure's.
+    Killing mutations: the amendment filed against the leg rather than the structure, which
+    prices the edited structure as written beside its old terms at half; and the stranded legs
+    priced as their structure's.
     """
     with_client(desk)
     legs = [dict(CASHFLOW, Reference='LEG-A', Amount=100_000.0),
@@ -3256,7 +3257,6 @@ def test_size_tenor_and_market_route_a_ticket_through_the_tiers(recorded, quotin
              'caps max_notional')):
         declare(recorded, policy.TIERS_POLICY, tiers(*rows))
         quote = quote_of('ZeroCostCollar', COLLAR, netting_set=CLIENT_SET)
-        pending = pending_of(quoting.parent, quote)
         answer = accept(quote).json()
 
         if expected is not None:
@@ -3271,9 +3271,8 @@ def test_size_tenor_and_market_route_a_ticket_through_the_tiers(recorded, quotin
         assert answer['accepted']['lsn'] > declared['lsn'], 'the acceptance did not stand'
         # the sentence the ticket's route collected, which is what "fails that tier by name" means
         if said is not None:
-            route = spine.route_ticket(answer['ticket'], terms_of(
-                json.loads(quoting.read_text()), pending), ACTOR)
-            assert any(said in one for one in route['refusals']), (rows, route['refusals'])
+            collected = answer['tier']['fell_past'] if expected is not None else answer['refused']
+            assert any(said in one for one in collected), (rows, collected)
 
 
 def ticketed(execution, amount=250_000.0, **body):
@@ -3700,8 +3699,7 @@ def test_a_fill_is_its_quantity_times_the_instrument_and_an_undeclared_type_no_s
     terms = service.ticket_terms(document, service.instrument_of(deal_at(
         document, deposit['deal_path'])), None)
     assert terms['notional_in'] == {}
-    assert any('not stated in USD' in one for one in spine.route_ticket(
-        deposit['ticket'], terms, ACTOR)['refusals'])
+    assert any('not stated in USD' in one for one in deposit['tier']['fell_past'])
 
 
 def test_a_restrike_is_sized_at_every_unit_of_the_positions_it_moves(recorded, desk):
@@ -5935,8 +5933,8 @@ def test_the_set_s_counterparty_is_the_agreement_s_entity(recorded, desk):
     `/book/agreements` reads them back, and so is the set the first booking brings - a later
     booking under it naming no agreement is taken, the entity on its fill as on the first's.
 
-    Killing mutations: the entity left out of the terms, which refuses the booking naming no
-    agreement on a set that names no counterparty; the refusal dropped, which declares terms
+    Killing mutations: the entity left out of the terms, which the agreements read then shows
+    naming no counterparty; the refusal dropped, which declares terms
     naming another counterparty with the entity written over it.
     """
     surviving(desk, 'LEI-A')

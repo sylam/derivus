@@ -197,16 +197,16 @@ def market_key(document):
     return stamp(document, 'MergeMarketData')
 
 
-def market_of(document, context=None, stamp=None):
+def market_of(document, stamp=None):
     """`structures.market_of` the document, each file it names taken from the live book's parses
-    where a book is served. Cached on `Book.markets` under `stamp` (or `market_key(document)`
-    when no custom `context` is handed) and deep-copied for the caller."""
-    if BOOK is None or (context is not None and stamp is None):
-        return structures.market_of(document, context or book_context())
+    where a book is served. Cached on `Book.markets` under `stamp`, else `market_key(document)`,
+    and deep-copied for the caller."""
+    if BOOK is None:
+        return structures.market_of(document, book_context())
     stamp = stamp or market_key(document)
     kept = BOOK.markets.get(stamp)
     if kept is None:
-        kept = BOOK.markets.put(stamp, structures.market_of(document, context or book_context()))
+        kept = BOOK.markets.put(stamp, structures.market_of(document, book_context()))
     return deepcopy(kept)
 
 
@@ -1248,28 +1248,12 @@ def spine_fill(document, deal_path, quantity, execution_reference, actor=None, a
                portfolio=None, price=None, price_currency=None, plan=None, terms=None, quote=None,
                once=False, value_date=None):
     """Append the `fill` for a booking at `deal_path`, after the verdict and before the file is
-    written, and answer what the record now says (`spine.book`)."""
+    written, and answer what the record now says (`spine.book`). The deal sits directly under the
+    netting set of its declared `agreement` (`splice_agreement`, `deal_edit`), so the fill names
+    that set and the agreement's entity as its counterparty."""
     book = book_name(document)
     portfolio = placed(portfolio, book)
-    counterparty = None if agreement is None else declared_agreement(agreement)['entity']
-    node = enclosing_set(document, deal_path)
-    if node is None:
-        raise spine.SpineRefused(
-            'this booking sits at {} with no NettingCollateralSet above it, and a fill carries a '
-            'counterparty and a netting set on the row: book it under the client\'s set - that is '
-            'where the counterparty and the CSA are declared, and it is the unit the CVA is '
-            'projected over'.format(deal_path))
-    if agreement is not None and node.get('Reference') != agreement:
-        raise spine.SpineRefused(
-            'this booking names agreement {!r} and sits under the netting set {!r}: the set is '
-            'the agreement\'s materialisation in the book, so book it under the set of that '
-            'name'.format(agreement, node.get('Reference')))
-    counterparty = counterparty or set_terms(node)[0]
-    if not counterparty:
-        raise spine.SpineRefused(
-            'the netting set {!r} names no counterparty in its Credit_Support_Amounts, and a fill '
-            'carries one: declare the counterparty on the set, then book'.format(
-                node.get('Reference')))
+    counterparty = declared_agreement(agreement)['entity']
     if quantity is None:
         raise spine.SpineRefused(
             'this booking declares no quantity, and a fill is a SIGNED quantity of the instrument: '
@@ -1280,27 +1264,10 @@ def spine_fill(document, deal_path, quantity, execution_reference, actor=None, a
             'this booking declares no execution_reference, and a fill body must carry one: it is '
             'what makes a retry the same fact by construction and two legitimately identical clips '
             'two facts by construction - post the venue exec id or the ticket id')
-    parent = deal_path.rsplit('/', 1)[0] if '/' in str(deal_path) else None
-    if parent and not is_set(deal_at(document, parent)):
-        parent_node = deal_at(document, parent)
-        idx = int(str(deal_path).rsplit('/', 1)[1])
-        spliced = parent_node['Children'].pop(idx)
-        try:
-            holder = held_structure(document, deal_path)
-        finally:
-            parent_node['Children'].insert(idx, spliced)
-        if holder is not None:
-            structure = deal_at(document, holder)['Instrument']['.Deal']
-            raise spine.SpineRefused(
-                'this booking sits in {} {!r}, which the record holds as a position: a structure '
-                'held whole carries its legs as its terms, so a leg booked into it would move the '
-                'instrument that position is in - book the leg under its netting set, or close the '
-                'structure and book it again with the leg'.format(
-                    structure.get('Object'), structure.get('Reference')))
     currency, rate = consideration(document, price, price_currency)
     return spine.book(
         instrument_of(deal_at(document, deal_path)), quantity, counterparty,
-        node.get('Reference'), execution_reference, actor_name=actor, book_name=book, price=price,
+        agreement, execution_reference, actor_name=actor, book_name=book, price=price,
         currency=currency, rate=rate, agreement=agreement, portfolio=portfolio, plan=plan,
         terms=terms, quote=quote, once=once, folds=folds(), value_date=value_date)
 

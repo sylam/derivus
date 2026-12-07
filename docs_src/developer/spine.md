@@ -1069,7 +1069,7 @@ declaration, so one nobody could read never lands; the last declaration stands (
 
 ### The official calculation {#official-calculation}
 
-What a recording desk's credit run runs at is policy, never a screen edit: the `calculation` policy
+What the live book's credit run runs at is policy, never a screen edit: the `calculation` policy
 states, per calculation type, a block of that type's own fields in the engine's names. The record
 checks the shape and knows no field (`policy.parse_calculation`), and refuses a type no official
 run reads (`policy.OFFICIAL_RUNS`, `CreditMonteCarlo` alone): a block nothing reads is a rule nobody
@@ -1607,11 +1607,11 @@ names the deal the client read there, so an act on whoever now sits at the path 
 amendments and held-trade XVA increments (`POST /book/price`) also accept a stable
 `execution_reference` or `(agreement, instrument)` address (`service.resolve_deal_path`), which
 follows amendments and survives positional path shifts while refusing unknown or closed trades.
-Under a home a fill states its `quantity` and `execution_reference` and sits under a declared
-agreement (`POST /book/agreements`), whose entity it takes - each refused by name where missing; a
-leg booked into a structure the record holds whole is refused, since it would move that instrument,
-while a leg amended restrikes the structure. File-only `action='delete'` is refused on a recorded
-desk: a trade closes by booking an offsetting fill.
+Under a home a fill states its `quantity` and `execution_reference` and sits directly under the
+set of a declared agreement (`POST /book/agreements`), whose entity it takes - each refused by name
+where missing - so no leg is booked into a structure, while a leg amended restrikes the structure.
+File-only `action='delete'` is refused on a recorded desk: a trade closes by booking an offsetting
+fill.
 **Held by** `test_service.py::test_a_malformed_booking_is_refused_by_name_and_writes_nothing`,
 `::test_an_increment_of_a_held_trade_refuses_by_name`,
 `test_spine_engine.py::test_a_booking_through_the_book_verb_writes_the_event_before_the_file`,

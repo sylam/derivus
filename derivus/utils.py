@@ -6086,15 +6086,6 @@ class LRUCache(object):
                 self.entries.popitem(last=False)
             return value
 
-    def __contains__(self, key):
-        with self.lock:
-            return key in self.entries
-
-    def __getitem__(self, key):
-        with self.lock:
-            self.entries.move_to_end(key)
-            return self.entries[key]
-
     def __setitem__(self, key, value):
         self.put(key, value)
 

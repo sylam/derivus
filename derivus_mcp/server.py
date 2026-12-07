@@ -653,7 +653,7 @@ def read_book() -> dict:
     verb uses - references are NOT unique), type, reference, currency, whether it is ignored, and
     how many children it holds, and `closed`: true where every position the record carries the deal
     under holds nothing (`status` `closed` in `book_positions`) though the file still lists it,
-    false where one holds some, null where none carries it or no record is kept. Also the
+    false where one holds some, null where none carries it. Also the
     calculation the book runs and what market data it carries. `read_deal` fetches any one deal in
     full."""
     live = service().call('GET', '/book')
@@ -725,15 +725,15 @@ def book_deal(deal: dict | None = None, parent_reference: str | None = None,
     (your trade id), and every field `describe_instrument_type` marks `required` - the terms.
     A convention you leave out is read as its declared value; a term you leave out, or send as
     `null`, is refused by name - send the number, not a placeholder for one. `parent_reference`
-    books it INSIDE a container deal (a structure, a netting set).
+    names the netting set it books into.
 
-    WHERE THE DESK KEEPS A RECORD, three more are required and refuse by name without them:
+    Three more are required and refuse by name without them:
     `quantity` is the position change in units of the deal - 1 books it as written, -1 closes it,
     -0.5 unwinds half, the book pricing every position at its net through the fields its type marks
     `sized` (`describe_instrument_type`) - `execution_reference`
     is the venue exec id or ticket id that makes a booking sent again the one it was - answered
-    `booked` where it stands, and refused under other fields - and the deal must sit under a
-    `NettingCollateralSet` naming a counterparty.
+    `booked` where it stands, and refused under other fields - and an agreement, under whose
+    netting set the deal sits directly, its entity the counterparty.
     `agreement` names an agreement `describe_agreements` lists - the set it sits under must be the
     set of that name - `portfolio` the path where the position sits, its top node the book's own
     name (`<book>/Rates/EM`, the book itself if left out), and `price` what it was done at - the

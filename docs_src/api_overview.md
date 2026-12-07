@@ -446,7 +446,7 @@ what the next one funds at. Where the policy in force states a block the engine 
 recalc refuses by name and the view still answers its rows, `funding` carrying two nulls and the
 sentence under `refused`.
 
-A COUNTERPARTY CREDIT LIMIT is declared on a desk that records: `POST /book/limits`
+A COUNTERPARTY CREDIT LIMIT is declared on the record: `POST /book/limits`
 `{limits, actor}` declares the `limits` policy under `document`, `{entity: {amount, currency}}` with
 the amount above zero, an entity the record does not hold refused by name, the document stated
 whole so a limit left out is withdrawn, and the answer `{recorded, blob, changed}` listing each

@@ -1502,12 +1502,6 @@ def _resolve_file(log, name, kind=None, lsn=None, folds=None):
     return str(log.store.path(entry['blob']))
 
 
-def file_path(name, kind=None, lsn=None, folds=None):
-    """Resolve declared file `name` at `lsn` to its content-addressed blob path on disk, refusing
-    an undeclared name, mismatched `kind` (`market` or `calendar`), or missing blob by name."""
-    return folded(lambda log: _resolve_file(log, name, kind, lsn, folds))
-
-
 def declare_books(books, actor_name=None, effective_time=None):
     """Declare the `books` policy, `{book: {calculation, market_file?, calendar_file?,
     stressed_market_file?, market?}}`: each book's calculation is judged against its declared type
@@ -1671,16 +1665,6 @@ def declared_entities(field=None, named=()):
             'first'.format(field, ', '.join(strangers),
                            ', '.join(sorted(declared)) or 'none'))
     return declared
-
-
-def holder_of(address, book, folds=None):
-    """The node an act on the instrument at `address` is judged at under `book`
-    (`capability.judged_at`), or None where nothing records or the record holds none."""
-    if not configured():
-        return None
-    spine = package()
-    return folded(lambda log: spine.capability.judged_at(_state(
-        log, spine.projections.PROJECTORS['positions'], folds=folds), address, book))
 
 
 def agreements(lsn=None):
@@ -2130,15 +2114,6 @@ def files():
     return _rows('files')
 
 
-def tiers_policy():
-    """The tiers document standing in the record, or None where this home declared none.
-
-    A fold like every other policy read, so what a ticket would be routed by is answerable without
-    queueing behind a booking.
-    """
-    return folded(package().policy.tiers_in_force)
-
-
 def tolerances(lsn=None):
     """`{result class: epsilon}` the tolerance policy standing at `lsn` declares, or nothing where
     none stands - every difference then a departure (`policy.compare`)."""
@@ -2187,12 +2162,6 @@ def verdicts(plan_hash, lsn=None):
 def _verdicts(rows, plan_hash):
     """The verdicts the `decisions` rows hold against `plan_hash`, oldest first."""
     return next((row['verdicts'] for row in rows['plans'] if row['plan_hash'] == plan_hash), [])
-
-
-def route_ticket(plan_hash, terms, booker, lsn=None):
-    """Which tier a ticket falls in here and whether it is already signed, or None where this home
-    declared no tiers - which is the flow that books. `_route` on a handle of its own."""
-    return folded(lambda log: _route(log, plan_hash, terms, booker, lsn))
 
 
 def _route(log, plan_hash, terms, booker, lsn=None, folds=None):
