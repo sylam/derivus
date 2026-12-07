@@ -355,7 +355,7 @@ def _open_writer(name):
     """Open `name`'s log for writing: a `FollowingLog` when `name` follows a hub, else `SpineLog`."""
     spine = package()
     log = spine.SpineLog(name)
-    url = spine.log.follows_url(name)
+    url = follows(name)
     if url is None:
         return log, log
     reader = spine.replica.Hub(url, actor=REQUESTER.get() or hub(), token=BEARER_TOKEN.get())
@@ -430,7 +430,7 @@ def hub_append(event_type, body, actor_name=None, book_name=None, effective_time
     spine = package()
     name = where()
     with _locked_log(name, follow=False) as log:
-        if spine.log.follows_url(name) is not None:
+        if follows(name) is not None:
             raise spine.ReplicaWriteRefused(
                 '{} follows a hub and does not accept forwarded appends'.format(name))
         log._claim()
@@ -462,8 +462,7 @@ def catch_up_once(whole=False):
     spine = package()
     with _locked_log(name, follow=False) as log:
         reader = spine.replica.Hub(url, actor=hub(), token=BEARER_TOKEN.get())
-        blobs = (log.keys.keys / spine.seal.FIRM).is_file()
-        return spine.replica.catch_up(log, reader, blobs=blobs, whole=whole)
+        return spine.replica.catch_up(log, reader, blobs=log.keys.has_firm(), whole=whole)
 
 
 class Follower:

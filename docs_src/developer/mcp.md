@@ -43,9 +43,9 @@ leaves conventions to their declared defaults, the wire forms (`{".Timestamp": "
 is not booking, and how the market is worked. `RECORD` is what a desk that keeps a record adds:
 the ticket a booking is and its second seat, the record's reads and declarations, the paper. It
 names every tool the service answers its 404 for on a desk that keeps none, and `INSTRUCTIONS`
-names none of them. `orient` reads the mode off `GET /book/status` as the server starts, `spine`
-being null on a desk that keeps no record, and a service that does not answer then leaves the
-recording desk's orientation standing. **Held by**
+names none of them. `orient` reads the mode off `GET /book/status` as the server starts, and a
+service that does not answer, a desk keeping no record among them (it serves no book, so its
+status is a 404), leaves the recording desk's orientation standing. **Held by**
 `test_the_instructions_a_host_shows_are_the_desks_orientation`,
 `test_a_desk_that_keeps_no_record_is_told_so_and_oriented_without_its_tools`,
 `test_a_host_is_shown_the_orientation_of_the_mode_its_service_is_in`; **Not gated:** `main`
@@ -190,13 +190,11 @@ otherwise reads runs without it. **Held by**
 
 ### A recorded desk books through these tools
 
-Under `DV_SPINE_HOME` a booking also needs a signed `quantity` (the position change in units of the
-deal), an `execution_reference` and an enclosing `NettingCollateralSet` naming a counterparty, and
-every write files under the seat in `actor`. They are optional in the schema because one schema
-serves a desk with a record and one without; the service's refusal names a missing one. A delete
-files nothing and asks `book` where the deal is held, so it takes `actor` too, and every write of
-the market or the date asks `mark`. Under a capabilities document the queue admits only a named
-seat, so every tool whose endpoint asks one takes `actor` as `run_calculation` does
+A booking also needs a signed `quantity` (the position change in units of the deal), an
+`execution_reference` and an agreement, under whose netting set it sits directly, its entity the
+counterparty, and every write files under the seat in `actor`. They are optional in the schema and
+the service's refusal names a missing one. Every write of the market or the date asks `mark`.
+Under a capabilities document the queue admits only a named seat, so every tool whose endpoint asks one takes `actor` as `run_calculation` does
 (`price_candidate`, `xva_increment`, `solve_deal`, `book_risk_summary`,
 `recalc_xva`, `calibrate_spot_model`, `setup_market`, `tick_market_from_bloomberg`,
 `verify_securities`), and one naming none is refused in the service's words; a terminal's tools are

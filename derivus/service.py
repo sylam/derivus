@@ -1244,7 +1244,7 @@ def declared_agreement(agreement):
     return declared[agreement]
 
 
-def spine_fill(document, deal_path, quantity, execution_reference, actor=None, agreement=None,
+def spine_fill(document, deal_path, quantity, execution_reference, actor, agreement,
                portfolio=None, price=None, price_currency=None, plan=None, terms=None, quote=None,
                once=False, value_date=None):
     """Append the `fill` for a booking at `deal_path`, after the verdict and before the file is

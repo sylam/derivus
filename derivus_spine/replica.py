@@ -314,8 +314,7 @@ class FollowingLog:
 
     def catch_up(self, whole=False):
         """Pull pending frames (and blobs where this replica holds the class key) from the hub."""
-        return catch_up(self._log, self._hub, blobs=(self._log.keys.keys / FIRM).is_file(),
-                        whole=whole)
+        return catch_up(self._log, self._hub, blobs=self._log.keys.has_firm(), whole=whole)
 
     def held(self, event_type, body, actor, book=None, effective_time=None):
         """The LSN already holding this exact fact in the local replica, or None, without reading

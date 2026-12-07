@@ -232,6 +232,12 @@ def decode_wire(dct, deal):
     return dct
 
 
+def as_internal(dct):
+    """`decode_wire` with each `.Deal` kept a `utils.DeferredDeal`, the hook both file loaders read
+    with: a deal cannot be constructed until the merged Valuation Configuration is known."""
+    return decode_wire(dct, utils.DeferredDeal)
+
+
 def wire_sections(params, names):
     """The named sections in the form JSON holds them - `Correlations` nested by name, JSON having
     no tuple key. Both writers of a market-data block read it."""
@@ -1405,10 +1411,6 @@ class Config(object):
         the sections it has, so a section no file carries is empty rather than missing; a section
         name this engine does not declare refuses by name. `.Deal` rows stay deferred until the
         merged `Valuation Configuration` is known (caller calls `resolve_deals` when `defer_deals`)."""
-
-        def as_internal(dct):
-            return decode_wire(dct, utils.DeferredDeal)
-
         if data is None:
             with open(filename, 'rb') as f:
                 data = f.read()
@@ -1451,12 +1453,6 @@ class Config(object):
                 self.archive_columns.setdefault(col.split(',')[0], []).append(col)
 
     def read_json(self, filedata):
-
-        def as_internal(dct):
-            # a job's deals stay deferred: they cannot be constructed until the merged market
-            # data's Valuation Configuration is known
-            return decode_wire(dct, utils.DeferredDeal)
-
         if isinstance(filedata, tuple):
             self.file_ref = filedata[1]
             data = json.loads(filedata[0], object_hook=as_internal)

@@ -649,9 +649,10 @@ def desk_status() -> dict:
 
 @MCP.tool(annotations=READ_ONLY)
 def read_book() -> dict:
-    """The live book, summarised one row per deal: `deal_path` (the positional identity every
-    verb uses - references are NOT unique), type, reference, currency, whether it is ignored, and
-    how many children it holds, and `closed`: true where every position the record carries the deal
+    """The live book, summarised one row per deal: `deal_path` (its position, one way a held trade
+    is addressed beside its execution reference and its agreement and instrument - references are
+    NOT unique), type, reference, currency, whether it is ignored, how many children it holds, and
+    `closed`: true where every position the record carries the deal
     under holds nothing (`status` `closed` in `book_positions`) though the file still lists it,
     false where one holds some, null where none carries it. Also the
     calculation the book runs and what market data it carries. `read_deal` fetches any one deal in
@@ -1486,11 +1487,10 @@ def book_quote(quote_id: str, actor: str | None = None) -> dict:
     `solve_structure` and accept that. A book declaring no policy holds a quote bookable
     indefinitely.
 
-    WHERE THE DESK KEEPS A RECORD the answer says more. THE MARKET MOVING IS NEWS, NOT A REFUSAL:
-    `firmness.market` reports the values the quote was struck on, the ones standing now and
-    whether they moved. Inside the firm window a booking elsewhere is news too: `firmness.plan`
-    reports the plan the quote was priced on and the one it lands in. What does refuse is a board that was already
-    stale when the price was given, and the book having moved under the solve where the book
+    THE MARKET MOVING IS NEWS, NOT A REFUSAL: `firmness.market` reports the values the quote was
+    struck on, the ones standing now and whether they moved. Inside the firm window a booking
+    elsewhere is news too: `firmness.plan` reports the plan the quote was priced on and the one it
+    lands in. What does refuse is a board that was already stale when the price was given, and the book having moved under the solve where the book
     declares no `Quote Policy`. And where a `tiers` policy is in force the ticket is routed:
     the answer carries `accepted` - the acceptance is filed either way - and `tier`, and under a
     tier wanting a second seat the trade books PENDING with `waits_on` saying why: have that seat
