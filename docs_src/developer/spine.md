@@ -544,13 +544,16 @@ served with its own. **Held by**
 `fixings_at` resolves prints by the source order the `fixings` policy declares per index, the first
 source holding a print winning. Single prints (with optional OHLC `low`/`high` bounds) and bulk
 print sheets (`file_prints`, citing a content-addressed blob) all land as `fixing_observed` facts
-and fold through one `Lifecycle._observe` path. `archive_at` / `spine.archive` materialises that
+and fold through one `Lifecycle._observe` path. A sheet is keyed as a print is, by the cells it
+states: filed again after a correction replaced it, it is a new fact and stands again.
+`archive_at` / `spine.archive` materialises that
 fold over a date window (layering `official_close_declared` closes) as a content-addressed table and
 Excel-indexed DataFrame (`Config.load_archive_frame`). With no policy nothing resolves; under one,
 an index asked for and not ordered refuses - a fixing nobody vouched for is not one a plan may use -
 and one not asked for is left alone. **Held by**
 `test_spine_projections.py::test_a_fixing_with_no_declared_source_refuses_and_the_order_is_the_authority`,
 `test_unified_fixings.py::test_bulk_prints_bars_and_single_corrections_share_one_fold`,
+`test_unified_fixings.py::test_a_print_sheet_returning_to_earlier_content_stands_again`,
 `test_unified_fixings.py::test_archive_materialises_prints_and_official_closes_into_calibration_frame`.
 
 ## The plan as a fold {#the-plan}
@@ -585,11 +588,16 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   rather than mutating the deal's tables: booked deals stay untouched, daily prints move
   `values_hash` alone while leaving `plan_hash` constant, two deals on one index share one factor,
   and `Deal.with_fixings` feeds all observed deal types (combining an FX pair's legs as their ratio)
-  at compile time. A plain floating-rate coupon whose resets are all known is determined in
+  at compile time. A print reads as the level typed on the deal does: an equity swap leg's price
+  beside the FX rate its row states, and a barrier it knocks in the option it became, announced
+  in the diary under the booked deal. A plain floating-rate coupon whose resets are all known is determined in
   `Diary._payment_rows`. A plan is `strict` and refuses an unordered index; a read names it on the
   row. **Held by** `test_spine_engine.py::test_a_print_dated_after_the_base_date_is_left_standing`,
   `test_diary.py::test_a_cross_is_the_ratio_of_its_legs_prints_and_waits_for_both`,
-  `test_unified_fixings.py::test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_identical`.
+  `test_unified_fixings.py::test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_identical`,
+  `test_unified_fixings.py::test_a_print_is_the_level_a_deal_types_on_its_own_field`,
+  `test_unified_fixings.py::test_a_print_is_the_price_an_equity_swap_leg_states_on_its_own_row`,
+  `test_unified_fixings.py::test_a_barrier_a_print_knocks_in_announces_what_the_level_typed_on_it_does`.
 - **Deal tree & paper (`spine.hydrate_deals`).** For a recorded book, `Calc.Deals.Deals.Children`
   is composed purely from the record's folds: one `NettingCollateralSet` per agreement holding an
   open position (sorted by agreement id), carrying the standing `agreement_declared` terms at the

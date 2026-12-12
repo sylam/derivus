@@ -598,7 +598,8 @@ def became(source, deal_type, calendars, valuation_options, **overrides):
     field = {k: v for k, v in field.items() if k in declared}
     field['Object'] = deal_type
     deal = construct_instrument(field, valuation_options)
-    deal.base_currency, deal.resolved_from = source.base_currency, source
+    # the booked deal, not a copy `with_fixings` made of it: the compile is looked up under it
+    deal.base_currency, deal.resolved_from = source.base_currency, source.resolved_from or source
     deal.reset(calendars)
     return deal
 
@@ -1269,7 +1270,9 @@ class Deal(object):
                     existing = self.field['Equity_Known_Prices']
                     merged = {d: list(v) for d, v in existing.data.items()} if existing else {}
                     for d, val in known_map.items():
-                        merged[d] = [val]
+                        # a row is a price and an FX rate: the print is the price, the rate the
+                        # row's own, none where the deal states none for the day
+                        merged[d] = [val] + merged.get(d, [None, 0.0])[1:]
                     fields['Equity_Known_Prices'] = utils.DateEqualList(
                         [[d] + v for d, v in sorted(merged.items())])
                     changed = True

@@ -326,8 +326,9 @@ def apply_lifecycle(log, actor, event_type, body, book=None, effective_time=None
     verb's own arm: the writer would refuse a knock as an unknown type but would accept a `fill`
     submitted here. A knock, an expiry or an accrual is a consequence of terms plus one of the three
     and is read off a projection. A determination is a fact about a ruling, not about the touch it
-    rules on. A print is keyed by its `(index, date, source)` and filed by `keyed`. An election's
-    `portfolio`, where its body carries one, is the node it is judged at, as an amendment's is.
+    rules on. A print is keyed by its `(index, date, source)`, a sheet of prints by the cells it
+    states, and both are filed by `keyed`. An election's `portfolio`, where its body carries one,
+    is the node it is judged at, as an amendment's is.
     """
     if event_type not in LIFECYCLE_TYPES:
         raise UnknownEventType(
@@ -343,13 +344,22 @@ def apply_lifecycle(log, actor, event_type, body, book=None, effective_time=None
                 event_type, ', '.join(LIFECYCLE_TYPES)))
     if event_type == 'fixing_observed':
         if isinstance(body, dict) and 'blob' in body:
-            return log.append(event_type, body, actor=actor, book=book,
-                              effective_time=effective_time)
+            return keyed(log, event_type, body, lambda: _sheet_standing(log, body), actor,
+                         book=book, effective_time=effective_time)
         _check_bar(body)
         return keyed(log, event_type, body, lambda: standing_under(
             log, 'lifecycle', 'fixings', *(body[field] for field in ('index', 'date', 'source'))),
             actor, book=book, effective_time=effective_time)
     return log.append(event_type, body, actor=actor, book=book, effective_time=effective_time)
+
+
+def _sheet_standing(log, body):
+    """The latest LSN the fold has in force under any cell the print sheet `body` states, or None:
+    what a sheet filed again restates itself over, as a single print does over its own cell."""
+    cells = standing_under(log, 'lifecycle', 'fixings', state=True)
+    return max((cell['lsn'] for row in json.loads(log.store.get(body['blob']))['rows']
+                for cell in [cells.get(row['index'], {}).get(row['date'], {}).get(body['source'])]
+                if cell is not None), default=None)
 
 
 def _check_bar(row, where='fixing_observed'):
@@ -397,8 +407,8 @@ def file_prints(log, actor, source, rows, book=None, effective_time=None):
             clean['high'] = float(row['high'])
         normalised.append(clean)
     digest = log.store.put(canonical_bytes({'rows': normalised}))
-    return log.append('fixing_observed', {'source': source, 'blob': digest},
-                      actor=actor, book=book, effective_time=effective_time)
+    return apply_lifecycle(log, actor, 'fixing_observed', {'source': source, 'blob': digest},
+                           book=book, effective_time=effective_time)
 
 
 def transition(log, actor, subject, status, book=None, effective_time=None, amount=None,

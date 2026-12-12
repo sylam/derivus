@@ -1213,13 +1213,13 @@ class Config(object):
                                 rate_tenors.setdefault(factor, set()).add(max_reval)
                             if factor not in rates_to_add or factor.type in conditional_fields:
                                 add_rates_for_factor(factor)
+                            if factor not in rates_to_add:      # virtual type-switched full name
+                                rate_tenors.pop(factor, None)
                 if getattr(type(instrument), 'observes', None) is not None:
                     base_ccy = self.params['System Parameters'].get('Base_Currency')
                     for idx in schema.index_named(instrument.field, type(instrument).observes, base_ccy):
                         if 'Fixings.' + idx in self.params['Price Factors']:
                             rates_to_add.setdefault(utils.Factor('Fixings', utils.check_rate_name(idx)), [])
-                            if factor not in rates_to_add:      # virtual type-switched full name
-                                rate_tenors.pop(factor, None)
 
             resets = {base_date}
             children = []
