@@ -176,9 +176,8 @@ export function curveOf(value: unknown): { meta: unknown[]; data: number[][] } |
 }
 
 // ---- the write half: descriptor-driven, no field names anywhere ----
-// This is the inverse of the read dispatch above, and the design correction to the old Jupyter
-// app's `set_repr` whitelists: the DECLARATION (widget + obj token) decides the wire form, so a
-// new field edits correctly the day it is declared.
+// This is the inverse of the read dispatch above: the DECLARATION (widget + obj token) decides
+// the wire form, so a new field edits correctly the day it is declared.
 
 const SCALAR_WIDGETS = new Set([
   'Text', 'Dropdown', 'Float', 'Integer', 'DatePicker', 'Checkbox',

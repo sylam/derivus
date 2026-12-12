@@ -33,7 +33,7 @@ Optional capability is grouped into pip extras, so the core library installs lea
 
 | extra | installs | when you want it |
 |---|---|---|
-| `derivus[interactive]` | jupyter, matplotlib | the notebook Workbench and plotting; pairs with [riskflow_widgets](https://github.com/sylam/riskflow_widgets) |
+| `derivus[interactive]` | jupyter, matplotlib | running the notebooks under `notebooks/`, and plotting |
 | `derivus[garch]` | arch >= 6.0 | calibrating `GARCHSpotModel` with `arch` (below) |
 | `derivus[docs]` | mkdocs >= 1.5, mkdocs-material >= 9.0, pymdown-extensions >= 10.0 | building this documentation (`DV_Docs` emits the tree, mkdocs renders it) |
 | `derivus[service]` | fastapi, uvicorn | the HTTP service (`DV_Service`) - `derivus/service.py` is the sole importer |

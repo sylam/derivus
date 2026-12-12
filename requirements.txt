@@ -5,7 +5,7 @@ pandas>=2.2
 torch>=2.6
 pyparsing>=2.4.7
 setuptools>=49.6.0
-# The notebook Workbench only (the `interactive` extra) - nothing in the package imports it
+# The notebooks only (the `interactive` extra) - nothing in the package imports it
 # jupyter
 # matplotlib>=3.0
 # GARCHSpotModel calibration only - lazily imported, so not needed to install or run
