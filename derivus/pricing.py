@@ -2933,10 +2933,11 @@ def pv_american_option(shared, time_grid, deal_data, nominal, moneyness, spot, f
     r = torch.squeeze(discount.gather_weighted_curve(shared, tenor_in_days.reshape(-1, 1)), dim=1) / tau
     vol = sigma * torch.sqrt(tau)
     # a put is the call on the transposed (spot, strike) with the carry reflected
+    strike = deal_data.Instrument.field['Strike_Price']
     if factor_dep['Option_Type'] > 0:
-        S, K = spot, factor_dep['Strike_Price'] * shared.one
+        S, K = spot, strike * shared.one
     else:
-        S, K = shared.one * factor_dep['Strike_Price'], spot
+        S, K = shared.one * strike, spot
         r, b = r - b, -b
 
     sigma2 = sigma * sigma
@@ -3016,9 +3017,9 @@ def pv_european_option(shared, time_grid, deal_data, nominal, moneyness, forward
     # past the expiry the payoff is on what the expiry fixed, paid on the settlement
     forward = held_level(factor_dep, forward, tenor_in_days, deal_data)
 
+    strike = deal_data.Instrument.field['Strike_Price']
     if binary:
         w = factor_dep['Option_Type']
-        strike = factor_dep['Strike_Price']
         buy_sell = factor_dep['Buy_Sell']
         is_asset = payoff_style == 'asset'
         if digital_spread is not None:
@@ -3061,7 +3062,7 @@ def pv_european_option(shared, time_grid, deal_data, nominal, moneyness, forward
         value = nominal * buy_sell * digital
     else:
         theo_price = utils.black_european_option(
-            forward, factor_dep['Strike_Price'], vols, expiry,
+            forward, strike, vols, expiry,
             factor_dep['Buy_Sell'], factor_dep['Option_Type'], shared)
         value = nominal * theo_price
 
@@ -3365,13 +3366,16 @@ def pv_MC_Accumulator(shared, time_grid, deal_data, spot, fx_rep):
     fixing_indices = counts.cumsum() - 1
     settle_index = settle_idx[fixing_indices]
 
-    strike = factor_dep['Strike_Price']
+    field = deal_data.Instrument.field
+    strike = field['Strike_Price']
     barrier = factor_dep['Barrier_Price']
     barrier_up = factor_dep['Barrier_Up']
     callOrPut = factor_dep['Option_Type']
     buy_sell = factor_dep['Buy_Sell']
-    notional_itm = factor_dep['Notional1'] * shared.one
-    notional_otm = factor_dep['Notional2'] * shared.one
+    notional_itm_val = field['Underlying_Amount']
+    notional_otm_val = field['LeverageNotional']
+    notional_itm = notional_itm_val * shared.one
+    notional_otm = notional_otm_val * shared.one
 
     # what the pricer DECIDED, which a value cannot show: fixings resolved off the outer path,
     # whether the deal came in already dead, and how the book split into blocks
@@ -3397,8 +3401,8 @@ def pv_MC_Accumulator(shared, time_grid, deal_data, spot, fx_rep):
         """One fixing's settled amount at weight one: the signed payoff on its observed sample.
         The pending head discounts it to a row; the ledger declares it at its settlement."""
         intrinsic = (all_samples[j] - strike) * callOrPut
-        return buy_sell * (F.relu(intrinsic) * factor_dep['Notional1'] -
-                           F.relu(-intrinsic) * factor_dep['Notional2'])
+        return buy_sell * (F.relu(intrinsic) * notional_itm_val -
+                           F.relu(-intrinsic) * notional_otm_val)
 
     # the declared model's parameter tensors, by ITS OWN canonical name tuple; () is GBM
     scalars = oss_model_scalars(factor_dep, shared)
@@ -3544,9 +3548,12 @@ def pv_MC_ExtendableForward(shared, time_grid, deal_data, spot, fx_rep):
     deal_time = time_grid.time_grid[deal_data.Time_dep.deal_time_grid]
     daycount_fn = factor_dep['Discount'][0][utils.FACTOR_INDEX_Daycount]
 
-    k1 = factor_dep['Strike_Price']
-    k2 = factor_dep['Extension_Strike']
-    notional = factor_dep['Notional']
+    field = deal_data.Instrument.field
+    k1 = float(field['Strike_Price'])
+    k2 = float(field['Extension_Strike'])
+    if k1 <= 0.0 or k2 <= 0.0:
+        raise ValueError('FXExtendableForwardDeal requires positive K1 and K2 strikes')
+    notional = float(field['Underlying_Amount'])
     forward_sign = factor_dep['Buy_Sell'] * factor_dep['Option_Type']
     # `forward_sign` orients the PAYOFF, `decide_sign` the exercise rule; they part on the mirror
     # booking, where the counterparty optimises against the reported book
@@ -4122,7 +4129,7 @@ def pv_MC_Tarf(shared, time_grid, deal_data, spot, fx_rep):
             # before the strip begins
             ledger = SurvivalLedger(L) if smooth else None
             # the remaining target in currency units, per path
-            R = (remaining_target * factor_dep['Notional1']).expand_as(P)
+            R = (remaining_target * notional1).expand_as(P)
             N_itm = notional1
             N_otm = notional2
             row_pend = []
@@ -4353,12 +4360,13 @@ def pv_MC_Tarf(shared, time_grid, deal_data, spot, fx_rep):
     fixing_indices = counts.cumsum() - 1
     settle_index = settle_idx[fixing_indices]
 
-    targetValue = deal_data.Instrument.field['TargetLevel']
-    barrier = deal_data.Instrument.field.read('Barrier', 0.0)
-    notional1 = factor_dep['Notional1'] * shared.one
-    notional2 = factor_dep['Notional2'] * shared.one
-    strike = factor_dep['Strike_Price']
-    invertedTarget = deal_data.Instrument.field['InvertedTarget']
+    field = deal_data.Instrument.field
+    targetValue = field['TargetLevel']
+    barrier = field.read('Barrier', 0.0)
+    notional1 = field['Underlying_Amount'] * shared.one
+    notional2 = field['LeverageNotional'] * shared.one
+    strike = field['Strike_Price']
+    invertedTarget = field['InvertedTarget']
     callOrPut = factor_dep['Option_Type']
     buy_sell = factor_dep['Buy_Sell']
 
@@ -5347,7 +5355,7 @@ def pv_discrete_asian_option(shared, time_grid, deal_data, nominal, spot, forwar
             geo = calc_compo_geometry(factor_dep, t_block, shared, sample_days)
             # the strike net of the realised average, negative once that passes the strike: the
             # surface and Black read it clamped, and below zero it is exercised for certain
-            strike_bar = factor_dep['Strike'] - average.reshape(1, -1).expand(counts[index], -1)
+            strike_bar = deal_data.Instrument.field['Strike_Price'] - average.reshape(1, -1).expand(counts[index], -1)
             carry_block = zero_carry_rate(factor_dep, carry, sample_days, sample_ts, t_block, shared)
             vols = forward_vol_strip(
                 deal_data, (compo_strike(factor_dep, t_block, shared, strike_bar.clamp(min=1e-5)) /
@@ -5378,7 +5386,7 @@ def pv_discrete_asian_option(shared, time_grid, deal_data, nominal, spot, forwar
             forward_price = M1 * spot_block
         else:
             # past the averaging period, so the intrinsic is known
-            strike_bar = average.new_tensor(factor_dep['Strike'])
+            strike_bar = average.new_tensor(deal_data.Instrument.field['Strike_Price'])
             # tau cannot be exactly zero without breaking the AAD
             tau = 1e-5
             vol_t = torch.zeros_like(average)
@@ -5457,7 +5465,7 @@ def pv_discrete_double_asian_option(shared, time_grid, deal_data, nominal, spot,
         # the realized averages so far
         lambdas = [alpha * torch.sum(all_sample[:n], dim=0)
                    for alpha, all_sample, n in zip(alphas, all_samples, fixed)]
-        K_bar = factor_dep['Alpha_0'] * factor_dep['Strike'] - lambdas[0] + lambdas[1]
+        K_bar = factor_dep['Alpha_0'] * deal_data.Instrument.field.get('Strike_Price', 0.0) - lambdas[0] + lambdas[1]
         live = [n < dual_sample.np.shape[0] for n, dual_sample in zip(fixed, dual_samples)]
 
         # moment matching only applies before expiry, and to a leg with samples still to fix

@@ -157,9 +157,6 @@ Next, after it:
   the web UI hand over, the quote sheet (`quote_sheet.py`, `derivus://quote/{id}/sheet`) being the
   first. The writer is a service verb, the binding staying `requests` and `mcp`; generalising it to
   Gridcraft, a spreadsheet written in Rust that also runs on Linux, comes after.
-- **`bind=` for payoff-only deal fields**: every deal field is structural today, so `/book/solve`
-  recompiles on every iterate, even for a strike. Four candidates stay declined with a citation
-  (reset rows and value-dependent leaf sets).
 - **The `System` store audit**: its four declarations (`schema.SYSTEM`), never audited against
   what `Config` reads (`Volatility_Delta`, `Master_Curves`, `Swaption_Premiums` read but undeclared;
   three shipped keys read by nothing).

@@ -618,6 +618,23 @@ net uncollateralised and `SIMM` and `SACCR`, pricing by one, value every trade i
 `tests/test_collateral.py::test_a_base_valuation_values_a_set_whatever_it_calls_at`,
 `tests/test_saccr.py::test_the_margined_example_is_cre99s_to_its_printed_figures`.
 
+Payoff-only deal fields declared `bind='value'` (`schema.value_bound`) are read only at pricing time
+(never during factor discovery, time-grid construction, `resolve_history` or `calc_dependencies`),
+so `BaseValuation.prepare_revalue` compiles factors, schedules and Sobol draws once and
+`BaseValuation.revalue` re-prices in place after mutating `deal.field[field]` bit-identically to a
+fresh compile; `derivus.solve_deal_field` uses this path for `BaseValuation` jobs (running one final
+full pass when `Greeks != 'No'`, and falling back to recompile when `resolve_history` replaces the
+deal or the field is structural). `Context.plan_hash` still hashes deals whole because `values_hash`
+covers market data alone. Four categories stay structural: cashflow/reset schedule fields baked into
+`TensorCashFlows`/`TensorResets` (swap/cap/FRA/CDS rates and principals), fields driving compile-time
+grids/guards/arithmetic (`Cash_Rebate` in `BarrierLifecycle.pays_on_grid`, `FXAccumulatorOptionDeal.Barrier_Price`,
+digital `Payoff` zero-guards, `QEDI_CustomAutoCallSwap.Strike_Price`), `resolve_history` folds
+(`EquityBarrierOption.Barrier_Price`), and dates/currencies/sides. **Held by**
+`tests/test_value_bound.py::test_every_value_bound_field_revalues_bit_identical_to_a_fresh_compile`,
+`::test_solve_deal_field_compiles_once_for_value_bound_and_recompiles_for_structural`,
+`::test_plan_hash_still_distinguishes_value_bound_deal_fields`,
+`::test_declined_structural_fields_stay_structural_and_schema_emits_bind`.
+
 **`ScenarioValuation`** is one date against B given markets: a base valuation whose `Scenarios`
 are data, each the price factors it states over the job's own, which `SIMM` fills from its moves
 and a historical or stressed market would fill from an archive or a file. A scenario's keys are

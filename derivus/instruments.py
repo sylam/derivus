@@ -123,7 +123,7 @@ FXOPTIONBASE = Group('FXOptionBase.Fields', 'FX option', [
     F('Option_Type', 'Text', shown='Call', values=['Call', 'Put'],
       description='Call is the right to buy `Underlying_Currency` and pay `Currency` at the '
                   'strike, Put the right to sell it'),
-    F('Strike_Price', 'Float', description=FX_AXIS.format('Strike price'))
+    F('Strike_Price', 'Float', bind='value', description=FX_AXIS.format('Strike price'))
 ])
 
 #: An FX option's SA-CCR exposure, on its Underlying_Amount of the currency it is on (`Exposure`).
@@ -156,7 +156,7 @@ FX_OPTION_STYLE = Group('FXOptionStyle', 'Exercise and settlement', [
 TOUCH = Group('Touch', 'Touch terms', [
     F('Buy_Sell', 'Text', shown='Buy', values=['Buy', 'Sell'], side=True,
       description='Buy holds the touch and receives its payout, Sell has written it and pays it'),
-    F('Cash_Payoff', 'Float', sized=True,
+    F('Cash_Payoff', 'Float', sized=True, bind='value',
       description='The cash the touch pays, on a one-touch where the barrier is reached, a '
                   'no-touch where it never is; an FX touch values it in `Currency`'),
     BARRIER_MONITORING,
@@ -182,7 +182,7 @@ EQUITY_TOUCH = own('EquityOneTouchOption', [
                       'shift; the barrier itself is watched continuously, not on these days')],
       description='Dates whose mean gap sizes the discrete-monitoring correction to the barrier; '
                   'the barrier itself is watched continuously, not on these dates'),
-    F('Barrier_Price', 'Float', shown=0.0,
+    F('Barrier_Price', 'Float', shown=0.0, bind='value',
       description="The barrier level, a share price in the share's currency, or a level of the "
                   'share times the exchange rate under a Compo payoff'),
     F('Expiry_Date', 'Date', shown='', settles=Cash('Payoff_Currency'),
@@ -205,7 +205,7 @@ COMMODITY_TOUCH = own('CommodityOneTouchOption', [
                       'shift; the barrier itself is watched continuously, not on these days')],
       description='Dates whose mean gap sizes the discrete-monitoring correction to the barrier; '
                   'the barrier itself is watched continuously, not on these dates'),
-    F('Barrier_Price', 'Float', shown=0.0,
+    F('Barrier_Price', 'Float', shown=0.0, bind='value',
       description="The barrier, a fixing level per unit in the forward curve's currency, or a "
                   '`Currency` level of the reference times the exchange rate under Compo'),
     F('Expiry_Date', 'Date', shown='', settles=Cash('Currency'),
@@ -226,7 +226,7 @@ FX_TOUCH = own('FXOneTouchOption', [
                   'taken in `Currency` whatever this says, with no conversion'),
     F('Underlying_Currency', 'Text', shown='', factors=['FxRate'],
       description='The currency whose exchange rate against `Currency` the barrier watches'),
-    F('Barrier_Price', 'Float', shown=0.0,
+    F('Barrier_Price', 'Float', shown=0.0, bind='value',
       description=FX_AXIS.format('Barrier price')),
     F('Expiry_Date', 'Date', shown='',
       description='The last day the barrier is watched; a payout paid at expiry settles on '
@@ -2903,7 +2903,7 @@ class FXNonDeliverableForward(Deal):
         F('Sell_Currency', 'Text', shown='', factors=['FxRate'],
           description='The currency the forward notionally sells, its amount settled in '
                       '`Settlement_Currency` at its forward price'),
-        F('Sell_Amount', 'Float', shown=0.0, sized=True,
+        F('Sell_Amount', 'Float', shown=0.0, sized=True, bind='value',
           description='The amount of `Sell_Currency` notionally sold, a positive amount'),
         F('Settlement_Date', 'Date', shown='', settles=Cash('Settlement_Currency'),
           description='The day the difference between the two amounts is paid in '
@@ -2911,7 +2911,7 @@ class FXNonDeliverableForward(Deal):
         F('Settlement_Currency', 'Text', shown='', factors=['FxRate'],
           description='The currency the forward settles in, both amounts converted into it at the '
                       'rate forecast for the settlement date'),
-        F('Buy_Amount', 'Float', shown=0.0, sized=True,
+        F('Buy_Amount', 'Float', shown=0.0, sized=True, bind='value',
           description='The amount of `Buy_Currency` notionally bought, a positive amount'),
         F('Discount_Rate', 'Text', factors=['InterestRate'],
           description='The interest-rate curve the settlement amount is discounted on, normally '
@@ -3153,13 +3153,13 @@ class FXForwardDeal(Deal):
     fields = [ADMIN, own('FXForwardDeal', [
         F('Sell_Currency', 'Text', shown='', factors=['FxRate'],
           description='The currency the desk delivers on the settlement date'),
-        F('Sell_Amount', 'Float', shown=0.0, sized=True,
+        F('Sell_Amount', 'Float', shown=0.0, sized=True, bind='value',
           description='The amount of `Sell_Currency` the desk pays on the settlement date, '
                       'positive'),
         F('Settlement_Date', 'Date', shown='',
           settles=(Cash('Buy_Currency', 'Buy_Amount'), Cash('Sell_Currency', 'Sell_Amount', -1.0)),
           description='The day both amounts are exchanged'),
-        F('Buy_Amount', 'Float', shown=0.0, sized=True,
+        F('Buy_Amount', 'Float', shown=0.0, sized=True, bind='value',
           description='The amount of `Buy_Currency` the desk receives on the settlement date, '
                       'positive; a forward quote lands here as outright times `Sell_Amount`'),
         F('Sell_Discount_Rate', 'Text', factors=['InterestRate'],
@@ -3969,7 +3969,7 @@ class FixedCashflowDeal(Deal):
         F('Calendars', 'Text', default='',
           description='A calendar for the payment date, accepted and not read: the payment falls '
                       'on the date stated'),
-        F('Amount', 'Float', shown=0.0, sized=True,
+        F('Amount', 'Float', shown=0.0, sized=True, bind='value',
           description='The amount paid on `Payment_Date`, in `Currency`, received where positive '
                       'and paid where negative'),
         F('Payment_Date', 'Date', shown='', settles=Cash('Currency', 'Amount'),
@@ -3992,7 +3992,7 @@ class FixedCashflowDeal(Deal):
             'Currency': get_fxrate_factor(field['Currency'], static_offsets, stochastic_offsets),
             'Discount': get_interest_factor(
                 field['Discount_Rate'], static_offsets, stochastic_offsets, all_tenors),
-            'Amount': (1 if self.field.get('Buy_Sell', 'Buy') == 'Buy' else -1) * self.field['Amount'],
+            'Sign': 1 if self.field.get('Buy_Sell', 'Buy') == 'Buy' else -1,
             'Payment_Date': (self.field['Payment_Date'] - base_date).days,
             'Local_Currency': self.field['Currency']
         }
@@ -4011,10 +4011,11 @@ class FixedCashflowDeal(Deal):
                 shared),
             dim=1)
 
-        mtm = factor_dep['Amount'] * discount_rates * fx_rep
+        amount = factor_dep['Sign'] * self.field['Amount']
+        mtm = amount * discount_rates * fx_rep
 
         pricing.cash_settle(
-            shared, self.field['Currency'], deal_data.Time_dep.deal_time_grid[-1], factor_dep['Amount'])
+            shared, self.field['Currency'], deal_data.Time_dep.deal_time_grid[-1], amount)
 
         return mtm
 
@@ -5175,7 +5176,7 @@ class FXDiscreteExplicitAsianOption(Deal):
           description='Yes pays `Underlying_Amount` in `Currency` where the average finishes '
                       "beyond the strike; No pays the average's distance beyond the strike on "
                       '`Underlying_Amount`'),
-        F('Underlying_Amount', 'Float', shown=0.0, sized=True,
+        F('Underlying_Amount', 'Float', shown=0.0, sized=True, bind='value',
           description='The amount of `Underlying_Currency` the option is written on, a magnitude '
                       'whose sign `Buy_Sell` sets'),
         F('Sampling_Data', 'Table', shown='null',
@@ -5225,8 +5226,7 @@ class FXDiscreteExplicitAsianOption(Deal):
                 ', '.join([str(x[0]) for x in missing_fixings])))
         return {'Digital': self.field.read('Is_Digital', 'No') == 'Yes',
                 'Samples': utils.TensorResets.from_observations(
-                    base_date, time_grid, self.field['Sampling_Data'], weighted=True),
-                'Strike': self.field['Strike_Price']}
+                    base_date, time_grid, self.field['Sampling_Data'], weighted=True)}
 
     def generate(self, shared, time_grid, deal_data):
         deal_time = time_grid.time_grid[deal_data.Time_dep.deal_time_grid]
@@ -5254,7 +5254,7 @@ class FXDiscreteExplicitDoubleAsianOption(FXDiscreteExplicitAsianOption):
         F('Expiry_Date', 'Date', shown='',
           description='The day the option expires and its payoff is fixed; it settles on '
                       '`Delivery_Date`'),
-        F('Underlying_Amount', 'Float', shown=0.0, sized=True,
+        F('Underlying_Amount', 'Float', shown=0.0, sized=True, bind='value',
           description='The amount of `Underlying_Currency` the option is written on, a magnitude '
                       'whose sign `Buy_Sell` sets'),
         F('Strike_Multiplier', 'Float', default=1.0,
@@ -5311,8 +5311,7 @@ class FXDiscreteExplicitDoubleAsianOption(FXDiscreteExplicitAsianOption):
                 'Samples_1': utils.TensorResets.from_observations(
                     base_date, time_grid, self.field['Sampling_Data_1'], weighted=True),
                 'Samples_2': utils.TensorResets.from_observations(
-                    base_date, time_grid, self.field['Sampling_Data_2'], weighted=True),
-                'Strike': self.field.get('Strike_Price', 0.0)}
+                    base_date, time_grid, self.field['Sampling_Data_2'], weighted=True)}
 
 
 class EquityDiscreteExplicitAsianOption(Deal):
@@ -5325,7 +5324,7 @@ class EquityDiscreteExplicitAsianOption(Deal):
         F('Is_Digital', 'Text', default='No', values=['Yes', 'No'],
           description='Yes pays `Units` in the payoff currency where the average finishes beyond '
                       "the strike; No pays the average's distance beyond the strike on `Units`"),
-        F('Units', 'Float', shown=0.0, sized=True,
+        F('Units', 'Float', shown=0.0, sized=True, bind='value',
           description='The number of shares the deal is on, a magnitude whose sign `Buy_Sell` '
                       'sets'),
         F('Sampling_Data', 'Table', shown='null',
@@ -5386,7 +5385,6 @@ class EquityDiscreteExplicitAsianOption(Deal):
                                          field['Equity_Volatility'], static_offsets, stochastic_offsets, all_tenors),
             'Samples': utils.TensorResets.from_observations(
                 base_date, time_grid, self.field['Sampling_Data'], weighted=True),
-            'Strike': self.field['Strike_Price'],
             'Buy_Sell': 1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0,
             'Option_Type': 1.0 if self.field['Option_Type'] == 'Call' else -1.0,
             'Spot_Lag': self.spot_lag('EquityPrice', field['Equity'], all_factors, base_date, calendars)
@@ -5571,7 +5569,7 @@ class EquityOptionDeal(Deal):
                         expires='Expiry_Date')
     exposure = EQUITY_OPTION
     fields = [ADMIN, PRICING, EQUITYOPTIONBASE, OPTION_STYLE, own('EquityOptionDeal', [
-        F('Units', 'Float', shown=0.0, sized=True,
+        F('Units', 'Float', shown=0.0, sized=True, bind='value',
           description='The number of shares the deal is on, a magnitude whose sign `Buy_Sell` '
                       'sets'),
         F('Payoff_Type', 'Text', default='Standard', values=['Standard', 'Quanto', 'Compo'],
@@ -6566,7 +6564,7 @@ class CommodityDigitalOption(Deal):
         F('Settlement_Date', 'Date', default='',
           settles=Cash('Currency', otherwise='Expiry_Date'),
           description='The day the payoff is paid, the expiry where blank'),
-        F('Strike_Price', 'Float', shown=0.0,
+        F('Strike_Price', 'Float', shown=0.0, bind='value',
           description="The strike, a price of the reference per unit in its forward curve's "
                       'currency, or in `Currency` under a Compo payoff'),
         F('Payoff', 'Float', sized=True,
@@ -6644,7 +6642,6 @@ class CommodityDigitalOption(Deal):
                 field['Discount_Rate'], static_offsets, stochastic_offsets, all_tenors),
             'Volatility': get_commodity_vol_factor(
                 field['Reference_Volatility'], static_offsets, stochastic_offsets, all_tenors),
-            'Strike_Price': self.field['Strike_Price'],
             'Buy_Sell': 1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0,
             'Option_Type': 1.0 if self.field['Option_Type'] == 'Call' else -1.0,
             'Expiry': expiry,
@@ -6668,7 +6665,7 @@ class CommodityDigitalOption(Deal):
         forward_curve = utils.calc_time_grid_curve_rate(factor_dep['ForwardPrice'], deal_time, shared)
         delivery = np.full((deal_time.shape[0], 1), factor_dep['Delivery'])
         forward = torch.squeeze(forward_curve.gather_weighted_curve(shared, delivery, multiply_by_time=False), dim=1)
-        strike = pricing.compo_strike(factor_dep, deal_time, shared, factor_dep['Strike_Price'] * shared.one)
+        strike = pricing.compo_strike(factor_dep, deal_time, shared, self.field['Strike_Price'] * shared.one)
         moneyness = pricing.calc_moneyness(strike, forward, forward, deal_data, use_forward=True)
 
         # spread legs at the deal's own moneyness convention (see EquityBinaryOption.payoff)
@@ -6818,10 +6815,10 @@ class CommodityBarrierOption(BarrierLifecycle, CommodityFixingWatch, Deal):
         F('Option_Type', 'Text', shown='Call', values=['Call', 'Put'],
           description="Call pays the underlying's excess over the strike, Put its shortfall below "
                       'it'),
-        F('Strike_Price', 'Float', shown=0.0,
+        F('Strike_Price', 'Float', shown=0.0, bind='value',
           description="The strike, a fixing level per unit in the forward curve's currency, or a "
                       '`Currency` level of the reference times the exchange rate under Compo'),
-        F('Units', 'Float', shown=0.0, sized=True,
+        F('Units', 'Float', shown=0.0, sized=True, bind='value',
           description='The units of the commodity the deal is on, a magnitude whose sign '
                       '`Buy_Sell` sets'),
         F('Cash_Rebate', 'Float', default=0.0, sized=True,
@@ -6886,7 +6883,7 @@ class CommodityForwardDeal(Deal):
         F('Commodity', 'Text', shown='', factors=['CommodityPrice'],
           description='The commodity price factor whose repo curve funds the holding from the '
                       'forward date to maturity'),
-        F('Units', 'Float', shown=0.0, sized=True,
+        F('Units', 'Float', shown=0.0, sized=True, bind='value',
           description='The units of the commodity the deal is on, a magnitude whose sign '
                       '`Buy_Sell` sets'),
         F('Reference_Type', 'Text', shown='', factors=['ReferencePrice'],
@@ -7065,7 +7062,7 @@ class CommodityAveragePriceSwapDeal(Deal):
         F('Carry', 'Text', factors=['ForwardRate'],
           description='The carry rate curve each sample still to fix reads at its own date, beside '
                       "the spot's repo curve"),
-        F('Units', 'Float', shown=0.0, sized=True,
+        F('Units', 'Float', shown=0.0, sized=True, bind='value',
           description='The units of the commodity the deal is on, a magnitude whose sign '
                       '`Buy_Sell` sets'),
         F('Fixed_Price', 'Float', shown=0.0,
@@ -7199,7 +7196,7 @@ class EquityForwardDeal(Deal):
     vernacular = 'equity forward, stock forward'
     exposure = Exposure('Units', underlying='Equity', long=('Buy_Sell', 'Buy'))
     fields = [ADMIN, PRICING, own('EquityForwardDeal', [
-        F('Forward_Price', 'Float', shown=0.0,
+        F('Forward_Price', 'Float', shown=0.0, bind='value',
           description="The agreed price per share, in the share's currency, or a level of the "
                       'share times the exchange rate under Compo'),
         F('Buy_Sell', 'Text', shown='Buy', values=['Buy', 'Sell'], side=True,
@@ -7218,7 +7215,7 @@ class EquityForwardDeal(Deal):
         F('Equity', 'Text', shown='', factors=['EquityPrice', 'DividendRate'],
           description='The share or index the deal is on, named as its price factor, its own '
                       'dividend curve read with it'),
-        F('Units', 'Float', shown=0.0, sized=True,
+        F('Units', 'Float', shown=0.0, sized=True, bind='value',
           description='The number of shares the deal is on, a magnitude whose sign `Buy_Sell` '
                       'sets'),
         F('Payoff_Currency', 'Text', default='', factors=['FxRate'],
@@ -7788,14 +7785,14 @@ class FXBarrierOption(BarrierLifecycle, Deal):
                         expires='Expiry_Date')
     exposure = FX_OPTION
     fields = [ADMIN, FX_ADMIN, FXOPTIONBASE, own('FXBarrierOption', [
-        F('Underlying_Amount', 'Float', shown=0.0, sized=True,
+        F('Underlying_Amount', 'Float', shown=0.0, sized=True, bind='value',
           description='The amount of `Underlying_Currency` the option is written on, a magnitude '
                       'whose sign `Buy_Sell` sets'),
         BARRIER_MONITORING,
         F('Payoff_Currency', 'Text', default='', factors=['FxRate'],
           description='The currency the payoff is paid in, `Currency` where blank; another '
                       'currency is not quanto-adjusted and logs a warning'),
-        F('Barrier_Price', 'Float', shown=0.0,
+        F('Barrier_Price', 'Float', shown=0.0, bind='value',
           description=FX_AXIS.format('Barrier price')),
         F('Cash_Rebate', 'Float', default=0.0, sized=True,
           description='Cash paid where a knock-out is knocked out, on the touch, or where a '
@@ -7876,12 +7873,12 @@ class FXPartialTimeBarrierOption(Deal):
         F('Expiry_Date', 'Date', shown='',
           description='The day the option expires and its payoff is fixed; it settles on '
                       '`Delivery_Date`'),
-        F('Underlying_Amount', 'Float', shown=0.0, sized=True,
+        F('Underlying_Amount', 'Float', shown=0.0, sized=True, bind='value',
           description='The amount of `Underlying_Currency` the option is written on, a magnitude '
                       'whose sign `Buy_Sell` sets'),
         F('Payoff_Currency', 'Text', default='', factors=['FxRate'],
           description="The currency the deal pays in, the deal's `Currency` where blank"),
-        F('Barrier_Price', 'Float', shown=0.0,
+        F('Barrier_Price', 'Float', shown=0.0, bind='value',
           description=FX_AXIS.format('Barrier price')),
         F('Barrier_Type', 'Text', shown='Down_And_In',
           values=['Down_And_In', 'Down_And_Out', 'Up_And_In', 'Up_And_Out'],
@@ -7978,7 +7975,7 @@ class FXTARFOptionDeal(Deal):
         F('Expiry_Date', 'Date', shown='',
           description="The TARF's last fixing date, which `Delivery_Date` falls back to; the strip "
                       'itself walks `TARF_ExpiryDates`'),
-        F('Underlying_Amount', 'Float', shown=0.0, sized=True,
+        F('Underlying_Amount', 'Float', shown=0.0, sized=True, bind='value',
           description="The amount of `Underlying_Currency` each fixing's in-the-money accrual is "
                       'paid on, a magnitude whose sign `Buy_Sell` sets'),
         F('Settlement_Style', 'Text', default='Physical', values=['Physical', 'Cash'],
@@ -7990,10 +7987,10 @@ class FXTARFOptionDeal(Deal):
         F('InvertedTarget', 'Text', default='',
           description="Any non-blank value measures each fixing's gain in reciprocals: one over "
                       'strike less one over fixing on a Call, the reverse on a Put'),
-        F('LeverageNotional', 'Float', shown=0.0, sized=True,
+        F('LeverageNotional', 'Float', shown=0.0, sized=True, bind='value',
           description="The amount of `Underlying_Currency` each fixing's out-of-the-money "
                       'shortfall is paid on, the leveraged leg'),
-        F('TargetLevel', 'Float', shown=0.0,
+        F('TargetLevel', 'Float', shown=0.0, bind='value',
           description='The accumulated in-the-money accrual, in price per unit of '
                       '`Underlying_Amount`, at which the TARF redeems'),
         # NO `tag`: a tag names the container the WIRE form uses, and this table is read by
@@ -8012,7 +8009,7 @@ class FXTARFOptionDeal(Deal):
                           '`Underlying_Currency`, required once the fixing date has passed')],
           description='One row per fixing: its date, the day it settles, and the rate it fixed at, '
                       'required once the fixing has passed'),
-        F('Barrier', 'Float', shown=0.0,
+        F('Barrier', 'Float', shown=0.0, bind='value',
           description="The level the rate must cross for a fixing's leveraged leg to pay, on the "
                       "strike's axis; 0 has every fixing's leveraged leg pay")
     ])]
@@ -8128,16 +8125,13 @@ class FXTARFOptionDeal(Deal):
         field_index.update({
             'SettleCurrency': self.field['Currency'],
             'Expiry': (self.field['Expiry_Date'] - base_date).days,
-            'Strike_Price': self.field['Strike_Price'],
             'Fixings': utils.TensorResets.from_observations(
                 base_date, time_grid, [[x, pf.get(x, -1)] for x in all_dates]),
             'Price_Fixings': utils.TensorResets.from_observations(base_date, time_grid, [[x, pf[x]] for x in pf_dates]),
             'Settlement': np.array([(x - base_date).days for x in sd_dates]),
             'Settled_Fixings': [x[-1] for x in schedule if x[1] < base_date],
             'Buy_Sell': 1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0,
-            'Option_Type': 1.0 if self.field['Option_Type'] == 'Call' else -1.0,
-            'Notional1': self.field['Underlying_Amount'],
-            'Notional2': self.field['LeverageNotional']})
+            'Option_Type': 1.0 if self.field['Option_Type'] == 'Call' else -1.0})
         self.fx_spot_model(field, field_index, all_factors, static_offsets, stochastic_offsets)
         return field_index
 
@@ -8163,10 +8157,10 @@ class FXAccumulatorOptionDeal(Deal):
         amount='LeverageNotional', long=('Buy_Sell', 'Sell'), call=('Option_Type', 'Put'),
         per='Accumulator_ExpiryDates'))
     fields = [ADMIN, FX_STRIP_ADMIN, FXOPTIONBASE, own('FXAccumulatorOptionDeal', [
-        F('Underlying_Amount', 'Float', shown=0.0, sized=True,
+        F('Underlying_Amount', 'Float', shown=0.0, sized=True, bind='value',
           description="The amount of `Underlying_Currency` each fixing's in-the-money gain is paid "
                       'on, a magnitude whose sign `Buy_Sell` sets'),
-        F('LeverageNotional', 'Float', shown=0.0, sized=True,
+        F('LeverageNotional', 'Float', shown=0.0, sized=True, bind='value',
           description="The amount of `Underlying_Currency` each fixing's out-of-the-money "
                       'shortfall is paid on, the leveraged leg'),
         F('Barrier_Type', 'Text', shown='Up_And_Out', values=['Up_And_Out', 'Down_And_Out'],
@@ -8291,7 +8285,6 @@ class FXAccumulatorOptionDeal(Deal):
         field_index.update({
             'SettleCurrency': self.field['Currency'],
             'Expiry': (settlement_dates[-1] - base_date).days,
-            'Strike_Price': self.field['Strike_Price'],
             'Fixings': utils.TensorResets.from_observations(
                 base_date, time_grid, [[x, pf.get(x, -1)] for x in all_dates]),
             'Price_Fixings': utils.TensorResets.from_observations(
@@ -8299,8 +8292,6 @@ class FXAccumulatorOptionDeal(Deal):
             'Settlement': np.array([(x - base_date).days for x in settlement_dates]),
             'Buy_Sell': 1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0,
             'Option_Type': 1.0 if self.field['Option_Type'] == 'Call' else -1.0,
-            'Notional1': self.field['Underlying_Amount'],
-            'Notional2': self.field['LeverageNotional'],
             'Barrier_Price': barrier,
             'Barrier_Up': barrier_up,
             'Prefix_Breached': settled_breach})
@@ -8325,7 +8316,7 @@ class FXExtendableForwardDeal(Deal):
     observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Extendable_ExpiryDates', 2)
     exposure = Exposure('Underlying_Amount', 'Underlying_Currency', per='Extendable_ExpiryDates')
     fields = [ADMIN, FX_STRIP_ADMIN, FXOPTIONBASE, own('FXExtendableForwardDeal', [
-        F('Extension_Strike', 'Float',
+        F('Extension_Strike', 'Float', bind='value',
           description="The strike every fixing an extension creates is struck at, on the strike's "
                       'axis'),
         F('Extension_Date', 'Date',
@@ -8340,7 +8331,7 @@ class FXExtendableForwardDeal(Deal):
         F('Exercised_By', 'Text', shown='Bank', values=['Bank', 'Counterparty'], side=True,
           description='Whose right the extension is, read from this book: Bank decides in its own '
                       'favour, Counterparty against it'),
-        F('Underlying_Amount', 'Float', shown=0.0, sized=True,
+        F('Underlying_Amount', 'Float', shown=0.0, sized=True, bind='value',
           description='The amount of `Underlying_Currency` each fixing exchanges at its strike: '
                       'bought under Buy with a Call or Sell with a Put, sold otherwise'),
         # NO `tag`, read by iterating rows - the accumulator's schedule states the reason.
@@ -8503,8 +8494,6 @@ class FXExtendableForwardDeal(Deal):
         field_index.update({
             'SettleCurrency': self.field['Currency'],
             'Expiry': (settlement_dates[-1] - base_date).days,
-            'Strike_Price': float(self.field['Strike_Price']),
-            'Extension_Strike': float(self.field['Extension_Strike']),
             'Fixing_Days': np.array([(x - base_date).days for x in fixing_dates], dtype=np.int64),
             'Price_Fixings': utils.TensorResets.from_observations(
                 base_date, time_grid, [[d, v] for d, v in zip(fixing_dates, fixing_values)]),
@@ -8516,7 +8505,6 @@ class FXExtendableForwardDeal(Deal):
             'Exercise_Sign': 1.0 if exercised_by == 'Bank' else -1.0,
             'Buy_Sell': 1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0,
             'Option_Type': 1.0 if self.field.get('Option_Type', 'Call') == 'Call' else -1.0,
-            'Notional': float(self.field['Underlying_Amount']),
             'Boundary_Grid_Size': int(self.options['Boundary_Grid_Size']),
             'Boundary_Quadrature': int(self.options['Boundary_Quadrature']),
             'Boundary_Batch_Chunk': int(self.options['Boundary_Batch_Chunk']),
@@ -8540,7 +8528,7 @@ class FXOptionDeal(Deal):
                         elects='Settlement_Style', expires='Expiry_Date')
     exposure = FX_OPTION
     fields = [ADMIN, FX_ADMIN, FXOPTIONBASE, FX_OPTION_STYLE, own('FXOptionDeal', [
-        F('Underlying_Amount', 'Float', shown=0.0, sized=True,
+        F('Underlying_Amount', 'Float', shown=0.0, sized=True, bind='value',
           description='The amount of `Underlying_Currency` the option is written on, a magnitude '
                       'whose sign `Buy_Sell` sets'),
         F('Expiry_Date', 'Date', shown='',
@@ -8580,7 +8568,6 @@ class FXOptionDeal(Deal):
             'Expiry': expiry,
             'Settlement': settlement,
             'Expiry_Fixing': expiry_fixing(self.field, base_date, time_grid, 'FXOptionDeal'),
-            'Strike_Price': self.field['Strike_Price'],
             'Buy_Sell': 1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0,
             'Option_Type': 1.0 if self.field['Option_Type'] == 'Call' else -1.0})
         return field_index
@@ -8595,7 +8582,7 @@ class FXOptionDeal(Deal):
             factor['Underlying_Currency'], factor['Currency'], factor['Expiry'], deal_time, shared,
             lag=factor['Spot_Lag'])
         moneyness = pricing.calc_moneyness(
-            factor['Strike_Price'], forward, forward,
+            self.field['Strike_Price'], forward, forward,
             deal_data, use_forward=True, invert_moneyness=deal_data.Factor_dep['Invert_Moneyness'])
         return self.payoff(shared, time_grid, deal_data, forward, moneyness) * fx_rep
 
@@ -8615,7 +8602,7 @@ class FXBinaryOption(FXOptionDeal):
                         expires='Expiry_Date')
     exposure = FX_OPTION._replace(amount='Payoff', digital=('Payoff_Style', 'Cash', 'Asset'))
     fields = [ADMIN, FX_ADMIN, FXOPTIONBASE, own('FXBinaryOption', [
-        F('Payoff', 'Float', sized=True,
+        F('Payoff', 'Float', sized=True, bind='value',
           description='What the digital pays in the money at expiry: that much cash in `Currency` '
                       'under Cash, that many units of `Underlying_Currency` under Asset'),
         F('Payoff_Style', 'Text', default='Cash', values=['Cash', 'Asset'],
@@ -8647,7 +8634,7 @@ class FXBinaryOption(FXOptionDeal):
 
     def payoff(self, shared, time_grid, deal_data, forward, moneyness):
         # spread legs at the deal's own moneyness convention (see EquityBinaryOption.payoff)
-        strike, invert_moneyness = deal_data.Factor_dep['Strike_Price'], deal_data.Factor_dep['Invert_Moneyness']
+        strike, invert_moneyness = self.field['Strike_Price'], deal_data.Factor_dep['Invert_Moneyness']
         eps = self.options['Relative_Digital_Spread']
         spread = (eps,
                   pricing.calc_moneyness(

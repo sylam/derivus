@@ -2594,6 +2594,41 @@ class BaseValuation(Calculation):
 
         return self.output
 
+    def prepare_revalue(self, params):
+        """Compile factors, time grid and deal structures once for repeated `revalue` passes after
+        mutating `bind='value'` deal fields (`schema.value_bound`)."""
+        params = declared_defaults(type(self), params)
+        base_date = pd.Timestamp(params['Run_Date'])
+        self.params = params
+        shared_mem = self.update_factors(params, base_date)
+        logging.root.name = self.config.deals['Attributes'].get('Reference', self.config.file_ref)
+        guarded = {utils.check_scope_name(key): factor.declared['On_Guard']
+                   for key, factor in self.static_factors.items()
+                   if getattr(factor, 'declared', {}).get('On_Guard')}
+        if guarded:
+            self.calc_stats['On_Guard'] = guarded
+        self.netting_sets = DealStructure(Aggregation('root'), store_results=True)
+        self.set_deal_structures(
+            self.config.deals['Deals']['Children'], self.netting_sets, shared_mem.one, deal_level_mtm=True)
+        ns_obj = self.netting_sets.obj
+        if ns_obj.Instrument.field.get('Reference') is None:
+            ns_obj.Instrument.field['Reference'] = self.config.deals['Attributes'].get(
+                'Reference', self.config.file_ref)
+        return shared_mem
+
+    def revalue(self, shared_mem):
+        """Re-price the compiled netting sets against `shared_mem` without recompiling factors or
+        deal dependencies: MTM only, returning the same `{Netting, Stats, Results}` dict as
+        `execute`."""
+        for node in ([self.netting_sets.obj] +
+                     [s.obj for s in self.netting_sets.structures()] +
+                     list(self.netting_sets.deals())):
+            if node.Calc_res is not None:
+                node.Calc_res.clear()
+        shared_mem.boundary_sets.clear()
+        self.netting_sets.resolve_structure(shared_mem, self.time_grid)
+        return {'Netting': self.netting_sets, 'Stats': self.calc_stats, 'Results': self.report()}
+
     def execute(self, params):
         # the declaration is the single source of an omitted field's default
         params = declared_defaults(type(self), params)

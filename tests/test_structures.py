@@ -1016,13 +1016,14 @@ def test_a_book_that_never_states_use_quotes_rather_than_raising(book):
 
 
 def engine_runs(work):
-    """`(what work returned, how many engine runs it made)`.
+    """`(what work returned, how many engine valuations it made)`.
 
-    Counted with `sys.monitoring` local events on `Context.run_job` itself - an OBSERVER, so the
-    run is the real one and nothing is replaced. The tool id is released either way.
+    Counted with `sys.monitoring` local events on `Context.run_job` and `BaseValuation.revalue` - an
+    OBSERVER, so the run is the real one and nothing is replaced. The tool id is released either way.
     """
     monitor, runs = sys.monitoring, []
-    tool, code = monitor.PROFILER_ID, derivus.Context.run_job.__code__
+    tool = monitor.PROFILER_ID
+    codes = (derivus.Context.run_job.__code__, derivus.BaseValuation.revalue.__code__)
 
     def seen(*_):
         runs.append(1)
@@ -1030,10 +1031,12 @@ def engine_runs(work):
     monitor.use_tool_id(tool, 'engine runs')
     try:
         monitor.register_callback(tool, monitor.events.PY_START, seen)
-        monitor.set_local_events(tool, code, monitor.events.PY_START)
+        for code in codes:
+            monitor.set_local_events(tool, code, monitor.events.PY_START)
         answer = work()
     finally:
-        monitor.set_local_events(tool, code, 0)
+        for code in codes:
+            monitor.set_local_events(tool, code, 0)
         monitor.register_callback(tool, monitor.events.PY_START, None)
         monitor.free_tool_id(tool)
     return answer, len(runs)

@@ -106,11 +106,12 @@ def solve_deal_field(document, deal_path, field, target=0.0, bounds=None, tolera
     """Solve ONE field of a deal so the deal's own value lands on `target` - par forwards
     (target 0), sales margins, a collar's second strike, a strike to a premium.
 
-    Each iterate rewrites the field in a copy of the wire document, loads and runs it, and reads
-    the deal's own row off the `mtm` frame; an iterate that skipped what it could not price
-    refuses by name (`utils.run_whole`), never reading a zero. The document's seed is fixed, so a
-    Monte-Carlo-priced objective is DETERMINISTIC and the solved field is conditional on that draw.
-    A deal field is structural, so every iterate recompiles.
+    For a `BaseValuation` job and a field declared `bind='value'` (`schema.value_bound`), the job
+    compiles ONCE (`BaseValuation.prepare_revalue`) and each iterate mutates the field in place and
+    re-evaluates (`BaseValuation.revalue`); structural fields and other calculations recompile per
+    iterate. An iterate that skipped what it could not price refuses by name (`utils.run_whole`),
+    never reading a zero. The document's seed is fixed, so a Monte-Carlo-priced objective is
+    DETERMINISTIC and the solved field is conditional on that draw.
 
     With `bounds`, bracketed brentq; without, a secant from the field's current value - exact in
     two evaluations for anything affine in the field. Raises when the residual cannot reach
@@ -138,15 +139,52 @@ def solve_deal_field(document, deal_path, field, target=0.0, bounds=None, tolera
                          'not {!r}'.format(bounds))
     reference = block.get('Reference')
     make = reading or Context().fork
-    priced = {}
+    calc_block = document.get('Calc', {}).get('Calculation', {})
+    deal_cls = schema.deal_class(block.get('Object'))
+    use_revalue = (calc_block.get('Object', 'BaseValuation') == 'BaseValuation'
+                   and deal_cls is not None and schema.value_bound(deal_cls, field))
+    needs_full = calc_block.get('Greeks', 'No') != 'No'
+    state, priced = {}, {}
+
+    def run_fresh(x):
+        iterate = json.loads(json.dumps(document))
+        deal_at(iterate, deal_path)['Instrument']['.Deal'][field] = x
+        _, out = utils.run_whole(make().load_json((json.dumps(iterate), 'solve')).run_job)
+        return out
 
     def value(x):
         x = float(x)
         if x not in priced:
-            iterate = json.loads(json.dumps(document))
-            deal_at(iterate, deal_path)['Instrument']['.Deal'][field] = x
-            _, out = utils.run_whole(
-                make().load_json((json.dumps(iterate), 'solve')).run_job)
+            if use_revalue:
+                if 'calc' not in state:
+                    iterate = json.loads(json.dumps(document))
+                    deal_at(iterate, deal_path)['Instrument']['.Deal'][field] = x
+                    ctx = make().load_json((json.dumps(iterate), 'solve'), compress=False)
+                    deal = deal_at({'Calc': {'Deals': ctx.current_cfg.deals}}, deal_path)['Instrument']
+                    calc = BaseValuation(
+                        ctx.current_cfg, device=utils.calculation_device(), prec=torch.float64)
+                    params = BaseValuation.parameters(
+                        ctx.current_cfg, {'Greeks': 'No', 'Correlation_Bump': 0.0})
+
+                    def setup_and_price():
+                        state['shared'] = calc.prepare_revalue(params)
+                        return calc, calc.revalue(state['shared'])
+
+                    _, out = utils.run_whole(setup_and_price)
+                    # resolve_history may replace the deal with another type; fall back to recompile
+                    if any(d.Instrument is deal for d in calc.netting_sets.deals()):
+                        state.update(calc=calc, deal=deal, last=x)
+                    else:
+                        state['calc'] = None
+                elif state['calc'] is not None:
+                    state['deal'].field[field] = x
+                    state['last'] = x
+                    _, out = utils.run_whole(
+                        lambda: (state['calc'], state['calc'].revalue(state['shared'])))
+                else:
+                    out = run_fresh(x)
+            else:
+                out = run_fresh(x)
             frame = out['Results']['mtm']
             priced[x] = (float(frame[frame['Reference'] == reference]['Value'].iloc[0]), out)
         return priced[x][0]
@@ -173,7 +211,14 @@ def solve_deal_field(document, deal_path, field, target=0.0, bounds=None, tolera
     if abs(residual) > tolerance:
         raise ValueError('solve for {} stopped {:.6g} from the target after {} pricings'.format(
             field, residual, len(priced)))
-    return solved, len(priced), residual, priced[solved][1]
+    out = priced[solved][1]
+    if use_revalue and state.get('calc') is not None:
+        if needs_full:
+            out = run_fresh(solved)
+        elif state.get('last') != solved:
+            state['deal'].field[field] = solved
+            out = state['calc'].revalue(state['shared'])
+    return solved, len(priced), residual, out
 
 
 def run_baseval(context, prec=torch.float64, overrides=None):

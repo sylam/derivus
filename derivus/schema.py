@@ -342,6 +342,13 @@ def declared_fields(cls):
             for f in (entry.fields if isinstance(entry, Group) else [entry])}
 
 
+def value_bound(cls, field):
+    """Whether `cls` declares `field` with `bind='value'` - read only at pricing time so mutating
+    it on a compiled deal re-evaluates without recompiling."""
+    decl = declared_fields(cls).get(field)
+    return decl is not None and decl.bind == 'value'
+
+
 def declared_factors(cls):
     """`{field: [factor types]}` for every field a class declares naming a price factor, a nested
     one by its path through its container and table (`utils.get_fieldname`'s key): what discovery
