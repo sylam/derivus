@@ -6018,14 +6018,14 @@ class SACCR(NettingSetCalculation):
     FORWARDS = {'FX': fx_forward, 'Equity': equity_forward, 'Commodity': reference_forward}
 
     def underlying(self, asset, deal, terms, day, forward=None):
-        """P for `day` (52.40): a rate option's swap rate; for a day behind the base date the print
-        `Price_Fixing` states, which its pricer holds it at (`instruments.expiry_fixing`); else its
-        underlying's `forward` for the day, read here where None, a compo's the product S X's in
-        the currency it pays and is struck in."""
+        """P for `day` (52.40): a rate option's swap rate; for a day behind the base date its
+        `Fixings` print (`Deal.prints`), which its pricer holds it at (`instruments.expiry_fixing`);
+        else its underlying's `forward` for the day, read here where None, a compo's the product
+        S X's in the currency it pays and is struck in."""
         if asset == 'IR':
             return self.swap_rate(deal)
         if day < self.valuation['Base_Date']:
-            return dict(deal.field['Price_Fixing'])[day]
+            return deal.prints(self.compiled.all_factors, self.valuation['Base_Date'])(day)
         forward = self.FORWARDS[asset](self, deal, terms, day) if forward is None else forward
         return forward * self.exchange(deal, self.price(deal, terms.price or terms.underlying)[1],
                                        deal.payoff_ccy, day) if deal.payoff_type == 'Compo' else forward

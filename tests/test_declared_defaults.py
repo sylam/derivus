@@ -1122,6 +1122,13 @@ def book(deals, names=None):
             'Valuation Configuration': {}, 'Price Factors': world(names)}}}}
 
 
+def printed(index, *rows):
+    """`{'Fixings.<index>': block}`, the static factor filing each `(day, level)` of `rows`, in the
+    wire form a document's `Price Factors` carries."""
+    return {'Fixings.' + index: {'Values': {'.DateList': [
+        [{'.Timestamp': pd.Timestamp(day).strftime('%Y-%m-%d')}, level] for day, level in rows]}}}
+
+
 def marks(deals, factors=None, system=None, names=None):
     """`{reference: mark as hex}` for one document, `factors` beside the world `names` files and
     `system` beside its System Parameters, and the statistics the run reported."""
@@ -1189,9 +1196,8 @@ def test_a_document_stating_only_its_terms_prices_the_full_one_to_the_bit():
             dropped(child) for child in deal.get('Children', ()))
 
     lean, full = [stripped(deal) for deal in BOOK], [furnished(deal) for deal in BOOK]
-    # the admin group's Product_Class convention among them, one on each of the fourteen deals, and
-    # the option's and the barrier's expiry print
-    assert sum(dropped(deal) for deal in BOOK) == 179
+    # the admin group's Product_Class convention among them, one on each of the fourteen deals
+    assert sum(dropped(deal) for deal in BOOK) == 177
 
     lean_marks, lean_stats = marks(lean)
     full_marks, full_stats = marks(full)

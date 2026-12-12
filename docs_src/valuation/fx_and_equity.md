@@ -50,7 +50,7 @@ the closed form on every scenario date $t_i$ of the deal:
   the knock-out's rebate is paid at the touch. Its rows run on to that day, which books the payoff:
   the barrier is watched to the expiry and a row past it holds the payoff the expiry fixed,
   discounted from the settlement, on the path's own level at the expiry or, where the expiry is
-  behind the base date, the print **Price_Fixing** states for it, which it must. No touch before the
+  behind the base date, its `Fixings` print for that day, which must be filed. No touch before the
   base date is known, so a deal valued past its expiry is untouched; a `Compo` valued so is refused
   by name.
 - $\sigma=\sigma(m,\tau)$ is the surface vol at the deal's moneyness. Each power of $H/S$ is added to

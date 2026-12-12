@@ -1435,8 +1435,7 @@ def materialize(structure, params, book, reference=None):
 
 
 def accrues(deal_type):
-    """Whether `deal_type` observes a fixing SCHEDULE - an accrual leg - rather than one expiry,
-    whose table holds the expiry's own print."""
+    """Whether `deal_type` observes a fixing SCHEDULE - an accrual leg - rather than one expiry."""
     observes = schema.OBSERVES.get(deal_type)
     return observes is not None and observes.table is not None and observes.expires is None
 

@@ -357,10 +357,10 @@ def test_delivered_after_its_expiry_a_commodity_barrier_holds_what_the_expiry_fi
 
 def test_between_its_expiry_and_its_settlement_a_commodity_barrier_marks_its_print_and_refuses_without_it():
     """On a base date the day after the expiry, settled forty days after it: the trial's knock-out
-    without its rebate marks the expiry's fixing `Price_Fixing` states, 85 under its 90 barrier,
-    `1000 (85 - 82)` discounted from the settlement, to 1e-12, no touch before the base date known;
-    stating no print it refuses by name, naming the deal, the table and the day; and a `Compo` one,
-    whose S*X no print of the reference fixes, refuses by name with its print stated.
+    without its rebate marks the expiry's fixing, its reference's `Fixings` print, 85 under its 90
+    barrier, `1000 (85 - 82)` discounted from the settlement, to 1e-12, no touch before the base
+    date known; filed no print it refuses by name, naming the deal, the factor and the day; and a
+    `Compo` one, whose S*X no print of the reference fixes, refuses by name with its print filed.
 
     Killing mutation: the print not read (`held_level` in `pv_barrier_option` passed over), the
     knock-out at today's fixing's intrinsic.
@@ -372,14 +372,15 @@ def test_between_its_expiry_and_its_settlement_a_commodity_barrier_marks_its_pri
         document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(factors)
         return document
 
-    fixed = [[E, 85.0]]
-    marked = settled.valued_on(job(dict(FUEL['KO'], Price_Fixing=fixed), trial_commodity.FACTORS), base)
+    fuel, eqc = (book.printed('ReferencePrice.' + name, (E, 85.0)) for name in ('FUEL', 'EQC'))
+    marked = settled.valued_on(job(FUEL['KO'], {**trial_commodity.FACTORS, **fuel}), base)
     assert marked['FUEL_KO'] == pytest.approx(1000.0 * 3.0 * df((paid_on - base).days), rel=1e-12)
     compo = barrier('CommodityBarrierOption', 'COMPO', 'Up_And_Out', 88.0, Reference_Type='EQC',
                     Reference_Volatility='EQC', Currency='EUR', Discount_Rate='EUR', Payoff_Type='Compo',
-                    Strike_Price=80.0, Price_Fixing=fixed)
-    for deal, factors, words in ((FUEL['KO'], trial_commodity.FACTORS, ('FUEL_KO', 'Price_Fixing', '2027-08-03')),
-                                 (compo, {**touch.reference('EQC'), **touch.CROSS}, ('COMPO', 'a compo expired'))):
+                    Strike_Price=80.0)
+    for deal, factors, words in (
+            (FUEL['KO'], trial_commodity.FACTORS, ('FUEL_KO', 'Fixings.ReferencePrice.FUEL', '2027-08-03')),
+            (compo, {**touch.reference('EQC'), **touch.CROSS, **eqc}, ('COMPO', 'a compo expired'))):
         with pytest.raises(Exception) as refusal:
             settled.valued_on(job(deal, factors), base)
         assert all(word in str(refusal.value) for word in words), str(refusal.value)

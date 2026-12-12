@@ -283,8 +283,8 @@ held to CRE52's shape at setup. An option's P is read off the compiled factors -
 rate off the legs it is written on (`TensorCashFlows.get_par_swap_rate`), an FX option's outright
 (`utils.calc_fx_forward`), an equity option's forward (`utils.calc_eq_forward`), a reference
 price's forward for the delivery its fixing curve maps the expiry to, a compo's times the outright
-of its underlying's currency in its payoff's, or, its expiry behind the base date, its print
-(`SACCR.underlying`); an option on an average's P that average's current value (`SACCR.mean`), its
+of its underlying's currency in its payoff's, or, its expiry behind the base date, its `Fixings`
+print (`SACCR.underlying`, `Deal.prints`); an option on an average's P that average's current value (`SACCR.mean`), its
 samples the `[day, price, weight]` rows of the table its `average` field names, or an energy
 option's those its compiled cash flow draws, the fixed at the realised average its `average` field
 states and each to come at its delivery's forward - its delta at T nothing

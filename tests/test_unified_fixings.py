@@ -8,9 +8,10 @@ daily `official_close_declared` blobs) as a content-addressed table and Excel-in
 
 In valuation and diary compilation, `spine.compiled_job` emits prints as static `Fixings.<index>`
 price factors (`bind='value'`), leaving booked deal tables untouched so daily prints move
-`values_hash` alone and leave `plan_hash` constant. `Deal.with_fixings` feeds all observed deal
-types (including floating-rate `Known_Rates`, double Asians, equity swaps, inflation, and energy
-deals), and `Diary._payment_rows` determines plain floating coupons once all their resets fix.
+`values_hash` alone and leave `plan_hash` constant. An option reads its expiry's print through
+`Deal.prints`, `Deal.with_fixings` feeds the other observed deal types (including floating-rate
+`Known_Rates`, double Asians, equity swaps, inflation, and energy deals), and
+`Diary._payment_rows` determines plain floating coupons once all their resets fix.
 """
 
 import copy
@@ -262,11 +263,6 @@ def test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_ide
     assert len(exported['rows']) == 1 and exported['rows'][0]['amount'] == pytest.approx(d_after[0]['amount'])
 
 
-def _prints(day, value):
-    """A `Fixings` factor block holding one print."""
-    return {'Values': {'.DateList': [[{'.Timestamp': day.strftime('%Y-%m-%d')}, value]]}}
-
-
 def test_a_print_sheet_returning_to_earlier_content_stands_again(home):
     """A bulk sheet is keyed as a single print is: filed twice running it is one fact, and filed
     again after a correction replaced it, it is a new fact over the correction and its levels
@@ -307,8 +303,8 @@ def test_a_print_is_the_price_an_equity_swap_leg_states_on_its_own_row():
             '.DateEqualList': [[{'.Timestamp': past.strftime('%Y-%m-%d')}, price, 1.0]]})
         document = json.loads(json.dumps(book.book([deal]), cls=CustomJsonEncoder))
         if printed is not None:
-            document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
-                'Fixings.EquityPrice.EQ'] = _prints(past, printed)
+            document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
+                book.printed('EquityPrice.EQ', (past, printed)))
         return document
 
     typed = _mtm(job(price=100.0), leg['Reference'])
@@ -340,8 +336,8 @@ def test_a_barrier_a_print_knocks_in_announces_what_the_level_typed_on_it_does()
         return [(row['kind'], row['due_date'], row['state']) for row in spine.diary(context)]
 
     typed, printed = job(deal['Barrier_Price'] / 2), job('')
-    printed['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
-        'Fixings.EquityPrice.EQ'] = _prints(past, deal['Barrier_Price'] / 2)
+    printed['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
+        book.printed('EquityPrice.EQ', (past, deal['Barrier_Price'] / 2)))
     assert _mtm(printed, 'EQKO') == _mtm(typed, 'EQKO')
     assert {kind for kind, _, _ in announced(typed)} >= {Diary.EXPIRY, Diary.PAYMENT}
     assert announced(printed) == announced(typed)
@@ -352,48 +348,42 @@ DAY, WEEK, MONTH, YEAR = (pd.DateOffset(days=1), pd.DateOffset(days=7), pd.DateO
                           pd.DateOffset(years=1))
 FIRST_ROW = ('Cashflows', 'Items', 0)
 
-#: One row a field `Deal.with_fixings` fills: the trial `family`'s deal `reference` valued on `base`,
-#: the `level` its `index` printed on `day`, the cells `{path: value}` stating it on the deal and
-#: those leaving it unstated, and the refusal a deal fed no print raises where it must be stated.
+#: Each deal reading a `Fixings` print: the trial `family`'s deal `reference` valued on `base` with
+#: `cells` over it, the `level` its `index` printed on `day`, the refusal a deal fed no print raises
+#: where it must read one, and the mark the print gives, as float hex.
 FED = [
-    # a week past its expiry and paid a month after it, the option's level is its expiry's print
-    ('core', 'EQO', E + WEEK, 'EquityPrice.EQ', E, 90.0,
-     {('Settlement_Date',): E + MONTH, ('Price_Fixing',): [[E, 90.0]]},
-     {('Settlement_Date',): E + MONTH}, utils.UnpriceableSchedule),
-    # a rate is printed in percent and typed as the wire spells a percent
-    ('core', 'FRA', B + 4 * MONTH, 'InterestRate.USD-PROJ', B + 3 * MONTH, 5.1,
-     {('Use_Known_Rate',): 'Yes', ('Known_Rate',): {'.Percent': 5.1}}, {}, None),
-    ('core', 'FLOAT', E + MONTH, 'InterestRate.USD-PROJ', E, 5.1,
-     {FIRST_ROW + ('Resets', 0, -2): 'Yes', FIRST_ROW + ('Resets', 0, -1): {'.Percent': 5.1}},
-     {}, None),
+    ('core', 'EQO', E + WEEK, 'EquityPrice.EQ', E, 90.0, {('Settlement_Date',): E + MONTH},
+     utils.UnpriceableSchedule, '0x1.f2afc8e904bb9p+8'),
+    ('core', 'FRA', B + 4 * MONTH, 'InterestRate.USD-PROJ', B + 3 * MONTH, 5.1, {}, None,
+     '0x1.fba66ebed79d8p+10'),
+    ('core', 'FLOAT', E + MONTH, 'InterestRate.USD-PROJ', E, 5.1, {}, None, '0x1.f8fb5b6b27562p+16'),
     ('equity_swaps', 'EQSL', B, 'EquityPrice.EQ', B - MONTH, 97.0,
-     {FIRST_ROW + ('Known_Start_Price',): 97.0}, {FIRST_ROW + ('Known_Start_Price',): 0.0}, None),
+     {FIRST_ROW + ('Known_Start_Price',): 0.0}, None, '0x1.86470cb099e36p+15'),
     ('rates', 'LINKER', B, 'InflationRate.INFL', B - YEAR, 104.0,
-     {FIRST_ROW + ('Base_Reference_Value',): 104.0},
-     {FIRST_ROW + ('Base_Reference_Value',): 0.0}, None),
-    ('commodity', 'FUEL_FLOAT', B + 3 * MONTH, 'ReferencePrice.FUEL', B + 3 * MONTH - DAY, 83.5,
-     {('Payments', 'Items', 0, 'Realized_Average'): 83.5}, {}, None),
-    ('commodity', 'FUEL_OPT', B + 4 * MONTH + 2 * WEEK, 'ReferencePrice.FUEL', B + 4 * MONTH, 85.0,
-     {('Realized_Average',): 85.0}, {}, None),
+     {FIRST_ROW + ('Base_Reference_Value',): 0.0}, None, '0x1.384d62b55596dp+15'),
+    ('commodity', 'FUEL_FLOAT', B + 3 * MONTH, 'ReferencePrice.FUEL', B + 3 * MONTH - DAY, 83.5, {}, None,
+     '0x1.01882bbcaca86p+21'),
+    ('commodity', 'FUEL_OPT', B + 4 * MONTH + 2 * WEEK, 'ReferencePrice.FUEL', B + 4 * MONTH, 85.0, {},
+     None, '0x1.51726f72f0b02p+10'),
 ]
 
 
 @pytest.mark.parametrize('fed', FED, ids=[fed[1] for fed in FED])
-def test_a_print_is_the_level_a_deal_types_on_its_own_field(fed):
-    """A `Fixings` print on or before the base date is the level typed on the deal's own field,
-    bit for bit, for every kind `FED` holds: an option's expiry print, an FRA's known rate, a
-    floating list's reset rate, a swaplet's start price, a linker's base index level, and an energy
-    leg's and an energy option's realised average. And the print is read: the deal fed none marks
-    off the market, or refuses by name where its level must be stated.
+def test_a_print_is_the_level_a_deal_reads(fed):
+    """A `Fixings` print on or before the base date is the level the deal reads, its mark the one
+    `FED` banks bit for bit, for every kind it holds: an option's expiry print, an FRA's known
+    rate, a floating list's reset rate, a swaplet's start price, a linker's base index level, and an
+    energy leg's and an energy option's realised average. And the print is read: the deal fed none
+    marks off the market, or refuses by name where it must read a print.
 
-    Killing mutation: `Deal.with_fixings` dropping that type's branch, so the printed document
-    reads as the unfed one: another mark, or the refusal.
+    Killing mutation: `Deal.with_fixings` dropping that type's branch, or `expiry_fixing` reading
+    no `Deal.prints`, so the printed document reads as the unfed one: another mark, or the refusal.
     """
-    family, reference, base, index, day, level, typed, unstated, refused = fed
+    family, reference, base, index, day, level, cells, refused, banked = fed
     trial = scaling.FAMILIES[family]
     booked = next(deal for deal in trial.DEALS if deal['Reference'] == reference)
 
-    def job(cells, printed=False):
+    def job(printed):
         deal = copy.deepcopy(booked)
         for path, value in cells.items():
             held = deal
@@ -406,16 +396,16 @@ def test_a_print_is_the_level_a_deal_types_on_its_own_field(fed):
         document['Calc']['Calculation']['Base_Date'] = market['System Parameters']['Base_Date'] = {
             '.Timestamp': base.strftime('%Y-%m-%d')}
         if printed:
-            market['Price Factors']['Fixings.' + index] = _prints(day, level)
+            market['Price Factors'].update(book.printed(index, (day, level)))
         return document
 
-    marked = _mtm(job(unstated, printed=True), reference)
-    assert marked == _mtm(job(typed), reference)
+    marked = _mtm(job(printed=True), reference)
+    assert marked.hex() == banked, marked.hex()
     if refused:
         with pytest.raises(refused):
-            _mtm(job(unstated), reference)
+            _mtm(job(printed=False), reference)
     else:
-        assert _mtm(job(unstated), reference) != marked
+        assert _mtm(job(printed=False), reference) != marked
 
 
 def test_a_scenario_moving_a_print_is_refused_and_one_restating_it_changes_nothing():
@@ -431,10 +421,10 @@ def test_a_scenario_moving_a_print_is_refused_and_one_restating_it_changes_nothi
 
     def valued(level):
         document = json.loads(json.dumps(book.book([leg]), cls=CustomJsonEncoder))
-        document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'][
-            'Fixings.EquityPrice.EQ'] = _prints(past, 100.0)
+        document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
+            book.printed('EquityPrice.EQ', (past, 100.0)))
         document['Calc']['Calculation'].update(Object='ScenarioValuation', Scenarios=[
-            {'Fixings.EquityPrice.EQ': _prints(past, level)}])
+            book.printed('EquityPrice.EQ', (past, level))])
         _, out = derivus.Context().load_json((json.dumps(document), 'job')).run_job()
         return out['Results']['mtm']
 

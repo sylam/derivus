@@ -2,8 +2,8 @@
 
 `Settlement_Date` is the day the payoff is paid, the expiry where blank. Between the two the
 underlying is what the expiry fixed: on a simulated grid the path's own level on the expiry row,
-and on a base date past the expiry the print `Price_Fixing` states - which an expired deal must
-state, since the spot of today is not the level it settled on. A swaption settled in cash is
+and on a base date past the expiry its `Fixings` print - which the market data must file for an
+expired deal, since the spot of today is not the level it settled on. A swaption settled in cash is
 paid the same way; settled physically it becomes the swap its legs make and books its cash.
 
 THE ORACLES: under a credit Monte Carlo every row from the expiry on is the settlement row's payoff
@@ -181,60 +181,55 @@ def test_past_the_expiry_every_row_is_the_settlement_payoff_discounted_and_the_l
 def test_expired_before_the_base_date_the_payoff_is_on_the_print_and_a_missing_one_refuses():
     """On a base date between the expiry and the settlement the vanilla marks its print's intrinsic
     discounted to the settlement, exact; the cash digital its payoff discounted, the asset digital
-    its payoff times the print; and a document stating no print - the table absent, or its row
-    blank as the record leaves one it has no close for - refuses by name, naming the deal, the
-    table and the day.
+    its payoff times the print; and a document filing no print for the expiry - no `Fixings`
+    factor for the share, or one holding the day before's alone - refuses by name, naming the deal,
+    the factor and the day.
 
-    Killing mutations: the print unread, today's spot pricing the call at nothing; a blank row read
-    as a print.
+    Killing mutations: the print unread, today's spot pricing the call at nothing; the day
+    before's print read as the expiry's.
     """
     base = EXPIRY + pd.offsets.BDay(1)
-    fixed = [[EXPIRY, PRINT]]
-    marked = marks([dict(VANILLA, Price_Fixing=fixed),
-                    dict(VANILLA, Reference='PUT', Option_Type='Put', Price_Fixing=fixed),
-                    dict(BINARY, Price_Fixing=fixed),
-                    dict(BINARY, Reference='ASSET', Payoff_Style='Asset', Price_Fixing=fixed)], base)
+    marked = marks([VANILLA, dict(VANILLA, Reference='PUT', Option_Type='Put'), BINARY,
+                    dict(BINARY, Reference='ASSET', Payoff_Style='Asset')], base,
+                   factors=book.printed('EquityPrice.EQ', (EXPIRY, PRINT)))
     d = df((SETTLE - base).days)
     assert marked['EQO'] == pytest.approx(UNITS * (PRINT - STRIKE) * d, rel=1e-9)
     assert marked['PUT'] == 0.0
     assert marked['EQB'] == pytest.approx(CASH * d, rel=1e-9)
     assert marked['ASSET'] == pytest.approx(CASH * PRINT * d, rel=1e-9)
-    for unstated in (VANILLA, dict(VANILLA, Price_Fixing=[[EXPIRY, '']])):
+    for unfiled in ({}, book.printed('EquityPrice.EQ', (EXPIRY - pd.offsets.BDay(1), PRINT))):
         with pytest.raises(Exception) as refusal:
-            marks([unstated], base)
+            marks([VANILLA], base, factors=unfiled)
         message = str(refusal.value)
-        assert all(word in message for word in ('EQO', 'Price_Fixing', '2025-06-27')), message
+        assert all(word in message for word in ('EQO', 'Fixings.EquityPrice.EQ', '2025-06-27')), message
 
 
 def test_an_fx_option_expired_before_the_base_date_marks_on_its_print_and_a_missing_one_refuses():
-    """The FX option and binary declare the `Price_Fixing` table the equity ones do, filled by the
-    record's prints of the pair: on a base date between the expiry and the delivery the vanilla
-    marks its print's intrinsic discounted to the delivery, exact, the cash binary its payoff
-    discounted, and one stating no print refuses by name, naming the deal, the table and the day.
+    """The FX option and binary read the pair's `Fixings` print as the equity ones read the
+    share's: on a base date between the expiry and the delivery the vanilla marks its print's
+    intrinsic discounted to the delivery, exact, the cash binary its payoff discounted, and one
+    filed no print for its expiry refuses by name, naming the deal, the factor and the day.
 
-    Killing mutations: the table undeclared, under which every expired FX option refuses; the
-    print unread, today's spot pricing the call at nothing.
+    Killing mutations: `FXOptionDeal.observes` naming no pair, under which every expired FX option
+    refuses; the print unread, today's spot pricing the call at nothing.
     """
     base, print_ = EXPIRY + pd.offsets.BDay(1), 1.40
-    fixed = [[EXPIRY, print_]]
     binary = {'Object': 'FXBinaryOption', 'Reference': 'FXB', 'Currency': 'USD',
               'Underlying_Currency': 'EUR', 'Discount_Rate': 'USD', 'FX_Volatility': 'EUR.USD',
               'Buy_Sell': 'Buy', 'Option_Type': 'Call', 'Strike_Price': FX_SPOT, 'Payoff': CASH,
               'Expiry_Date': EXPIRY, 'Delivery_Date': SETTLE}
-    marked = marks([dict(FX, Delivery_Date=SETTLE, Price_Fixing=fixed),
-                    dict(FX, Reference='PUT', Option_Type='Put', Delivery_Date=SETTLE,
-                         Price_Fixing=fixed),
-                    dict(binary, Price_Fixing=fixed)], base)
+    marked = marks([dict(FX, Delivery_Date=SETTLE),
+                    dict(FX, Reference='PUT', Option_Type='Put', Delivery_Date=SETTLE), binary], base,
+                   factors=book.printed('FxRate.EUR', (EXPIRY, print_)))
     d = df((SETTLE - base).days)
     assert marked['FXO'] == pytest.approx(UNITS * (print_ - FX_SPOT) * d, rel=1e-9)
     assert marked['PUT'] == 0.0
     assert marked['FXB'] == pytest.approx(CASH * d, rel=1e-9)
-    for unstated in (dict(FX, Delivery_Date=SETTLE),
-                     dict(FX, Delivery_Date=SETTLE, Price_Fixing=[[EXPIRY, '']])):
+    for unfiled in ({}, book.printed('FxRate.EUR', (EXPIRY - pd.offsets.BDay(1), print_))):
         with pytest.raises(Exception) as refusal:
-            marks([unstated], base)
+            marks([dict(FX, Delivery_Date=SETTLE)], base, factors=unfiled)
         message = str(refusal.value)
-        assert all(word in message for word in ('FXO', 'Price_Fixing', '2025-06-27')), message
+        assert all(word in message for word in ('FXO', 'Fixings.FxRate.EUR', '2025-06-27')), message
 
 
 def test_on_the_expiry_the_engine_fixes_the_level_and_before_it_the_lag_only_moves_the_discount():
@@ -247,12 +242,12 @@ def test_on_the_expiry_the_engine_fixes_the_level_and_before_it_the_lag_only_mov
     Killing mutation: the forward carried from the valuation date, 100.041 on its own expiry.
     """
     carry = (SETTLE - EXPIRY).days
-    marked = marks([dict(VANILLA, Strike_Price=90.0),
-                    dict(VANILLA, Reference='PRINTED', Strike_Price=90.0, Price_Fixing=[[EXPIRY, PRINT]])],
-                   EXPIRY)
+    marked = marks([dict(VANILLA, Strike_Price=90.0)], EXPIRY)
+    printed = marks([dict(VANILLA, Strike_Price=90.0)], EXPIRY,
+                    factors=book.printed('EquityPrice.EQ', (EXPIRY, PRINT)))
     intrinsic = UNITS * (SPOT - 90.0) * df(carry)
     assert marked['EQO'] == pytest.approx(intrinsic, rel=1e-9)
-    assert marked['PRINTED'] == marked['EQO']
+    assert printed['EQO'] == marked['EQO']
     t, t_settle = (EXPIRY - BASE).days / 365.0, (SETTLE - BASE).days / 365.0
     forward, sd = SPOT * math.exp((R_USD - Q_EQ) * t), SIGMA * math.sqrt(t)
     d1 = math.log(forward / STRIKE) / sd + 0.5 * sd
@@ -593,25 +588,26 @@ def test_a_knock_out_s_rebate_and_a_one_touch_paid_at_the_touch_pay_when_they_pa
 
 def test_between_its_expiry_and_its_delivery_an_fx_option_marks_what_the_expiry_fixed():
     """On a base date between the expiry and the delivery, the knock-out and the start-window
-    knock-out mark the print `Price_Fixing` states, 1.30 inside the barrier, its intrinsic discounted
+    knock-out mark the pair's `Fixings` print, 1.30 inside the barrier, its intrinsic discounted
     to the delivery, the Asian its printed samples' average's, to 1e-12. No touch before the base
     date is known - nothing states one, as a seasoned barrier states none - so the knock-in marks
     the rebate it pays untouched, the one-touch paid at expiry nothing and the no-touch its payoff,
-    each discounted, neither touch reading a print. A barrier stating no print refuses by name,
-    naming the deal, the table and the day.
+    each discounted, neither touch reading a print. A barrier filed no print refuses by name,
+    naming the deal, the factor and the day.
 
     Killing mutation: the print not read, each barrier's level today's spot at the expiry's zero
     tenor (`held_level` in `pv_barrier_option`, `held_past_expiry` in `pv_partial_barrier_option`),
     both knock-outs at nothing.
     """
     base, printed = EXPIRY + pd.offsets.BDay(1), 1.30
-    fixed, d = [[EXPIRY, printed]], df((SETTLE - base).days)
+    d = df((SETTLE - base).days)
     samples = [[day, 1.28 + 0.02 * n, weight] for n, (day, _, weight) in enumerate(PAID['ASIAN']['Sampling_Data'])]
     barriers = [dict(KNOCKS['KO'], Delivery_Date=SETTLE), dict(KNOCKS['KI_REBATE'], Delivery_Date=SETTLE),
                 dict(PAID['PKO'], Delivery_Date=SETTLE)]
-    marked = marks([dict(deal, Price_Fixing=fixed) for deal in barriers] + [
+    # the Asian's samples are its own, so it is valued where no print of the pair overwrites them
+    marked = dict(marks(barriers, base, factors=book.printed('FxRate.EUR', (EXPIRY, printed))), **marks([
         dict(PAID[name], Delivery_Date=SETTLE) for name in ('OT', 'NT')] + [
-        dict(PAID['ASIAN'], Delivery_Date=SETTLE, Sampling_Data=samples)], base)
+        dict(PAID['ASIAN'], Delivery_Date=SETTLE, Sampling_Data=samples)], base))
     intrinsic = UNITS * (printed - FX_SPOT) * d
     assert marked['KO'] == pytest.approx(intrinsic, rel=1e-12)
     assert marked['PKO'] == pytest.approx(intrinsic, rel=1e-12)
@@ -622,7 +618,7 @@ def test_between_its_expiry_and_its_delivery_an_fx_option_marks_what_the_expiry_
         with pytest.raises(Exception) as refusal:
             marks([unstated], base)
         message = str(refusal.value)
-        assert all(word in message for word in (unstated['Reference'], 'Price_Fixing', '2025-06-27')), message
+        assert all(word in message for word in (unstated['Reference'], 'Fixings.FxRate.EUR', '2025-06-27')), message
 
 
 def test_a_forward_carries_between_spot_dates():

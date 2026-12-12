@@ -272,9 +272,9 @@ def test_a_commodity_digital_is_black_s_digital_on_the_reference_s_forward():
 
 
 def test_a_commodity_digital_expired_before_the_base_date_pays_on_its_print():
-    """FUEL_DIG a week past its expiry and settling three days on, with its reference's print
-    stated: the payoff discounted over the three days, exact, in or out of the money by the print
-    alone.
+    """FUEL_DIG a week past its expiry and settling three days on, with its reference's `Fixings`
+    print filed: the payoff discounted over the three days, exact, in or out of the money by the
+    print alone.
 
     Killing mutation: the print unread, the base date's forward - above the strike - fixing instead.
     """
@@ -283,7 +283,9 @@ def test_a_commodity_digital_expired_before_the_base_date_pays_on_its_print():
     base, later = expiry + pd.DateOffset(days=7), expiry + pd.DateOffset(days=10)
     marked = {}
     for name, printed in (('in', strike + 1.0), ('out', strike - 1.0)):
-        job = trial('FUEL_DIG', Settlement_Date=later, Price_Fixing=[[expiry, printed]])
+        job = trial('FUEL_DIG', Settlement_Date=later)
+        job['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
+            book.printed('ReferencePrice.FUEL', (expiry, printed)))
         job['Calc']['Calculation']['Base_Date'] = {'.Timestamp': base.strftime('%Y-%m-%d')}
         job['Calc']['MergeMarketData']['ExplicitMarketData']['System Parameters']['Base_Date'] = \
             job['Calc']['Calculation']['Base_Date']

@@ -78,20 +78,6 @@ EQUITYOPTIONBASE = Group('EquityOptionBase.Fields', 'Equity option', [
 EQUITY_OPTION = Exposure('Units', underlying='Equity', long=('Buy_Sell', 'Buy'), strike='Strike_Price',
                          expiry='Expiry_Date', call=('Option_Type', 'Call'))
 
-#: The print an option's expiry fixed at, `[[Expiry_Date, print]]` - stated where the expiry is
-#: behind the base date, since a payoff settling after it is on that print and not on today's spot.
-EXPIRY_PRINT = F('Price_Fixing', 'DateValueList', default='null',
-                 parts=[
-                     F('Date', 'Date',
-                       description='The expiry day the print was taken on; only the row dated on '
-                                   '`Expiry_Date` is read'),
-                     F('Value', 'Float',
-                       description="The underlying's print that day on the strike's scale: a share "
-                                   'or commodity reference price, or an FX rate in `Currency` per '
-                                   'unit of `Underlying_Currency`')],
-                 description='The level the underlying fixed at on the expiry, one row of expiry '
-                             'date and print, required once the expiry is behind the base date')
-
 #: How often a barrier is watched, one declaration for every type that carries one.
 BARRIER_MONITORING = F('Barrier_Monitoring_Frequency', 'Period', default='0M',
                        description='How often the barrier is observed, 0M meaning continuously')
@@ -499,17 +485,14 @@ def declared_settlement(deal, base_date):
                 if day is not None) - base_date).days
 
 
-def expiry_fixing(field, base_date, time_grid, deal_type):
-    """The expiry's print as a one-row reset, which a deal expired before the base date states in
-    its `Price_Fixing` table: a payoff settling after the expiry is on that print, not on today's spot."""
-    expiry = field['Expiry_Date']
-    stated = dict(field.get('Price_Fixing') or []).get(expiry)
-    if expiry < base_date and not stated:
-        raise utils.UnpriceableSchedule(
-            '{}: Expiry_Date {:%Y-%m-%d} is behind the base date and Price_Fixing states no print for '
-            'it, so the payoff it settles has no level. Add the row [Expiry_Date, print]'.format(
-                field.get('Reference', deal_type), expiry))
-    return utils.TensorResets.from_observations(base_date, time_grid, [[expiry, stated or 0.0]])
+def expiry_fixing(deal, all_factors, base_date, time_grid):
+    """The expiry's print as a one-row reset, the `Fixings` print (`Deal.prints`) of a deal expired
+    before the base date: a payoff settling after the expiry is on that print, not on today's spot."""
+    expiry = deal.field['Expiry_Date']
+    level = deal.prints(all_factors, base_date)(expiry)
+    if expiry < base_date and not level:
+        raise deal.unprinted(all_factors, expiry)
+    return utils.TensorResets.from_observations(base_date, time_grid, [[expiry, level or 0.0]])
 
 
 def refuse_consequence_field(field, name, deal_type, remedy):
@@ -1186,6 +1169,43 @@ class Deal(object):
         """
         return self
 
+    def print_factors(self, all_factors):
+        """`{index: (power, factor)}`: each index this deal observes (`schema.index_named`) at the
+        power it enters the level, with its static `Fixings.<index>` factor in `all_factors`, None
+        where that is not loaded."""
+        return {index: (power, (all_factors or {}).get(utils.Factor('Fixings', utils.check_rate_name(index))))
+                for index, power in index_named(self.field, type(self).observes, self.base_currency).items()}
+
+    def prints(self, all_factors, base_date):
+        """`level(day)`: the print of the index this deal observes on `day`, a pair's the ratio of
+        its legs' prints (`print_factors`); None for a day after `base_date` or one a print is
+        missing for, and on every day where the type observes nothing or no `Fixings` is loaded."""
+        held, cutoff = self.print_factors(all_factors), pd.Timestamp(base_date).normalize()
+
+        def level(day):
+            ts = pd.Timestamp(day).normalize()
+            if ts > cutoff or not held:
+                return None
+            value = 1.0
+            for power, factor in held.values():
+                printed = factor.get_fixing(ts) if factor is not None else None
+                if printed is None or (power < 0 and not printed):
+                    return None
+                value = value * printed if power > 0 else value / printed
+            return value
+        return level
+
+    def unprinted(self, all_factors, day):
+        """`utils.UnpriceableSchedule` for a `day` behind the base date whose level this deal reads
+        no print for (`prints`), naming its `Reference`, the day and each `Fixings.<index>` factor
+        in `all_factors` holding none."""
+        missing = ['Fixings.' + index for index, (_, factor) in self.print_factors(all_factors).items()
+                   if factor is None or not factor.get_fixing(day)]
+        return utils.UnpriceableSchedule(
+            '{}: {:%Y-%m-%d} is behind the base date with no print filed for it in {}, so what that '
+            'day fixed has no level. File the print in the market data'.format(
+                self.field.get('Reference', type(self).__name__), day, ' or '.join(missing)))
+
     def with_fixings(self, all_factors, base_date):
         """A shallow copy of `self` with past fixings populated from static `Fixings.<index>`
         factors in `all_factors` up to `base_date`, leaving the booked deal untouched. Returns
@@ -1193,28 +1213,12 @@ class Deal(object):
         terms = type(self).observes
         if terms is None or not all_factors:
             return self
-        indices = index_named(self.field, terms, self.base_currency)
-        if not indices:
-            return self
-        factors = {idx: all_factors.get(utils.Factor('Fixings', utils.check_rate_name(idx)))
-                   for idx in indices}
-        if not any(factors.values()):
+        held = self.print_factors(all_factors)
+        if not any(factor for _, factor in held.values()):
             return self
 
         cutoff = pd.Timestamp(base_date).normalize()
-
-        def level_at(day):
-            ts = pd.Timestamp(day).normalize()
-            if ts > cutoff:
-                return None
-            level = 1.0
-            for idx, power in indices.items():
-                factor = factors[idx]
-                val = factor.get_fixing(ts) if factor is not None else None
-                if val is None or (power < 0 and not val):
-                    return None
-                level = level * val if power > 0 else level / val
-            return level
+        level_at = self.prints(all_factors, base_date)
 
         fields = DealFields(dict(self.field), type(self))
         changed = False
@@ -1241,16 +1245,10 @@ class Deal(object):
                     else:
                         updated.append(row)
                 fields[tbl] = updated
-            elif terms.expires and tbl == 'Price_Fixing' and self.field.get(terms.expires):
-                exp = self.field[terms.expires]
-                lvl = level_at(exp)
-                if lvl is not None:
-                    fields[tbl] = [[exp, lvl]]
-                    changed = True
 
         # Single-index known-rate / known-price maps and schedule items.
-        if len(indices) == 1:
-            only_factor = next(iter(factors.values()))
+        if len(held) == 1:
+            only_factor = next(iter(held.values()))[1]
             known_map = only_factor.dates_until(cutoff) if only_factor is not None else {}
             if known_map:
                 declared = declared_fields(type(self))
@@ -5715,8 +5713,7 @@ class EquityBarrierBinaryOption(Deal):
 
 class EquityOptionDeal(Deal):
     vernacular = 'equity option, stock option, vanilla call or put'
-    observes = Observes('Equity', 'EquityPrice', 'Price_Fixing', 1, elects='Settlement_Style',
-                        expires='Expiry_Date')
+    observes = Observes('Equity', 'EquityPrice', elects='Settlement_Style', expires='Expiry_Date')
     exposure = EQUITY_OPTION
     fields = [ADMIN, PRICING, EQUITYOPTIONBASE, OPTION_STYLE, own('EquityOptionDeal', [
         F('Units', 'Float', shown=0.0, sized=True, bind='value',
@@ -5729,8 +5726,7 @@ class EquityOptionDeal(Deal):
         F('Settlement_Date', 'Date', default='',
           settles=Cash('Payoff_Currency', otherwise='Expiry_Date'),
           description='The day the payoff is paid, the expiry where blank; refused on an American '
-                      'option, which settles when exercised'),
-        EXPIRY_PRINT
+                      'option, which settles when exercised')
     ])]
 
     documentation = ('Fx And Equity', [
@@ -5741,7 +5737,7 @@ class EquityOptionDeal(Deal):
         '',
         'The payoff is paid on **Settlement_Date**, the expiry where blank. Past the expiry the',
         'underlying is what the expiry fixed: the path\'s own level on the expiry row or, where the',
-        'expiry is behind the base date, the print **Price_Fixing** states for it, which it must.',
+        'expiry is behind the base date, the share\'s `Fixings` print for that day, which must be filed.',
         '',
         'Under **Payoff_Type** `Quanto` or `Compo` the European prices as in',
         '[Quanto and Compo Payoffs](./definitions.md#quanto-and-compo-payoffs); under `Compo` the',
@@ -5816,7 +5812,7 @@ class EquityOptionDeal(Deal):
             'Expiry': expiry,
             'Settlement': settlement,
             'Spot_Lag': self.spot_lag('EquityPrice', field['Equity'], all_factors, base_date, calendars),
-            'Expiry_Fixing': expiry_fixing(self.field, base_date, time_grid, 'EquityOptionDeal')
+            'Expiry_Fixing': expiry_fixing(self, all_factors, base_date, time_grid)
             }
 
         self.check_option_data(field, field_index, static_offsets, stochastic_offsets, all_tenors, all_factors,
@@ -5847,7 +5843,7 @@ class EquityOptionDeal(Deal):
 
 class EquityBinaryOption(EquityOptionDeal):
     vernacular = 'equity digital, binary option, cash-or-nothing, asset-or-nothing'
-    observes = Observes('Equity', 'EquityPrice', 'Price_Fixing', 1, expires='Expiry_Date')
+    observes = Observes('Equity', 'EquityPrice', expires='Expiry_Date')
     exposure = EQUITY_OPTION._replace(amount='Payoff', digital=('Payoff_Style', 'Cash', 'Asset'))
     fields = [ADMIN, PRICING, EQUITYOPTIONBASE, own('EquityBinaryOption', [
         F('Payoff', 'Float', sized=True,
@@ -5858,8 +5854,7 @@ class EquityBinaryOption(EquityOptionDeal):
                       'shares (asset-or-nothing)'),
         F('Settlement_Date', 'Date', default='',
           settles=Cash('Payoff_Currency', otherwise='Expiry_Date'),
-          description='The day the payoff is paid, the expiry where blank'),
-        EXPIRY_PRINT
+          description='The day the payoff is paid, the expiry where blank')
     ])]
 
     documentation = ('Fx And Equity', [
@@ -5868,7 +5863,7 @@ class EquityBinaryOption(EquityOptionDeal):
         'In the money at expiry it pays **Payoff**: that amount of cash under **Payoff_Style**',
         '`Cash` (cash-or-nothing), that many units of the equity under `Asset` (asset-or-nothing),',
         'on **Settlement_Date** - the expiry where blank - off the level the expiry fixed, which',
-        'an expiry behind the base date states in **Price_Fixing**.',
+        'an expiry behind the base date reads off the share\'s `Fixings` print for that day.',
         '',
         'Under **Payoff_Type** `Compo` the terminal law is the product $S\\cdot X$ and the local smile',
         'is read at the translated strike $K/F_X(T)$, each spread leg at its own.',
@@ -6698,7 +6693,7 @@ class EquityBarrierOption(BarrierLifecycle, Deal):
 
 class CommodityDigitalOption(Deal):
     vernacular = 'commodity digital, energy digital, binary option on a reference price'
-    observes = Observes('Reference_Type', 'ReferencePrice', 'Price_Fixing', 1, expires='Expiry_Date')
+    observes = Observes('Reference_Type', 'ReferencePrice', expires='Expiry_Date')
     exposure = EQUITY_OPTION._replace(amount='Payoff', underlying='Reference_Type',
                                       digital=('Payoff_Style', 'Cash', 'Asset'))
     fields = [ADMIN, PRICING, own('CommodityDigitalOption', [
@@ -6732,8 +6727,7 @@ class CommodityDigitalOption(Deal):
                       'factor'),
         F('Reference_Volatility', 'Text', shown='', factors=['CommodityPriceVol'],
           description='The commodity volatility surface the deal is priced off, implied lognormal '
-                      "vols at the forward's moneyness and the expiry"),
-        EXPIRY_PRINT
+                      "vols at the forward's moneyness and the expiry")
     ])]
 
     documentation = ('Energy', [
@@ -6747,7 +6741,8 @@ class CommodityDigitalOption(Deal):
         'its vol is the **Reference_Volatility** surface at the forward\'s moneyness over the expiry.',
         'The payoff is paid on **Settlement_Date**, the expiry where blank. Past the expiry the',
         'underlying is what the expiry fixed: the path\'s own forward on the expiry row or, where the',
-        'expiry is behind the base date, the print **Price_Fixing** states for it, which it must.',
+        'expiry is behind the base date, the reference\'s `Fixings` print for that day, which must be',
+        'filed.',
         '',
         'Paid in a **Currency** other than the forward curve\'s own, **Payoff_Type** says how, as it',
         'does for an equity: `Compo` prices the product $S\\cdot X$ - the strike a payoff-currency',
@@ -6796,7 +6791,7 @@ class CommodityDigitalOption(Deal):
             'Option_Type': 1.0 if self.field['Option_Type'] == 'Call' else -1.0,
             'Expiry': expiry,
             'Settlement': settlement,
-            'Expiry_Fixing': expiry_fixing(self.field, base_date, time_grid, 'CommodityDigitalOption'),
+            'Expiry_Fixing': expiry_fixing(self, all_factors, base_date, time_grid),
             # the forward curve's coordinate of the fixing: the delivery date the reference maps the expiry to
             'Delivery': float(reference_factor.get_fixings((self.field['Expiry_Date'] - utils.excel_offset).days))
             }
@@ -6956,7 +6951,7 @@ class CommodityNoTouchOption(CommodityOneTouchOption):
 
 class CommodityBarrierOption(BarrierLifecycle, CommodityFixingWatch, Deal):
     vernacular = 'commodity barrier option, energy barrier option, commodity knock-in, commodity knock-out'
-    observes = Observes('Reference_Type', 'ReferencePrice', 'Price_Fixing', 1, expires='Expiry_Date')
+    observes = Observes('Reference_Type', 'ReferencePrice', expires='Expiry_Date')
     exposure = EQUITY_OPTION._replace(underlying='Reference_Type')
     fields = [ADMIN, PRICING, COMMODITY_TOUCH, own('CommodityBarrierOption', [
         F('Buy_Sell', 'Text', shown='Buy', values=['Buy', 'Sell'], side=True,
@@ -6982,8 +6977,7 @@ class CommodityBarrierOption(BarrierLifecycle, CommodityFixingWatch, Deal):
         F('Settlement_Date', 'Date', default='',
           settles=Cash('Currency', otherwise='Expiry_Date'),
           description="The day the payoff and a knock-in's rebate are paid, the expiry where "
-                      'blank'),
-        EXPIRY_PRINT
+                      'blank')
     ])]
 
     documentation = ('Energy', [
@@ -6996,8 +6990,8 @@ class CommodityBarrierOption(BarrierLifecycle, CommodityFixingWatch, Deal):
         'Broadie-Glasserman-Kou shift. **Cash_Rebate** is an absolute amount, a knock-out\'s paid at the',
         "touch; the payoff and a knock-in's rebate are paid on **Settlement_Date**, the expiry where",
         "blank. The barrier is watched to the expiry; past it the payoff is on the fixing the expiry",
-        "fixed, the path's own or, where the expiry is behind the base date, the print **Price_Fixing**",
-        "states for it, which it must. A `Quanto` or `Compo` **Payoff_Type** reads the one-touch's",
+        "fixed, the path's own or, where the expiry is behind the base date, the reference's `Fixings`",
+        "print for that day, which must be filed. A `Quanto` or `Compo` **Payoff_Type** reads the one-touch's",
         "correlation, a `Compo` expired before the base date refused by name.",
         '',
         "The barrier is continuous, a stated **Barrier_Dates** sizing the shift as a touch's does: the",
@@ -7008,7 +7002,7 @@ class CommodityBarrierOption(BarrierLifecycle, CommodityFixingWatch, Deal):
                           calendars):
         return dict(super(CommodityBarrierOption, self).calc_dependencies(
             base_date, static_offsets, stochastic_offsets, all_factors, all_tenors, time_grid, calendars),
-            Expiry_Fixing=expiry_fixing(self.field, base_date, time_grid, 'CommodityBarrierOption'))
+            Expiry_Fixing=expiry_fixing(self, all_factors, base_date, time_grid))
 
     def generate(self, shared, time_grid, deal_data):
         spot, b, tau, fx_rep = self.watched(shared, time_grid, deal_data)
@@ -7933,8 +7927,7 @@ class FXNoTouchOption(FXOneTouchOption):
 
 class FXBarrierOption(BarrierLifecycle, Deal):
     vernacular = 'FX barrier option, knock-in, knock-out'
-    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Price_Fixing', 1,
-                        expires='Expiry_Date')
+    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', expires='Expiry_Date')
     exposure = FX_OPTION
     fields = [ADMIN, FX_ADMIN, FXOPTIONBASE, own('FXBarrierOption', [
         F('Underlying_Amount', 'Float', shown=0.0, sized=True, bind='value',
@@ -7955,8 +7948,7 @@ class FXBarrierOption(BarrierLifecycle, Deal):
                       'whether reaching it knocks the option in or out'),
         F('Expiry_Date', 'Date', shown='',
           description='The last day the barrier is watched and the day the payoff is fixed; it '
-                      'settles on `Delivery_Date`'),
-        EXPIRY_PRINT
+                      'settles on `Delivery_Date`')
     ])]
 
     documentation = ('Fx And Equity', [
@@ -7969,7 +7961,7 @@ class FXBarrierOption(BarrierLifecycle, Deal):
         'knock-in\'s rebate are paid on **Delivery_Date**, and a knock-out\'s',
         'rebate on the touch. The barrier is watched to the expiry; past it the payoff is on what the',
         'expiry fixed: the path\'s own level on the expiry row or, where the expiry is behind the base',
-        'date, the print **Price_Fixing** states for it, which it must.'])
+        'date, the pair\'s `Fixings` print for that day, which must be filed.'])
 
     def calc_dependencies(self, base_date, static_offsets, stochastic_offsets, all_factors, all_tenors, time_grid,
                           calendars):
@@ -7984,7 +7976,7 @@ class FXBarrierOption(BarrierLifecycle, Deal):
             'Barrier_Monitoring': self.barrier_monitoring(base_date),
             'Expiry': (self.field['Expiry_Date'] - base_date).days,
             'Settlement': declared_settlement(self, base_date),
-            'Expiry_Fixing': expiry_fixing(self.field, base_date, time_grid, 'FXBarrierOption')})
+            'Expiry_Fixing': expiry_fixing(self, all_factors, base_date, time_grid)})
         if payoff != field['Currency']:
             logging.warning("Quanto deal. TODO!!!!!!!")
         return field_index
@@ -8018,8 +8010,7 @@ class FXBarrierOption(BarrierLifecycle, Deal):
 
 class FXPartialTimeBarrierOption(Deal):
     vernacular = 'partial barrier, window barrier, partial-time barrier'
-    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Price_Fixing', 1,
-                        expires='Expiry_Date')
+    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', expires='Expiry_Date')
     exposure = FX_OPTION
     fields = [ADMIN, FX_ADMIN, FXOPTIONBASE, own('FXPartialTimeBarrierOption', [
         F('Expiry_Date', 'Date', shown='',
@@ -8044,8 +8035,7 @@ class FXPartialTimeBarrierOption(Deal):
         BARRIER_MONITORING,
         F('Cash_Rebate', 'Float', default=0.0, sized=True,
           description='Cash paid where a knock-out is knocked out, on the touch, or where a '
-                      'knock-in is never touched in its window, on `Delivery_Date`'),
-        EXPIRY_PRINT
+                      'knock-in is never touched in its window, on `Delivery_Date`')
     ])]
 
     documentation = ('Fx And Equity', [
@@ -8079,7 +8069,7 @@ class FXPartialTimeBarrierOption(Deal):
                 (field['Underlying_Currency'], field['Currency']), stochastic_offsets),
             'Expiry': (self.field['Expiry_Date'] - base_date).days,
             'Settlement': declared_settlement(self, base_date),
-            'Expiry_Fixing': expiry_fixing(self.field, base_date, time_grid, 'FXPartialTimeBarrierOption'),
+            'Expiry_Fixing': expiry_fixing(self, all_factors, base_date, time_grid),
             'Limit_Date': (self.field['Barrier_Limit_Date'] - base_date).days})
         return field_index
 
@@ -8676,8 +8666,8 @@ class FXExtendableForwardDeal(Deal):
 
 class FXOptionDeal(Deal):
     vernacular = 'FX option, currency option, vanilla call or put'
-    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Price_Fixing', 1,
-                        elects='Settlement_Style', expires='Expiry_Date')
+    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', elects='Settlement_Style',
+                        expires='Expiry_Date')
     exposure = FX_OPTION
     fields = [ADMIN, FX_ADMIN, FXOPTIONBASE, FX_OPTION_STYLE, own('FXOptionDeal', [
         F('Underlying_Amount', 'Float', shown=0.0, sized=True, bind='value',
@@ -8685,8 +8675,7 @@ class FXOptionDeal(Deal):
                       'whose sign `Buy_Sell` sets'),
         F('Expiry_Date', 'Date', shown='',
           description='The day the option expires and its payoff is fixed; it settles on '
-                      '`Delivery_Date`'),
-        EXPIRY_PRINT
+                      '`Delivery_Date`')
     ])]
 
     documentation = (
@@ -8700,8 +8689,8 @@ class FXOptionDeal(Deal):
                           '',
                           'The payoff is paid on **Delivery_Date**. Past the expiry the',
                           'forward is held at what the expiry fixed: the path\'s own level on the expiry row or,',
-                          'where the expiry is behind the base date, the print **Price_Fixing** states for it,',
-                          'which it must.',
+                          'where the expiry is behind the base date, the pair\'s `Fixings` print for that day,',
+                          'which must be filed.',
                           '',
                           '**Option_Style** offers `European` alone, the one style this prices;',
                           '**Settlement_Style** and **Option_On_Forward** do not enter the price.'])
@@ -8719,7 +8708,7 @@ class FXOptionDeal(Deal):
             'SettleCurrency': self.field['Currency'],
             'Expiry': expiry,
             'Settlement': settlement,
-            'Expiry_Fixing': expiry_fixing(self.field, base_date, time_grid, 'FXOptionDeal'),
+            'Expiry_Fixing': expiry_fixing(self, all_factors, base_date, time_grid),
             'Buy_Sell': 1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0,
             'Option_Type': 1.0 if self.field['Option_Type'] == 'Call' else -1.0})
         return field_index
@@ -8750,8 +8739,7 @@ class FXEuropeanOption(FXOptionDeal):
 
 class FXBinaryOption(FXOptionDeal):
     vernacular = 'FX digital, binary option, cash-or-nothing, asset-or-nothing'
-    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Price_Fixing', 1,
-                        expires='Expiry_Date')
+    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', expires='Expiry_Date')
     exposure = FX_OPTION._replace(amount='Payoff', digital=('Payoff_Style', 'Cash', 'Asset'))
     fields = [ADMIN, FX_ADMIN, FXOPTIONBASE, own('FXBinaryOption', [
         F('Payoff', 'Float', sized=True, bind='value',
@@ -8765,8 +8753,7 @@ class FXBinaryOption(FXOptionDeal):
                       'stated amount either way'),
         F('Expiry_Date', 'Date', shown='',
           description='The day the option expires and its payoff is fixed; it settles on '
-                      '`Delivery_Date`'),
-        EXPIRY_PRINT
+                      '`Delivery_Date`')
     ])]
 
     documentation = (

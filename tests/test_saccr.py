@@ -41,6 +41,7 @@ from scipy import optimize, stats
 import derivus
 from derivus import bootstrappers, utils
 from derivus.config import CustomJsonEncoder, ModelParams
+from test_declared_defaults import printed
 from test_option_settlement_json import lag
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
@@ -302,13 +303,17 @@ FX_SIGNED = [dict(deal, Buy_Amount=-deal['Buy_Amount'], Sell_Amount=-deal['Sell_
              for deal in FX_LINEAR]
 
 #: A call and a put on the euro on their expiry day, delivering two business days on, and a call on
-#: two million euros that expired the business day before at a print of 1.31, delivering the next.
+#: two million euros that expired the business day before at the euro's print, delivering the next.
 EXPIRED = [
     dict(MIXED[0], Reference='EXPIRY_CALL', Expiry_Date=BASE, Delivery_Date=BASE + pd.offsets.BDay(2)),
     dict(MIXED[0], Reference='EXPIRY_PUT', Option_Type='Put', Expiry_Date=BASE,
          Delivery_Date=BASE + pd.offsets.BDay(2)),
     dict(MIXED[0], Reference='EXERCISED', Underlying_Amount=2e6, Expiry_Date=BASE - pd.offsets.BDay(1),
-         Delivery_Date=BASE + pd.offsets.BDay(1), Price_Fixing=[[BASE - pd.offsets.BDay(1), 1.31]])]
+         Delivery_Date=BASE + pd.offsets.BDay(1))]
+#: The business day before's prints the world files: the euro at 1.35, the TARF's fixing that day,
+#: and the share at 50.5.
+FILED = dict(printed('FxRate.EUR', (BASE - pd.offsets.BDay(1), 1.35)),
+             **printed('EquityPrice.SHARE', (BASE - pd.offsets.BDay(1), 50.5)))
 
 #: The bought euro call written as a dollar put in euros, and a bought dollar call in yen struck at
 #: 150 a year out written each way up, each pair's surface named as the market quotes it.
@@ -760,7 +765,7 @@ def world(tmp_path_factory):
                                                          Settlement_Date=years(1)))]),
             'DIGITAL_PAIR': ({}, [node(binary('CALL')), node(binary('PUT', 'Put'))]),
             **{name: ({}, [node(binary('CALL', expiry=BASE - pd.offsets.BDay(1), Settlement_Date=BASE + pd.DateOffset(
-                days=7), Price_Fixing=[[BASE - pd.offsets.BDay(1), 50.5]], **terms))]) for name, terms in (
+                days=7), **terms))]) for name, terms in (
                     ('DIGITAL_FIXED', {}), ('ASSET_FIXED', {'Payoff': 1e3, 'Payoff_Style': 'Asset'}))},
             'ASSET': ({}, [node(binary(reference, kind, Payoff=1e3, Payoff_Style='Asset'))
                            for reference, kind in (('CALL', 'Call'), ('PUT', 'Put'))]),
@@ -781,7 +786,9 @@ def world(tmp_path_factory):
             'SWAPLETS': ({}, [node(deal) for deal in SWAPLETS]), 'SWAPLETS_ENDED': ({}, [node(ENDED)]),
             'SWAPLET_PACKAGE': ({}, [package('TRS', [SWAPLETS[0], cashflows(
                 FLOATING, 'FUNDING', 'Sell', HALVES, 4e6)])])}
-    return sets, run(document(sets, saccr(mapping), receiver_vol()))
+    job = document(sets, saccr(mapping), receiver_vol())
+    job['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(FILED)
+    return sets, run(job)
 
 
 def netting_sets(output):
@@ -1205,9 +1212,10 @@ def test_an_fx_option_at_or_past_its_expiry_is_its_deltas_limit(world):
     reached, and there 52.40's delta is its limit, one in the money and nothing out of it. On their
     expiry day a call and a put struck at 1.3 on a million euros, P the spot of 1.25: the call out
     of the money, its delta nothing, the put in, -1; a call on two million expired the business day
-    before at a print of 1.31, P the print its pricer holds it at, +1. Each delivers inside ten
-    business days, its maturity factor (10/250)^0.5 = 0.2; the adjusted notionals 1,250,000 and
-    2,500,000, and the add-on 4% of |-1,250,000 x 0.2 + 2,500,000 x 0.2|, 10,000.
+    before at the euro's `Fixings` print of 1.35, P the print its pricer holds it at, +1. Each
+    delivers inside ten business days, its maturity factor (10/250)^0.5 = 0.2; the adjusted
+    notionals 1,250,000 and 2,500,000, and the add-on 4% of |-1,250,000 x 0.2 + 2,500,000 x 0.2|,
+    10,000.
 
     Killing mutations: d1 as printed at T nothing - the run refused, a division by zero; P the
     forward for an expiry behind the base date - the exercised call out of the money at 1.25, its
@@ -1936,12 +1944,12 @@ def test_an_asset_or_nothing_digital_is_its_vanilla_and_a_cash_digital_of_its_un
 
 def test_a_digital_its_expiry_has_fixed_pays_known_cash_and_reads_no_row(world):
     """CRE52.10 AND CRE52.31: AN OPTION PAST ITS EXPIRY IS NO LONGER ONE. The share digital paying
-    100,000 dollars, which expired the business day before at a print of 50.5, inside its band from
-    47.50 to 52.50, and pays in a week, owes what is known: no row, its value in V alone, 100,000
-    e^(-0.04 x 7/365) = 99,923.32. The same digital paying a thousand shares reads its vanilla alone,
-    as an expired option does: delta one on what the expiry fixed, 50.5 over 50, on d 50,000, at the
-    ten business days its maturity is floored at, (10/250)^0.5 = 0.2; its cash digital of 50,000 is
-    known and reads none.
+    100,000 dollars, which expired the business day before at a `Fixings` print of 50.5, inside its
+    band from 47.50 to 52.50, and pays in a week, owes what is known: no row, its value in V alone,
+    100,000 e^(-0.04 x 7/365) = 99,923.32. The same digital paying a thousand shares reads its
+    vanilla alone, as an expired option does: delta one on what the expiry fixed, 50.5 over 50, on
+    d 50,000, at the ten business days its maturity is floored at, (10/250)^0.5 = 0.2; its cash
+    digital of 50,000 is known and reads none.
 
     Killing mutation: the expired digital read as a collar - the cash digital's row at delta one,
     the collar's limit inside its band, D 200,000; the asset's digital row beside its vanilla.

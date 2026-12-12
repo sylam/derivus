@@ -586,16 +586,22 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   resolved prints on or before the base date as static `Fixings.<index>` price factors
   (`riskfactors.Fixings`, `Values` declared `bind='value'`) in `ExplicitMarketData['Price Factors']`
   rather than mutating the deal's tables: booked deals stay untouched, daily prints move
-  `values_hash` alone while leaving `plan_hash` constant, two deals on one index share one factor,
-  and `Deal.with_fixings` feeds all observed deal types (combining an FX pair's legs as their ratio)
-  at compile time. A print reads as the level typed on the deal does: an equity swap leg's price
-  beside the FX rate its row states, and a barrier it knocks in the option it became, announced
-  in the diary under the booked deal. A plain floating-rate coupon whose resets are all known is determined in
-  `Diary._payment_rows`. A plan is `strict` and refuses an unordered index; a read names it on the
-  row. **Held by** `test_spine_engine.py::test_a_print_dated_after_the_base_date_is_left_standing`,
+  `values_hash` alone while leaving `plan_hash` constant, two deals on one index share one factor.
+  `Deal.prints` is the one lookup of a deal's level on a day (an FX pair's the ratio of its legs'
+  prints): an option's expiry print is read through it where its compile reads its other factors
+  (`instruments.expiry_fixing`) and by SA-CCR (`SACCR.underlying`), no deal field stating it, and an
+  expiry behind the base date with no print refuses by name (`Deal.unprinted`), naming the deal, the
+  day and the factor. `Deal.with_fixings` feeds the other observed deal types through the same
+  lookup at compile time: an equity swap leg's price beside the FX rate its row states, and a
+  barrier a print knocks in the option it became, announced in the diary under the booked deal. A
+  plain floating-rate coupon whose resets are all known is determined in `Diary._payment_rows`. A
+  plan is `strict` and refuses an unordered index; a read names it on the row. **Held by**
+  `test_spine_engine.py::test_a_print_dated_after_the_base_date_is_left_standing`,
   `test_diary.py::test_a_cross_is_the_ratio_of_its_legs_prints_and_waits_for_both`,
   `test_unified_fixings.py::test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_identical`,
-  `test_unified_fixings.py::test_a_print_is_the_level_a_deal_types_on_its_own_field`,
+  `test_unified_fixings.py::test_a_print_is_the_level_a_deal_reads`,
+  `test_option_settlement_json.py::test_expired_before_the_base_date_the_payoff_is_on_the_print_and_a_missing_one_refuses`,
+  `test_saccr.py::test_an_fx_option_at_or_past_its_expiry_is_its_deltas_limit`,
   `test_unified_fixings.py::test_a_print_is_the_price_an_equity_swap_leg_states_on_its_own_row`,
   `test_unified_fixings.py::test_a_barrier_a_print_knocks_in_announces_what_the_level_typed_on_it_does`.
 - **Deal tree & paper (`spine.hydrate_deals`).** For a recorded book, `Calc.Deals.Deals.Children`

@@ -44,6 +44,7 @@ import pytest
 import derivus
 from derivus import utils
 from derivus.config import CustomJsonEncoder
+from test_declared_defaults import printed
 from test_option_settlement_json import lag
 
 BASE = pd.Timestamp('2024-06-28')
@@ -635,21 +636,21 @@ def test_a_quanto_discrete_barrier_is_the_local_barrier_on_the_quanto_carry():
 
 def test_a_compo_expired_before_the_base_date_is_refused_by_name():
     """Between its expiry and its settlement a European pays on what the expiry fixed: the equity's
-    own print for a Standard or a Quanto payoff, which both mark at its intrinsic discounted,
-    11,998.03, and the product S*X for a Compo, which that print does not state - so the compo
-    refuses by name.
+    own `Fixings` print for a Standard or a Quanto payoff, which both mark at its intrinsic
+    discounted, 11,998.03, and the product S*X for a Compo, which that print does not state - so
+    the compo refuses by name.
 
     Killing mutation: the refusal dropped - the compo marks the local print's 11,998.03 as its
     composite's.
     """
     expiry = BASE - pd.offsets.BDay(1)
     deals = [dict(_vanilla(kind, strike=100.0), Payoff_Type=kind, Expiry_Date=expiry,
-                  Settlement_Date=BASE + pd.offsets.BDay(1), Price_Fixing=[[expiry, 112.0]])
-             for kind in ('Standard', 'Quanto', 'Compo')]
-    out = _run(_job(deals[:2], _factors()))
+                  Settlement_Date=BASE + pd.offsets.BDay(1)) for kind in ('Standard', 'Quanto', 'Compo')]
+    factors = dict(_factors(), **printed('EquityPrice.EQ', (expiry, 112.0)))
+    out = _run(_job(deals[:2], factors))
     assert _mtm(out, 'Standard') == _mtm(out, 'Quanto') > 0.0, out['Results']['mtm']
     with pytest.raises(utils.UnpriceableSchedule, match='Compo: a compo expired before the base'):
-        _run(_job(deals[2:], _factors()))
+        _run(_job(deals[2:], factors))
 
 
 def test_a_seasoned_asian_whose_fixings_pass_the_strike_is_exercised_for_certain():
