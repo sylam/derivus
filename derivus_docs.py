@@ -93,7 +93,7 @@ class ConstructMarkdown(object):
     TOP_PAGES = (('Home', 'index.md'), ('Requirements', 'require.md'),
                  ('Getting Started', 'getting_started.md'), ('Deployment', 'deployment.md'),
                  ('Founding a Bank', 'founding_a_bank.md'),
-                 ('Jupyter Workbench', 'running_calcs.md'), ('Understanding Output', 'output.md'),
+                 ('Running Calculations', 'running_calcs.md'), ('Understanding Output', 'output.md'),
                  ('API Overview', 'api_overview.md'), ('HTTP API', 'http_api.md'),
                  ('What each screen and answer shows', 'answers.md'),
                  ('What a seat may do', 'acts.md'),

@@ -127,6 +127,6 @@ compile's counts.
 The service returns the same tables paged: `GET /results/{id}` answers the run's replay
 coordinates, its `Stats` and each table's shape, and `GET /results/{id}/{table}?offset=&limit=`
 returns the cells, `format=csv` the same table as a CSV file at full precision — see [the service
-verbs](api_overview.md#the-same-verbs-over-http). The web UI links each table it shows to that
-file, and the Jupyter workbench writes each to a CSV with a download link (see [Jupyter
-Workbench](running_calcs.md#results)).
+verbs](api_overview.md#the-same-verbs-over-http). The web UI downloads each table it shows as CSV
+and exports any named calculation as a standalone job (see [Running
+Calculations](running_calcs.md#results)).

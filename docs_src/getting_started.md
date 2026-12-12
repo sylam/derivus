@@ -54,8 +54,8 @@ Before running anything, `cx.validate()` reports what would stop the job (a miss
 block, a deal missing a required field, a value that is not what its field declares) without
 pricing anything, and `cx.describe()` reports what the engine made of the document. The
 [API Overview](api_overview.md) covers both, the explicit method for each calculation, patching
-market values and replaying a run. The notebook interface over the same `Context` is the
-[Jupyter Workbench](running_calcs.md).
+market values and replaying a run. The browser UI over the service is described in
+[Running Calculations](running_calcs.md).
 
 ## How a job is put together
 
@@ -209,7 +209,7 @@ bootstrapped surface's own nodes beside it. `First` is one backward pass however
 
 - [Understanding Output](output.md) — what a calculation returns.
 - [API Overview](api_overview.md) — every verb, the replay tuple, patching and hashing.
-- [Jupyter Workbench](running_calcs.md) — the notebook interface over a `Context`.
+- [Running Calculations](running_calcs.md) — running and exporting named calculations in the web UI.
 - [Validating Derivus](validating.md) — running the test suite and reading what each test holds.
 - [Developer docs](developer/architecture.md) — the internal view, and
   [the MCP binding](developer/mcp.md) in particular.

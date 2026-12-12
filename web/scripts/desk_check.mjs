@@ -826,7 +826,9 @@ check('a refusal is told apart by the code the service sends beside its sentence
 // --- a file the service answers is asked as the client's own signed request, never as a link
 const NAMED = { '/book/document': 'attachment; filename="book.json"',
                 '/results/r1/Exposure?format=csv': 'attachment; filename="Exposure.r1.csv"',
-                '/book/quote/q1/sheet': "attachment; filename*=utf-8''quote%20q1.xlsx" };
+                '/book/quote/q1/sheet': "attachment; filename*=utf-8''quote%20q1.xlsx",
+                [api.calculationJob('CVA on A', '0')]:
+                  'attachment; filename="CVA on A.json"; filename*=utf-8\'\'CVA%20on%20A.json' };
 const fetched = [];
 const saved = [];
 globalThis.localStorage = { getItem: (key) => (key === 'derivus.token' ? 'ID' : null) };
@@ -840,13 +842,14 @@ globalThis.document = { createElement: () => {
   return link;
 } };
 for (const path of Object.keys(NAMED)) await api.saveFile(path);
-check('a file the service answers - the served job, a table whole, a quote sheet - is asked with '
-      + 'the token this browser signed in with, and saved under the name the answer gives it',
+check('a file the service answers - the served job, a table whole, a quote sheet, an exported '
+      + 'calculation - is asked with the token this browser signed in with, and saved under the '
+      + 'name the answer gives it',
       'the request sent without the token, which a deployment checking tokens refuses 401; or the '
       + "answer's name left unread, which saves the job under a blob's random name",
       [fetched, saved],
       [Object.keys(NAMED).map((path) => [path, 'Bearer ID']),
-       ['book.json', 'Exposure.r1.csv', 'quote q1.xlsx']]);
+       ['book.json', 'Exposure.r1.csv', 'quote q1.xlsx', 'CVA on A.json']]);
 delete globalThis.document;
 const linked = (folder) => readdirSync(new URL(`../src/${folder}/`, import.meta.url))
   .flatMap((file) => {

@@ -264,10 +264,13 @@ export const getTable = (id: string, table: string, offset = 0, limit?: number,
     width === undefined ? '' : `&width=${width}`}`);
 // ---- what the seat asking may do, and over which nodes ----
 export const getSeat = () => call<SeatGrants>('GET', '/book/seat');
-// two paths the service answers as the file a browser saves, a table whole at full precision and
-// the served book byte for byte, each asked through `saveFile`
+// paths the service answers as a file the browser saves - a table whole at full precision, the
+// served book byte for byte, and a named calculation exported as a standalone job (`saveFile`)
 export const tableCsv = (id: string, table: string) => `/results/${id}/${table}?format=csv`;
 export const BOOK_DOCUMENT = '/book/document';
+export const calculationJob = (name: string, dealPath?: string) =>
+  `/calculations/${encodeURIComponent(name)}/job${
+    dealPath === undefined ? '' : `?deal_path=${encodeURIComponent(dealPath)}`}`;
 
 /** `blob` saved as the file `name`, as a browser saves a download. */
 export function saveBlob(name: string, blob: Blob): void {

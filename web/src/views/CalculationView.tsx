@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import {
-  failure, getCalculations, getTable, postExecute, runCalculation, saveCalculation, saveFile,
-  tableCsv,
+  calculationJob, failure, getCalculations, getTable, postExecute, runCalculation, saveCalculation,
+  saveFile, tableCsv,
 } from '../api';
 import { rowsByPath, toRows } from '../blotter';
 import { DescriptorPanel } from '../components/FieldView';
@@ -143,6 +143,7 @@ function NamedCalculation({ schema, name, block, own, scopes, save, submit }: {
   scopes: (readonly [string, string])[]; save: Save; submit: Submit;
 }) {
   const [scope, setScope] = useState('');
+  const [unsaved, setUnsaved] = useState<string | null>(null);
   const type = String(block.Object);
   const fields = schema.Calculation.types[type];
   const books = ownDials(own, block, fields);
@@ -164,9 +165,14 @@ function NamedCalculation({ schema, name, block, own, scopes, save, submit }: {
               <option value="">the whole book</option>
               {scopes.map(([path, label]) => <option key={path} value={path}>{label}</option>)}
             </select>
+            <button className="ghost" title="download this calculation over the book as a standalone job"
+                    onClick={() => void saveFile(calculationJob(name, scope || undefined)).then(
+                      () => setUnsaved(null), (error) => setUnsaved(failure(error).error))}>
+              export job</button>
             <button className="ghost" onClick={() => void save(name, null)}>delete</button>
           </>
         } />
+      {unsaved && <div className="error-box">{unsaved}</div>}
     </>
   );
 }

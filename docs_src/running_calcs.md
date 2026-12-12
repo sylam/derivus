@@ -1,61 +1,52 @@
-# Jupyter Workbench
+# Running Calculations
 
-The Workbench is a notebook interface over a `Context`: it loads a job document, lays out its
-settings, portfolio, price factors and calculations as editable panels, runs the calculation and
-exports it back to JSON. It is a client only. What it runs is the document
+The web UI served by `DV_Service` is the desk's interface over the live book: it shows the book's
+positions, market data, risk, XVA, and named calculations, runs valuations in the curiosity lane,
+and exports any named calculation over the live book (whole or narrowed to one subtree) as a
+standalone JSON job. It is a client only — what it runs is the same job document
 [Getting Started](getting_started.md#three-lines-of-python) runs in three lines, and no calculation
-needs it.
+needs the UI.
 
-## Install and start
+## Start the service
 
-Install `derivus[interactive]` (Jupyter and matplotlib) and
-[riskflow_widgets](https://github.com/sylam/riskflow_widgets). The Workbench itself is
-[derivus_jupyter.py](https://github.com/sylam/derivus/raw/refs/heads/main/derivus_jupyter.py), a
-module in the repository rather than in the package. From a cell:
+Install `derivus[service]` and run `DV_Service` (see [Deployment](deployment.md)). The built web UI
+is served at `/ui`, and the HTTP endpoints are documented in [API Overview](api_overview.md).
 
-```python
-import pandas as pd
-import derivus_jupyter
-
-wb = derivus_jupyter.Workbench(default_rundate=pd.Timestamp('2025-04-02'))
-```
-
-`default_rundate` fills a calculation's `Base_Date` where the loaded job leaves it blank.
-`wb.context` is the `Context` the panels read and write, so whatever the Workbench has loaded can be
-inspected or run from the next cell. The same interface runs as a stand-alone dashboard under
-[voila](https://github.com/voila-dashboards/voila).
-
-| Tab | What it holds |
+| Screen | What it holds |
 |---|---|
-| Load JSON | a file drop for a job document, and old-to-new maps for the paths and file names it references, applied while it loads |
-| Settings | `System Parameters`, `Model Configuration` and `Price Factor Interpolation` |
-| Portfolio | the deal tree |
-| Price Factors | every price factor, with the process `Model Configuration` routes it to and that process's parameters |
-| Calculations | the calculation's fields; `Execute` runs it and `Export` saves the job as JSON |
+| Risk / Positions | the book's positions hydrated from the record, consolidated risk, and trade detail |
+| Market | price factors, market prices, curves, surfaces, and live bootstrap controls |
+| Calculations | the book's own calculation and workstation-local named calculations (`GET/POST /calculations`), with `Run` (`POST /calculations/run`) and `export job` (`GET /calculations/{name}/job`) |
+| XVA | per-netting-set CVA/FVA/CollVA/PFE projections and limit headroom |
+| Settings | `System Parameters`, `Model Configuration`, `Price Factor Interpolation`, and workstation file-path maps |
 
-## Booking a deal
+## Named calculations and standalone job export
 
-A deal is added on the Portfolio tab. Every price factor the deal names must be defined on the
-Price Factors tab before it prices; curve rates are continuously compounded unless a field says
-otherwise ([Price Factors](json/price_factors_overview.md)).
+A named calculation lives in `DV_HOME/calculations.json` (workstation-local, never written into the
+book or the record). Each named calculation states its `Object` and any dials that differ from the
+book's own `Calculation`; omitted dials inherit from the book at run time.
+
+- **Run:** executes the live book (or one selected top-level netting set / deal via `deal_path`)
+  under the named calculation in the curiosity lane.
+- **Export job (`GET /calculations/{name}/job`):** composes the exact same job document, flattens
+  any `MarketDataFile` / `MarketDataFiles` into `ExplicitMarketData` (`standalone`), and downloads
+  it as `<name>.json` so it runs unchanged anywhere.
 
 ## Simulating through time
 
 A base valuation prices the book at the base date. A Monte Carlo through time also needs a
 stochastic process for each simulated factor, assigned in the market data's
 [`Model Configuration`](json/model_configuration.md) section, for example routing both the FX rates
-and the equity prices to `GBMAssetPriceModel`. This Workbench edits that section on its Settings
-tab, where a factor type is offered only the processes that can simulate it; the web client's
-Settings screen shows it and does not edit it, so a desk on the web assigns it in the market data
-file or the book's own market block.
+and the equity prices to `GBMAssetPriceModel`.
 
 The calculation's fields are in the [Calculations](json/calculations.md) reference and its methods
 in [API & Usage](api_usage/calculations.md). A process's parameters and the `Correlations` between
 factors can be estimated from an archive of historical data rather than typed in:
 see [Historical Calibration](calibration/general.md).
 
-## Results
+## Results {#results}
 
-Each result renders under its calculation. A result table is also written beside the notebook to
-`./tmp/<calculation>.<table>.csv`, with a download link next to it (right-click and save the link).
-The tables themselves are described in [Understanding Output](output.md).
+Each result renders under its calculation with its replay tuple (`plan_hash`, `values_hash`,
+`seed`, `quasi_seed`), stat tiles, time-series charts, and paged tables. Every table offers a
+`download CSV` button (`GET /results/{id}/{table}?format=csv`) at full precision. The tables
+themselves are described in [Understanding Output](output.md).

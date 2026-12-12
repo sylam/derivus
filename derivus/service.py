@@ -62,9 +62,11 @@ import logging
 import math
 import os
 import queue
+import re
 import shutil
 import threading
 import time
+import urllib.parse
 
 from collections import Counter, OrderedDict, namedtuple
 from copy import deepcopy
@@ -1745,23 +1747,43 @@ def save_calculation(request: dict):
     return {'written': True, 'name': name, 'calculations': saved}
 
 
-@app.post('/calculations/run', summary='Run the live book under one named calculation')
-def run_calculation(request: dict):
-    """`{name, deal_path?, actor?}` - the live book priced under the calculation saved as `name`:
-    its block merged over the book's own `Calculation` exactly as `/book/price` merges overrides, so
-    the same dials asked for either way are ONE run, and the deal tree narrowed to the node at
-    `deal_path` where one is named - a netting set, a structure, one trade."""
+def calculation_document(name, deal_path=None):
+    """The live book composed under the named calculation `name` (narrowed to `deal_path` where
+    stated), ready to run or export as a standalone job."""
     saved = read_calculations()
-    name = request.get('name')
     if name not in saved:
         raise HTTPException(422, 'no calculation is saved as {!r} - this workstation keeps '
                                  '{}'.format(name, ', '.join(sorted(saved)) or 'none'))
     document = priced(live_book().read()[0], saved[name].get('Object'))
     with refusals():
         with_overrides(document, saved[name])
-        if request.get('deal_path') is not None:
-            document = around(document, deal_at(document, request['deal_path']))
+        if deal_path is not None:
+            document = around(document, deal_at(document, deal_path))
+    return document
+
+
+@app.post('/calculations/run', summary='Run the live book under one named calculation')
+def run_calculation(request: dict):
+    """`{name, deal_path?, actor?}` - the live book priced under the calculation saved as `name`:
+    its block merged over the book's own `Calculation` exactly as `/book/price` merges overrides, so
+    the same dials asked for either way are ONE run, and the deal tree narrowed to the node at
+    `deal_path` where one is named - a netting set, a structure, one trade."""
+    document = calculation_document(request.get('name'), request.get('deal_path'))
     return dict(what_if([document], request.get('actor'), book_name(document)), document=document)
+
+
+@app.get('/calculations/{name}/job',
+         summary='Export the live book under one named calculation as a standalone job')
+def export_calculation(name: str, deal_path: str = None):
+    """The live book composed under the calculation saved as `name` (narrowed to `deal_path` where
+    named) and flattened to a standalone JSON job (`standalone`), returned as an attachment."""
+    document = standalone(calculation_document(name, deal_path))
+    stem = re.sub(r'[\\/"\r\n]+', '_', name).strip() or 'calculation'
+    ascii_stem = re.sub(r'[^A-Za-z0-9._ -]+', '_', stem).strip() or 'calculation'
+    disposition = "attachment; filename=\"{}.json\"; filename*=utf-8''{}".format(
+        ascii_stem, urllib.parse.quote(stem + '.json'))
+    return Response(content=json.dumps(document, indent=2), media_type='application/json',
+                    headers={'Content-Disposition': disposition})
 
 
 def as_of():

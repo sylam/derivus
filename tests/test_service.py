@@ -7581,6 +7581,18 @@ def test_a_named_calculation_is_the_desks_own_and_prices_what_it_is_pointed_at(d
     service.EXECUTOR.queue.join()
     assert CLIENT.get('/results/{}'.format(priced['result_id'])).json()['status'] == 'done'
 
+    # Exporting a named calculation returns a standalone JSON job attachment matching `/calculations/run`.
+    exported_a = CLIENT.get('/calculations/CVA%20on%20A/job', params={'deal_path': '0'})
+    assert exported_a.status_code == 200
+    assert 'CVA on A.json' in exported_a.headers['content-disposition']
+    assert exported_a.json()['Calc']['MergeMarketData'].get('MarketDataFile', '') == ''
+    assert derivus.content_hash(service.replay(in_process(exported_a.json()))) == named['result_id']
+    exported_whole = CLIENT.get('/calculations/Greeks/job')
+    assert exported_whole.status_code == 200
+    assert CLIENT.post('/execute', content=exported_whole.content, headers=JSON).json()[
+        'result_id'] == whole['result_id']
+    assert CLIENT.get('/calculations/nope/job').status_code == 422
+
     before = (desk_xva.parent / 'calculations.json').read_bytes()
     unknown = save('bad', {'Object': 'CreditMonteCarlo', 'Nope': 1})
     inner = save('bad', {'Object': 'CreditMonteCarlo',

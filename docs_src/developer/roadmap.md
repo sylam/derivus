@@ -18,12 +18,7 @@ found later is added here or, where it moves a validator's number, on Model Limi
 **The model rows**, on [Model Limitations](../limitations.md): the declared fields not yet read are
 features kept ahead of their build, not rows to close.
 
-**The code.**
-
-- `derivus_jupyter.py` (tracked, not in the wheel) stays until the web UI exports a named
-  calculation as a job; it then retires. It raises on three field names outside its write
-  allowlist and on multi-column Tables outside a four-name allowlist, and fourteen output-shaped
-  descriptors have no widget.
+**The code.** No open code rows remain before 0.5.0.
 
 ## Out of this release, and next {#scope}
 

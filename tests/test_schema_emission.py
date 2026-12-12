@@ -55,9 +55,9 @@ UNDECLARED_PROCESSES = {
                            'Model Configuration names',
 }
 
-# How many columns each table tag's deserializer consumes, read off `set_repr` in derivus_jupyter:
-# `DateList`/`CreditSupportList` unpack a PAIR per row, `DateEqualList` keys on [0] and keeps [1:],
-# `DateValueList` only re-types [0], and `ResetArray` zips against ten hardcoded field types.
+# How many columns each wire table tag carries: `DateList`/`CreditSupportList` are pairs,
+# `DateEqualList` keys on [0] and keeps [1:], `DateValueList` re-types [0], and `ResetArray`
+# carries up to ten typed reset columns.
 TAG_ARITY = {'DateList': (2, 2), 'CreditSupportList': (2, 2), 'DateEqualList': (2, 99),
              'DateValueList': (1, 99), 'ResetArray': (1, 10)}
 
