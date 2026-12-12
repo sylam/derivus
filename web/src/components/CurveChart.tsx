@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { chartPalette, useChart } from '../charts/useChart';
-import { axisText, formatNumber } from '../tokens';
+import { axisText, formatNumber, readsTenors, tenorStep } from '../tokens';
 import { axisNames } from '../vols';
 
 /** A 1-D `.Curve` - `[[x, y], ...]` - as a line with points, the axes quiet, the data loud. Its
@@ -9,6 +9,9 @@ export function CurveChart({ data, description }: { data: number[][]; descriptio
   const option = useMemo(() => {
     const palette = chartPalette();
     const [x] = axisNames(description, 2);
+    const at = data.map((point) => point[0]);
+    // a tenor axis ticks at whole months, so no tick reads as a fraction of a year
+    const interval = readsTenors(x) ? tenorStep(Math.max(...at) - Math.min(...at)) : undefined;
     return {
       animation: false,
       grid: { left: 60, right: 40, top: 20, bottom: 36 },
@@ -18,7 +21,10 @@ export function CurveChart({ data, description }: { data: number[][]; descriptio
           `${axisText(x, points[0].value[0])}<br/>${formatNumber(points[0].value[1])}`,
       },
       xAxis: {
-        type: 'value' as const, scale: true,
+        type: 'value' as const, scale: true, interval,
+        // the axis ends on a tick, or the chart labels its own end between two of them
+        ...(interval ? { min: Math.floor(Math.min(...at) / interval) * interval,
+                         max: Math.ceil(Math.max(...at) / interval) * interval } : {}),
         axisLine: { lineStyle: { color: palette.axis } },
         axisLabel: { color: palette.text, formatter: (value: number) => axisText(x, value) },
         splitLine: { lineStyle: { color: palette.axis, opacity: 0.5 } },

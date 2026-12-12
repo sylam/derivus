@@ -553,6 +553,14 @@ export function heldBack(state: AppState, act: Act, node?: string | null): strin
   return grants.read?.may[act]?.[node ?? String(state.doc?.Calc.Deals.Reference ?? '')] ?? null;
 }
 
+/** The nodes under the book the seat may `act` at where it may not at the book itself, as
+ * `GET /book/seat` names them (`may`): none where it may at the book, or at no node. */
+export function mayUnder(state: AppState, act: Act): string[] {
+  if (heldBack(state, act) === null) return [];
+  const verdicts = grantsRead(state)?.read?.may[act] ?? {};
+  return Object.keys(verdicts).filter((node) => verdicts[node] === null);
+}
+
 /** What a list of the rows `act` clears, or a control performing it, says where the seat may not
  * perform it at any node the service judges it at (`may`): the service's verdict at the book
  * (`heldBack`), else at the first node it names - that the seat does not do it and who does, over

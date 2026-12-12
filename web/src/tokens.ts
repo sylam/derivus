@@ -150,11 +150,21 @@ export function tenorLabel(years: number): string {
   return `${digits(years, 2)}Y`;
 }
 
+/** Whether an axis so named reads in tenors: an expiry or a tenor, in years. */
+export const readsTenors = (name: string): boolean => /^(expiry|tenor)$/i.test(name.trim());
+
+/** The step in years a tenor axis spanning `years` ticks at, a whole count of months so every tick
+ * reads as a tenor a dealer says; undefined where no such step leaves two to eight of them. */
+export function tenorStep(years: number): number | undefined {
+  const months = [1, 3, 6, 12, 24, 60, 120].find((step) => years * 12 / step <= 8);
+  return months !== undefined && years * 12 / months >= 2 ? months / 12 : undefined;
+}
+
 /** A coordinate as its axis is named: a date axis's excel day number as its date, an expiry or a
  * tenor in years as a dealer says it, anything else as a number. */
 export function axisText(name: string, value: number): string {
   if (/(^|[^a-z])date([^a-z]|$)/i.test(name)) return excelDate(value);
-  if (/^(expiry|tenor)$/i.test(name.trim())) return tenorLabel(value);
+  if (readsTenors(name)) return tenorLabel(value);
   return formatNumber(value);
 }
 

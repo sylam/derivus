@@ -9,7 +9,9 @@ import { LIMIT_USAGE, amountsText, type LimitRead } from '../client';
 import { marketSource, stampText, valuationDay } from '../desk';
 import { byPath } from '../positions';
 import { verdictOf } from '../quote';
-import { grantsRead, heldBack, marketOf, spineOf, useApp, written, type Act } from '../state';
+import {
+  grantsRead, heldBack, marketOf, mayUnder, spineOf, useApp, written, type Act,
+} from '../state';
 import { declared, type TermOf } from '../state';
 import { fieldName, formatNumber, ungrouped, type Kind } from '../tokens';
 import { tradeAt } from '../trade';
@@ -313,7 +315,8 @@ function place(event: SyntheticEvent<HTMLElement>) {
 }
 
 /** What the open tab does, for the seat on screen at this book, as a sentence: the acts it files
- * and runs it asks that the seat may perform, then those it may not, each by its declared label -
+ * and runs it asks that the seat may perform, those it may only under a node of the book, each
+ * node named (`mayUnder`), then those it may not, each by its declared label -
  * its meaning on hover and focus, and where held the record's own sentence under it (`heldBack`) -
  * and, to the seat declaring who may do what, each act clearing a worklist list that no grant
  * reaches where the record judges it (`ungranted`). Nothing off a desk that records, or until the
@@ -322,6 +325,13 @@ export function MayHere({ acts }: { acts: Act[] }) {
   const { state } = useApp();
   if (!spineOf(state) || !grantsRead(state) || !acts.length) return null;
   const held = acts.filter((act) => heldBack(state, act));
+  // an act held at the book and granted under it is said under the nodes that grant it
+  const under = new Map<string, Act[]>();
+  for (const act of held) {
+    const nodes = mayUnder(state, act).join(', ');
+    if (nodes) under.set(nodes, [...(under.get(nodes) ?? []), act]);
+  }
+  const nowhere = held.filter((act) => !mayUnder(state, act).length);
   const ungranted = (grantsRead(state)?.read?.ungranted ?? []) as Act[];
   const named = (some: Act[]) => some.map((act, at) => (
     <span key={act}>{at ? ', ' : ''}<Term of={{ act }} held={heldBack(state, act)} /></span>));
@@ -330,7 +340,9 @@ export function MayHere({ acts }: { acts: Act[] }) {
       <span className="hint">{grantsRead(state)?.read?.seat} here</span>
       {held.length < acts.length && (
         <span>you may: {named(acts.filter((act) => !held.includes(act)))}</span>)}
-      {held.length > 0 && <span className="held">not for this seat: {named(held)}</span>}
+      {[...under].map(([nodes, some]) => (
+        <span key={nodes}>you may under {nodes}: {named(some)}</span>))}
+      {nowhere.length > 0 && <span className="held">not for this seat: {named(nowhere)}</span>}
       {ungranted.length > 0 && (
         <span className="held"><Term of={{ answer: 'SeatView', name: 'ungranted' }}>
           no grant lets a seat</Term> {named(ungranted)}</span>)}

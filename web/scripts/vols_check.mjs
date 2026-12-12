@@ -67,4 +67,13 @@ check("a curve stated as values reads as its points beside its line: each tenor 
        vols.curvePoints([[1, 0.5]]).heads],
       [{ heads: ['tenor', 'rate'], rows: [['3M', '0.0712'], ['2Y', '0.0735'], ['10Y', '0.08']] },
        ['tenor', 'value']]);
+check('a curve stepping a day after a tenor reads the far side of each step in days, so the two '
+      + 'points of a step are told apart; a curve repeating no tenor reads every one as a desk does',
+      'both sides of a step read as the one tenor, two rows named 1W with two values; every tenor '
+      + 'read in days; or a date repeated on a date axis read as a count of days',
+      [vols.curvePoints([[7 / 365, 0.14], [8 / 365, 0.15], [1, 0.15], [366 / 365, 0.19]]).rows
+        .map(([tenor]) => tenor),
+       vols.curvePoints([[46237, 1], [46237, 2]], 'prices as (excel date, price) pairs').rows
+        .map(([date]) => date)],
+      [['1W', '8D', '1Y', '366D'], ['2026-08-03', '2026-08-03']]);
 done();

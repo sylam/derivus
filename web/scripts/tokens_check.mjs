@@ -76,6 +76,16 @@ check('a tenor reads as a dealer says it',
       ['0D', '2D', '1W', '2W', '1M', '1M', '2M', '3M', '4M', '9M', '1Y', '18M', '7Y', '30Y',
        '1.37Y']);
 
+check('a tenor axis ticks at a whole count of months leaving two to eight ticks, each reading as '
+      + 'a tenor; a span too short or too long for one, and an axis of no tenors, keep their own',
+      'the chart left to tick a tenor axis at round fractions of a year, a 0.3Y beside an 18M; a '
+      + 'step set under a two-week curve, which ticks it once; or a step set on a moneyness axis',
+      [[1.98, 10, 30, 0.04, 100].map(tokens.tenorStep),
+       [1, 2, 3, 4, 5, 6, 7, 8].map((tick) => tokens.tenorLabel(tick * tokens.tenorStep(1.98))),
+       ['tenor', ' Expiry ', 'moneyness', 'excel date'].map(tokens.readsTenors)],
+      [[0.25, 2, 5, null, null], ['3M', '6M', '9M', '1Y', '15M', '18M', '21M', '2Y'],
+       [true, true, false, false]]);
+
 check('a coordinate reads as its axis is named: a date as its date, an expiry as a tenor',
       'a date read off any name holding the letters, which turns an `Update_Count` into a date; or '
       + 'the excel day printed as `46,339`',

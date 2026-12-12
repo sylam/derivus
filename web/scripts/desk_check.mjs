@@ -641,6 +641,16 @@ check("a list the seat clears none of says so in the service's own sentence wher
        state.clearsNone(mays({ official_close_declared: { 'HARBOURLINE/fx': CLOSE } }),
                         'official_close_declared')],
       [SETTLE('HARBOURLINE'), null, null, NO_SEAT, CLOSE]);
+check('an act the seat is held from at the book and granted under it names each node that grants '
+      + 'it; one it may at the book, one no node grants, and a refused read name none',
+      'the nodes dropped, which tells a seat booking under HARBOURLINE/fx that booking is not for '
+      + 'it; the book itself named among them; or a node that refuses named as granting',
+      [state.mayUnder(mays(MAY), 'fill'), state.mayUnder(mays(MAY), 'run'),
+       state.mayUnder(mays(MAY), 'agreement_declared'),
+       state.mayUnder(SETTLES(null), 'status_transition'),
+       state.mayUnder(seated(null, '', { grants: { asked: '', read: null, refused: NO_SEAT } }),
+                      'fill')],
+      [['HARBOURLINE/fx'], [], [], ['HARBOURLINE/fx'], []]);
 const UNREAD = { asked: 'sales-1', read: null, refused: null };
 check('a read the grants gate waits on a desk that records until they are read for the seat on '
       + 'screen - none read yet, or those of the seat typed before - and no longer once they are, '
@@ -981,6 +991,20 @@ check('a table asks a screen once for each cell it may replace, and sets a headi
       + 'paint; or a replaced column headed as numbers',
       [replacing.length, [...replaced.matchAll(/<th( [^>]*)?>/g)].map(([, attributes]) => attributes ?? '')],
       [4, [' class="n"', '']]);
+
+// a table holding a stamp as the service wrote it beside a word
+const TICKED = '2026-11-18T07:00:00+00:00';
+const stamped = [...(await drawer('DataTable'))('DataTable', { columns: ['at', 'as', 'seen'],
+  index: [], data: [[TICKED, 'par spread', { '.Timestamp': TICKED }]] }).matchAll(/<td( title="([^"]*)")?>([^<]*)<\/td>/g)]
+  .map(([, , title, text]) => [title ?? null, text]);
+check("a stamp in a table, a string or a timestamp token, reads on the browser's clock as every "
+      + 'other time on screen does, the stamp as stated its hover; a word reads as itself and has '
+      + 'none',
+      "the stamp shown as the service wrote it, a `T07:00:00+00:00` beside the screen's own "
+      + '`09:00:00 UTC+2`; or the stated stamp lost from the hover',
+      [stamped[0][0], stamped[0][1] === desk.stampText(TICKED), stamped[0][1] === TICKED, stamped[1],
+       stamped[2][1] === stamped[0][1]],
+      [TICKED, true, false, [null, 'par spread'], true]);
 
 // a trade's cells, as each table draws them off its size and its levels
 const picked = (key, value) => ({ key, value, title: key });

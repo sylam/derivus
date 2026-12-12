@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { stampText } from '../desk';
 import { axisText, label } from '../tokens';
 
 /** Runs of equal adjacent values, for the top row of a two-level header. */
@@ -13,14 +14,17 @@ function runs(values: string[]): { text: string; span: number }[] {
 }
 
 /** A number reads as its column names it - an expiry or a tenor as one, a date column's day as its
- * date - with the exact value its hover. */
+ * date - and a stamp as every time on screen reads (`stampText`), each with the stated value its
+ * hover. */
 function Cell({ value, column }: { value: unknown; column: unknown }) {
   if (value === null || value === undefined) return <td className="n">—</td>;
   if (typeof value === 'number') {
     const name = label(Array.isArray(column) ? column[column.length - 1] : column);
     return <td className="n" title={String(value)}>{axisText(name, value)}</td>;
   }
-  return <td>{label(value)}</td>;
+  const stated = label(value);
+  const read = stampText(stated);
+  return <td title={read === stated ? undefined : stated}>{read}</td>;
 }
 
 /** Any frame the wire carries: `columns` may be plain labels or same-length tuples (a MultiIndex

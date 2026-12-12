@@ -386,7 +386,10 @@ every other seat and while no document is in force. **Held by**
 `::test_a_mint_and_the_seat_view_say_the_same_of_a_home_no_policy_holds`. A screen holds a control by the
 service's verdict on the act it performs (`may`, read by `heldBack` in `web/src/state.ts`) at its
 node, computing none of its own: a node the answer does not name is offered, the act judged when
-it is sent. An
+it is sent. The line saying what a tab's seat may do names an act held at the book and granted
+under it under each node the answer grants it at (`mayUnder`, held by
+`web/scripts/desk_check.mjs`), so a seat booking in one portfolio is not told booking is not for
+it. An
 acceptance files a quote and its fill, so its control is held where either is (`acceptHeld`).
 What the client asks of its own accord that the queue admits as a what-if, the risk read and the
 describe of the document on screen, waits on the seat's grants and is never sent for a seat held
