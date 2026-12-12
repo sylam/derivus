@@ -1072,10 +1072,8 @@ def test_a_monitoring_date_is_never_a_payment_and_a_declared_one_always_is(recor
     assert not [row for row in payments(rows) if row['due_date'] == str(watched.date())]
 
 
-#: The types announcing a fixing or a monitoring day under no index: each reads its fixings off its
-#: own schedule, and a close passing on a print its mark ignores is a silent wrong number.
-UNOBSERVED = {'FXDiscreteExplicitDoubleAsianOption', 'EquitySwapLeg', 'EquitySwapletListDeal',
-              'YieldInflationCashflowListDeal', 'FloatingEnergyDeal', 'EnergySingleOption'}
+#: Every type announcing a fixing or monitoring day now declares `observes` (no unnamed types remain).
+UNOBSERVED = set()
 
 
 def test_every_fixing_names_the_index_its_type_declares():
@@ -1228,8 +1226,12 @@ def test_a_print_fills_the_cell_its_type_declares_and_moves_the_mark_by_hand(key
     _, table, row, printed, _, per_unit = FILLS[key]
     job, filled, terms, named = fill(key, printed, recorded)
     level = printed if min(named.values()) > 0 else 1.0 / printed
+    # The deal keeps its booked table; the print travels in the static `Fixings.<index>` factor.
     cell = filled['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal'][table][0]
-    assert cell[terms.column] == level, cell
+    assert cell[terms.column] == row[terms.column], cell
+    pf = filled['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors']
+    idx = next(iter(named))
+    assert pf['Fixings.' + idx]['Values']['.DateList'] == [[{'.Timestamp': str(PAST.date())}, printed]]
     typed, read = (float.fromhex(trials.marks(document)[key.split()[0]])
                    for document in (job, filled))
     assert read - typed == pytest.approx(per_unit * (level - row[terms.column]), rel=1e-12)
@@ -1284,8 +1286,10 @@ def test_a_cross_is_the_ratio_of_its_legs_prints_and_waits_for_both(recorded):
         finally:
             log.close()
         filled = spine.compiled_job(job)
-        return filled, filled['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal'][
-            'Accumulator_ExpiryDates'][0][2]
+        # Deal stays as booked; prints live in `Fixings.<index>` and combine at compile time.
+        assert filled['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal'][
+            'Accumulator_ExpiryDates'][0][2] is None
+        return filled, filled['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors']
 
     log = SpineLog(recorded)
     try:
@@ -1296,11 +1300,18 @@ def test_a_cross_is_the_ratio_of_its_legs_prints_and_waits_for_both(recorded):
     rows = asked(job)
     assert {row['index'] for row in rows} == set(CROSS) and len(
         {row['key'] for row in rows}) == len(rows) == 2, rows
-    assert filed('FxRate.GBP')[1] is None
+    _, pf_one = filed('FxRate.GBP')
+    assert pf_one['Fixings.FxRate.GBP']['Values']['.DateList'] == [[{'.Timestamp': str(PAST.date())}, CROSS['FxRate.GBP']]]
+    assert pf_one['Fixings.FxRate.EUR']['Values']['.DateList'] == []
     assert {row['index'] for row in asked(job) if row['source'] is None} == {'FxRate.EUR'}
-    filled, cell = filed('FxRate.EUR')
-    assert cell == 1.40 / CROSS['FxRate.EUR'] == 1.15
+    filled, pf_both = filed('FxRate.EUR')
+    assert pf_both['Fixings.FxRate.EUR']['Values']['.DateList'] == [[{'.Timestamp': str(PAST.date())}, CROSS['FxRate.EUR']]]
     assert all(row['observed'] == CROSS[row['index']] for row in asked(filled)), asked(filled)
+    # Pricing reads both Fixings factors as the exact cross 1.40 / (1.40 / 1.15) = 1.15.
+    by_hand = json.loads(json.dumps(job))
+    by_hand['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal']['Accumulator_ExpiryDates'][0][2] = 1.15
+    assert float.fromhex(trials.marks(filled)['ACC']) == pytest.approx(
+        float.fromhex(trials.marks(by_hand)['ACC']), rel=1e-12)
 
 
 def test_a_divisor_printing_zero_fixes_no_level(recorded):

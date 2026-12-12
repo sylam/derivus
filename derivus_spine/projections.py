@@ -239,7 +239,7 @@ class Lifecycle(Projector):
     """
 
     name = 'lifecycle'
-    version = 4
+    version = 5
     reads = ('fixing_observed', 'election', 'determination', 'status_transition')
 
     def initial(self):
@@ -248,7 +248,12 @@ class Lifecycle(Projector):
     def apply(self, state, frame, log):
         body = log.open_body(frame)
         if frame['event_type'] == 'fixing_observed':
-            self._observe(state['fixings'], frame, body)
+            if 'blob' in body:
+                payload = json.loads(log.store.get(body['blob']))
+                for row in payload['rows']:
+                    self._observe(state['fixings'], frame, dict(row, source=body['source']))
+            else:
+                self._observe(state['fixings'], frame, body)
             return
         if frame['event_type'] == 'status_transition':
             # Confirmations and settlement statuses stand apart so confirm and settle cannot
@@ -289,6 +294,10 @@ class Lifecycle(Projector):
         under = fixings.setdefault(body['index'], {}).setdefault(body['date'], {})
         filed = {'value': float(body['value']), 'effective_time': frame['effective_time'],
                  'as_of': as_of_key(frame)[0], 'lsn': frame['lsn'], 'supersedes': []}
+        if 'low' in body:
+            filed['low'] = float(body['low'])
+        if 'high' in body:
+            filed['high'] = float(body['high'])
         standing = under.get(body['source'])
         if standing is None:
             under[body['source']] = filed
@@ -869,11 +878,74 @@ def fixings_at(log, lsn=None, sources=None, indices=None, state=None):
             for source in order:
                 print_ = observed[index][date].get(source)
                 if print_ is not None:
-                    resolved[(index, date)] = {
-                        'value': print_['value'], 'source': source,
-                        'effective_time': print_['effective_time'], 'lsn': print_['lsn']}
+                    entry = {'value': print_['value'], 'source': source,
+                             'effective_time': print_['effective_time'], 'lsn': print_['lsn']}
+                    if 'low' in print_:
+                        entry['low'] = print_['low']
+                    if 'high' in print_:
+                        entry['high'] = print_['high']
+                    resolved[(index, date)] = entry
                     break
     return resolved
+
+
+def archive_at(log, indices=None, from_date=None, to_date=None, lsn=None, sources=None,
+               include_closes=True, market=None):
+    """Materialise the resolved `(index, date)` prints fold over `[from_date, to_date]` as a
+    content-addressed table, optionally layering daily closes from `official_close_declared` blobs.
+
+    Returns `{'hash': sha256, 'dates': [...], 'columns': [...], 'rows': [{date, values}]}`: one
+    fold serves both the diary's short window and a real-world calibration's long archive.
+    """
+    resolved = fixings_at(log, lsn=lsn, sources=sources, indices=indices)
+    table = {}
+    for (index, date), entry in resolved.items():
+        if from_date and date < from_date or to_date and date > to_date:
+            continue
+        row = table.setdefault(date, {})
+        row[index] = entry['value']
+        if 'low' in entry:
+            row[index + ',low'] = entry['low']
+        if 'high' in entry:
+            row[index + ',high'] = entry['high']
+
+    if include_closes:
+        wanted = None if indices is None else set(indices)
+        closes_by_day = {}
+        for frame in log.frames(end_lsn=lsn):
+            if frame['event_type'] != 'official_close_declared':
+                continue
+            body = log.open_body(frame)
+            if market is not None and body.get('market') != market:
+                continue
+            day = body.get('date') or as_of_key(frame)[0][:10]
+            if from_date and day < from_date or to_date and day > to_date:
+                continue
+            closes_by_day[day] = body['values_hash']
+        for day, digest in sorted(closes_by_day.items()):
+            if not log.store.has(digest):
+                continue
+            values = json.loads(log.store.get(digest))
+            if not isinstance(values, dict):
+                continue
+            row = table.setdefault(day, {})
+            for factor_name, block in values.items():
+                if factor_name.startswith('Fixings.') or not isinstance(block, dict):
+                    continue
+                if wanted is not None and factor_name not in wanted:
+                    continue
+                for key in ('Spot', 'Value'):
+                    val = block.get(key)
+                    if isinstance(val, (int, float)) and not isinstance(val, bool):
+                        row.setdefault(factor_name, float(val))
+                        break
+
+    dates = sorted(d for d, vals in table.items() if vals)
+    columns = sorted({col for d in dates for col in table[d]})
+    rows = [{'date': d, 'values': {c: table[d][c] for c in columns if c in table[d]}}
+            for d in dates]
+    return {'hash': content_hash({'columns': columns, 'rows': rows}),
+            'dates': dates, 'columns': columns, 'rows': rows}
 
 
 def knocked(observations, index, level, rising=True):

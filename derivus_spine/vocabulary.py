@@ -171,6 +171,22 @@ def _validator(event_type, fields, open_body=False, optional=()):
     return validate
 
 
+_validate_single_fixing = _validator(
+    'fixing_observed', (('index', TEXT), ('date', TEXT), ('source', TEXT), ('value', NUMBER)),
+    optional=(('low', NUMBER), ('high', NUMBER), SUPERSEDES))
+_validate_bulk_fixing = _validator(
+    'fixing_observed', (('source', TEXT), ('blob', HASH)), optional=(SUPERSEDES,))
+
+
+def _validate_fixing_observed(body):
+    """Validate a `fixing_observed` body: either one cell `(index, date, source, value[, low, high])`
+    or a bulk print blob `(source, blob)` of dated rows."""
+    if isinstance(body, dict) and 'blob' in body:
+        _validate_bulk_fixing(body)
+    else:
+        _validate_single_fixing(body)
+
+
 #: type -> validate(body). The trading vocabulary: observations, then judgment, then governance.
 FACT_TYPES = {
     # A fill carries a SIGNED quantity - the position CHANGE in units of the instrument, 1 being the
@@ -200,10 +216,9 @@ FACT_TYPES = {
     'election': _validator('election', (
         ('instrument', HASH), ('choice', TEXT)), optional=(('portfolio', PATH),)),
     # Keyed by (index, date, source), so an administrator's print and a vendor snap are different
-    # facts and a republication is a new row under the same key rather than an edit.
-    'fixing_observed': _validator('fixing_observed', (
-        ('index', TEXT), ('date', TEXT), ('source', TEXT), ('value', NUMBER)),
-        optional=(SUPERSEDES,)),
+    # facts and a republication is a new row under the same key rather than an edit. One fact also
+    # carries a bulk blob of dated rows (`{source, blob}`) or single-day OHLC bounds (`low`, `high`).
+    'fixing_observed': _validate_fixing_observed,
     # A determination is a fact about a ruling, attributed to the actor the contract vests it in.
     'determination': _validator('determination', (
         ('subject', TEXT), ('ruling', TEXT))),
@@ -477,6 +492,7 @@ BLOB_FIELDS = {
     # holds the terms behind every row it folds.
     'fill': ('instrument',),
     'amendment': ('instrument', 'amended_to'),
+    'fixing_observed': ('blob',),
     'snapshot_registered': ('blob',),
     'market_declared': ('values_hash',),
     # What a close stands on, and the diary rows it leaves unsettled.

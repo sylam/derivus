@@ -5085,14 +5085,24 @@ def watched_row(document):
         'Barrier_Dates']
 
 
+def fixings_of(document, index=INDEX):
+    pf = document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors']
+    return pf['Fixings.' + index]['Values']['.DateList']
+
+
 def plan_of(document):
     return derivus.Context().load_json((dump(document), 'compiled')).plan_hash()
 
 
+def values_of_job(document):
+    return derivus.Context().load_json((dump(document), 'compiled')).values_hash()
+
+
 def test_the_plan_compiles_from_the_fold_rather_than_from_what_was_typed(recorded, desk):
-    """GATE 10. The plan is terms PLUS the observations the record holds: the fold writes the
-    watched day's close onto the deal's own `Barrier_Dates` row, and that is a different program
-    from the one whose cell is blank - and the same program the close typed by hand compiles to.
+    """GATE 10. The record's prints travel as a static `Fixings.<index>` price factor rather than
+    editing the deal's `Barrier_Dates` table: the deal stays as booked, `Fixings` carries the
+    watched day's close (moving `values_hash` while keeping `plan_hash` stable across prints), and
+    the run values bit-identically to the same close typed by hand.
 
     Killing mutation: `compiled_job` returning its argument under a configured home, which leaves
     the plan the desk typed and the record's own observations disagreeing in silence.
@@ -5102,11 +5112,15 @@ def test_the_plan_compiles_from_the_fold_rather_than_from_what_was_typed(recorde
 
     terms = barrier_book()
     compiled = spine.compiled_job(terms)
-    assert watched_row(compiled) == [[WATCHED, 108.5]]
+    assert watched_row(compiled) == [[WATCHED, '']], 'the deal must stay as booked'
     assert watched_row(terms) == [[WATCHED, '']], 'the submitted document was edited in place'
-    assert plan_of(compiled) != plan_of(terms), 'the fold did not move the plan'
-    assert plan_of(compiled) == plan_of(barrier_book(108.5)), \
-        'the folded plan is not the plan the same close typed by hand compiles to'
+    assert fixings_of(compiled) == [[{'.Timestamp': WATCHED.strftime('%Y-%m-%d')}, 108.5]]
+    assert values_of_job(compiled) != values_of_job(terms), 'the fold did not move values_hash'
+
+    _, out_fold = derivus.Context().load_json((dump(compiled), 'fold')).run_job()
+    _, out_hand = derivus.Context().load_json((dump(barrier_book(108.5)), 'hand')).run_job()
+    assert float(out_fold['Results']['mtm']['Value'].iloc[0]) == float(
+        out_hand['Results']['mtm']['Value'].iloc[0])
 
     # and the standing lane still recompiles to its own recorded hash out of the stored blob
     standing = drained(submit(own_job('FOLD-PROVENANCE'), lane=spine.STANDING))
@@ -5118,14 +5132,12 @@ def test_the_plan_compiles_from_the_fold_rather_than_from_what_was_typed(recorde
 
 
 def test_a_republished_fixing_moves_the_plan_and_each_lsn_keeps_its_own(recorded, desk):
-    """GATE 11. Prints of one `(index, date, source)`: the plan compiled at the earlier LSN is
-    the earlier print's and the plan compiled now is the restatement's, so an auditor recompiles AT
-    an LSN and gets that day's answer rather than today's - a third print, backdated behind the
-    restatement and filed last, standing under it.
+    """GATE 11. Prints of one `(index, date, source)`: a restatement moves `values_hash` alone
+    while keeping `plan_hash` constant across prints, and each LSN keeps its own print - a third
+    print, backdated behind the restatement and filed last, standing under it.
 
     Killing mutation: `fixings_at` ordering by LSN alone, so a print backdated behind the one in
-    force wins merely by arriving last (109.0 where 111.25 stands) and every plan ever recompiled
-    moves with it.
+    force wins merely by arriving last (109.0 where 111.25 stands).
     """
     declare(recorded, policy.FIXINGS_POLICY, {'sources': {INDEX: ['EXCHANGE']}})
     first = observe(recorded, 108.5, effective_time='2024-06-27T16:00:00.000000Z')['lsn']
@@ -5134,11 +5146,11 @@ def test_a_republished_fixing_moves_the_plan_and_each_lsn_keeps_its_own(recorded
 
     terms = barrier_book()
     earlier, later = spine.compiled_job(terms, lsn=first), spine.compiled_job(terms)
-    assert watched_row(earlier) == [[WATCHED, 108.5]]
-    assert watched_row(later) == [[WATCHED, 111.25]]
-    assert plan_of(earlier) != plan_of(later)
-    assert plan_of(earlier) == plan_of(barrier_book(108.5))
-    assert plan_of(later) == plan_of(barrier_book(111.25))
+    day = WATCHED.strftime('%Y-%m-%d')
+    assert fixings_of(earlier) == [[{'.Timestamp': day}, 108.5]]
+    assert fixings_of(later) == [[{'.Timestamp': day}, 111.25]]
+    assert plan_of(earlier) == plan_of(later), 'daily prints must not move plan_hash'
+    assert values_of_job(earlier) != values_of_job(later), 'a restatement must move values_hash'
 
 
 def test_a_plan_named_and_a_plan_run_are_one_plan(recorded, desk):
@@ -5155,7 +5167,7 @@ def test_a_plan_named_and_a_plan_run_are_one_plan(recorded, desk):
     terms = barrier_book()
     named = CLIENT.post('/prepare', content=dump(terms), headers=JSON).json()
     assert named['plan_hash'] == plan_of(spine.compiled_job(terms))
-    assert named['plan_hash'] != plan_of(terms), 'the record holds a close this plan did not read'
+    assert named['plan_hash'] != plan_of(terms), 'the record holds a Fixings factor this plan did not declare'
 
     posted = CLIENT.post('/execute', content=dump(terms), headers=JSON).json()
     streamed = CLIENT.post('/execute', content=dump({'plan_id': named['plan_id']}),
@@ -5166,10 +5178,10 @@ def test_a_plan_named_and_a_plan_run_are_one_plan(recorded, desk):
 
 def test_a_print_dated_after_the_base_date_is_left_standing(recorded, desk):
     """A `fixing_observed` carries its date as text, so a forward-dated print is a legal fact. The
-    compiler fills a monitoring row only where its day is ON OR BEFORE the book's own.
+    compiler includes in `Fixings.<index>` only prints dated ON OR BEFORE the book's base date.
 
-    Killing mutation: the fold written into every row the record holds a print for, which prices a
-    barrier as already observed on a day that has not happened.
+    Killing mutation: forwarding prints dated after the base date into `Fixings.<index>`, which
+    prices a barrier as already observed on a day that has not happened.
     """
     ahead = BASE + pd.DateOffset(days=30)
     declare(recorded, policy.FIXINGS_POLICY, {'sources': {INDEX: ['EXCHANGE']}})
@@ -5179,9 +5191,8 @@ def test_a_print_dated_after_the_base_date_is_left_standing(recorded, desk):
     both = job(deals=(dict(barrier_book()['Calc']['Deals']['Deals']['Children'][0][
         'Instrument']['.Deal'], Barrier_Dates=[[WATCHED, ''], [ahead, '']]),),
         factors=dict(FACTORS, **EQUITY))
-    filled = watched_row(spine.compiled_job(both))
-    assert filled[0][1] == 108.5, 'the day behind the base date was not filled'
-    assert filled[1][1] == '', 'a print dated after the base date was written onto the row'
+    assert fixings_of(spine.compiled_job(both)) == [
+        [{'.Timestamp': WATCHED.strftime('%Y-%m-%d')}, 108.5]]
 
 
 def test_a_print_filed_through_the_service_answers_the_row_a_close_waits_on(recorded, desk):
@@ -5278,7 +5289,8 @@ def test_a_fixing_whose_authority_nobody_declared_refuses_by_name(recorded, desk
 
     # the deal's own index declared and the stranger's still not: the plan compiles regardless
     declare(recorded, policy.FIXINGS_POLICY, {'sources': {INDEX: ['EXCHANGE']}})
-    assert watched_row(spine.compiled_job(barrier_book())) == [[WATCHED, 108.5]]
+    assert fixings_of(spine.compiled_job(barrier_book())) == [
+        [{'.Timestamp': WATCHED.strftime('%Y-%m-%d')}, 108.5]]
 
 
 # --------------------------------------------------------------------------------------------

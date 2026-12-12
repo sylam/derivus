@@ -12,14 +12,15 @@
 ########################################################################
 
 
+import copy
 import logging
 from functools import partial, reduce
 
 from . import utils, pricing
 from .schema import (
     Cash, DAY_COUNTS, F, Group, Observes, own, DealFields, deal_defaults, declared_factors,
-    declared_fields, declared_settlements, engine_default, Exposure, KNOWN_CASH, settlement_days,
-    unstated, deal_class)
+    declared_fields, declared_settlements, engine_default, Exposure, index_named, KNOWN_CASH,
+    settlement_days, unstated, deal_class)
 
 import numpy as np
 import pandas as pd
@@ -1183,6 +1184,151 @@ class Deal(object):
         priced through a dead branch, it is the simpler deal it became.
         """
         return self
+
+    def with_fixings(self, all_factors, base_date):
+        """A shallow copy of `self` with past fixings populated from static `Fixings.<index>`
+        factors in `all_factors` up to `base_date`, leaving the booked deal untouched. Returns
+        `self` unchanged when no matching `Fixings` factor is loaded."""
+        terms = type(self).observes
+        if terms is None or not all_factors:
+            return self
+        indices = index_named(self.field, terms, self.base_currency)
+        if not indices:
+            return self
+        factors = {idx: all_factors.get(utils.Factor('Fixings', utils.check_rate_name(idx)))
+                   for idx in indices}
+        if not any(factors.values()):
+            return self
+
+        cutoff = pd.Timestamp(base_date).normalize()
+
+        def level_at(day):
+            ts = pd.Timestamp(day).normalize()
+            if ts > cutoff:
+                return None
+            level = 1.0
+            for idx, power in indices.items():
+                factor = factors[idx]
+                val = factor.get_fixing(ts) if factor is not None else None
+                if val is None or (power < 0 and not val):
+                    return None
+                level = level * val if power > 0 else level / val
+            return level
+
+        fields = DealFields(dict(self.field), type(self))
+        changed = False
+        kind = type(self).__name__
+
+        # Positional observation tables (`Price_Fixing`, `Barrier_Dates`, `TARF_ExpiryDates`,
+        # `Accumulator_ExpiryDates`, `Extendable_ExpiryDates`, `Observation_Dates`, `Sampling_Data*`).
+        tables = ((terms.table, terms.column),) if terms.table else ()
+        if kind == 'FXDiscreteExplicitDoubleAsianOption':
+            tables = (('Sampling_Data_1', 1), ('Sampling_Data_2', 1))
+        for tbl, col in tables:
+            rows = self.field.get(tbl)
+            if rows:
+                updated = []
+                for row in rows:
+                    day = row[0] if isinstance(row, (list, tuple)) else row
+                    lvl = level_at(day)
+                    if lvl is not None:
+                        cells = list(row) if isinstance(row, (list, tuple)) else [row]
+                        cells.extend([None] * (col + 1 - len(cells)))
+                        cells[col] = lvl
+                        updated.append(cells)
+                        changed = True
+                    else:
+                        updated.append(row)
+                fields[tbl] = updated
+            elif terms.expires and tbl == 'Price_Fixing' and self.field.get(terms.expires):
+                exp = self.field[terms.expires]
+                lvl = level_at(exp)
+                if lvl is not None:
+                    fields[tbl] = [[exp, lvl]]
+                    changed = True
+
+        # Single-index known-rate / known-price maps and schedule items.
+        if len(indices) == 1:
+            only_factor = next(iter(factors.values()))
+            known_map = only_factor.dates_until(cutoff) if only_factor is not None else {}
+            if known_map:
+                declared = declared_fields(type(self))
+                if 'Known_Rates' in declared:
+                    existing = self.field['Known_Rates']
+                    merged = dict(existing.data) if existing else {}
+                    merged.update(known_map)
+                    fields['Known_Rates'] = utils.DateList(merged)
+                    changed = True
+                if 'Known_Rate' in declared and 'Use_Known_Rate' in declared and self.field.get('Reset_Date'):
+                    lvl = level_at(self.field['Reset_Date'])
+                    if lvl is not None:
+                        fields['Use_Known_Rate'] = 'Yes'
+                        fields['Known_Rate'] = utils.Percent(lvl)
+                        changed = True
+                if 'Equity_Known_Prices' in declared:
+                    existing = self.field['Equity_Known_Prices']
+                    merged = {d: list(v) for d, v in existing.data.items()} if existing else {}
+                    for d, val in known_map.items():
+                        merged[d] = [val]
+                    fields['Equity_Known_Prices'] = utils.DateEqualList(
+                        [[d] + v for d, v in sorted(merged.items())])
+                    changed = True
+                if kind == 'CFFloatingInterestListDeal' and self.field.get('Cashflows'):
+                    cf = copy.deepcopy(self.field['Cashflows'])
+                    for item in cf.get('Items', ()):
+                        for reset in item.get('Resets', ()):
+                            lvl = level_at(reset[0])
+                            if lvl is not None:
+                                reset[-2] = 'Yes'
+                                reset[-1] = utils.Percent(lvl)
+                                changed = True
+                    fields['Cashflows'] = cf
+                if kind == 'EquitySwapletListDeal' and self.field.get('Cashflows'):
+                    cf = copy.deepcopy(self.field['Cashflows'])
+                    for item in cf.get('Items', ()):
+                        for d_key, p_key in (('Start_Date', 'Known_Start_Price'),
+                                             ('End_Date', 'Known_End_Price')):
+                            if item.get(d_key):
+                                lvl = level_at(item[d_key])
+                                if lvl is not None:
+                                    item[p_key] = lvl
+                                    changed = True
+                    fields['Cashflows'] = cf
+                if kind == 'YieldInflationCashflowListDeal' and self.field.get('Cashflows'):
+                    cf = copy.deepcopy(self.field['Cashflows'])
+                    for item in cf.get('Items', ()):
+                        for d_key, v_key in (('Base_Reference_Date', 'Base_Reference_Value'),
+                                             ('Final_Reference_Date', 'Final_Reference_Value')):
+                            if item.get(d_key) and not item.get(v_key):
+                                lvl = level_at(item[d_key])
+                                if lvl is not None:
+                                    item[v_key] = lvl
+                                    changed = True
+                    fields['Cashflows'] = cf
+                if kind == 'FloatingEnergyDeal' and self.field.get('Payments'):
+                    pmts = copy.deepcopy(self.field['Payments'])
+                    for item in pmts.get('Items', ()):
+                        s = pd.Timestamp(item['Period_Start']).normalize()
+                        e = min(pd.Timestamp(item['Period_End']).normalize(), cutoff)
+                        vals = [v for d, v in known_map.items() if s <= d <= e]
+                        if vals:
+                            item['Realized_Average'] = float(np.mean(vals))
+                            changed = True
+                    fields['Payments'] = pmts
+                if kind == 'EnergySingleOption' and self.field.get('Period_Start'):
+                    s = pd.Timestamp(self.field['Period_Start']).normalize()
+                    e = min(pd.Timestamp(self.field['Period_End']).normalize(), cutoff)
+                    vals = [v for d, v in known_map.items() if s <= d <= e]
+                    if vals:
+                        fields['Realized_Average'] = float(np.mean(vals))
+                        changed = True
+
+        if not changed:
+            return self
+        deal = copy.copy(self)
+        deal.field = fields
+        deal.resolved_from = self.resolved_from or self
+        return deal
 
     def pays_on_grid(self):
         """Whether this deal can pay on a grid date before its expiry - a touch, a rebate, an exercise."""
@@ -4248,6 +4394,7 @@ class CFFloatingInterestListDeal(Deal):
 
 class YieldInflationCashflowListDeal(Deal):
     vernacular = 'inflation-linked bond, linker, inflation cashflows'
+    observes = Observes('Index', 'InflationRate')
     exposure = Exposure('Cashflows', 'Currency', 'Index')
     fields = [ADMIN, PRICING, CASHFLOWLISTDEAL, own('YieldInflationCashflowListDeal', [
         F('Index', 'Text', shown='', factors=['InflationRate'],
@@ -5296,7 +5443,7 @@ class FXDiscreteExplicitDoubleAsianOption(FXDiscreteExplicitAsianOption):
                       'spread the option pays on')
     ])]
 
-    observes = None
+    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate')
     documentation = ('Fx And Equity', [
         'A spread option on two discretely sampled FX averages, specified in',
         '[Discrete Double Asian Options](#discrete-double-asian-options).'])
@@ -7439,6 +7586,7 @@ class EquityDeal(Deal):
 
 class EquitySwapletListDeal(Deal):
     vernacular = 'equity swap, total return swap, TRS'
+    observes = Observes('Equity', 'EquityPrice')
     exposure = Exposure('Cashflows', 'Currency', 'Equity', units=('Amount_Type', 'Shares'))
     fields = [ADMIN, PRICING, own('EquitySwapletListDeal', [
         F('Accrual_Calendars', 'Text', default='',
@@ -7550,6 +7698,7 @@ class EquitySwapletListDeal(Deal):
 
 class EquitySwapLeg(Deal):
     vernacular = 'equity swap leg, total return leg'
+    observes = Observes('Equity', 'EquityPrice')
     fields = [ADMIN, PRICING, own('EquitySwapLeg', [
         F('Accrual_Calendars', 'Text', default='',
           description='The calendar the period dates roll on by `Rate_Adjustment_Method`, and the '
@@ -9181,6 +9330,7 @@ class FRADeal(Deal):
 
 class FloatingEnergyDeal(Deal):
     vernacular = 'floating energy leg, floating-price energy swap'
+    observes = Observes('Reference_Type', 'ReferencePrice')
     exposure = Exposure('Payments', underlying='Reference_Type')
     fields = [ADMIN, PRICING, own('FloatingEnergyDeal', [
         F('Sampling_Type', 'Text', shown='', factors=['ForwardPriceSample'],
@@ -9393,6 +9543,7 @@ class FixedEnergyDeal(Deal):
 
 class EnergySingleOption(Deal):
     vernacular = 'energy option, commodity option'
+    observes = Observes('Reference_Type', 'ReferencePrice')
     # an option on the average its samples fix over its period, struck at its end
     exposure = Exposure('Volume', underlying='Reference_Type', long=('Buy_Sell', 'Buy'), strike='Strike',
                         expiry='Period_End', call=('Option_Type', 'Call'), average='Realized_Average')

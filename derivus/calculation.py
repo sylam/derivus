@@ -111,6 +111,7 @@ class DealStructure(object):
         try:
             if unstated := deal.unstated():
                 raise ValueError('; '.join(unstated))
+            deal = deal.with_fixings(all_factors, base_date)
             deal = deal.resolve_history(base_date, calendars, valuation_options or {})
             deal_time_dep = self.calc_time_dependency(base_date, deal, time_grid)
             if deal_time_dep is None:
@@ -2775,7 +2776,8 @@ class Diary(BaseValuation):
             held = compiled.get(deal)
             # a deal carrying the compile's verdict is read by it, which resolving again could raise
             became = deal if held is not None or hasattr(deal, 'unpriced_because') else (
-                deal.resolve_history(base_date, self.config.holidays, options))
+                deal.with_fixings(self.all_factors, base_date).resolve_history(
+                    base_date, self.config.holidays, options))
             rows.extend(dict(row, deal_path=path, netting_set=netting_set) for row in (
                 self._deal_rows(held.Instrument, held.Factor_dep, base_date) if held is not None
                 else self._dropped_rows(became) if self._expired(base_date, became)
@@ -2904,23 +2906,61 @@ class Diary(BaseValuation):
 
         The amount is `pricing.fixed_payments`', the line the pricer discounts: the rate coupon and
         the fixed amount of every row sharing that day, summed, compounded where the leg's terms
-        compound. A schedule carrying RESETS is not determined and says so - its amount is a
-        floating pricer's and the diary does not spell a second one.
+        compound. A plain floating interest coupon whose resets are all known (`Scenario == -1`) is
+        determined from those resets; any other schedule carrying resets stays undetermined.
         """
-        determined = schedule.Resets is None
         rows = schedule.schedule
         days, index, counts = np.unique(rows[:, CASHFLOW_INDEX_Pay_Day], return_index=True,
                                         return_counts=True)
-        amounts = fixed_payments(
-            rows[:, CASHFLOW_INDEX_FixedRate] * rows[:, CASHFLOW_INDEX_Year_Frac],
-            rows[:, CASHFLOW_INDEX_Nominal], rows[:, CASHFLOW_INDEX_FixedAmt], index, counts,
-            bool(compiled.get('Compounding', False)))
-        return [cls._row(cls.PAYMENT, reference, leg, position,
-                         base_date + pd.Timedelta(days=int(day)), currency=currency,
-                         notional=float(rows[index[position], CASHFLOW_INDEX_Nominal]),
-                         amount=float(amounts[position]) if determined else None,
-                         determined=determined)
-                for position, day in enumerate(days)]
+        if schedule.Resets is None:
+            amounts = fixed_payments(
+                rows[:, CASHFLOW_INDEX_FixedRate] * rows[:, CASHFLOW_INDEX_Year_Frac],
+                rows[:, CASHFLOW_INDEX_Nominal], rows[:, CASHFLOW_INDEX_FixedAmt], index, counts,
+                bool(compiled.get('Compounding', False)))
+            return [cls._row(cls.PAYMENT, reference, leg, position,
+                             base_date + pd.Timedelta(days=int(day)), currency=currency,
+                             notional=float(rows[index[position], CASHFLOW_INDEX_Nominal]),
+                             amount=float(amounts[position]), determined=True)
+                    for position, day in enumerate(days)]
+
+        plain_float = (
+            'Forward' in compiled and compiled.get('Model') is None
+            and not compiled.get('Compounding', False)
+            and not compiled.get('Discounted', False)
+            and compiled.get('CompoundingMethod', 'None') == 'None'
+            and not (isinstance(compiled.get('Properties'), np.ndarray)
+                     and compiled['Properties'].any()))
+        resets_arr = schedule.Resets.schedule
+        unstated = getattr(schedule.Resets, 'unstated', ())
+        out = []
+        for position, day in enumerate(days):
+            start, count = int(index[position]), int(counts[position])
+            det, total = plain_float, 0.0
+            if det:
+                for k in range(start, start + count):
+                    if rows[k, utils.CASHFLOW_INDEX_FXResetDate] != 0.0:
+                        det = False
+                        break
+                    r_cnt, r_ofs = int(schedule.offsets[k, 0]), int(schedule.offsets[k, 1])
+                    if r_cnt <= 0 or any(idx in unstated for idx in range(r_ofs, r_ofs + r_cnt)):
+                        det = False
+                        break
+                    r_slice = resets_arr[r_ofs:r_ofs + r_cnt]
+                    if not (r_slice[:, utils.RESET_INDEX_Scenario] == -1).all():
+                        det = False
+                        break
+                    rate = float(np.sum(r_slice[:, utils.RESET_INDEX_Weight] *
+                                        r_slice[:, utils.RESET_INDEX_Value]))
+                    total += (float(rows[k, CASHFLOW_INDEX_Nominal]) *
+                              (rate + float(rows[k, CASHFLOW_INDEX_FixedRate])) *
+                              float(rows[k, CASHFLOW_INDEX_Year_Frac]) +
+                              float(rows[k, CASHFLOW_INDEX_FixedAmt]))
+            out.append(cls._row(
+                cls.PAYMENT, reference, leg, position,
+                base_date + pd.Timedelta(days=int(day)), currency=currency,
+                notional=float(rows[start, CASHFLOW_INDEX_Nominal]),
+                amount=float(total) if det else None, determined=det))
+        return out
 
     @staticmethod
     def _compiled_at(compiled, leg):

@@ -986,7 +986,17 @@ def compiled_job(document, lsn=None, strict=True, runs=None, folds=None, market=
         balances = {} if runs is False else _balances(target, lsn, folds)
         if (runs or calculation.get('Object')) == BaseValuation.__name__:
             balances = {}
-        if hydrated is None and not balances and not _observing(target) \
+        observing = _observing(target)
+        # an index is named in the market's base currency, which only an observed deal asks
+        currency = base_currency(_market(target)) if observing else None
+        observing = [(deal, terms, index_named(deal, terms, currency)) for deal, terms in observing]
+        named = {index for _, _, indices in observing for index in indices}
+        ordered = _fixings_policy_sources(lsn)
+        if strict and named:
+            fixings(lsn, indices=named)
+        governed = sorted(ordered)
+        observed = observations(lsn, governed)[0] if governed else {}
+        if hydrated is None and not balances and not governed \
                 and calculation is document['Calc']['Calculation']:
             return document
         filled = dict(document, Calc=dict(
@@ -997,17 +1007,22 @@ def compiled_job(document, lsn=None, strict=True, runs=None, folds=None, market=
             deal = node['Instrument']['.Deal']
             if deal.get('Reference') in balances:
                 deal['Opening_Balance'] = balances[deal['Reference']]
-        observing = _observing(filled)
-        # an index is named in the market's base currency, which only an observed deal asks
-        currency = base_currency(_market(filled)) if observing else None
-        observing = [(deal, terms, index_named(deal, terms, currency)) for deal, terms in observing]
-        named = {index for _, _, indices in observing for index in indices}
-        observed = (fixings(lsn, indices=named) if strict else observations(lsn, named)[0]) if named else {}
-        base = base_day(filled)
-        for deal, terms, indices in observing:
-            deal[terms.table] = [_observed(row, terms, _level(indices, observed, _day(row))
-                                           if _day(row) <= base else None)
-                                 for row in deal[terms.table]]
+        if governed:
+            base = base_day(filled)
+            mmd = deepcopy(filled['Calc'].get('MergeMarketData') or {})
+            emd = mmd.setdefault('ExplicitMarketData', {})
+            pf = emd.setdefault('Price Factors', {})
+            for idx in governed:
+                prints = {day: row['value'] for (name, day), row in sorted(observed.items())
+                          if name == idx and day <= base}
+                key = 'Fixings.' + idx
+                existing = pf.get(key, {}).get('Values', {})
+                raw_rows = existing.get('.DateList', []) if isinstance(existing, dict) else []
+                base_map = {_day(r[0]): r[1] for r in raw_rows} if isinstance(raw_rows, list) else {}
+                base_map.update(prints)
+                pf[key] = {'Values': {'.DateList': [
+                    [{'.Timestamp': day}, val] for day, val in sorted(base_map.items())]}}
+            filled['Calc']['MergeMarketData'] = mmd
         return filled
 
 
@@ -1164,9 +1179,19 @@ def base_day(document):
     return _day([document['Calc']['Calculation']['Base_Date']])
 
 
+def _fixings_policy_sources(lsn=None):
+    """The standing `fixings` policy's `sources` map at `lsn`, or `{}` where none is declared."""
+    def read(log):
+        spine = package()
+        blob, document, _ = spine.policy.in_force(log, spine.policy.FIXINGS_POLICY, lsn)
+        return {} if blob is None else dict(document[spine.policy.FIXINGS_SECTION])
+
+    return folded(read)
+
+
 def _observing(document):
-    """Every `(deal block, terms)` of this job whose type declares an observation table the
-    document actually carries rows in. A document that is not a job observes nothing."""
+    """Every `(deal block, terms)` of this job whose type declares `observes`. A document that is
+    not a job observes nothing."""
     try:
         nodes = list(walk_job_deals(document))
     except (KeyError, TypeError, ValueError):
@@ -1174,8 +1199,7 @@ def _observing(document):
     deals = [node['Instrument']['.Deal'] for _, node in nodes]
     observes = schema.OBSERVES
     return [(deal, observes[deal['Object']]) for deal in deals
-            if observes.get(deal.get('Object')) is not None
-            and observes[deal['Object']].table and deal.get(observes[deal['Object']].table)]
+            if observes.get(deal.get('Object')) is not None]
 
 
 def _day(row):
@@ -1184,32 +1208,6 @@ def _day(row):
     if isinstance(date, dict):
         date = next(iter(date.values()))
     return (date if isinstance(date, str) else date.strftime('%Y-%m-%d'))[:10]
-
-
-def _level(indices, observed, day):
-    """The level `day`'s prints fix for a deal observing `indices`, `{index: power}`: a print as it
-    stands, a pair's legs as their ratio, the numerator first as the engine crosses them - or None
-    while any is missing or a divisor prints zero."""
-    prints = [observed.get((index, day)) for index in indices]
-    if not prints or None in prints:
-        return None
-    level = 1.0
-    for printed, power in zip(prints, indices.values()):
-        if power < 0 and not printed['value']:
-            return None
-        level = level * printed['value'] if power > 0 else level / printed['value']
-    return level
-
-
-def _observed(row, terms, level):
-    """One table row with the level the record's prints fix written into the column that deal type
-    declares it in. A row the record fixes no level for is left exactly as the desk wrote it."""
-    if level is None:
-        return row
-    cells = list(row) if isinstance(row, (list, tuple)) else [row]
-    cells.extend([None] * (terms.column + 1 - len(cells)))
-    cells[terms.column] = level
-    return cells
 
 
 def replay_seeds(calculation):
@@ -1719,6 +1717,21 @@ def _restruck(positions, was, now):
                 if clip['instrument'] != now), default=None)
 
 
+def _refuse_non_positive_print(row):
+    """Refuse a non-positive price print (value, low or high) for any factor family declaring itself
+    strictly positive."""
+    if not isinstance(row, dict):
+        return
+    index = row.get('index')
+    if not index or str(index).split('.')[0] not in POSITIVE:
+        return
+    for key in ('value', 'low', 'high'):
+        val = row.get(key)
+        if isinstance(val, numbers.Real) and not isinstance(val, bool) and val <= 0:
+            raise SpineRefused('{} is a price, and {!r} is no print of one: nothing is filed'.format(
+                index, val))
+
+
 def apply_lifecycle(event_type, body, actor_name=None, book_name=None, effective_time=None,
                     folds=None):
     """File an election, a fixing observation or a determination. Anything consequence-shaped is
@@ -1727,11 +1740,8 @@ def apply_lifecycle(event_type, body, actor_name=None, book_name=None, effective
     amendment of its instrument would be (`capability.judged_at`), read off the positions ADVANCED
     in `folds` and filed as its `portfolio` whatever a caller states there; one the record holds no
     position in is judged at the book."""
-    if event_type == 'fixing_observed' and isinstance(body, dict) and isinstance(
-            body.get('value'), numbers.Real) and body['value'] <= 0 and str(
-            body.get('index')).split('.')[0] in POSITIVE:
-        raise SpineRefused('{} is a price, and {!r} is no print of one: nothing is filed'.format(
-            body['index'], body['value']))
+    if event_type == 'fixing_observed':
+        _refuse_non_positive_print(body)
     spine = package()
     def act(log):
         filed = body
@@ -1746,6 +1756,39 @@ def apply_lifecycle(event_type, body, actor_name=None, book_name=None, effective
                                            book=book_name, effective_time=effective_time)
 
     return write(act)
+
+
+def file_prints(source, rows, actor_name=None, book_name=None, effective_time=None):
+    """File a batch of dated prints (close plus optional `low`/`high` bar bounds) from `source` as
+    one `fixing_observed` fact citing a content-addressed blob."""
+    if isinstance(rows, (list, tuple)):
+        for row in rows:
+            _refuse_non_positive_print(row)
+    verbs = package().verbs
+    return write(lambda log: verbs.file_prints(
+        log, actor(actor_name, log), source, rows, book=book_name, effective_time=effective_time))
+
+
+def archive(indices=None, from_date=None, to_date=None, lsn=None, include_closes=True, market=None):
+    """Materialise the resolved `(index, date)` prints fold over `[from_date, to_date]` (optionally
+    layering official closes) as a content-addressed table plus a calibration-ready `DataFrame`
+    indexed by Excel day ints (`Config.load_archive_frame`)."""
+    import pandas as pd
+
+    def read(log):
+        return package().projections.archive_at(
+            log, indices=indices, from_date=from_date, to_date=to_date, lsn=lsn,
+            include_closes=include_closes, market=market)
+
+    result = folded(read)
+    if result['dates']:
+        records = [row['values'] for row in result['rows']]
+        frame = pd.DataFrame(records, index=pd.to_datetime(result['dates']),
+                             columns=result['columns'])
+        frame.index = (frame.index - utils.excel_offset).days
+    else:
+        frame = pd.DataFrame(columns=result['columns'])
+    return dict(result, frame=frame)
 
 
 def transition(subject, status, actor_name=None, book_name=None, effective_time=None,

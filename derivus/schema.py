@@ -834,6 +834,10 @@ def apply_values(type_name, structural, values):
         if declared[key].type in SHAPED:
             coords = structural[key]
             content = utils.Curve(coords.meta, np.column_stack((coords.array, content)))
+        elif declared[key].type == 'DateList' and isinstance(content, dict) and '.DateList' in content:
+            content = utils.DateList(
+                {pd.Timestamp(d['.Timestamp'] if isinstance(d, dict) else d): float(v)
+                 for d, v in content['.DateList']})
         block[key] = content
     return block
 

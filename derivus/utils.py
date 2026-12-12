@@ -126,7 +126,7 @@ FloatIndex = namedtuple('FloatIndex', 'reset_type offset business_day publicatio
 RESET_SHIFTS = {'Advance': -1, 'Standard': 0, 'Arrears': 1}
 
 # define 1, 2 and 3d risk factors - add more as development proceeds
-DimensionLessFactors = ['Correlation']
+DimensionLessFactors = ['Correlation', 'Fixings']
 OneDimensionalFactors = ['InterestRate', 'InflationRate', 'DividendRate', 'SurvivalProb', 'ForwardPrice', 'ForwardRate']
 #: Every (moneyness, expiry) vol surface: ONE implementation, `riskfactors.VolatilityGrid`, with an
 #: asset-class TAG per member, so the risk-class partition below is a pure function of the type.
@@ -1944,6 +1944,8 @@ class TensorResets(TensorSchedule):
         if not len(schedule):
             schedule, offsets = np.zeros((0, RESET_INDEX_Accrual + 1)), np.zeros(0)
         super(TensorResets, self).__init__(schedule, offsets)
+        # Row indices whose past fixing was left unstated and fell back to 0.0.
+        self.unstated = set()
 
         # Assign the offsets directly to the resets
         self.schedule[:, RESET_INDEX_Scenario] = self.offsets
@@ -2152,9 +2154,11 @@ class TensorCashFlows(TensorSchedule):
         known_rates = known_rate_list if known_rate_list is not None else DateList({})
         known_rates.prepare_dates()
         min_date = None
+        unstated_rows = set()
+        reset_cursor = 0
 
         def resets(cashflow):
-            nonlocal min_date, reset_tenor
+            nonlocal min_date, reset_tenor, reset_cursor
             r = []
             start = reference_date + pd.DateOffset(days=int(cashflow[CASHFLOW_INDEX_Start_Day]))
             end = reference_date + pd.DateOffset(days=int(cashflow[CASHFLOW_INDEX_End_Day]))
@@ -2191,6 +2195,8 @@ class TensorCashFlows(TensorSchedule):
                 stated = Reset_Day <= 0 and closest_date is not None and closest_date <= reference_date
                 if Reset_Day < 0 and not stated:
                     unstated_reset(reference, fixing)
+                    unstated_rows.add(reset_cursor)
+                reset_cursor += 1
                 r.append(([Time_Grid, Reset_Day, -1, Start_Day, End_Day, Weight,
                            Value / 100.0 if stated else 0.0, Accrual], -1 if stated else Scenario))
 
@@ -2199,9 +2205,12 @@ class TensorCashFlows(TensorSchedule):
             return r
 
         # assume each cashflow is a settled one (not accumulated)
-        return cls.from_items(
+        built = cls.from_items(
             list(cls.periods(reference_date, reset_dates, nominal, amort, daycount_code, spread, pay_dates)),
             None, lambda cashflow: cashflow, resets=resets, settled=1)
+        if built.Resets is not None:
+            built.Resets.unstated = unstated_rows
+        return built
 
     @classmethod
     def generate_fixed(cls, reference_date, reset_dates, nominal, amort, daycount_code, fixed_rate,
@@ -2443,7 +2452,11 @@ class TensorCashFlows(TensorSchedule):
                     position * cashflow.get('Fixed_Amount', 0.0), cashflow['Margin'].amount,
                     fx_reset_date, fx_reset_val]
 
+        unstated_rows = set()
+        reset_cursor = 0
+
         def resets(cashflow):
+            nonlocal reset_cursor
             r = []
             for reset in cashflow['Resets']:
                 # A DEGENERATE RATE WINDOW IS REFUSED, not derived: the rate tenor is a quantity the
@@ -2471,15 +2484,20 @@ class TensorCashFlows(TensorSchedule):
                 known = Reset_Day < 0 or Reset_Day == 0 and reset[-2] == 'Yes'
                 if known and reset[-1] is None:
                     unstated_reset(reference, reset[0])
+                    unstated_rows.add(reset_cursor)
+                reset_cursor += 1
                 r.append(([Time_Grid, Reset_Day, -1, Start_Day, End_Day, Weight,
                            getattr(reset[-1], 'amount', 0.0) if known else 0.0, Accrual],
                           -1 if known else Scenario))
             return r
 
-        return cls.from_items(
+        built = cls.from_items(
             cashflows['Items'],
             lambda x: (x['Payment_Date'], x['Accrual_End_Date'], x['Accrual_Start_Date']),
             row, resets=resets)
+        if built.Resets is not None:
+            built.Resets.unstated = unstated_rows
+        return built
 
     @classmethod
     def energy(cls, reference_date, time_grid, position, cashflows, reference, forwardsample,

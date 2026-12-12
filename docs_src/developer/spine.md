@@ -542,9 +542,16 @@ served with its own. **Held by**
 `::test_a_home_copied_from_another_is_its_own_record`.
 
 `fixings_at` resolves prints by the source order the `fixings` policy declares per index, the first
-source holding a print winning. With no policy nothing resolves; under one, an index asked for and
-not ordered refuses - a fixing nobody vouched for is not one a plan may use - and one not asked for
-is left alone. **Held by** `test_spine_projections.py::test_a_fixing_with_no_declared_source_refuses_and_the_order_is_the_authority`.
+source holding a print winning. Single prints (with optional OHLC `low`/`high` bounds) and bulk
+print sheets (`file_prints`, citing a content-addressed blob) all land as `fixing_observed` facts
+and fold through one `Lifecycle._observe` path. `archive_at` / `spine.archive` materialises that
+fold over a date window (layering `official_close_declared` closes) as a content-addressed table and
+Excel-indexed DataFrame (`Config.load_archive_frame`). With no policy nothing resolves; under one,
+an index asked for and not ordered refuses - a fixing nobody vouched for is not one a plan may use -
+and one not asked for is left alone. **Held by**
+`test_spine_projections.py::test_a_fixing_with_no_declared_source_refuses_and_the_order_is_the_authority`,
+`test_unified_fixings.py::test_bulk_prints_bars_and_single_corrections_share_one_fold`,
+`test_unified_fixings.py::test_archive_materialises_prints_and_official_closes_into_calibration_frame`.
 
 ## The plan as a fold {#the-plan}
 
@@ -572,12 +579,17 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   and `value` that times the position's quantity, both null at a net of nothing. **Held by**
   `test_spine_engine.py::test_the_book_prices_every_position_at_its_net`, `test_position_scaling.py`,
   `test_spine_engine.py::test_a_position_reads_its_own_share_of_its_deals_mark`.
-- **Observations.** Where a type declares an observation table (`schema.OBSERVES`), the fixing in
-  force fills its cell for rows dated on or before the base date - a forward-dated print is legal,
-  and writing it would price a barrier observed on a day yet to come. An FX cell is the ratio of its
-  non-base legs' prints. A plan is `strict` and refuses an unordered index; a read names it on the
+- **Observations.** Where a type declares `observes` (`schema.OBSERVES`), `compiled_job` emits the
+  resolved prints on or before the base date as static `Fixings.<index>` price factors
+  (`riskfactors.Fixings`, `Values` declared `bind='value'`) in `ExplicitMarketData['Price Factors']`
+  rather than mutating the deal's tables: booked deals stay untouched, daily prints move
+  `values_hash` alone while leaving `plan_hash` constant, two deals on one index share one factor,
+  and `Deal.with_fixings` feeds all observed deal types (combining an FX pair's legs as their ratio)
+  at compile time. A plain floating-rate coupon whose resets are all known is determined in
+  `Diary._payment_rows`. A plan is `strict` and refuses an unordered index; a read names it on the
   row. **Held by** `test_spine_engine.py::test_a_print_dated_after_the_base_date_is_left_standing`,
-  `test_diary.py::test_a_cross_is_the_ratio_of_its_legs_prints_and_waits_for_both`.
+  `test_diary.py::test_a_cross_is_the_ratio_of_its_legs_prints_and_waits_for_both`,
+  `test_unified_fixings.py::test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_identical`.
 - **Deal tree & paper (`spine.hydrate_deals`).** For a recorded book, `Calc.Deals.Deals.Children`
   is composed purely from the record's folds: one `NettingCollateralSet` per agreement holding an
   open position (sorted by agreement id), carrying the standing `agreement_declared` terms at the

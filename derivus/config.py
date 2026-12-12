@@ -1213,6 +1213,11 @@ class Config(object):
                                 rate_tenors.setdefault(factor, set()).add(max_reval)
                             if factor not in rates_to_add or factor.type in conditional_fields:
                                 add_rates_for_factor(factor)
+                if getattr(type(instrument), 'observes', None) is not None:
+                    base_ccy = self.params['System Parameters'].get('Base_Currency')
+                    for idx in schema.index_named(instrument.field, type(instrument).observes, base_ccy):
+                        if 'Fixings.' + idx in self.params['Price Factors']:
+                            rates_to_add.setdefault(utils.Factor('Fixings', utils.check_rate_name(idx)), [])
                             if factor not in rates_to_add:      # virtual type-switched full name
                                 rate_tenors.pop(factor, None)
 
@@ -1436,21 +1441,23 @@ class Config(object):
             # load the archive file - separator defaults to tab for back-compat with legacy
             # archives; override via "sep" in MarketDataArchiveFile
             mkt_data_details = self.calibrations['MarketDataArchiveFile']
-            self.archive = pd.read_csv(mkt_data_details['name'], skiprows=mkt_data_details['skiprows'],
-                                       sep=mkt_data_details.get('sep', '\t'),
-                                       index_col=mkt_data_details['index_column'])
-            # normalise the archive index to Excel-offset ints (filter_data_frame/calibrate_PFE
-            # convention). By dtype, not by `== object`: pandas reads a date column as its own
-            # string dtype, which is not object, and every calibration then sliced on strings
-            if not pd.api.types.is_numeric_dtype(self.archive.index):
-                self.archive.index = (pd.to_datetime(self.archive.index) - utils.excel_offset).days
+            frame = pd.read_csv(mkt_data_details['name'], skiprows=mkt_data_details['skiprows'],
+                                sep=mkt_data_details.get('sep', '\t'),
+                                index_col=mkt_data_details['index_column'])
+            self.load_archive_frame(frame)
             self.calibration_process_map = {k: construct_calibration_config(
                 k, v) for k,v in self.calibrations['Calibrations'].items()}
 
-            self.archive_columns = {}
-
-            for col in self.archive.columns:
-                self.archive_columns.setdefault(col.split(',')[0], []).append(col)
+    def load_archive_frame(self, frame):
+        """Install an archive `DataFrame` (indexed by dates or Excel-offset ints) for calibration,
+        normalising its index to Excel day ints and indexing columns by archive stem."""
+        archive = frame.copy()
+        if not pd.api.types.is_numeric_dtype(archive.index):
+            archive.index = (pd.to_datetime(archive.index) - utils.excel_offset).days
+        self.archive = archive
+        self.archive_columns = {}
+        for col in self.archive.columns:
+            self.archive_columns.setdefault(col.split(',')[0], []).append(col)
 
     def read_json(self, filedata):
         if isinstance(filedata, tuple):

@@ -59,31 +59,6 @@ Next, after it:
   schedule's. Beside it, the diary's cache key covers the deals and the calculation but not the
   record, so a print filed after a read does not recompile (the rows stay right, `answered`
   resolving prints per request); keying on the record's last fill, amendment or fixing would.
-- **Prints as one fact, the archive as their fold.** A rate history, a close, a vendor correction
-  and a reset are all cells under `(index, date, source)`: one fact, a source and a blob of dated
-  rows (close, low, high), filed at any time. One fold resolves the latest print per cell, sources
-  ordered by the `fixings` policy; the diary reads it over a short window and a real-world
-  calibration's archive over a long one, materialised as a table named by its hash. The official
-  close is already a blob, so the archive grows daily with no vendor file, and this replaces day
-  one's declared archive file the first time a recalibration needs the closes since. M.
-- **Fixings as a price factor, the deal keeping its dates.** The compile writes prints into each
-  deal's table and `plan_hash` hashes deals whole, so a monitored barrier is a new plan every day. A
-  static `Fixings` factor per index, fed by the prints fold, moves `values_hash` alone: deals stay as
-  booked, two deals on one index cannot disagree, and a missing print is a missing factor by name.
-  It closes two rows of the diary as it lands. Six types announce fixings under no index
-  (2026-09-30): the double Asian, the equity swap leg and swaplet list and the two energy deals (and
-  a composite equity Asian) read a table the fill cannot write yet, the inflation list M-L, and a
-  swaption announces no expiry of its own, a design call; the rate deals name their index, but a
-  blank one still announces under none, and a past reset their table does not state fixes at 0%
-  with a warning. A row naming none blocks `close_check` for ever, so its day gets no close, marks or
-  P&L; `UNOBSERVED` in `tests/test_diary.py` lists the open types. And a floating coupon settled
-  for another amount books the difference a day late (2026-09-28): its known-rate table is not
-  filled from the record, so the coupon is never determined, a different settled amount lands the
-  next day, and a swap bought ex-coupon on its coupon day carries the engine's coupon for that day,
-  each month summing right. Every pricer reading a past fixing changes (barrier, TARF, accumulator,
-  autocall, the Asians, the swap family's known rates, inflation), the banked numbers
-  bit-identical. Two steps: fill today's tables from the factor, then move the reads and drop the
-  value columns. L.
 - **What a product controller's P&L carries beside the marks.** `GET /book/pnl` explains the held
   positions' moves (carry, market per factor, residual) but carries no reserves, no day-one sales
   margin transfer, no interest earned on collateral and no futures variation margin, which no future

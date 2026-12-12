@@ -172,8 +172,11 @@ def solve_deal_field(document, deal_path, field, target=0.0, bounds=None, tolera
 
                     _, out = utils.run_whole(setup_and_price)
                     # resolve_history may replace the deal with another type; fall back to recompile
-                    if any(d.Instrument is deal for d in calc.netting_sets.deals()):
-                        state.update(calc=calc, deal=deal, last=x)
+                    live = next((d.Instrument for d in calc.netting_sets.deals()
+                                 if (d.Instrument is deal or d.Instrument.resolved_from is deal)
+                                 and type(d.Instrument) is type(deal)), None)
+                    if live is not None:
+                        state.update(calc=calc, deal=live, last=x)
                     else:
                         state['calc'] = None
                 elif state['calc'] is not None:
@@ -737,6 +740,14 @@ class Context:
         from .spine import apply_lifecycle as record
 
         return record(event_type, body, actor_name=actor, book_name=book,
+                      effective_time=effective_time)
+
+    def file_prints(self, source, rows, actor=None, book=None, effective_time=None):
+        """File a batch of dated prints (close plus optional `low`/`high` bar bounds) from `source`
+        as one `fixing_observed` fact citing a content-addressed blob."""
+        from .spine import file_prints as record
+
+        return record(source, rows, actor_name=actor, book_name=book,
                       effective_time=effective_time)
 
     def transition(self, subject, status, actor=None, book=None, effective_time=None, amount=None,

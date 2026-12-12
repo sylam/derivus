@@ -3126,7 +3126,8 @@ def book_markets():
 def book_market_declared(request: dict):
     """`{name, actor}` - declare the market `name` over the live book's own values vector."""
     document, _ = live_book().read()
-    declared = load(document).declare_market(request.get('name'), actor=request.get('actor'))
+    declared = load(spine.compiled_job(document, strict=False)).declare_market(
+        request.get('name'), actor=request.get('actor'))
     return recorded_at(declared, name=declared['name'], values_hash=declared['values_hash'])
 
 
@@ -5041,8 +5042,8 @@ def book_close(request: dict):
                                          if len(outstanding) > 8 else ''), ' or '.join(sorted({
                                              demands[CLEARED_BY[row['kind']]]
                                              for row in outstanding}))))
-    declared = load(document).declare_close(market, actor=request.get('actor'), date=day,
-                                            unsettled=carrying(verdict['unsettled']))
+    declared = load(spine.compiled_job(document, strict=False)).declare_close(
+        market, actor=request.get('actor'), date=day, unsettled=carrying(verdict['unsettled']))
     return recorded_at(declared, market=market, date=day, values_hash=declared['values_hash'],
                        supersedes_lsn=max((row['lsn'] for row in spine.closes(market)
                                            if row['date'] == day and row['lsn'] < declared['lsn']),

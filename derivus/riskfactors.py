@@ -919,6 +919,44 @@ class Correlation(Factor0D):
         return np.array([self.param.get('Value', 0.0) + self.delta])
 
 
+class Fixings(Factor0D):
+    """Observed historical prints for one index (`Fixings.<index>`, e.g. `Fixings.FxRate.EUR`,
+    `Fixings.EquityPrice.EQ`, `Fixings.InterestRate.USD`). `Values` is `bind='value'`, so daily
+    prints move `values_hash` alone and leave `plan_hash` untouched."""
+    fields = [
+        F('Values', 'DateList', default='null', bind='value',
+          parts=[
+              F('Date', 'Date', description='The day the print was observed'),
+              F('Value', 'Float', description='The printed level observed on that day')],
+          description='Observed prints keyed by date (`[[date, value], ...]`), fed by the prints '
+                      'fold or authored in market data'),
+    ]
+
+    def current_value(self, tenors=None, offset=0.0):
+        values = self.param.get('Values')
+        if not values or not values.data:
+            return np.array([0.0])
+        return np.array([(int((pd.Timestamp(d) - utils.excel_offset).days), float(v))
+                         for d, v in sorted(values.data.items())], dtype=np.float64).ravel()
+
+    def get_fixing(self, date):
+        """The print recorded on `date`, or None when absent."""
+        values = self.param.get('Values')
+        if not values or not values.data:
+            return None
+        val = values.data.get(pd.Timestamp(date).normalize())
+        return float(val) if val is not None else None
+
+    def dates_until(self, base_date):
+        """`{pd.Timestamp: float}` for every print on or before `base_date`."""
+        values = self.param.get('Values')
+        if not values or not values.data:
+            return {}
+        cutoff = pd.Timestamp(base_date).normalize()
+        return {pd.Timestamp(d).normalize(): float(v)
+                for d, v in values.data.items() if pd.Timestamp(d).normalize() <= cutoff}
+
+
 class DividendRate(Factor1D):
     """
     Represents the Dividend Yield risk factor

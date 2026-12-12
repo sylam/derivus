@@ -31,7 +31,7 @@ file is an interim stand-in.
 import decimal
 import json
 
-from .canon import content_hash
+from .canon import canonical_bytes, content_hash
 from .errors import MalformedEvent, ReplayRefused, UnknownEventType
 from .policy import PRIVATE_MARKET, compare, tolerances_in_force
 from .vocabulary import is_hash, is_integer, is_number, is_text
@@ -342,10 +342,63 @@ def apply_lifecycle(log, actor, event_type, body, book=None, effective_time=None
             'than a consequence, and `transition` files it'.format(
                 event_type, ', '.join(LIFECYCLE_TYPES)))
     if event_type == 'fixing_observed':
+        if isinstance(body, dict) and 'blob' in body:
+            return log.append(event_type, body, actor=actor, book=book,
+                              effective_time=effective_time)
+        _check_bar(body)
         return keyed(log, event_type, body, lambda: standing_under(
             log, 'lifecycle', 'fixings', *(body[field] for field in ('index', 'date', 'source'))),
             actor, book=book, effective_time=effective_time)
     return log.append(event_type, body, actor=actor, book=book, effective_time=effective_time)
+
+
+def _check_bar(row, where='fixing_observed'):
+    """Validate optional `low`/`high` bar bounds beside `value` (`low <= value <= high`)."""
+    if not isinstance(row, dict):
+        return
+    value = row.get('value')
+    if not is_number(value):
+        return
+    low, high = row.get('low'), row.get('high')
+    if low is not None and is_number(low) and float(low) > float(value):
+        raise MalformedEvent('{}: low ({!r}) exceeds value ({!r})'.format(where, low, value))
+    if high is not None and is_number(high) and float(high) < float(value):
+        raise MalformedEvent('{}: high ({!r}) is below value ({!r})'.format(where, high, value))
+
+
+def file_prints(log, actor, source, rows, book=None, effective_time=None):
+    """File a batch of dated prints (close plus optional `low`/`high` bar bounds) from `source` as
+    one `fixing_observed` fact citing a content-addressed blob. Every row folds into the same
+    `(index, date, source)` state as a single `fixing_observed` fact."""
+    if not is_text(source):
+        raise MalformedEvent('file_prints: source must be a non-empty string, not {!r}'.format(source))
+    if not isinstance(rows, (list, tuple)) or not rows:
+        raise MalformedEvent('file_prints: rows must be a non-empty list of print dicts')
+    normalised = []
+    allowed = {'index', 'date', 'value', 'low', 'high'}
+    for pos, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise MalformedEvent('file_prints: row {} is not an object'.format(pos))
+        extra = sorted(set(row) - allowed)
+        if extra:
+            raise MalformedEvent('file_prints: row {} carries unexpected keys {}'.format(
+                pos, ', '.join(extra)))
+        if not is_text(row.get('index')) or not is_text(row.get('date')) or not is_number(row.get('value')):
+            raise MalformedEvent(
+                'file_prints: row {} must state text index, text date and finite value'.format(pos))
+        for bound in ('low', 'high'):
+            if bound in row and not is_number(row[bound]):
+                raise MalformedEvent('file_prints: row {} {} must be a finite number'.format(pos, bound))
+        _check_bar(row, 'file_prints row {}'.format(pos))
+        clean = {'index': row['index'], 'date': row['date'], 'value': float(row['value'])}
+        if 'low' in row:
+            clean['low'] = float(row['low'])
+        if 'high' in row:
+            clean['high'] = float(row['high'])
+        normalised.append(clean)
+    digest = log.store.put(canonical_bytes({'rows': normalised}))
+    return log.append('fixing_observed', {'source': source, 'blob': digest},
+                      actor=actor, book=book, effective_time=effective_time)
 
 
 def transition(log, actor, subject, status, book=None, effective_time=None, amount=None,
