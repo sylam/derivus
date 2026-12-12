@@ -116,7 +116,7 @@ export function BackOfficeView() {
                   <table className="data">
                     <tbody>
                       {rows.map((row, position) => (
-                        <Clearing key={`${row.key}/${row.agreement ?? ''}/${position}`}
+                        <Clearing key={`${row.key ?? ''}/${row.agreement ?? ''}/${position}`}
                                   act={act} hold={once ?? row.may} repeated={once !== null}
                                   row={row} day={worklist.date} trade={trades(row.deal_path)} />
                       ))}
@@ -187,7 +187,7 @@ function Tickets({ worklist, declared, mineOnly }: {
     return (
       <Signing key={row.key} row={row} trade={trades(row.deal_path)}
                now={serviceNow(worklist.as_of, read, now)} hold={hold}
-               repeated={repeated} execution={executions.get(row.key)}
+               repeated={repeated} execution={executions.get(row.key ?? '')}
                quote={!desk.data ? undefined : quote ? quotes.data?.[quote.quote_id] : null}
                onSaid={setSaid} />
     );
@@ -252,7 +252,9 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
   const [refused, setRefused] = useState<string | null>(null);
   const [filing, setFiling] = useState(false);
   const [showing, setShowing] = useState(false);
-  const reference = row.reference ?? row.key.slice(0, 12);
+  // a ticket's row is filed against its ticket
+  const ticket = row.key ?? '';
+  const reference = row.reference ?? ticket.slice(0, 12);
   const client = clientText(row.agreement ?? null, paper.entities, paper.agreements);
 
   async function decide(verdict: () => Promise<Decided>, why?: string) {
@@ -338,14 +340,14 @@ function Signing({ row, trade, now, hold, repeated, execution, quote, onSaid }: 
         {row.kind === 'rejected' ? <span className="held">{hold}</span> : <span className="editcell">
           <Gated hold={hold} repeated={repeated}>
             <button className="ghost" disabled={filing}
-                    onClick={() => decide(() => approveTicket(row.key))}>
+                    onClick={() => decide(() => approveTicket(ticket))}>
               <Term of={{ act: 'approval' }}>approve</Term></button>
             <Gated hold={hold ? null : heldBack(state, 'rejection')}>
               <input type="text" className="reason" placeholder="reason"
                      title="why it is refused - the record keeps it on the row" value={reason}
                      onChange={(event) => setReason(event.target.value)} />
               <button className="ghost" disabled={filing || !reason.trim()}
-                      onClick={() => decide(() => rejectTicket(row.key, reason.trim()),
+                      onClick={() => decide(() => rejectTicket(ticket, reason.trim()),
                                             reason.trim())}>
                 <Term of={{ act: 'rejection' }}>refuse</Term></button>
             </Gated>
@@ -383,6 +385,7 @@ function Clearing({ act, hold, repeated, row, day, trade }: {
   const [filing, setFiling] = useState(false);
   const moves = paying || act === 'collateral';
   const control = moves || act === 'confirmed';
+  const { key } = row;
 
   async function file(status?: 'disputed') {
     setFiling(true);
@@ -430,9 +433,10 @@ function Clearing({ act, hold, repeated, row, day, trade }: {
             {row.held.by}: {row.held.reason}</div>)}
         {row.unknown?.map((named) => <div key={named.what} className="hint">{named.what}</div>)}
       </td>
-      <td className="mono" title={row.key}>{row.key.slice(0, 12)}{' '}
-        <button className="ghost" title={`copy the whole key, ${row.key}`}
-                onClick={() => navigator.clipboard?.writeText(row.key)}>copy</button></td>
+      <td className="mono" title={key ?? ''}>
+        {key !== null && <>{key.slice(0, 12)}{' '}
+          <button className="ghost" title={`copy the whole key, ${key}`}
+                  onClick={() => navigator.clipboard?.writeText(key)}>copy</button></>}</td>
       <td>{row.agreement ?? ''}</td>
       {moves && !hold ? (
         <>

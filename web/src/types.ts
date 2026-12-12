@@ -599,7 +599,8 @@ export type BookMarkets = {
  * out what is not known. A ticket's row names its trade, and a pending one its tier, what it fell
  * past first as its ticket reads it, what it was booked at and why it waits. */
 export type WorkRow = {
-  kind: string; what: string; key: string; lsn: number | null; since: string | null;
+  // the key as the service declares it: blank on a row no fact clears, a deal nobody can read
+  kind: string; what: string; key: answers.WorkRow['key']; lsn: number | null; since: string | null;
   may: string | null;
   amount?: number | null; currency?: string | null; agreement?: string | null;
   unknown?: { instrument: string | null; what: string }[]; settles_as?: string[];

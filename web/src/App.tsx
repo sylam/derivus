@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { Component, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import {
   DOORBELL, failure, getBook, getBookActivity, getBookAgreements, getBookEntities, getBookMarket,
   getBookPortfolios, getBookPositions, getBookRisk, getBookStatus, getBookXva, getPaths, getSchema,
@@ -25,6 +25,17 @@ import {
 } from './state';
 
 const BOOK_POLL_MS = 2000;
+
+/** A workspace that throws while it draws says so in its own pane: the rail and every other
+ * workspace stand, and opening one draws afresh. */
+class Drawn extends Component<{ children: ReactNode }, { fault: string | null }> {
+  state = { fault: null as string | null };
+  static getDerivedStateFromError(error: unknown) { return { fault: String(error) }; }
+  render() {
+    return this.state.fault === null ? this.props.children
+      : <div className="error-box">This screen could not be drawn: {this.state.fault}</div>;
+  }
+}
 const RAIL_KEY = 'derivus:rail';
 
 /** Each tab's label by its id, for a page's way back. */
@@ -384,7 +395,7 @@ export function App() {
             {!state.doc ? (
               <EmptyState title="No document loaded." hint={OPEN_FILE} />
             ) : (
-              <Active />
+              <Drawn key={open.id}><Active /></Drawn>
             )}
           </div>
         </div>
