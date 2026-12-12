@@ -1006,6 +1006,19 @@ check("a stamp in a table, a string or a timestamp token, reads on the browser's
        stamped[2][1] === stamped[0][1]],
       [TICKED, true, false, [null, 'par spread'], true]);
 
+// a column of marks beside one of quotes and one of dates
+const marks = [...(await drawer('DataTable'))('DataTable', {
+  columns: ['Value', 'Quote', 'Payment_Date'], index: [],
+  data: [[1091650.34, 0.066, 46339], [-82.6792, 0.0018, 46400], [1500, 0.25, 46431]] })
+  .matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map(([, text]) => text);
+check('a column holding an amount in the thousands reads every value in cents, a whole one bare, '
+      + 'so its decimals line up; a column of small numbers keeps its digits and a date its date',
+      'each value read to six digits of its own, a -82.6792 under a 1,091,650.34; every column '
+      + 'read in cents, a quote of 0.0018 shown as 0.00',
+      marks,
+      ['1,091,650.34', '0.066', '2026-11-13', '-82.68', '0.0018', '2027-01-13', '1,500', '0.25',
+       '2027-02-13']);
+
 // a trade's cells, as each table draws them off its size and its levels
 const picked = (key, value) => ({ key, value, title: key });
 const SIZED = { side: picked('Buy_Sell', 'Pay'), amount: picked('Amount', 1e6),

@@ -14,13 +14,16 @@ function runs(values: string[]): { text: string; span: number }[] {
 }
 
 /** A number reads as its column names it - an expiry or a tenor as one, a date column's day as its
- * date - and a stamp as every time on screen reads (`stampText`), each with the stated value its
- * hover. */
-function Cell({ value, column }: { value: unknown; column: unknown }) {
+ * date, an amount in cents where its column is `cents` - and a stamp as every time on screen reads
+ * (`stampText`), each with the stated value its hover. */
+function Cell({ value, column, cents }: { value: unknown; column: unknown; cents: boolean }) {
   if (value === null || value === undefined) return <td className="n">—</td>;
   if (typeof value === 'number') {
     const name = label(Array.isArray(column) ? column[column.length - 1] : column);
-    return <td className="n" title={String(value)}>{axisText(name, value)}</td>;
+    return (
+      <td className="n" title={String(value)}>
+        {axisText(name, value, cents ? 'money' : 'plain')}</td>
+    );
   }
   const stated = label(value);
   const read = stampText(stated);
@@ -42,6 +45,11 @@ export function DataTable({ columns, index, data, cell, head }: {
   const hasIndex = index.length > 0;
   const rows = data.map((row) => (Array.isArray(row) ? row : [row]));
   const replaced = rows.map((row, r) => row.map((_, c) => cell?.(r, c)));
+  // a column holding an amount in the thousands reads every value in cents, its decimals in line
+  const cents = (rows[0] ?? []).map((_, c) => rows.some((row) => {
+    const value = row[c];
+    return typeof value === 'number' && Math.abs(value) >= 1000;
+  }));
   // a heading sits over its numbers, which are set right; a replaced cell sets its own
   const side = (c: number) =>
     (typeof rows[0]?.[c] === 'number' && replaced[0][c] === undefined ? 'n' : undefined);
@@ -78,7 +86,7 @@ export function DataTable({ columns, index, data, cell, head }: {
             <tr key={r}>
               {hasIndex && <td>{label(index[r])}</td>}
               {row.map((value, c) => (replaced[r][c] === undefined
-                ? <Cell key={c} value={value} column={columns[c]} />
+                ? <Cell key={c} value={value} column={columns[c]} cents={cents[c]} />
                 : <td key={c}>{replaced[r][c]}</td>))}
             </tr>
           ))}

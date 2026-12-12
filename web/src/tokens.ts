@@ -161,11 +161,11 @@ export function tenorStep(years: number): number | undefined {
 }
 
 /** A coordinate as its axis is named: a date axis's excel day number as its date, an expiry or a
- * tenor in years as a dealer says it, anything else as a number. */
-export function axisText(name: string, value: number): string {
+ * tenor in years as a dealer says it, anything else as a number of `kind`. */
+export function axisText(name: string, value: number, kind: Kind = 'plain'): string {
   if (/(^|[^a-z])date([^a-z]|$)/i.test(name)) return excelDate(value);
   if (readsTenors(name)) return tenorLabel(value);
-  return formatNumber(value);
+  return formatNumber(value, kind);
 }
 
 /** `.Grid` entries and `.DateOffset` strings as one line of text. */
