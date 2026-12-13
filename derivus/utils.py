@@ -148,7 +148,9 @@ FactorRiskClass = {
     'CSForwardPriceModelParameters': 'Commodity',
     'SurvivalProb': 'Credit',
     'Correlation': 'CrossClass', 'ObservedBasis': 'CrossClass',
-    'GBMAssetPriceTSModelParameters': 'CrossClass', 'LogVar2FJModelParameters': 'CrossClass'
+    'GBMAssetPriceTSModelParameters': 'CrossClass', 'LogVar2FJModelParameters': 'CrossClass',
+    # a print is a level of whichever index it prints, which its type alone does not name
+    'Fixings': 'CrossClass'
 }
 
 # weekends and weekdays

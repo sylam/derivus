@@ -594,11 +594,17 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   and by SA-CCR (`SACCR.underlying`, `SACCR.mean`); a discrete barrier's monitoring days on or
   before the base date are folded on their prints (`instruments.resolve_discrete_barrier`), a print
   at or past the barrier a crossing, and the diary's barrier rows read them (`Diary._barrier_rows`);
-  and an Asian's or an average price swap's `[day, weight]` samples behind the base date are fixed
-  at theirs (`Deal.levels`, `Deal.sampled`). A day that has fixed with no print refuses by name
-  (`Deal.unprinted`), naming the deal, the day and the factor. `Deal.with_fixings` feeds the other
-  observed deal types through the same lookup at compile time, filling a print into the `column` a
-  type's `Observes` names: an equity swap leg's price beside the FX rate its row states. A barrier
+  an Asian's or an average price swap's `[day, weight]` samples behind the base date are fixed at
+  theirs (`Deal.levels`, `Deal.sampled`); and so are a range accrual's observation days, an
+  autocall's fixing days - the past coupons' windows read first, in order, so a note its history
+  called is expired whatever printed after - and the fixings of a TARF's, an accumulator's and an
+  extendable forward's `[fixing, settlement]` rows, those settling on or after the base date
+  compiled as the strip its pricer walks and those settled before it as its history (`Deal.strip`),
+  an extendable's fixings after its first recorded No never having fixed. A day that has fixed
+  with no print refuses by name (`Deal.unprinted`), naming the deal, the day and the factor.
+  `Deal.with_fixings` feeds the other observed deal types through the same lookup at compile time,
+  filling a print into the known-rate field or schedule item a type reads it from: an equity swap
+  leg's price beside the FX rate its row states. A barrier
   a print knocks in is the option it became, announced in the diary under the booked deal. A plain
   floating-rate coupon whose resets are all known is determined in `Diary._payment_rows`. A plan is
   `strict` and refuses an unordered index; a read names it on the row. **Held by**
@@ -607,7 +613,16 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   `test_diary.py::test_every_fixing_names_the_index_its_type_declares`,
   `test_unified_fixings.py::test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_identical`,
   `test_unified_fixings.py::test_a_print_is_the_level_a_deal_reads`,
-  `test_unified_fixings.py::test_an_average_whose_past_sample_nobody_printed_is_refused_by_name`,
+  `test_unified_fixings.py::test_a_past_sample_or_fixing_nobody_printed_is_refused_by_name`,
+  `test_diary.py::test_a_print_the_record_holds_is_the_level_and_moves_the_mark_by_hand`,
+  `test_diary.py::test_a_divisor_printing_zero_fixes_no_level`,
+  `test_fx_tarf_json.py::test_a_fixing_whose_date_has_passed_with_no_print_is_refused_by_name`,
+  `test_fx_tarf_json.py::test_a_fixing_observed_but_not_settled_banks_its_own_settlement`,
+  `test_fx_accumulator_json.py::test_a_settled_fixing_beyond_the_barrier_kills_the_deal`,
+  `test_fx_range_accrual_json.py::test_known_fixings_count_exactly_and_an_unprinted_one_refuses_by_name`,
+  `test_extendable_forward_json.py::test_a_terminated_rolling_deal_needs_no_fabricated_lifecycle`,
+  `test_autocall_json.py::test_a_note_a_past_print_called_is_expired_and_left_out`,
+  `test_autocall_json.py::test_a_put_or_a_window_the_fixings_do_not_carry_refuses_by_name`,
   `test_option_settlement_json.py::test_expired_before_the_base_date_the_payoff_is_on_the_print_and_a_missing_one_refuses`,
   `test_saccr.py::test_an_fx_option_at_or_past_its_expiry_is_its_deltas_limit`,
   `test_saccr.py::test_an_asian_option_takes_its_delta_on_its_averages_current_value`,

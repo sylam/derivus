@@ -3229,8 +3229,8 @@ def test_size_tenor_and_market_route_a_ticket_through_the_tiers(recorded, quotin
     # the last settlement of its strip, and a swaption the later of its expiry and its maturity
     assert service.deal_expiry({'Object': 'StructuredDeal', 'Children': [
         {'Instrument': {'.Deal': {'Object': 'FXAccumulatorOptionDeal', 'Accumulator_ExpiryDates': [
-            [{'.Timestamp': '2026-03-30'}, {'.Timestamp': '2026-04-01'}, 0.0],
-            [{'.Timestamp': '2026-06-30'}, {'.Timestamp': '2026-07-02'}, 0.0]]}}}]}) == \
+            [{'.Timestamp': '2026-03-30'}, {'.Timestamp': '2026-04-01'}],
+            [{'.Timestamp': '2026-06-30'}, {'.Timestamp': '2026-07-02'}]]}}}]}) == \
         pd.Timestamp('2026-07-02')
     assert service.deal_expiry({'Object': 'SwaptionDeal', 'Option_Expiry_Date': {
         '.Timestamp': '2025-06-30'}, 'Swap_Maturity_Date': {'.Timestamp': '2030-06-30'}}) == \
@@ -3408,7 +3408,7 @@ def test_a_strip_is_sized_at_its_amount_at_every_fixing_still_to_come(recorded, 
     capped(recorded, 40_000_000.0)
     leg = dict(pending['deal']['Children'][0]['Instrument']['.Deal'], Reference='TARF-SEASONED')
     leg['TARF_ExpiryDates'] = [[{'.Timestamp': str((BASE - pd.DateOffset(months=5 - k)).date())}] * 2
-                               + [USDZAR] for k in range(5)] + leg['TARF_ExpiryDates'][5:]
+                               for k in range(5)] + leg['TARF_ExpiryDates'][5:]
     seasoned = booked(leg, 'EXEC-SEASONED', notional=1.0, notional_currency='USD')
     assert seasoned['written'] is True and seasoned['tier']['name'] == 'auto', seasoned
     assert dollars(quoting, seasoned['deal_path']) == 38_000_000.0

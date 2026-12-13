@@ -52,6 +52,7 @@ from derivus import service, spine, structures, utils
 from derivus.config import CustomJsonEncoder, as_json
 from derivus.schema import deal_at, partition_market_price
 from test_bloomberg_session import canned_terminal
+from test_declared_defaults import printed
 
 BASE = pd.Timestamp('2024-06-28')
 RATE = 0.02
@@ -7423,12 +7424,12 @@ FUNDED = {'Risk_Free_Curve': 'USD', 'Funding_Cost_Interest_Curve': 'FUND',
           'Funding_Benefit_Interest_Curve': 'FUND'}
 
 
-def xva_book(tmp_path, sets, counterparties=('CPTY_A', 'CPTY_B'), funding=FUNDED, monkeypatch=None):
+def xva_book(tmp_path, sets, counterparties=('CPTY_A', 'CPTY_B'), funding=FUNDED, monkeypatch=None, prints=None):
     """A live book of netting sets: a survival curve per counterparty, a GBM for the equity, a
     funding curve above risk-free and a calculation stating `funding`, the curves its FVA funds
-    at - no block where that is empty. The hazard rises with each counterparty, so the two sets'
-    numbers are separable rather than coincidentally equal."""
-    factors = dict(FACTORS, **EQUITY)
+    at - no block where that is empty - and the `Fixings` `prints` files. The hazard rises with
+    each counterparty, so the two sets' numbers are separable rather than coincidentally equal."""
+    factors = dict(FACTORS, **EQUITY, **(prints or {}))
     factors['InterestRate.FUND'] = {
         'Currency': 'USD', 'Day_Count': 'ACT_365', 'Sub_Type': None,
         'Curve': utils.Curve([], [[0.0, FUNDING_RATE], [5.0, FUNDING_RATE]])}
@@ -7490,32 +7491,35 @@ def test_a_service_stamp_names_the_offset_it_was_taken_at(desk_xva):
 
 
 #: An equity autocall whose first coupon, half a year behind the book's date, printed exactly on its
-#: trigger: the note called then, its own history ending it with its last coupon still to come.
+#: trigger: the note called then, its own history ending it with its last coupon still to come. And
+#: the equity's prints.
 CALLED = {'Object': 'QEDI_CustomAutoCallSwap', 'Reference': 'AC_CALLED', 'Currency': 'USD',
           'Payoff_Currency': 'USD', 'Equity': 'EQ', 'Dividends': 'EQ', 'Discount_Rate': 'USD',
           'Equity_Volatility': 'EQ', 'Buy_Sell': 'Buy', 'Strike_Price': EQ_SPOT, 'Units': 10.0,
           'Barrier': 0.7, 'Expiry_Date': BASE + pd.DateOffset(days=2),
-          'Price_Fixing': [[BASE - pd.DateOffset(days=183), EQ_SPOT],
-                           [BASE - pd.DateOffset(days=1), 60.0]],
+          'Price_Fixing': [BASE - pd.DateOffset(days=183), BASE - pd.DateOffset(days=1)],
           'Autocall_Coupons': [[BASE - pd.DateOffset(days=180), 0.04],
                                [BASE + pd.DateOffset(days=2), 0.04]],
           'Autocall_Thresholds': [[BASE - pd.DateOffset(days=180), 1.0],
                                   [BASE + pd.DateOffset(days=2), 1.0]],
           'Barrier_Dates': [BASE - pd.DateOffset(days=183), BASE - pd.DateOffset(days=1)]}
+CALLED_PRINTS = printed('EquityPrice.EQ', (BASE - pd.DateOffset(days=183), EQ_SPOT),
+                        (BASE - pd.DateOffset(days=1), 60.0))
 
 
 def test_a_deal_its_history_ended_is_expired_and_fails_no_run(tmp_path, monkeypatch):
     """The called note beside the cash flow is done, no `Deals Skipped`, its root the cash flow's
     alone to the bit; beside a vanilla in a netting set its xVA row lands done. Killing mutation:
     the expired note counted under `Deals Skipped` - both fail."""
-    factors = dict(FACTORS, **EQUITY)
+    factors = dict(FACTORS, **EQUITY, **CALLED_PRINTS)
     held, result = run(job(deals=(CASHFLOW, CALLED), factors=factors))
     assert result['status'] == 'done' and 'Deals Skipped' not in result['stats'], result
     assert mtm(held)['root'] == mtm(run(job(factors=factors))[0])['root'] != 0.0
     assert 'AC_CALLED' not in mtm(held)
 
     monkeypatch.setenv('DV_HOME', str(tmp_path))
-    xva_book(tmp_path, [netting_set('NS_A', 'CPTY_A', [dict(VANILLA, Reference='OPT_A'), CALLED])])
+    xva_book(tmp_path, [netting_set('NS_A', 'CPTY_A', [dict(VANILLA, Reference='OPT_A'), CALLED])],
+             prints=CALLED_PRINTS)
     try:
         recalc(['NS_A'])
         row = xva_rows()['NS_A']
@@ -10516,7 +10520,7 @@ def usdzar_strip(kind, reference, table, **fields):
                  'Underlying_Currency': 'USD', 'Discount_Rate': 'ZAR', 'FX_Volatility': 'USD.ZAR',
                  'Buy_Sell': 'Sell', 'Option_Type': 'Call', 'Strike_Price': 19.0,
                  'Underlying_Amount': 1e5, 'LeverageNotional': 2e5,
-                 table: [[date, date, None] for date in dates]}, **fields)
+                 table: [[date, date] for date in dates]}, **fields)
 
 
 def test_a_fit_says_which_deal_types_on_its_pair_it_prices_and_which_stay_lognormal(

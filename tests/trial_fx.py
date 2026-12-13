@@ -13,8 +13,8 @@ def dates(*months):
     return [B + pd.DateOffset(months=month) for month in months]
 
 
-#: Quarterly fixings to the expiry, none printed and no extension decided yet.
-FIXINGS = [[date, date + pd.DateOffset(days=2), None, None] for date in dates(3, 6, 9, 12)]
+#: Quarterly fixings to the expiry, no extension decided yet.
+FIXINGS = [[date, date + pd.DateOffset(days=2), None] for date in dates(3, 6, 9, 12)]
 
 DEALS = [
     book.fx_leg('FXDiscreteExplicitAsianOption', 'FXASN', Expiry_Date=E,
@@ -48,7 +48,7 @@ DEALS = [
     {'Object': 'FXRangeAccrualDeal', 'Reference': 'FXRA', 'Currency': 'USD',
      'Underlying_Currency': 'EUR', 'Discount_Rate': 'USD', 'FX_Volatility': 'EUR.USD',
      'Buy_Sell': 'Buy', 'Lower_Barrier': 1.20, 'Upper_Barrier': 1.30, 'Payoff': 1000.0,
-     'Settlement_Date': E, 'Observation_Dates': [[date, None] for date in dates(*range(1, 13))]},
+     'Settlement_Date': E, 'Observation_Dates': dates(*range(1, 13))},
 ]
 FACTORS = {}
 CONFIGURATION = {}

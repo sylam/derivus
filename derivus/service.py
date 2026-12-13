@@ -1325,7 +1325,8 @@ def deal_size(market, base, deal):
                            for *_, cash in declared_settlements(cls) if cash.amount]
                 continue
             rows = fields.get(part.per)
-            times = sum(structures.timestamp(row[0]) >= base for row in (
+            # a row of a strip is its fixing and more, or the day alone (a range's observations)
+            times = sum(structures.timestamp(row[0] if isinstance(row, list) else row) >= base for row in (
                 rows if isinstance(rows, list) else [])) if part.per else 1
             amount = max(sized(declared[part.amount], fields.get(part.amount)), default=0.0)
             if part.pays(fields) == 'cash':

@@ -40,6 +40,7 @@ from derivus import bootstrappers, calculation, riskfactors, utils
 from derivus.config import CustomJsonEncoder, ModelParams
 
 import test_credit_prices as credit
+import test_declared_defaults as book
 import test_inflation_prices as inflation
 import trial_commodity
 import trial_rates
@@ -69,13 +70,12 @@ OPTION = {'Object': 'FXOptionDeal', 'Reference': 'FXO', 'Currency': 'ZAR',
           'Expiry_Date': BASE + pd.DateOffset(years=1), 'Delivery_Date': BASE + pd.DateOffset(years=1)}
 
 #: An index autocall whose coupon a month behind the base date printed a tenth over its trigger,
-#: and the index it reads.
+#: the index it reads and that print.
 CALLED = {'Object': 'QEDI_CustomAutoCallSwap', 'Reference': 'AC', 'Currency': 'USD',
           'Payoff_Currency': 'USD', 'Equity': 'EQ', 'Dividends': 'EQ', 'Discount_Rate': 'USD-OIS',
           'Equity_Volatility': 'EQ', 'Buy_Sell': 'Buy', 'Strike_Price': 100.0, 'Units': 10.0,
           'Barrier': 0.0, 'Expiry_Date': BASE + pd.DateOffset(years=1),
-          'Price_Fixing': [[BASE - pd.DateOffset(days=33), 110.0],
-                           [BASE + pd.DateOffset(days=362), 0.0]],
+          'Price_Fixing': [BASE - pd.DateOffset(days=33), BASE + pd.DateOffset(days=362)],
           'Autocall_Coupons': [[BASE - pd.DateOffset(days=30), 0.04],
                                [BASE + pd.DateOffset(years=1), 0.04]],
           'Autocall_Thresholds': [[BASE - pd.DateOffset(days=30), 1.0],
@@ -87,6 +87,7 @@ INDEX = {
                         'Curve': utils.Curve([], [[0.0, 0.01], [5.0, 0.01]])},
     'EquityPriceVol.EQ': {'Surface_Type': 'Explicit', 'Moneyness_Rule': 'Sticky_Moneyness',
                           'Surface': utils.Curve([], [[1.0, 2.0, 0.25]])}}
+CALLED_PRINT = book.printed('EquityPrice.EQ', (BASE - pd.DateOffset(days=33), 110.0))
 
 #: The SIMM calculation each document carries, a valuation of one inner path the option needs not.
 SIMM = {'Object': 'SIMM', 'Base_Date': BASE, 'Currency': 'USD', 'Mapping': MAPPING,
@@ -387,7 +388,7 @@ def test_a_move_its_pricer_refuses_is_refused_by_name_never_read_off_the_last_pr
     Killing mutation: the trades' result blocks left standing between passes - the pass the pricer
     refuses reads the standing pass's blocks, one scenario wide, and the run fails on the shape.
     """
-    fixings = [[BASE + pd.DateOffset(days=days), BASE + pd.DateOffset(days=days + 2), None, None]
+    fixings = [[BASE + pd.DateOffset(days=days), BASE + pd.DateOffset(days=days + 2), None]
                for days in (91, 182, 273, 364)]
     extendable = {'Object': 'FXExtendableForwardDeal', 'Reference': 'EXT', 'Currency': 'ZAR',
                   'Underlying_Currency': 'USD', 'Discount_Rate': OPTION['Discount_Rate'],
@@ -1262,7 +1263,7 @@ def test_a_crif_s_trades_revalued_off_their_own_documents_merge_back_to_the_bit(
 #: Two index autocalls, observed a half year and a year out, the second on an index of its own.
 AUTOCALLS = [dict(CALLED, Reference=reference, Equity=index, Dividends=index,
                   Equity_Volatility=index,
-                  Price_Fixing=[[BASE + pd.DateOffset(days=days - 3), 0.0] for days in (182, 365)],
+                  Price_Fixing=[BASE + pd.DateOffset(days=days - 3) for days in (182, 365)],
                   Autocall_Coupons=[[BASE + pd.DateOffset(days=days), 0.04] for days in (182, 365)],
                   Autocall_Thresholds=[[BASE + pd.DateOffset(days=days), 1.0]
                                        for days in (182, 365)])
@@ -1757,17 +1758,20 @@ def test_a_trades_product_class_is_its_walks_or_its_own_statement(serial):
         holding({}, [bonds], extra=market).run_job()
 
 
-def test_an_autocall_a_past_print_called_writes_no_rows():
+def test_an_autocall_a_past_print_called_writes_no_rows(tmp_path):
     """An autocall whose coupon a month behind the base date printed over its trigger was called
     then, and the compile leaves it out as expired - so it writes no CRIF row: the trade is
     reported unvalued in the verdict the compile stamped on it, and the swap and the option beside
-    it write theirs.
+    it write theirs. The print it reads is mapped null, a level and no risk factor, and its type is
+    cross-class, of the index it prints.
 
     Killing mutations: the compile-time call test removed - the note is valued live and writes its
     equity, vega and rate rows; the census not reading the stamp - the trade says only that it was
-    not valued.
+    not valued; `Fixings` left out of `utils.FactorRiskClass` - the trade's product class a
+    `KeyError` on the print's type.
     """
-    output = world(deals=[CALLED], extra=INDEX).run_job()[1]
+    output = world({'Mapping': remapped(tmp_path, {'Fixings.EquityPrice.EQ': None})}, deals=[CALLED],
+                   extra=dict(INDEX, **CALLED_PRINT)).run_job()[1]
     crif, trades = output['Results']['CRIF'], output['Results']['Trades']
     assert set(crif['TradeID']) == {'SWAP', 'FXO'}
     called = trades[trades['TradeID'] == 'AC']
@@ -1785,7 +1789,7 @@ NOTE_COUPONS = [BASE + pd.DateOffset(days=days) for days in (182, 365)]
 NOTE = {'Instrument': {'.Deal': {'Object': 'StructuredDeal', 'Reference': 'NOTE',
                                  'Currency': 'USD'}},
         'Children': [{'Instrument': {'.Deal': dict(
-            CALLED, Reference='NOTE-AC', Price_Fixing=[[day, 0.0] for day in NOTE_FIXINGS],
+            CALLED, Reference='NOTE-AC', Price_Fixing=NOTE_FIXINGS,
             Autocall_Coupons=[[day, 0.04] for day in NOTE_COUPONS],
             Autocall_Thresholds=[[day, 1.0] for day in NOTE_COUPONS])}},
             {'Instrument': {'.Deal': {

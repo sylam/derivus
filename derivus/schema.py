@@ -110,11 +110,11 @@ MARKET_QUOTE_REQUIRED = ('Quoted_Market_Value',)
 Cash = namedtuple('Cash', 'currency amount sign otherwise', defaults=(None, 1.0, None))
 
 #: What a deal type OBSERVES: `index` the field naming a fixing's factor, or a pair, first over
-#: second, `family` its type, `table` the table its days are in and `column` the cell a print fills
-#: there, none where its rows carry no level, `elects`/`expires` the choice and day an expiry vests,
-#: `monitors` barrier days, `compo` the pair a Compo payoff's exchange rate is, first over second.
-Observes = namedtuple('Observes', 'index family table column elects expires monitors compo',
-                      defaults=(None,) * 6)
+#: second, `family` its type, `table` the table its days are in, `elects`/`expires` the choice and
+#: day an expiry vests, `monitors` barrier days, `compo` the pair a Compo payoff's exchange rate is,
+#: first over second.
+Observes = namedtuple('Observes', 'index family table elects expires monitors compo',
+                      defaults=(None,) * 5)
 
 #: What a deal type's SA-CCR exposure is read off: `amount` its size, a notional in the currency
 #: `currency` names or units priced at the factor `price` names (`underlying`'s where None), units

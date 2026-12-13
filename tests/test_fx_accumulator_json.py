@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pandas as pd
 
 import derivus as rf
+import test_declared_defaults as book
 from test_option_settlement_json import lag
 
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -121,12 +122,16 @@ EXPECTED_VALUE, EXPECTED_DELTA = _expected()
 # --------------------------------------------------------------------------------------------
 # the job document
 # --------------------------------------------------------------------------------------------
-def _job(greeks='No', **deal_overrides):
+def _job(greeks='No', prints=(), **deal_overrides):
     """The canonical document, varied: switch coverage is overrides on ONE template rather than a
-    second hand-built document that can quietly stop resembling it."""
+    second hand-built document that can quietly stop resembling it, each `(day, level)` of `prints`
+    filed as the euro's `Fixings` print."""
     job = _template()
     job['Calc']['Calculation']['Greeks'] = greeks
     _deal_of(job).update(deal_overrides)
+    if prints:
+        job['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
+            book.printed('FxRate.EUR', *prints))
     return job
 
 
@@ -266,14 +271,13 @@ def test_an_observed_fixing_is_its_exact_payoff(tmp_path):
     Killing mutation: an observed fixing paid off the row's spot rather than its print.
     """
     obs = [1.15, 1.08]
-    job = _job()
+    job = _job(prints=[(_day(f), v) for (f, _), v in zip(FIXINGS, obs)])
     job['Calc']['Calculation']['Base_Date'] = {'.Timestamp': _day(200)}
     job['Calc']['MergeMarketData']['ExplicitMarketData'][
         'System Parameters']['Base_Date'] = {'.Timestamp': _day(200)}
     deal = job['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal']
     deal['Accumulator_ExpiryDates'] = [
-        [{'.Timestamp': _day(f)}, {'.Timestamp': _day(300 + i)}, v]
-        for i, ((f, _), v) in enumerate(zip(FIXINGS, obs))]
+        [{'.Timestamp': _day(f)}, {'.Timestamp': _day(300 + i)}] for i, (f, _) in enumerate(FIXINGS)]
     v = _mtm(_run(job, tmp_path, 'observed'))
     ref = sum(math.exp(-_r_usd((300 + i - 200) / DAYS) * (300 + i - 200) / DAYS) *
               (N1 * max(x - STRIKE, 0.0) - N2 * max(STRIKE - x, 0.0))
@@ -283,16 +287,15 @@ def test_an_observed_fixing_is_its_exact_payoff(tmp_path):
 
 def test_a_settled_fixing_beyond_the_barrier_kills_the_deal(tmp_path):
     """Knock-out state carried in from before the base date is DATA, and now the ONLY thing that
-    carries it: a settled fixing whose recorded value breached ends the deal, with no flag beside
+    carries it: a settled fixing whose print breached ends the deal, with no flag beside
     it that could have said otherwise.
 
     Killing mutation: `Prefix_Breached` read as alive.
     """
-    job = _job(Barrier_Price=1.14)
+    job = _job(Barrier_Price=1.14, prints=[(_day(-21), 1.15)])
     deal = job['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal']
     deal['Accumulator_ExpiryDates'] = [
-        [{'.Timestamp': _day(-21)}, {'.Timestamp': _day(-19)}, 1.15]] + \
-        deal['Accumulator_ExpiryDates']
+        [{'.Timestamp': _day(-21)}, {'.Timestamp': _day(-19)}]] + deal['Accumulator_ExpiryDates']
     assert _mtm(_run(job, tmp_path, 'breached')) == 0.0
 
 
@@ -324,8 +327,8 @@ def test_a_blank_barrier_is_refused_rather_than_priced_at_zero(tmp_path, caplog)
 
 
 def test_a_fixing_dated_today_follows_the_price_factor(tmp_path):
-    """A fixing dated ON the base date reads the SIMULATED spot and not the value the trade
-    recorded, which is what makes a sensitivity correct: bumping `FxRate.EUR` has to move that
+    """A fixing dated ON the base date reads the SIMULATED spot and not a level filed for it,
+    which is what makes a sensitivity correct: bumping `FxRate.EUR` has to move that
     fixing's payoff and cannot if the fixing is a constant.
 
     A VALUE assertion cannot tell the two designs apart - the declared print and the current spot
@@ -333,11 +336,11 @@ def test_a_fixing_dated_today_follows_the_price_factor(tmp_path):
     struck in the money: the deal is worth `N1 * (S - K)` discounted and its spot delta is `N1 * D`
     exactly, where a constant fixing would report ZERO.
 
-    Killing mutation: an observed fixing read detached, the constant the trade recorded.
+    Killing mutation: an observed fixing read detached, a constant level.
     """
     strike, settle_day = 1.05, 3                      # ITM: the OTM leg contributes nothing
     job = _job(greeks='First', Strike_Price=strike, Accumulator_ExpiryDates=[
-        [{'.Timestamp': BASE}, {'.Timestamp': _day(settle_day)}, 0.0]])
+        [{'.Timestamp': BASE}, {'.Timestamp': _day(settle_day)}]])
     out = _run(job, tmp_path, 'today')
     D = math.exp(-_r_usd(settle_day / DAYS) * settle_day / DAYS)
 
@@ -359,7 +362,7 @@ def _long_lag_job(greeks='No', spot=None, sims=1 << 16):
     reporting row between the knock and the last landing. A live barrier makes the latch fire on
     real paths, which routes those rows through the registration's dead branch."""
     job = _job(greeks=greeks, Barrier_Price=1.18, Accumulator_ExpiryDates=[
-        [{'.Timestamp': _day(30 + 20 * i)}, {'.Timestamp': _day(30 + 20 * i + 45)}, 0.0]
+        [{'.Timestamp': _day(30 + 20 * i)}, {'.Timestamp': _day(30 + 20 * i + 45)}]
         for i in range(6)])
     job['Calc']['Calculation']['MCMC_Simulations'] = sims
     if spot is not None:

@@ -135,8 +135,10 @@ PINNED = {
     # re-pinned 2026-09-25, every document carrying a deal tree: `Tag_Titles` left the deals'
     # attributes and `Tags` every deal, keys no program read - the factor universes are unmoved and
     # the three documents priced here mark bit for bit
+    # The autocall's fixings here, and the accumulator's and the TARF's rows below, are their dates
+    # alone, none of them fixed: the universes are unmoved and the three documents mark bit for bit
     'autocall_job.json': (
-        '9cab0704014319055d73445a3f8db76e5f7a7875419f0cafc459e8ea8cf7041c', 5, 0),
+        '1415d241423ed5e4b27f3f4266f9fef70845e2385df1cd3b43bf05554bc46d5a', 5, 0),
     # re-pinned 2026-09-22: the only plan a declared default has ever moved, and it moved by a
     # constructor no longer WRITING one. `NettingCollateralSet.__init__` used to `setdefault`
     # `Settlement_Period`, `Liquidation_Period` and `Opening_Balance` into the authored block,
@@ -152,9 +154,9 @@ PINNED = {
     # different program. The factor universe is untouched (5, 0) and the mark is bit-identical at
     # 62.428908447906807, which is the half of this pin that says nothing else moved
     'fx_accumulator_job.json': (
-        '527697bee31bb2b4754ddc0ed1c193f4c5d546ae4a400a4c1db9c99dae5c40b8', 5, 0),
+        '98713b33681a7fd972046e1ab363e6c7cd8de3d97af0e47993949acb66a097f7', 5, 0),
     'fx_tarf_job.json': (
-        'd67e0afd059b2c5db7a2b8be15076633e9b4b6d94d236db834257adbbd664b5e', 5, 0),
+        '7545f9978aaed19bd393901558ae42afd85e065751d99d3c18a4bad5a1233d67', 5, 0),
     # re-pinned 2026-11-04: the DOCUMENTS changed, losing keys no program read (an `Evaluator`
     # `Object`, eight undeclared `Objective` keys); the universes are unmoved
     'platinum_hedge_shipping.json': (
@@ -247,12 +249,12 @@ BOOK = [
     fx_leg('FXOptionDeal', 'FXO', Expiry_Date=WORLD_EXPIRY),
     fx_leg('FXTARFOptionDeal', 'TARF', Expiry_Date=WORLD_EXPIRY, LeverageNotional=2000.0,
            TargetLevel=1e9, InvertedTarget=False,
-           TARF_ExpiryDates=[[WORLD_EXPIRY - pd.DateOffset(months=3), WORLD_EXPIRY, 0.0],
-                             [WORLD_EXPIRY, WORLD_EXPIRY + pd.DateOffset(days=2), 0.0]]),
+           TARF_ExpiryDates=[[WORLD_EXPIRY - pd.DateOffset(months=3), WORLD_EXPIRY],
+                             [WORLD_EXPIRY, WORLD_EXPIRY + pd.DateOffset(days=2)]]),
     fx_leg('FXAccumulatorOptionDeal', 'ACC', LeverageNotional=2000.0, Barrier_Type='Up_And_Out',
            Barrier_Price=5.0,
-           Accumulator_ExpiryDates=[[WORLD_EXPIRY - pd.DateOffset(months=3), WORLD_EXPIRY, 0.0],
-                                    [WORLD_EXPIRY, WORLD_EXPIRY + pd.DateOffset(days=2), 0.0]]),
+           Accumulator_ExpiryDates=[[WORLD_EXPIRY - pd.DateOffset(months=3), WORLD_EXPIRY],
+                                    [WORLD_EXPIRY, WORLD_EXPIRY + pd.DateOffset(days=2)]]),
     fx_leg('FXBarrierOption', 'BARR', Expiry_Date=WORLD_EXPIRY, Barrier_Type='Down_And_Out',
            Barrier_Price=1.12),
     {'Object': 'NettingCollateralSet', 'Reference': 'NS', 'Netted': 'True',
@@ -511,7 +513,7 @@ def test_an_omitted_floating_margin_completes_to_the_basis_its_reader_takes():
     v2.update(Reference='OMITTED', Autocall_Thresholds=[[date, 1000.0] for date in quarters],
               Barrier=1e-6, Barrier_Dates=[quarters[-1]])
     twice = dict(v2, Price_Fixing=[
-        [day, 0.0] for quarter in quarters for day in (quarter - pd.DateOffset(months=1), quarter)])
+        day for quarter in quarters for day in (quarter - pd.DateOffset(months=1), quarter)])
     valued, stats = marks([v2] + [
         dict(deal, Reference=name + suffix, Floating_Margin=utils.Basis(bp))
         for deal, suffix in ((v2, ''), (twice, '_TWICE'))
@@ -812,7 +814,7 @@ def test_an_fx_option_offers_the_one_exercise_style_it_prices():
     Killing mutation: `American` offered again on either type."""
     for object_type, extra in (('FXOptionDeal', {}), ('FXTARFOptionDeal', {
             'LeverageNotional': 2000.0, 'TargetLevel': 1e9, 'InvertedTarget': False, 'Barrier': 1.1,
-            'TARF_ExpiryDates': [[WORLD_EXPIRY, WORLD_EXPIRY + pd.DateOffset(days=2), 0.0]]})):
+            'TARF_ExpiryDates': [[WORLD_EXPIRY, WORLD_EXPIRY + pd.DateOffset(days=2)]]})):
         context = derivus.Context()
         context.load_json((json.dumps(book([fx_leg(
             object_type, 'FXO', Expiry_Date=WORLD_EXPIRY, Option_Style='American', **extra)]),

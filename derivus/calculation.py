@@ -2870,9 +2870,8 @@ class Diary(BaseValuation):
         settlement = deal.get_settlement_currencies()
         # a type declaring its observation table fixes on that table's days, which a print fills: a
         # reset schedule it compiles off the table on any other day is a coupon's or a settlement's
-        table = fields.get(terms.table) if terms is not None and terms.table else None
-        days = {pd.Timestamp(row[0] if isinstance(row, (list, tuple)) else row).date().isoformat()
-                for row in table} if table else None
+        days = {pd.Timestamp(day).date().isoformat() for day in deal.days(terms.table)} \
+            if terms is not None and terms.table else None
         rows, resets = [], []
         for leg, schedule in walk_schedules(compiled):
             currency = cls._currency(fields, settlement)
@@ -2888,7 +2887,7 @@ class Diary(BaseValuation):
         # over its fixing and settlement days beside its fixings alone - the fewer days lists it
         listed = set()
         for observed in sorted(resets, key=len):
-            rows.extend(row for row in observed if (days is None or row['due_date'] in days)
+            rows.extend(row for row in observed if (not days or row['due_date'] in days)
                         and (row['index'], row['due_date']) not in listed)
             listed.update((row['index'], row['due_date']) for row in observed if row['index'])
         rows.extend(cls._barrier_rows(fields, terms, indices, reference, level))
@@ -2996,17 +2995,14 @@ class Diary(BaseValuation):
 
     @classmethod
     def _barrier_rows(cls, fields, terms, indices, reference, level):
-        """The deal's own monitoring table: each date and the level it fixed at, `level(date)` for
-        a row that is a date alone and the close a row states beside its date otherwise (an
-        autocall's `Price_Fixing`), a 0.0 placeholder read unfixed as the fixing rows read it. Only
-        a table its type declares `monitors` has barrier days - one it averages or settles off has
-        none."""
+        """The deal's own monitoring table: each date and the level it fixed at, `level(date)`, a
+        0.0 read unfixed as the fixing rows read it. Only a table its type declares `monitors` has
+        barrier days - one it averages or settles off has none."""
         if terms is None or not terms.monitors:
             return []
         rows = []
-        for position, row in enumerate(fields.get(terms.table) or []):
-            date, observed = (row[0], float(row[1]) if row[1] else None) if isinstance(
-                row, (list, tuple)) else (row, level(row))
+        for position, date in enumerate(fields.get(terms.table) or []):
+            observed = level(date)
             rows.extend(cls._asked(cls._row(
                 cls.BARRIER, reference, terms.table, position, date, observed=observed or None,
                 state=cls.OBSERVED if observed else cls.DUE), indices))
@@ -6236,7 +6232,7 @@ class SACCR(NettingSetCalculation):
             raise ValueError("SACCR: trade {} is a {} whose accrual is on the reciprocal of its pair, where CRE52's "
                              'reading at its strike as stated does not hold'.format(reference, fields['Object']))
         named = 'strike' if len({part.strike for part in parts}) > 1 else 'amount'
-        days = [day for day, *_ in fields[parts[0].per] if day >= self.valuation['Base_Date']]
+        days = [day for day in deal.days(parts[0].per) if day >= self.valuation['Base_Date']]
         read = [self.row(deal, part, mpor, days) for part in parts] if days else []
         return [dict(row, Component='{} {:%Y-%m-%d} {}'.format(reference, day, getattr(part, named)))
                 for position, day in enumerate(days) for part, rows in zip(parts, read) for row in rows[position]]

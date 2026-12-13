@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
 
 import derivus as rf
+import test_declared_defaults as book
 
 BASE = '2024-06-28'
 SPOT, STRIKE, SIGMA = 1.10, 1.10, 0.10
@@ -34,6 +35,10 @@ EXPECTED_TODAY = N1 * max(OBSERVED - STRIKE, 0.0)      # 50.00, settling on the 
 def _day(offset):
     import datetime
     return (datetime.date(2024, 6, 28) + datetime.timedelta(days=offset)).isoformat()
+
+
+#: The euro's prints: the declared fixing's five days back, and yesterday's.
+PRINTS = [(_day(-5), OBSERVED), (_day(-1), 1.14)]
 
 
 def _curve(points):
@@ -53,8 +58,8 @@ def _job(buy_sell):
         # reads it by iterating them. Authored as `{'.DateEqualList': ...}` - which is what the
         # declaration promised before it was reconciled - the decoder hands the deal an object
         # that is not iterable and the TARF cannot be loaded at all.
-        'TARF_ExpiryDates': [[{'.Timestamp': _day(-5)}, {'.Timestamp': BASE}, OBSERVED]] +
-                            [[{'.Timestamp': _day(30 * k)}, {'.Timestamp': _day(30 * k + 2)}, 0.0]
+        'TARF_ExpiryDates': [[{'.Timestamp': _day(-5)}, {'.Timestamp': BASE}]] +
+                            [[{'.Timestamp': _day(30 * k)}, {'.Timestamp': _day(30 * k + 2)}]
                              for k in range(1, 6)],
     }
     return {'Calc': {
@@ -65,7 +70,7 @@ def _job(buy_sell):
             'Deflation_Interest_Rate': 'USD', 'Generate_Cashflows': 'Yes'},
         'MergeMarketData': {'ExplicitMarketData': {
             'System Parameters': {'Base_Currency': 'USD', 'Base_Date': {'.Timestamp': BASE}},
-            'Price Factors': {
+            'Price Factors': dict(book.printed('FxRate.EUR', *PRINTS), **{
                 'FxRate.USD': {'Domestic_Currency': None, 'Interest_Rate': 'USD',
                                'Priority': 1, 'Spot': 1.0},
                 'FxRate.EUR': {'Domestic_Currency': None, 'Interest_Rate': 'EUR',
@@ -79,7 +84,7 @@ def _job(buy_sell):
                 'FXVol.EUR.USD': {'Surface_Type': 'Explicit',
                                   'Moneyness_Rule': 'Sticky_Moneyness',
                                   'Surface': _curve([[m, t, SIGMA] for m in (0.8, 1.0, 1.2)
-                                                     for t in (0.02, 2.0)])}},
+                                                     for t in (0.02, 2.0)])}}),
             'Price Models': {'GBMAssetPriceModel.EUR': {'Vol': SIGMA, 'Drift': 0.0}},
             'Model Configuration': {'.ModelParams': {
                 'modeldefaults': {'FxRate': 'GBMAssetPriceModel'}, 'modelfilters': {}}},
@@ -162,14 +167,14 @@ SEASONED_SKEW = [[0.8, 0.02, 0.13], [0.8, 2.0, 0.125], [1.0, 0.02, 0.10], [1.0, 
                  [1.2, 0.02, 0.09], [1.2, 2.0, 0.095]]
 #: settled, and close enough behind the base date that the compile used to keep its FIXING while
 #: cutting its settlement - which left the strip one discount factor short and marked NaN
-SEASONED_SETTLED = [{'.Timestamp': _day(-5)}, {'.Timestamp': _day(-3)}, 1.15]
+SEASONED_SETTLED = [{'.Timestamp': _day(-5)}, {'.Timestamp': _day(-3)}]
 #: fixed yesterday, settling in three days
-SEASONED_OBSERVED = [{'.Timestamp': _day(-1)}, {'.Timestamp': _day(3)}, 1.14]
-SEASONED_LIVE = [[{'.Timestamp': _day(30 * k)}, {'.Timestamp': _day(30 * k + 2)}, 0.0]
+SEASONED_OBSERVED = [{'.Timestamp': _day(-1)}, {'.Timestamp': _day(3)}]
+SEASONED_LIVE = [[{'.Timestamp': _day(30 * k)}, {'.Timestamp': _day(30 * k + 2)}]
                  for k in range(1, 6)]
 SEASONED_TARGET = 0.12
-SETTLED_ACCRUAL = SEASONED_SETTLED[2] - STRIKE                    # 0.05
-OBSERVED_PAYMENT = N1 * (SEASONED_OBSERVED[2] - STRIKE)           # 40.00, on 2024-07-01
+SETTLED_ACCRUAL = PRINTS[0][1] - STRIKE                           # 0.05
+OBSERVED_PAYMENT = N1 * (PRINTS[1][1] - STRIKE)                   # 40.00, on 2024-07-01
 
 
 def _seasoned_job(rows, target):
@@ -242,7 +247,7 @@ def test_two_fixings_settling_on_one_day_book_both(tmp_path):
     day = {'.Timestamp': _day(3)}
     job = _job('Buy')
     job['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal']['TARF_ExpiryDates'] = [
-        [{'.Timestamp': _day(-5)}, day, 1.15], [{'.Timestamp': _day(-1)}, day, 1.14]] + SEASONED_LIVE
+        [{'.Timestamp': _day(-5)}, day], [{'.Timestamp': _day(-1)}, day]] + SEASONED_LIVE
     ledger = _run(job, tmp_path, 'one_day')['Results']['cashflows']['USD']
     assert str(ledger.index[0])[:10] == _day(3), ledger.index[0]
     assert abs(float(ledger.values[0].mean()) - N1 * (1.15 + 1.14 - 2.0 * STRIKE)) < 1e-3, ledger.values[0]

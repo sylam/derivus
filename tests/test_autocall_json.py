@@ -37,6 +37,7 @@ import pandas as pd
 import pytest
 
 import derivus as rf
+import test_declared_defaults as book
 from derivus import utils
 from derivus.config import CustomJsonEncoder
 from test_option_settlement_json import lag
@@ -100,14 +101,18 @@ def _digital(threshold):
 EXPECTED_ATM = _digital(1.00)
 
 
-def _job(threshold=1.00, greeks='No', **deal_overrides):
-    """The canonical document, varied. The autocall threshold is the switch this file spans."""
+def _job(threshold=1.00, greeks='No', prints=(), **deal_overrides):
+    """The canonical document, varied. The autocall threshold is the switch this file spans, and
+    each `(day, close)` of `prints` is filed as the share's `Fixings` print."""
     job = _template()
     job['Calc']['Calculation']['Greeks'] = greeks
     deal = _deal_of(job)
     for row in deal['Autocall_Thresholds']:
         row[1] = threshold
     deal.update(deal_overrides)
+    if prints:
+        job['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
+            book.printed('EquityPrice.EQ', *prints))
     return job
 
 
@@ -173,7 +178,7 @@ def test_a_barrier_dated_on_the_fixing_is_the_barrier_dated_on_the_coupon(tmp_pa
 
     def doc(dates, barrier=0.7):
         return _job(Expiry_Date={'.Timestamp': coupons[-1]},
-                    Price_Fixing=[[{'.Timestamp': x}, 0.0] for x in fixings],
+                    Price_Fixing=[{'.Timestamp': x} for x in fixings],
                     Autocall_Coupons=[[{'.Timestamp': x}, 0.04] for x in coupons],
                     Autocall_Thresholds=[[{'.Timestamp': x}, 1.0] for x in coupons],
                     Barrier=barrier, Barrier_Dates=[{'.Timestamp': x} for x in dates])
@@ -188,12 +193,12 @@ def test_a_barrier_dated_on_the_fixing_is_the_barrier_dated_on_the_coupon(tmp_pa
     assert _mtm(none) != _mtm(on_coupons)
 
 
-def _seasoned(base, barrier_dates, **deal):
-    """Two coupons fixed three days early, valued on `base` with both fixings' prints authored -
-    90 under the threshold, then 60 under the 70% put barrier."""
+def _seasoned(base, barrier_dates, prints=(('2024-12-24', 90.0), ('2025-06-24', 60.0)), **deal):
+    """Two coupons fixed three days early, valued on `base` with both fixings' prints filed - 90
+    under the threshold, then 60 under the 70% put barrier."""
     coupons, fixings = ['2024-12-27', '2025-06-27'], ['2024-12-24', '2025-06-24']
-    job = _job(Expiry_Date={'.Timestamp': coupons[-1]},
-               Price_Fixing=[[{'.Timestamp': fixings[0]}, 90.0], [{'.Timestamp': fixings[1]}, 60.0]],
+    job = _job(prints=prints, Expiry_Date={'.Timestamp': coupons[-1]},
+               Price_Fixing=[{'.Timestamp': x} for x in fixings],
                Autocall_Coupons=[[{'.Timestamp': x}, 0.04] for x in coupons],
                Autocall_Thresholds=[[{'.Timestamp': x}, 1.0] for x in coupons],
                Barrier=0.7, Barrier_Dates=[{'.Timestamp': x} for x in barrier_dates], **deal)
@@ -223,22 +228,21 @@ def test_a_put_dated_on_a_printed_fixing_pays_on_its_coupon(tmp_path):
 def test_a_note_a_past_print_called_is_expired_and_left_out(tmp_path):
     """A coupon behind the base date whose window printed at or above its threshold times the
     strike called the note on that date, so nothing is left to value. Booked beside a note whose
-    first print sat a cent under that level, the called one - its print exactly ON it - has
-    expired: absent from the marks and counted nowhere, under either
+    first fixing is the day before, when the share printed a cent under that level, the called one
+    - its print exactly ON it - has expired: absent from the marks and counted nowhere, under either
     `Exclude_Deals_With_Missing_Market_Data`, the run raising nothing. The other marks the put it
-    owes two days later, -3.99912, as every print under the level priced before; stated a cent
-    under too, the first marks the same, bit for bit.
+    owes two days later, -3.99912, as every print under the level priced before; fixing that day
+    too, the first marks the same, bit for bit.
 
     Killing mutations: the compile-time call test removed - the called note marks -3.99912; the
     level read strictly (`>`) - the print on it prices; the expired note counted under `Deals
     Skipped`, or kept at zero under `No`.
     """
-    job, _, _ = _seasoned('2025-06-25', ['2024-12-24', '2025-06-24'])
+    job, _, _ = _seasoned('2025-06-25', ['2024-12-24', '2025-06-24'], prints=(
+        ('2024-12-23', 99.99), ('2024-12-24', 1.0 * STRIKE), ('2025-06-24', 60.0)))
     called = _deal_of(job)
-    printed = called['Price_Fixing']
-    under = dict(called, Reference='AC2', Price_Fixing=[[printed[0][0], 99.99], printed[1]])
+    under = dict(called, Reference='AC2', Price_Fixing=[{'.Timestamp': '2024-12-23'}, called['Price_Fixing'][1]])
     job['Calc']['Deals']['Deals']['Children'].append({'Instrument': {'.Deal': under}})
-    called['Price_Fixing'] = [[printed[0][0], 1.0 * STRIKE], printed[1]]
     loss = -UNITS * (1.0 - 60.0 / STRIKE) * math.exp(-R_USD * 2 / DAYS)
     for switch in ('Yes', 'No'):
         job['Calc']['MergeMarketData']['ExplicitMarketData']['System Parameters'][
@@ -255,35 +259,41 @@ def test_a_note_a_past_print_called_is_expired_and_left_out(tmp_path):
 
 
 @pytest.mark.parametrize('shape', ['barrier on no fixing', 'fixing after the last coupon',
-                                   'past coupon with no print', 'BarrierIsHit'])
+                                   'past coupon with no fixing', 'past fixing with no print',
+                                   'BarrierIsHit'])
 def test_a_put_or_a_window_the_fixings_do_not_carry_refuses_by_name(shape, tmp_path):
     """Every coupon decides on a window of fixings and a barrier observes a print, so a barrier
-    dated on no coupon and no fixing, a fixing no coupon reads, and a coupon behind the base date
-    whose window holds no print - which decides whether the note called - refuse the document by
-    name, as does a `BarrierIsHit` stated on the deal, the put's state being its barrier date's
+    dated on no coupon and no fixing, a fixing no coupon reads, a coupon behind the base date
+    whose window holds no fixing - which decides whether the note called - and a fixing behind the
+    base date with no print filed, naming the day and the factor holding none, refuse the document
+    by name, as does a `BarrierIsHit` stated on the deal, the put's state being its barrier date's
     print. A blank `BarrierIsHit`, which a book carries, is no statement and prices.
 
     Killing mutation: each refusal dropped - the barrier read off the row's stale spot, the
     unpaired fixings crashing the compile into a skip, the past coupon priced as if it had not
-    called, the stated flag priced past.
+    called, the unprinted close read as 0.0 and priced as a coupon that did not call (`Deal.levels`),
+    the stated flag priced past.
     """
     job, coupons, fixings = _seasoned('2024-06-28', ['2025-06-27'])
     deal = _deal_of(job)
-    if shape == 'past coupon with no print':
+    if shape == 'past coupon with no fixing':
         job = _seasoned('2025-06-25', ['2025-06-27'])[0]
         del _deal_of(job)['Price_Fixing'][0]
         said = r'do not give each coupon .* a window of its own'
+    elif shape == 'past fixing with no print':
+        job = _seasoned('2025-06-25', ['2025-06-27'], prints=(('2025-06-24', 60.0),))[0]
+        said = r'AC1: 2024-12-24 has fixed by the base date with no print filed for it in Fixings.EquityPrice.EQ'
     elif shape == 'barrier on no fixing':
         deal['Barrier_Dates'] = [{'.Timestamp': '2025-03-31'}]
         said = r'barrier dated 2025-03-31 falls on no coupon date and no price fixing'
     elif shape == 'fixing after the last coupon':
-        deal['Price_Fixing'].append([{'.Timestamp': '2025-07-04'}, 0.0])
+        deal['Price_Fixing'].append({'.Timestamp': '2025-07-04'})
         said = r'do not give each coupon .* a window of its own'
     else:
         deal['BarrierIsHit'] = None
         assert math.isfinite(_mtm(_run(job, tmp_path, 'blank_hit')[0]))
         deal['BarrierIsHit'] = 'No'
-        said = r"'BarrierIsHit' declares a CONSEQUENCE .* record that close in Price_Fixing"
+        said = r"'BarrierIsHit' declares a CONSEQUENCE .* file that close as the share's Fixings print"
     with pytest.raises(utils.UnpriceableSchedule, match=said):
         _run(job, tmp_path, 'refused')
 
@@ -303,7 +313,7 @@ def test_a_coupon_observed_on_or_before_the_coupon_before_it_refuses_by_name(tmp
 
     def doc(observed):
         return _job(Expiry_Date={'.Timestamp': coupons[-1]},
-                    Price_Fixing=[[{'.Timestamp': x}, 0.0] for x in fixings],
+                    Price_Fixing=[{'.Timestamp': x} for x in fixings],
                     Autocall_Coupons=[[{'.Timestamp': x}, 0.04] for x in coupons],
                     Autocall_Thresholds=[[{'.Timestamp': x}, 1.0] for x in coupons],
                     Coupon_Observations=[[{'.Timestamp': c}, {'.Timestamp': f}]
@@ -419,7 +429,7 @@ def _cmc_job(threshold, units=10.0, buy_sell='Buy', coupon_days=(91, 182, 273)):
     dates = [{'.Timestamp': _stamp(d)} for d in coupon_days]
     deal['Autocall_Coupons'] = [[d, COUPON] for d in dates]
     deal['Autocall_Thresholds'] = [[d, threshold] for d in dates]
-    deal['Price_Fixing'] = [[d, 0.0] for d in dates]
+    deal['Price_Fixing'] = list(dates)
     deal['Expiry_Date'] = dates[-1]
     job['Calc']['Calculation'] = {
         'Object': 'CreditMonteCarlo', 'Base_Date': {'.Timestamp': BASE}, 'Currency': 'USD',
@@ -469,7 +479,7 @@ def _swap(job, barrier=70.0, lag=0, margin=50.0):
                         [a + pd.Timedelta(days=(b - a).days // 2) for a, b in zip(starts, coupons)])
     deal.update({
         'Object': 'QEDI_CustomAutoCallSwap_V2', 'Barrier': barrier, 'Barrier_Dates': fixings[-1:],
-        'Price_Fixing': [[d, 0.0] for d in fixings], 'Forecast_Rate': 'USD',
+        'Price_Fixing': fixings, 'Forecast_Rate': 'USD',
         'Floating_Margin': utils.Basis(margin), 'Reset_Frequency': pd.DateOffset(months=3),
         'Autocall_Floating': [[d, FLOAT if k == 0 else -FLOAT] for k, d in enumerate(floats)]})
     return job
@@ -521,7 +531,7 @@ def test_a_row_reads_only_what_has_printed_by_its_own_date(tmp_path):
     - and missing by up to 0.738.
     """
     job = _cmc_job(threshold=1.0, coupon_days=(91, 182))
-    _deal_of(job)['Price_Fixing'] = [[{'.Timestamp': _stamp(d)}, 0.0] for d in (50, 172)]
+    _deal_of(job)['Price_Fixing'] = [{'.Timestamp': _stamp(d)} for d in (50, 172)]
     job['Calc']['Calculation'].update(Time_grid='0d 1m(1m)', Calc_Scenarios='All')
     out = _cva(job, tmp_path, 'printed')
     spot = out['Results']['scenarios']['EquityPrice.EQ'].loc[0.0]

@@ -520,7 +520,7 @@ TRAFFIC_DEALS = [
          Barrier_Dates=QUARTERS),
     dict(ON_SKEW, Object='QEDI_CustomAutoCallSwap', Reference='SKAC', Units=10.0,
          Settlement_Style='Cash', Option_On_Forward='No', Option_Style='European', Barrier=0.0,
-         Payoff_Type='Standard', Price_Fixing=[[d, 0.0] for d in QUARTERS],
+         Payoff_Type='Standard', Price_Fixing=list(QUARTERS),
          Autocall_Coupons=[[d, 0.02] for d in QUARTERS],
          Autocall_Thresholds=[[d, 1.0] for d in QUARTERS], Barrier_Dates=[], Autocall_Floating=[]),
     dict(rates_world.par_swap('SWAP', 'USD', 'USD', 'USD', 2, 2.0), Effective_Date=BASE,

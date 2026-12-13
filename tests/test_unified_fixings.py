@@ -9,10 +9,10 @@ daily `official_close_declared` blobs) as a content-addressed table and Excel-in
 In valuation and diary compilation, `spine.compiled_job` emits prints as static `Fixings.<index>`
 price factors (`bind='value'`), leaving booked deal tables untouched so daily prints move
 `values_hash` alone and leave `plan_hash` constant. An option reads its expiry's print, a
-discrete barrier its monitoring days' and an Asian its samples' through `Deal.prints`,
-`Deal.with_fixings` feeds the other observed deal types (including floating-rate `Known_Rates`,
-equity swaps, inflation, and energy deals), and `Diary._payment_rows` determines plain floating
-coupons once all their resets fix.
+discrete barrier its monitoring days', an Asian its samples' and a strip and an autocall their
+fixings' through `Deal.prints`, `Deal.with_fixings` feeds the other observed deal types (including
+floating-rate `Known_Rates`, equity swaps, inflation, and energy deals), and
+`Diary._payment_rows` determines plain floating coupons once all their resets fix.
 """
 
 import copy
@@ -398,21 +398,25 @@ def test_a_print_is_the_level_a_deal_reads(fed):
         assert _mtm(job(printed=False), reference) != marked
 
 
-#: Each average with a sample behind the base date nobody printed: the trial `family`'s deal
-#: `reference` valued on `base`, the sample's day and the index it names.
+#: Each average with a sample, and each strip with a fixing, behind the base date nobody printed:
+#: the trial `family`'s deal `reference` valued on `base`, the day and the index it names.
 UNPRINTED = [('fx', 'FXASN', B + 4 * MONTH, B + 3 * MONTH, 'FxRate.EUR'),
              ('fx', 'FXDASN', B + 2 * MONTH, B + MONTH, 'FxRate.EUR'),
              ('equity', 'EQASN', B + 4 * MONTH, B + 3 * MONTH, 'EquityPrice.EQ'),
-             ('commodity', 'METAL_APS', B + 2 * MONTH, B + MONTH, 'CommodityPrice.METAL')]
+             ('commodity', 'METAL_APS', B + 2 * MONTH, B + MONTH, 'CommodityPrice.METAL'),
+             ('core', 'ACC', B + 10 * MONTH, B + 9 * MONTH, 'FxRate.EUR'),
+             ('fx', 'FXEXT', B + 4 * MONTH, B + 3 * MONTH, 'FxRate.EUR')]
 
 
 @pytest.mark.parametrize('unprinted', UNPRINTED, ids=[row[1] for row in UNPRINTED])
-def test_an_average_whose_past_sample_nobody_printed_is_refused_by_name(unprinted):
-    """A sample behind the base date with no `Fixings` print is a level the average has not got:
-    the deal is refused, naming it, the day and the factor holding no print, rather than averaged
-    with that sample at nothing - an FX, a double, an equity Asian and an average price swap alike.
+def test_a_past_sample_or_fixing_nobody_printed_is_refused_by_name(unprinted):
+    """A sample or a fixing behind the base date with no `Fixings` print is a level the deal has
+    not got: the deal is refused, naming it, the day and the factor holding no print, rather than
+    averaged with that sample at nothing or paid on that fixing at nothing - an FX, a double, an
+    equity Asian, an average price swap, an accumulator and an extendable forward alike.
 
-    Killing mutation: `Deal.levels` reading a missing print as 0.0, which prices the average.
+    Killing mutation: `Deal.levels` reading a missing print as 0.0, which prices the average and
+    the accumulator, and leaves the extendable forward to its pricer's skip.
     """
     family, reference, base, day, index = unprinted
     trial = scaling.FAMILIES[family]

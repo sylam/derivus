@@ -247,6 +247,9 @@ exchanged. A floating payment on a coupon date is paid whatever that date's auto
   every window after the first then holds a single fixing, the first window keeps only its last fixing
   (the earlier ones are strike observations). Fixings on or before the last coupon dated before the
   base date are dropped.
+- **Prints.** A **Price_Fixing** row is a date. A fixing before the base date is at the share's
+  `Fixings` print that day, under `Compo` times the print of the exchange rate from **Currency** into
+  **Payoff_Currency**, so on $K$'s scale.
 - **Barrier dates.** A **Barrier_Dates** row dated on a coupon names that coupon; one dated on a fixing
   names the coupon whose window holds it. Either way the put is observed on that window and paid on the
   coupon date.
@@ -286,7 +289,9 @@ those draws. A fixing already observed is an exact indicator.
 
 ### Refusals and limitations
 
-Refused by name at compile: a stated `BarrierIsHit`; a **Coupon_Observations** table that leaves a coupon
+Refused by name at compile: a stated `BarrierIsHit`; a fixing before the base date with no `Fixings` print,
+the past coupons' windows read first and in order, so a note called before it is expired rather than
+refused; a **Coupon_Observations** table that leaves a coupon
 out, names a fixing not in **Price_Fixing** or after its coupon, or does not run in coupon order; fixings
 that do not give each coupon, past ones included, a non-empty window of its own (or fall after the last
 coupon); a barrier date on no coupon and no fixing; an `Average` barrier whose window holds no fixing; an
@@ -295,7 +300,7 @@ factor's. Skipped as expired, naming the date: a note a coupon before the base d
 printed mean at or above $h_jK$. Skipped by name: `Compo` under `LogVar2FJ`, `Quanto` under `LogVar2FJ`
 without the `Correlation` factor, `LogVar2FJ` without its parameter factor, an equity with no model.
 
-- Logged and not refused: a threshold of zero or less is replaced by 1; a past fixing of 0 is priced as 0.
+- Logged and not refused: a threshold of zero or less is replaced by 1.
 - **Option_Type**, **Option_Style** and **Settlement_Style** are accepted and not read; **Option_On_Forward** takes `No` alone.
 - Under `SpotModel: None` the trigger and put legs read different vol strips, one smile-less world per
   strike; the quanto adjustment reads one at-the-money pair at the expiry. Neither is measured against a

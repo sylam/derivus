@@ -67,7 +67,7 @@ def _autocall(threshold, barrier=0.0):
         'Strike_Price': 100.0, 'Expiry_Date': QUARTERLY[-1], 'Units': 1.0,
         'Settlement_Style': 'Cash', 'Option_On_Forward': 'No', 'Option_Style': 'European',
         'Barrier': barrier, 'Payoff_Type': None,
-        'Price_Fixing': [[d, 0.0] for d in QUARTERLY],
+        'Price_Fixing': list(QUARTERLY),
         'Autocall_Coupons': [[d, 0.05] for d in QUARTERLY],
         'Autocall_Thresholds': [[d, threshold] for d in QUARTERLY],
         'Barrier_Dates': [d for d in QUARTERLY] if barrier else [],

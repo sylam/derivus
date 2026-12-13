@@ -37,7 +37,7 @@ def autocall(object_type, reference, barrier, **extra):
         'Strike_Price': 100.0, 'Expiry_Date': QUARTERS[-1], 'Units': 1e6,
         'Settlement_Style': 'Cash', 'Option_On_Forward': 'No', 'Option_Style': 'European',
         'Barrier': barrier, 'Payoff_Type': 'Standard',
-        'Price_Fixing': [[date, 0.0] for date in QUARTERS],
+        'Price_Fixing': list(QUARTERS),
         'Autocall_Coupons': [[date, 0.02] for date in QUARTERS],
         'Autocall_Thresholds': [[date, 1.0] for date in QUARTERS],
         'Barrier_Dates': [QUARTERS[-1]]}, **extra)

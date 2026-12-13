@@ -148,12 +148,9 @@
                 "Barrier": 0.0,
                 "Payoff_Type": "Standard",
                 "Price_Fixing": [
-                  [
-                    {
-                      ".Timestamp": "2025-06-28"
-                    },
-                    0.0
-                  ]
+                  {
+                    ".Timestamp": "2025-06-28"
+                  }
                 ],
                 "Autocall_Coupons": [
                   [

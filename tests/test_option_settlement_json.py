@@ -337,7 +337,7 @@ def test_an_fx_option_paid_at_expiry_pays_on_the_delivery_date_its_family_declar
 
 
 #: Quarterly fixings each paid three days on, a year out, and a strip on them
-ROWS = [[BASE + pd.DateOffset(months=m), BASE + pd.DateOffset(months=m, days=3), 0.0] for m in (3, 6, 9, 12)]
+ROWS = [[BASE + pd.DateOffset(months=m), BASE + pd.DateOffset(months=m, days=3)] for m in (3, 6, 9, 12)]
 STRIP = dict({k: v for k, v in FX.items() if k not in ('Expiry_Date', 'Delivery_Date')},
              LeverageNotional=2.0 * UNITS, Strike_Price=FX_SPOT * 0.98)
 #: An FX option of each type paying on `Delivery_Date`, delivered on its expiry
@@ -357,11 +357,11 @@ STRIPS = {
                  Barrier_Price=FX_SPOT * 1.10, Accumulator_ExpiryDates=ROWS),
     'EXT': dict({k: v for k, v in STRIP.items() if k != 'LeverageNotional'}, Object='FXExtendableForwardDeal',
                 Reference='EXT', Extension_Strike=FX_SPOT * 1.02, Extension_Date=ROWS[1][0], Extension_Style='Strip',
-                Extendable_ExpiryDates=[[fixing, paid, None, None] for fixing, paid, _ in ROWS]),
+                Extendable_ExpiryDates=[[fixing, paid, None] for fixing, paid in ROWS]),
     'RANGE': {'Object': 'FXRangeAccrualDeal', 'Reference': 'RANGE', 'Currency': 'USD', 'Underlying_Currency': 'EUR',
               'Discount_Rate': 'USD', 'FX_Volatility': 'EUR.USD', 'Buy_Sell': 'Buy', 'Lower_Barrier': 1.15,
               'Upper_Barrier': 1.35, 'Payoff': CASH, 'Settlement_Date': ROWS[-1][1],
-              'Observation_Dates': [[fixing, None] for fixing, *_ in ROWS]}}
+              'Observation_Dates': [fixing for fixing, _ in ROWS]}}
 
 
 def blank(deal):
@@ -733,7 +733,7 @@ def test_a_forward_carries_between_spot_dates():
         assert marked[ref] == pytest.approx(expected, rel=1e-12), (ref, marked[ref], expected)
     autocall = dict({k: v for k, v in VANILLA.items() if k != 'Settlement_Date'}, Reference='V2',
                     Object='QEDI_CustomAutoCallSwap_V2', Expiry_Date=monday, Barrier=0.0, Barrier_Dates=[],
-                    Price_Fixing=[[monday, 0.0]], Autocall_Coupons=[[monday, 0.05]],
+                    Price_Fixing=[monday], Autocall_Coupons=[[monday, 0.05]],
                     Autocall_Thresholds=[[monday, 1.0]], Forecast_Rate='USD',
                     Reset_Frequency=pd.DateOffset(years=1), Autocall_Floating=[[monday, 0.0]])
     t = (monday - BASE).days / 365.0
@@ -1113,7 +1113,7 @@ BLANK_PAYOFF = [
     {'Object': 'QEDI_CustomAutoCallSwap', 'Reference': 'AC', 'Currency': 'USD', 'Equity': 'EQ',
      'Dividends': 'EQ', 'Discount_Rate': 'USD', 'Equity_Volatility': 'EQ', 'Buy_Sell': 'Buy',
      'Option_Type': 'Call', 'Strike_Price': STRIKE, 'Expiry_Date': EXPIRY, 'Units': UNITS,
-     'Price_Fixing': [[EXPIRY, 0.0]], 'Autocall_Coupons': [[EXPIRY, 0.08]],
+     'Price_Fixing': [EXPIRY], 'Autocall_Coupons': [[EXPIRY, 0.08]],
      'Autocall_Thresholds': [[EXPIRY, 1.0]]}]
 
 #: A zero-threshold CSA closing out over ten days

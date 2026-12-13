@@ -40,6 +40,7 @@ import pandas as pd
 import pytest
 
 import derivus
+import test_declared_defaults as book
 from derivus import utils
 from derivus.config import CustomJsonEncoder
 from test_option_settlement_json import lag
@@ -70,14 +71,12 @@ SLOPED = (lambda day: R_USD + 0.02 * day / 365.0, lambda day: R_EUR - 0.015 * da
 
 
 def _deal(style='Strip', extension_index=1, k2=K2, buy_sell='Buy', fix_days=None,
-          fixings=None, decisions=None, exercised_by=None):
+          decisions=None, exercised_by=None):
     days = fix_days or FIX_DAYS
     rows = []
     for i, d in enumerate(days):
         fix = BASE + pd.DateOffset(days=d)
-        row = [fix, fix + pd.DateOffset(days=SETTLE_LAG),
-               (fixings or {}).get(i), (decisions or {}).get(i)]
-        rows.append(row)
+        rows.append([fix, fix + pd.DateOffset(days=SETTLE_LAG), (decisions or {}).get(i)])
     deal = {'Object': 'FXExtendableForwardDeal', 'Reference': 'EXT', 'Currency': 'USD',
             'Underlying_Currency': 'EUR', 'Discount_Rate': 'USD', 'FX_Volatility': 'EUR.USD',
             'Buy_Sell': buy_sell, 'Option_Type': 'Call', 'Strike_Price': K1,
@@ -115,7 +114,11 @@ def _factors(world):
             [], [[m, day / 365.0, world[2](day)] for m in (0.8, 1.0, 1.2) for day in FIX_DAYS]))})
 
 
-def _job(deal, base=BASE, calc=None, world=FLAT):
+def _job(deal, base=BASE, calc=None, world=FLAT, prints=None):
+    """The document of `deal` on `world`, `prints` the level the euro printed on each fixing it
+    names by position, filed as its `Fixings`."""
+    printed = book.printed('FxRate.EUR', *[(BASE + pd.DateOffset(days=FIX_DAYS[i]), level)
+                                           for i, level in (prints or {}).items()]) if prints else {}
     return {'Calc': {
         'Calculation': dict({'Object': 'BaseValuation', 'Base_Date': base, 'Currency': 'USD',
                              'MCMC_Simulations': SIMS}, **(calc or {})),
@@ -126,7 +129,7 @@ def _job(deal, base=BASE, calc=None, world=FLAT):
             'Valuation Configuration': {},
             # a COPY: a CRN rung rebinds FxRate.EUR, and sharing the module dict would leave the
             # bumped spot standing for every job built afterwards
-            'Price Factors': _factors(world)}}}}
+            'Price Factors': dict(_factors(world), **printed)}}}}
 
 
 def _profile_job(deal):
@@ -209,8 +212,8 @@ def test_a_resolved_extension_is_a_strip_of_forwards():
     base = BASE + pd.DateOffset(days=200)          # between fixings 1 (day 182) and 2 (day 273)
     prints = {0: 1.26, 1: 1.28}
     for decision, tail_ids in (('Yes', [2, 3]), ('No', [])):
-        deal = _deal(fixings=prints, decisions={1: decision})
-        out, _ = _run(_job(deal, base=base))
+        deal = _deal(decisions={1: decision})
+        out, _ = _run(_job(deal, base=base, prints=prints))
         expected = sum(
             math.exp(-R_USD * (FIX_DAYS[j] + SETTLE_LAG - 200) / 365.0) * NOTIONAL *
             (_fwd(FIX_DAYS[j] - 200, base=base) - K2) for j in tail_ids)
@@ -384,11 +387,12 @@ def test_a_terminated_rolling_deal_needs_no_fabricated_lifecycle():
     The record holds only facts, so the deal is exactly its settled past - worth zero - rather than
     a load error demanding counterfactual data.
 
-    Killing mutation: a recorded decision read the other way round.
+    Killing mutations: a recorded decision read the other way round; a fixing after the first No
+    read for its print, which refuses the deal for the one that never existed.
     """
     base = BASE + pd.DateOffset(days=300)          # between fixings 2 (day 273) and 3 (day 364)
-    deal = _deal(style='Rolling', fixings={0: 1.26, 1: 1.28}, decisions={1: 'No'})
-    out, _ = _run(_job(deal, base=base))
+    deal = _deal(style='Rolling', decisions={1: 'No'})
+    out, _ = _run(_job(deal, base=base, prints={0: 1.26, 1: 1.28}))
     assert _mtm(out) == 0.0, _mtm(out)
 
 

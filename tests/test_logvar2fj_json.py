@@ -76,7 +76,7 @@ def _autocall(**overrides):
             'Expiry_Date': {'.Timestamp': FIXINGS[-1]}, 'Units': 10.0,
             'Settlement_Style': 'Cash', 'Option_On_Forward': 'No', 'Option_Style': 'European',
             'Barrier': 0.7, 'Payoff_Type': 'Standard',
-            'Price_Fixing': [[{'.Timestamp': d}, 0.0] for d in FIXINGS],
+            'Price_Fixing': [{'.Timestamp': d} for d in FIXINGS],
             'Autocall_Coupons': [[{'.Timestamp': d}, c] for d, c in zip(FIXINGS, COUPONS)],
             'Autocall_Thresholds': [[{'.Timestamp': d}, 1.0] for d in FIXINGS],
             'Barrier_Dates': [{'.Timestamp': d} for d in FIXINGS], 'Autocall_Floating': []}

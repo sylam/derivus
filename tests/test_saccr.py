@@ -775,7 +775,7 @@ def world(tmp_path_factory):
             'TARF': ({}, [node(TARF)]),
             'TARF_EVEN': ({}, [node(dict(TARF, LeverageNotional=1e6, TARF_ExpiryDates=TARF['TARF_ExpiryDates'][1:]))]),
             'FORWARDS_EVEN': ({}, [node(outright('FWD_{:%m}'.format(day), (1e6, 'EUR'), (1.3e6, 'USD'), settles))
-                                   for day, settles, _ in TARF['TARF_ExpiryDates'][1:]]),
+                                   for day, settles in TARF['TARF_ExpiryDates'][1:]]),
             'ACCUMULATOR': ({}, [node(dict(STRIPS[1], Buy_Sell='Sell', Option_Type='Put'))]),
             'STRIP_SIGNS': ({}, [node(dict(strip, Reference=strip['Reference'] + legs, Strike_Price=strike, **{amount: 0.0}))
                                  for strip in STRIPS[:2] for legs, strike, amount in (
@@ -1843,7 +1843,7 @@ EQUITY_LEG = {'Object': 'EquitySwapLeg', 'Reference': 'LEG', 'Currency': 'USD',
 STRIP_FX = {'Currency': 'USD', 'Underlying_Currency': 'EUR', 'Discount_Rate': 'USD',
             'FX_Volatility': 'EUR.USD', 'Buy_Sell': 'Buy', 'Option_Type': 'Call',
             'Strike_Price': 1.3, 'Underlying_Amount': 1e6}
-FIXINGS = [[BASE + pd.DateOffset(months=k), BASE + pd.DateOffset(months=k, days=2), None]
+FIXINGS = [[BASE + pd.DateOffset(months=k), BASE + pd.DateOffset(months=k, days=2)]
            for k in (1, 2)]
 STRIPS = [
     dict(STRIP_FX, Object='FXTARFOptionDeal', Reference='TARF', Expiry_Date=FIXINGS[-1][1],
@@ -1855,12 +1855,12 @@ STRIPS = [
     {'Object': 'FXRangeAccrualDeal', 'Reference': 'RANGE', 'Currency': 'USD', 'Buy_Sell': 'Buy',
      'Underlying_Currency': 'EUR', 'Discount_Rate': 'USD', 'FX_Volatility': 'EUR.USD',
      'Lower_Barrier': 1.2, 'Upper_Barrier': 1.3, 'Payoff': 1e4, 'Settlement_Date': FIXINGS[-1][1],
-     'Observation_Dates': [row[:1] + [None] for row in FIXINGS]}]
+     'Observation_Dates': [row[0] for row in FIXINGS]}]
 
 #: A TARF buying a million euros a fixing at 1.3 and geared two million against: a fixing a day ago
 #: at 1.35 settling tomorrow, its 0.05 past the 0.04 target, then `FIXINGS`.
 TARF = dict(STRIPS[0], TargetLevel=0.04, TARF_ExpiryDates=[
-    [BASE - pd.DateOffset(days=1), BASE + pd.DateOffset(days=1), 1.35]] + FIXINGS)
+    [BASE - pd.DateOffset(days=1), BASE + pd.DateOffset(days=1)]] + FIXINGS)
 
 
 def collar(forward, strike, vol, expiry, call=True):
@@ -2018,8 +2018,8 @@ def test_a_tarf_is_its_fixings_to_come_each_an_option_bought_and_one_sold(world)
     4,458,149.04, 74,004.68.
 
     Killing mutations: the leveraged leg bought - its deltas -0.821501 and -0.745018; the fixed row
-    read as an option - the run refused, a `KeyError` on the print the TARF states none of; the
-    target read as an end - no row; T read as the settlement day - 0.186311 and 0.258499.
+    read as an option - a row more, the rows' days no longer the fixings to come; the target read
+    as an end - no row; T read as the settlement day - 0.186311 and 0.258499.
     """
     _, output = world
     rows, signs = trades(output, 'TARF'), trades(output, 'STRIP_SIGNS')

@@ -259,7 +259,7 @@ def dense(grid, cap=None, recompute='Yes'):
     function of its date alone; the sloped curves and smile give each row its own discounts, carry
     and vols; 64 scenarios take the canonical inner block."""
     monthly = [bb.BASE + pd.Timedelta(days=30 * (i + 1)) for i in range(12)]
-    deal = dict(bp.AUTOCALL, Expiry_Date=monthly[-1], Price_Fixing=[[d, 0.0] for d in monthly],
+    deal = dict(bp.AUTOCALL, Expiry_Date=monthly[-1], Price_Fixing=list(monthly),
                 Autocall_Coupons=[[d, 0.05] for d in monthly],
                 Autocall_Thresholds=[[d, 1.02] for d in monthly], Barrier=70.0,
                 Barrier_Dates=monthly[-1:])
@@ -347,7 +347,7 @@ def accumulator():
         'Buy_Sell': 'Sell', 'Option_Type': 'Call', 'Strike_Price': tarf.STRIKE,
         'Underlying_Amount': tarf.N1, 'LeverageNotional': tarf.N2,
         'Barrier_Type': 'Up_And_Out', 'Barrier_Price': 0.75,
-        'Accumulator_ExpiryDates': [[d, d, None] for d in dates]}, {})}
+        'Accumulator_ExpiryDates': [[d, d] for d in dates]}, {})}
 
 
 def knock_in_tensor(neighbour):

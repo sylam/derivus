@@ -356,7 +356,7 @@ def test_a_one_coupon_composite_autocall_is_the_composite_europeans_that_make_it
     autocall = dict({'Object': 'QEDI_CustomAutoCallSwap', 'Currency': 'USD', 'Equity': 'EQ',
                      'Dividends': 'EQ', 'Equity_Volatility': 'EQ', 'Buy_Sell': 'Buy',
                      'Option_Type': 'Call', 'Strike_Price': STRIKE, 'Expiry_Date': EXPIRY,
-                     'Units': UNITS, 'Price_Fixing': [[EXPIRY, 0.0]],
+                     'Units': UNITS, 'Price_Fixing': [EXPIRY],
                      'Autocall_Coupons': [[EXPIRY, 0.05]], 'Autocall_Thresholds': [[EXPIRY, 1.1]]},
                     **_ccy('EUR'))
     out = _run(_job([dict(autocall, Reference='COUPON', Barrier=0.0, Barrier_Dates=[]),

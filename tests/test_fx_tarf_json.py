@@ -41,6 +41,7 @@ import pandas as pd
 import pytest
 
 import derivus as rf
+import test_declared_defaults as book
 from test_option_settlement_json import lag
 
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -120,11 +121,15 @@ def _expected(cp=1.0):
 EXPECTED_VALUE, EXPECTED_DELTA = _expected()
 
 
-def _job(greeks='No', **deal_overrides):
-    """The canonical document, varied - the switches are overrides on one template."""
+def _job(greeks='No', prints=(), **deal_overrides):
+    """The canonical document, varied - the switches are overrides on one template - with each
+    `(day, level)` of `prints` filed as the euro's `Fixings` print."""
     job = _template()
     job['Calc']['Calculation']['Greeks'] = greeks
     _deal_of(job).update(deal_overrides)
+    if prints:
+        job['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
+            book.printed('FxRate.EUR', *[(day['.Timestamp'], level) for day, level in prints]))
     return job
 
 
@@ -247,9 +252,12 @@ def test_a_put_target_above_its_strike_is_the_uncapped_strip(tmp_path):
 # --------------------------------------------------------------------------------------------
 #: Two fixings behind the base date settling ahead of it, plus the live one. Both sit inside the
 #: one-month window `calc_dependencies` keeps a pre-base fixing by, or the compile drops them.
-LAGGED_SCHEDULE = [[{'.Timestamp': '2024-06-10'}, {'.Timestamp': '2024-07-01'}, 1.3],
-                   [{'.Timestamp': '2024-06-20'}, {'.Timestamp': '2024-07-05'}, 1.3],
-                   [{'.Timestamp': '2024-09-27'}, {'.Timestamp': '2024-09-29'}, 0.0]]
+LAGGED_SCHEDULE = [[{'.Timestamp': '2024-06-10'}, {'.Timestamp': '2024-07-01'}],
+                   [{'.Timestamp': '2024-06-20'}, {'.Timestamp': '2024-07-05'}],
+                   [{'.Timestamp': '2024-09-27'}, {'.Timestamp': '2024-09-29'}]]
+
+#: What the two fixings behind the base date printed.
+LAGGED_PRINTS = [(LAGGED_SCHEDULE[0][0], 1.3), (LAGGED_SCHEDULE[1][0], 1.3)]
 
 #: Large enough that neither OBSERVED fixing exhausts it - 0.5 against two 0.2 accruals - so both
 #: bank what they are worth and the live fixing behind them is capped by what they left.
@@ -259,8 +267,8 @@ LAGGED_TARGET = 0.5
 REDEEM_TARGET = 0.1
 
 
-def _lagged_job(smooth=False, **overrides):
-    job = _job(TARF_ExpiryDates=LAGGED_SCHEDULE, TargetLevel=LAGGED_TARGET,
+def _lagged_job(smooth=False, prints=LAGGED_PRINTS, **overrides):
+    job = _job(prints=prints, TARF_ExpiryDates=LAGGED_SCHEDULE, TargetLevel=LAGGED_TARGET,
                Expiry_Date={'.Timestamp': '2024-09-29'})
     job['Calc']['Calculation']['MCMC_Simulations'] = 1 << 14
     job['Calc']['Calculation']['Branch_And_Weight'] = 'Yes' if smooth else 'No'
@@ -321,7 +329,7 @@ def test_two_observed_fixings_in_one_settlement_lag_bank_their_own_accruals(tmp_
 
     Killing mutation: the walk going on from the last print, 1.3, which reads 497.19.
     """
-    accrual = LAGGED_SCHEDULE[0][2] - STRIKE
+    accrual = LAGGED_PRINTS[0][1] - STRIKE
     oracle = (_leg(LAGGED_SCHEDULE[0], accrual) + _leg(LAGGED_SCHEDULE[1], accrual) +
               _live_leg(LAGGED_SCHEDULE[2], SPOT, LAGGED_TARGET - 2.0 * accrual))
     value = _mtm(_run(_lagged_job(), tmp_path, 'lagged')[0])
@@ -358,7 +366,7 @@ def test_an_observed_fixing_pays_its_print_and_the_strip_walks_on_from_the_spot(
     Killing mutation: the walk going on from the print, which reads 912.84 for the call.
     """
     terms, accrual, live = ONE_SIDED[case]
-    t, ts = (_offset(day['.Timestamp']) / DAYS for day in LAGGED_SCHEDULE[2][:2])
+    t, ts = (_offset(day['.Timestamp']) / DAYS for day in LAGGED_SCHEDULE[2])
     oracle = sum(_leg(row, accrual) for row in LAGGED_SCHEDULE[:2]) + math.exp(
         -_r_usd(ts) * ts) * live(SPOT * math.exp(_log_carry(_offset(LAGGED_SCHEDULE[2][0]['.Timestamp']))),
                                  SIGMA * math.sqrt(t))
@@ -382,8 +390,7 @@ def test_a_redeemed_deal_pays_nothing_after_the_crossing_fixing(tmp_path):
 
     Killing mutation: an observed fixing's survival held at one, so the crossing does not redeem.
     """
-    later = [LAGGED_SCHEDULE[0],
-             [LAGGED_SCHEDULE[1][0], {'.Timestamp': '2024-08-05'}, LAGGED_SCHEDULE[1][2]],
+    later = [LAGGED_SCHEDULE[0], [LAGGED_SCHEDULE[1][0], {'.Timestamp': '2024-08-05'}],
              LAGGED_SCHEDULE[2]]
     base = _mtm(_run(_lagged_job(TargetLevel=REDEEM_TARGET), tmp_path, 'redeem')[0])
     moved = _mtm(_run(_lagged_job(TargetLevel=REDEEM_TARGET, TARF_ExpiryDates=later),
@@ -396,7 +403,7 @@ def test_the_second_observed_fixing_in_a_block_reads_its_own_level(tmp_path):
     """The strip's j-th observed fixing, and not its first one twice.
 
     `past_fixings` was indexed without `j`, so every observed fixing of a block read the SAME
-    resolved sample. The gate above cannot see it - both of its fixings are declared at 1.3 - and
+    resolved sample. The gate above cannot see it - both of its fixings printed at 1.3 - and
     neither can any block holding one observed fixing, which is every fixture that reaches a
     reporting row between a fixing and its settlement.
 
@@ -407,12 +414,12 @@ def test_the_second_observed_fixing_in_a_block_reads_its_own_level(tmp_path):
 
     Killing mutation: the observed fixing indexed without `j`.
     """
-    schedule = [LAGGED_SCHEDULE[0],
-                [LAGGED_SCHEDULE[1][0], LAGGED_SCHEDULE[1][1], LAGGED_SCHEDULE[1][2] - 0.05]]
-    oracle = sum(math.exp(-_r_usd(t) * t) * (row[2] - STRIKE) * N1
-                 for row, t in ((r, _offset(r[1]['.Timestamp']) / DAYS) for r in schedule))
+    schedule = LAGGED_SCHEDULE[:2]
+    prints = [LAGGED_PRINTS[0], (LAGGED_PRINTS[1][0], LAGGED_PRINTS[1][1] - 0.05)]
+    oracle = sum(math.exp(-_r_usd(t) * t) * (level - STRIKE) * N1
+                 for (_, level), t in zip(prints, (_offset(r[1]['.Timestamp']) / DAYS for r in schedule)))
 
-    value = _mtm(_run(_lagged_job(TargetLevel=UNREACHABLE, TARF_ExpiryDates=schedule,
+    value = _mtm(_run(_lagged_job(prints=prints, TargetLevel=UNREACHABLE, TARF_ExpiryDates=schedule,
                                   Expiry_Date=LAGGED_SCHEDULE[1][1]), tmp_path, 'own_level')[0])
     assert abs(value - oracle) < 1e-9 * oracle, (
         'the observed fixings are not reading their own levels', value, oracle)
@@ -460,9 +467,11 @@ def _accrual(option_type, level):
     return max((level - STRIKE) if option_type == 'Call' else (STRIKE - level), 0.0)
 
 
-def _seasoned(rows, target, spot, model='None', smooth=False, sims=SEASONED_SIMS, **overrides):
-    """The template reseated on `rows`: a skewed surface and a spot on the last observed level."""
-    job = _job(TARF_ExpiryDates=rows, TargetLevel=target, Expiry_Date=rows[-1][1], **overrides)
+def _seasoned(rows, target, spot, model='None', smooth=False, sims=SEASONED_SIMS, prints=(), **overrides):
+    """The template reseated on `rows` and the `prints` behind them: a skewed surface and a spot on
+    the last observed level."""
+    job = _job(prints=prints, TARF_ExpiryDates=rows, TargetLevel=target, Expiry_Date=rows[-1][1],
+               **overrides)
     job['Calc']['Calculation']['MCMC_Simulations'] = sims
     job['Calc']['Calculation']['Branch_And_Weight'] = 'Yes' if smooth else 'No'
     market = job['Calc']['MergeMarketData']['ExplicitMarketData']
@@ -494,11 +503,12 @@ def test_a_fixing_observed_but_not_settled_banks_its_own_settlement(
 
     Killing mutation: the pot opened empty, the settled fixings' accrual dropped.
     """
-    side = dict(Option_Type=option_type, Buy_Sell=buy_sell, sims=1 << 18)
+    side = dict(Option_Type=option_type, Buy_Sell=buy_sell, sims=1 << 18,
+                prints=[(SETTLED_DATES[0], settled), (OBSERVED_DATES[0], observed)])
     sign = 1.0 if buy_sell == 'Buy' else -1.0
     settled_accrual, observed_accrual = (_accrual(option_type, settled),
                                          _accrual(option_type, observed))
-    rows = [SETTLED_DATES + [settled], OBSERVED_DATES + [observed]] + LIVE_ROWS
+    rows = [SETTLED_DATES, OBSERVED_DATES] + LIVE_ROWS
     seasoned = _mtm(_run(_seasoned(rows, SEASONED_TARGET, spot, **side), tmp_path, 'both')[0])
     assert math.isfinite(seasoned), 'the seasoned deal marked not-a-number'
     kept = _mtm(_run(_seasoned(rows[1:], SEASONED_TARGET - settled_accrual, spot, **side),
@@ -521,22 +531,24 @@ def test_settled_fixings_that_reach_the_target_redeem_the_deal(tmp_path):
     Killing mutation: the pot opened empty, the settled fixings' accrual dropped.
     """
     option_type, spot, settled, _observed = SEASONED_WORLDS[0]
-    rows = [SETTLED_DATES + [settled]] + LIVE_ROWS
-    out, log = _run(_seasoned(rows, _accrual(option_type, settled) / 2.0, spot,
-                              Option_Type=option_type), tmp_path, 'redeemed', debug=True)
+    rows = [SETTLED_DATES] + LIVE_ROWS
+    out, log = _run(_seasoned(rows, _accrual(option_type, settled) / 2.0, spot, Option_Type=option_type,
+                              prints=[(SETTLED_DATES[0], settled)]), tmp_path, 'redeemed', debug=True)
     assert _mtm(out) == 0.0, _mtm(out)
     assert any('redeemed before the base date' in line for line in log.splitlines()), log
 
 
-def test_a_fixing_whose_date_has_passed_must_carry_the_rate_it_fixed_at(tmp_path):
-    """A blank row behind the base date records nothing, and reading it as a zero rate accrues
-    nothing where the deal accrued - the same mis-mark as dropping the row. Refused by name at
-    the compile, where the remedy is the observation.
+def test_a_fixing_whose_date_has_passed_with_no_print_is_refused_by_name(tmp_path):
+    """A fixing behind the base date with no print filed records nothing, and reading it as a zero
+    rate accrues nothing where the deal accrued - the same mis-mark as dropping the row. Refused by
+    name at the compile, naming the day and the factor holding no print, where the remedy is the
+    print.
 
-    Killing mutation: the refusal of a blank row behind the base date dropped.
+    Killing mutation: `Deal.levels` reading a missing print as 0.0.
     """
-    rows = [SETTLED_DATES + [0.0]] + LIVE_ROWS
-    with pytest.raises(rf.utils.UnpriceableSchedule):
+    rows = [SETTLED_DATES] + LIVE_ROWS
+    with pytest.raises(rf.utils.UnpriceableSchedule, match='T1: 2024-06-10 has fixed by the base date '
+                       'with no print filed for it in Fixings.FxRate.EUR'):
         _run(_seasoned(rows, SEASONED_TARGET, 1.14), tmp_path, 'blank')
 
 
@@ -551,8 +563,9 @@ def test_the_seasoned_pot_is_one_number_on_every_arm(tmp_path, model, smooth):
     Killing mutation: the pot opened empty, the settled fixings' accrual dropped.
     """
     option_type, spot, settled, observed = SEASONED_WORLDS[0]
-    arm = dict(Option_Type=option_type, model=model, smooth=smooth)
-    rows = [SETTLED_DATES + [settled], OBSERVED_DATES + [observed]] + LIVE_ROWS
+    arm = dict(Option_Type=option_type, model=model, smooth=smooth,
+               prints=[(SETTLED_DATES[0], settled), (OBSERVED_DATES[0], observed)])
+    rows = [SETTLED_DATES, OBSERVED_DATES] + LIVE_ROWS
     seasoned = _mtm(_run(_seasoned(rows, SEASONED_TARGET, spot, **arm), tmp_path, 'arm')[0])
     substituted = _mtm(_run(_seasoned(rows[1:], SEASONED_TARGET - _accrual(option_type, settled),
                                       spot, **arm), tmp_path, 'arm_sub')[0])
@@ -598,10 +611,10 @@ def test_an_inverted_target_accrues_the_reciprocal_and_redeems_on_it(
     live accrual's reciprocal unsigned - 11.17 and 10.97.
     """
     cp = 1.0 if option_type == 'Call' else -1.0
-    rows = [SETTLED_DATES + [settled], LAGGED_SCHEDULE[2]]
+    rows = [SETTLED_DATES, LAGGED_SCHEDULE[2]]
     accrual = max(cp * (1.0 / STRIKE - 1.0 / settled), 0.0)
     oracle = _reciprocal_leg(rows[-1], INVERTED_TARGET - accrual, cp)
-    value = _mtm(_run(_lagged_job(TARF_ExpiryDates=rows, TargetLevel=INVERTED_TARGET,
-                                  Expiry_Date=rows[-1][1], InvertedTarget='Yes',
+    value = _mtm(_run(_lagged_job(prints=[(SETTLED_DATES[0], settled)], TARF_ExpiryDates=rows,
+                                  TargetLevel=INVERTED_TARGET, Expiry_Date=rows[-1][1], InvertedTarget='Yes',
                                   Option_Type=option_type), tmp_path, 'inverted')[0])
     assert abs(value - oracle) < 2e-4 * abs(oracle), (value, oracle)

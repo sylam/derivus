@@ -196,7 +196,9 @@ its forward curve (`ForwardPrice`) at once, one Risk_Commodity row a trade and n
 bucket, a cross-class type taking the class it is mapped to (`SIMM.coordinates`), so a future on
 the platinum chain's CME level moves by a percent of that level, its LME spot and the chain's
 bases together. A carry curve (`ForwardRate`) is a rate, and a reference price, the delivery a
-fixing reads, and a sampling rule carry no price, so each is mapped null. A basis point of
+fixing reads, and a sampling rule carry no price, so each is mapped null, as is a `Fixings`
+print a trade reads behind the base date, a level of the index it prints, its type cross-class
+(`utils.FactorRiskClass`). A basis point of
 inflation is one on the breakevens the trade's
 `InflationRate` curve is defined by, one row: where an `InflationRatePrices` block solves the
 curve, its quotes, every one a basis point up and the block re-solved by its family (`reinflated`,
@@ -210,6 +212,7 @@ interpolated rule, 4.5467 against 4.5499 under a single two-month one. ISDA's Ri
 Risk_CreditVol name vols the engine has no factor type for, and a mapping naming either is refused
 as one naming any risk type no move writes. **Held by**
 `tests/test_simm.py::test_a_commodity_row_is_every_price_of_the_commodity_a_percent_up`,
+`::test_an_autocall_a_past_print_called_writes_no_rows`,
 `::test_an_inflation_row_is_a_basis_point_on_every_breakeven_of_its_curve`,
 `::test_a_quoted_inflation_curve_moves_on_its_blocks_breakevens_re_solved`,
 `::test_an_inflation_curve_that_is_its_own_strip_moves_alike_quoted_or_pasted`,
@@ -251,7 +254,7 @@ CRE52, `1.4 (RC + PFE)`, off its trades' values and their terms as each type dec
 factor pricing a unit, its start and its long side are read off, an FX trade's amount in its other
 currency, and an option's strike, expiry and call; `schema.KNOWN_CASH`, amounts fixed today, reads
 no row and its value enters V alone; a strip, its amount dealt `per` row of a table, reads a row
-per leg at each fixing still to come (`SACCR.strip`, CRE52.43). A trade reads one or more rows
+per leg at each fixing still to come, a day of the table (`Deal.days`, `SACCR.strip`, CRE52.43). A trade reads one or more rows
 (`SACCR.read`), its value
 counted once a trade: a type declaring a tuple of exposures, each stating its `end`, reads a row
 per component still to settle, named by that field (`FXSwapDeal`'s near and far forwards); a package - a type with children declaring none, neither settling in their

@@ -1753,10 +1753,9 @@ def test_an_accrual_strip_costs_nothing_and_strikes_better_than_the_forward(accr
     assert row['barrier_market'] is None, 'a TARF leg carries no barrier'
 
     assert len(deal['TARF_ExpiryDates']) == 12, 'a 1Y tenor holds twelve monthly fixings'
-    fixing, settlement, observed = deal['TARF_ExpiryDates'][0]
+    fixing, settlement = deal['TARF_ExpiryDates'][0]
     assert fixing == {'.Timestamp': '2024-07-31'} and settlement == {'.Timestamp': '2024-08-02'}
-    assert deal['TARF_ExpiryDates'][-1][:2] == [EXPIRES, DELIVERS], 'the strip ends on the tenor'
-    assert observed is None, 'a quote is struck today and nothing in it has fixed'
+    assert deal['TARF_ExpiryDates'][-1] == [EXPIRES, DELIVERS], 'the strip ends on the tenor'
     assert deal['Expiry_Date'] == deal['TARF_ExpiryDates'][-1][1], (
         'a strip expires with its last cashflow, not with its last fixing')
     assert deal['LeverageNotional'] == 2.0 * NOTIONAL, 'the declared leverage never reached the deal'
@@ -1799,24 +1798,19 @@ def test_a_term_the_client_never_stated_is_named_as_the_default(accrual_book):
 
 
 def test_a_quoted_strip_states_no_value_for_a_fixing_still_to_come(accrual_book):
-    """A TARF and an accumulator quoted today carry twelve fixings none of which has printed, so no
-    row states a `Value` - the blank a range accrual's rows already carry - and a leg prices to the
-    bit what it priced with every row stating 0.0: each pricer reads a blank as 0.0 and writes every
-    value dated on or after the base date as 0.0 (`TensorResets.from_observations`). Read with its
-    strike 1% off the solved one, so the number compared is no zero-cost residual.
+    """A TARF and an accumulator quoted today carry twelve fixings none of which has printed, each
+    row its fixing and settlement days alone: a fixing's level is the pair's `Fixings` print, which
+    no row of a strip states.
 
-    Killing mutation: `fixing_grid` stating 0.0 on every row, the twelve fixings a ticket shows at 0.
+    Killing mutation: `fixing_grid` stating a level on every row, the twelve fixings a ticket shows
+    at 0.
     """
     for name, ask in (('TargetRedemptionForward', dict(accrual_params(target=TARGET),
                                                        notional_currency='USD')),
                       ('Accumulator', accrual_params(knockout=SPOT * 1.10))):
         deal = only_leg(structures.quote(accrual_book, name, ask))
         table = schema.OBSERVES[deal['Object']].table
-        assert [row[2] for row in deal[table]] == [None] * 12, name
-        off = dict(deal, Strike_Price=deal['Strike_Price'] * 1.01)
-        zeroed = dict(off, **{table: [row[:2] + [0.0] for row in deal[table]]})
-        blank, zero = (values(accrual_book, [block])[deal['Reference']] for block in (off, zeroed))
-        assert blank == zero and abs(blank) > 1.0, (name, blank, zero)
+        assert [len(row) for row in deal[table]] == [2] * 12, name
 
 
 def test_a_strip_at_a_margin_strikes_further_from_the_client(accrual_book):
@@ -1948,7 +1942,7 @@ def test_a_quote_expires_and_delivers_on_the_dates_the_market_deals(desk_quotes,
             {'.Timestamp': '2027-05-14'}, {'.Timestamp': '2027-05-18'}, traded), deal['Reference']
     tarf = only_leg(strip)
     rows = [(fixing['.Timestamp'], settles['.Timestamp'])
-            for fixing, settles, _ in tarf['TARF_ExpiryDates']]
+            for fixing, settles in tarf['TARF_ExpiryDates']]
     assert rows == DESK_STRIP[calendars]
     assert tarf['Trade_Date'] == traded and 'Delivery_Date' not in tarf
 
@@ -2004,7 +1998,7 @@ def test_each_quote_reads_the_calendar_file_as_it_stands(tmp_path):
         tarf = only_leg(outcome)
         assert outcome['legs'][0]['premium'] == structures.run_price(document, tarf)
         return [(fixing['.Timestamp'], settles['.Timestamp'])
-                for fixing, settles, _ in tarf['TARF_ExpiryDates']]
+                for fixing, settles in tarf['TARF_ExpiryDates']]
 
     assert strip(named) == DESK_STRIP[True]
     assert strip(desk_book(False)) == DESK_STRIP[False]
@@ -2060,7 +2054,7 @@ def test_a_daily_strip_fixes_once_on_each_weekday():
         'fixing_frequency': '1D', 'buy_currency': 'USD', 'target': TARGET})
     tarf = only_leg(strip)
     assert [(fixing['.Timestamp'][5:], settles['.Timestamp'][5:])
-            for fixing, settles, _ in tarf['TARF_ExpiryDates']] == [
+            for fixing, settles in tarf['TARF_ExpiryDates']] == [
         ('11-17', '11-19'), ('11-18', '11-20'), ('11-19', '11-23'), ('11-20', '11-24'),
         ('11-23', '11-25'), ('11-24', '11-26'), ('11-25', '11-27'), ('11-26', '11-30'),
         ('11-27', '12-01'), ('11-30', '12-02')]
@@ -2134,7 +2128,7 @@ def test_a_wedding_cake_is_its_nested_range_accruals_with_incremental_payoffs(bo
     outside it, `notional * increment / 100 * T / N` per fixing - the coupon a rate a year earned
     in full where every fixing lands - and a rand notional is the pair's quote currency, paid in
     rand on the pair's own axis, so the bounds are the ticket's. One payment for the strip, on the
-    tenor's delivery; no fixing has printed.
+    tenor's delivery; each observation its day alone.
 
     Killing mutations: the tier coupons used raw rather than as increments (the inner Payoff
     8,000/12 rather than 3,000/12); `T / N` dropped (the Payoff 30,000).
@@ -2153,7 +2147,7 @@ def test_a_wedding_cake_is_its_nested_range_accruals_with_incremental_payoffs(bo
         assert leg['Payoff'] == NOTIONAL * increment / 100.0 * YEARS / FIXINGS, leg['Payoff']
         assert leg['Settlement_Date'] == DELIVERS
         assert len(leg['Observation_Dates']) == FIXINGS and all(
-            value is None for _, value in leg['Observation_Dates'])
+            set(day) == {'.Timestamp'} for day in leg['Observation_Dates'])
         assert not {'Underlying_Amount', 'Expiry_Date', 'Strike_Price', 'LeverageNotional'} & set(
             leg), 'a key the range accrual does not declare reached its block'
     assert all(row['note'] is None for row in outcome['legs']), 'a range accrual pins no model'

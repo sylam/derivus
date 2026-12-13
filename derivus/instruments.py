@@ -224,15 +224,14 @@ FX_TOUCH = own('FXOneTouchOption', [
 ])
 
 QEDI_CUSTOMAUTOCALLSWAP = Group('QEDI_CustomAutoCallSwap.Fields', 'Autocall terms', [
-    F('Price_Fixing', 'DateValueList', shown='null', parts=[
+    F('Price_Fixing', 'Table', shown='null', parts=[
         F('Date', 'Date',
           description="A day the share's close is observed, counted in the window of the first "
-                      'coupon on or after it unless `Coupon_Observations` pairs them'),
-        F('Value', 'Float',
-          description="The share's close that day on `Strike_Price`'s scale, read only once the "
-                      'day is before the base date')],
-      description="The share's fixing dates the coupons and the put observe, each with the close "
-                  'it printed, blank until it is known'),
+                      'coupon on or after it unless `Coupon_Observations` pairs them, its level '
+                      "on `Strike_Price`'s scale the share's `Fixings` print, times the exchange "
+                      "rate's under Compo, once the day is before the base date")],
+      description="The share's fixing dates the coupons and the put observe; one before the base "
+                  'date with no print filed is refused'),
     F('Barrier', 'Float', default=0.0,
       description="The put's barrier as a fraction of `Strike_Price`, 0 for no put"),
     F('Rebate', 'Float', default=0.0,
@@ -1183,6 +1182,35 @@ class Deal(object):
         return utils.TensorResets.from_observations(base_date, time_grid, [
             [day, level, weight] for (day, weight), level in zip(rows, levels)], weighted=True)
 
+    def strip(self, all_factors, base_date, time_grid, table):
+        """`(compiled, settled)` off `table`'s `[fixing, settlement]` rows in fixing order, each
+        fixing at its level (`levels`): the rows settling on or after `base_date` as a strip's
+        pricer reads them - `Fixings` over their fixing and settlement days, -1 on a day only
+        settling, `Price_Fixings` over their fixings and `Settlement` their days from `base_date` -
+        and the levels of the rows settled before it. A strip every row of which has settled is
+        `utils.InstrumentExpired`, and one whose rows do not pair one with one is refused
+        (`refuse_unpaired_schedule`)."""
+        schedule = sorted(([fixing, settlement] for fixing, settlement in self.field[table]),
+                          key=lambda row: row[0])
+        active = [row for row in schedule if row[1] >= base_date]
+        if not active:
+            raise utils.InstrumentExpired(self.field.get('Reference', type(self).__name__))
+        refuse_unpaired_schedule(self.field, active, type(self).__name__)
+        levels = self.levels(all_factors, base_date, [fixing for fixing, _ in schedule])
+        settled = [level for (_, settlement), level in zip(schedule, levels) if settlement < base_date]
+        fixed = {fixing: level for (fixing, settlement), level in zip(schedule, levels) if settlement >= base_date}
+        days = sorted(set(fixed).union(settlement for _, settlement in active))
+        return {
+            'Fixings': utils.TensorResets.from_observations(
+                base_date, time_grid, [[day, fixed.get(day, -1)] for day in days]),
+            'Price_Fixings': utils.TensorResets.from_observations(
+                base_date, time_grid, [[fixing, fixed[fixing]] for fixing, _ in active]),
+            'Settlement': np.array([(settlement - base_date).days for _, settlement in active])}, settled
+
+    def days(self, table):
+        """The days `table`'s rows are dated at: a row's first cell, or the row where it is a day."""
+        return [row[0] if isinstance(row, (list, tuple)) else row for row in self.field.read(table, [])]
+
     def unprinted(self, all_factors, day):
         """`utils.UnpriceableSchedule` for a `day` on or behind the base date whose level this deal
         reads no print for (`prints`), naming its `Reference`, the day and each `Fixings.<index>`
@@ -1211,26 +1239,6 @@ class Deal(object):
         fields = DealFields(dict(self.field), type(self))
         changed = False
         kind = type(self).__name__
-
-        # Positional observation tables whose rows state a level (`Price_Fixing`, `TARF_ExpiryDates`,
-        # `Accumulator_ExpiryDates`, `Extendable_ExpiryDates`, `Observation_Dates`).
-        tables = ((terms.table, terms.column),) if terms.column is not None else ()
-        for tbl, col in tables:
-            rows = self.field.get(tbl)
-            if rows:
-                updated = []
-                for row in rows:
-                    day = row[0] if isinstance(row, (list, tuple)) else row
-                    lvl = level_at(day)
-                    if lvl is not None:
-                        cells = list(row) if isinstance(row, (list, tuple)) else [row]
-                        cells.extend([None] * (col + 1 - len(cells)))
-                        cells[col] = lvl
-                        updated.append(cells)
-                        changed = True
-                    else:
-                        updated.append(row)
-                fields[tbl] = updated
 
         # Single-index known-rate / known-price maps and schedule items.
         if len(held) == 1:
@@ -5856,7 +5864,8 @@ class EquityBinaryOption(EquityOptionDeal):
 
 class QEDI_CustomAutoCallSwap(Deal):
     vernacular = 'autocall, autocallable, phoenix, snowball'
-    observes = Observes('Equity', 'EquityPrice', 'Price_Fixing', 1, monitors=True)
+    observes = Observes('Equity', 'EquityPrice', 'Price_Fixing', monitors=True,
+                        compo=('Currency', 'Payoff_Currency'))
     fields = [ADMIN, PRICING, EQUITYOPTIONBASE, OPTION_STYLE, QEDI_CUSTOMAUTOCALLSWAP]
 
     spot_models = ('None', 'LogVar2FJ')
@@ -5909,7 +5918,7 @@ class QEDI_CustomAutoCallSwap(Deal):
         declared = dict(self.field.read('Coupon_Observations', []))
         if declared:
             ref = self.field.get('Reference', 'this QEDI_CustomAutoCallSwap')
-            authored = {x[0] for x in self.field['Price_Fixing']}
+            authored = set(self.field['Price_Fixing'])
             named = [declared.get(c) for c in coupons]
             for coupon, observed in zip(coupons, named):
                 if observed is None:
@@ -5978,10 +5987,12 @@ class QEDI_CustomAutoCallSwap(Deal):
         each fixing's vol strip is read at. Only the PAST coupons filter the fixings - a coupon
         before the base date closes every window it opened - and the first of them whose window
         printed at or above its trigger (`pricing.autocall_called`) called the note, which raises
-        `InstrumentExpired` naming that date, the skip of an expired deal. A BARRIER DATE IS A
-        FIXING: dated on a coupon it names that coupon, dated on a fixing - printed or not - it
-        names the coupon whose window holds it, and either way it is observed on the window and
-        settled on the coupon date.
+        `InstrumentExpired` naming that date, the skip of an expired deal. A fixing before the base
+        date is at its `Fixings` print (`levels`), one with none refused by name, the past coupons'
+        windows read in turn first: a note its history called is expired whatever printed after
+        the call. A BARRIER DATE IS A FIXING: dated on a coupon it names that coupon, dated on a
+        fixing - printed or not - it names the coupon whose window holds it, and either way it is
+        observed on the window and settled on the coupon date.
 
         THE ZERO-COUPON ROW IS THE FATAL REFUSAL (`UnpriceableSchedule`, per
         `utils.is_fatal_pricing_error`): it says the DOCUMENT is wrong, not that the engine cannot
@@ -5991,8 +6002,8 @@ class QEDI_CustomAutoCallSwap(Deal):
         pair, and a `BarrierIsHit`, the put's state being its barrier date's print. The
         max(all_dates) <= Expiry_Date warning is currently DISABLED."""
         refuse_consequence_field(self.field, 'BarrierIsHit', 'QEDI_CustomAutoCallSwap', (
-            'date the put\'s barrier on the fixing or coupon it observes and record that close in '
-            'Price_Fixing'))
+            'date the put\'s barrier on the fixing or coupon it observes and file that close as the '
+            'share\'s Fixings print'))
         field = {
             'Currency': utils.check_rate_name(self.field['Currency']),
             'Payoff_Currency': utils.check_rate_name(self.payoff_ccy),
@@ -6004,9 +6015,8 @@ class QEDI_CustomAutoCallSwap(Deal):
         field['Dividends'] = self.check_factor_name('Dividends', field['Equity'][:1])
 
         coupon_dates = [x[0] for x in self.field['Autocall_Coupons']]
-        fixing_dates = [x[0] for x in self.field['Price_Fixing']]
+        fixing_dates = list(self.field['Price_Fixing'])
 
-        pf = dict(self.field['Price_Fixing'])
         ac = dict(self.field['Autocall_Coupons'])
         at = dict(self.field['Autocall_Thresholds'])
         floats = self.floating_dates()
@@ -6021,13 +6031,15 @@ class QEDI_CustomAutoCallSwap(Deal):
 
         # A COUPON BEHIND THE BASE DATE THAT CALLED ended the note on its date: its window's prints
         # decide it as the pricer decides an observed coupon, and nothing is left to value
-        fixings, ends = self.coupon_windows(sorted(pf), sorted(ac))
-        for coupon, window in zip(sorted(x for x in ac if x < base_date), np.split(
-                np.array([pf[x] for x in fixings]), ends[:-1] + 1)):
+        fixings, ends = self.coupon_windows(sorted(set(fixing_dates)), sorted(ac))
+        for coupon, days in zip(sorted(x for x in ac if x < base_date), np.split(
+                np.array(fixings, dtype=object), ends[:-1] + 1)):
+            window = np.array(self.levels(all_factors, base_date, list(days)))
             if pricing.autocall_called(window.sum() / window.size, tl[coupon],
                                        self.field['Strike_Price']):
                 raise utils.InstrumentExpired('{}: autocalled on {:%Y-%m-%d}'.format(
                     self.field.get('Reference', 'this QEDI_CustomAutoCallSwap'), coupon))
+        pf = dict(zip(fixing_dates, self.levels(all_factors, base_date, fixing_dates)))
 
         # DISABLED: warn when max(all_dates) > self.field['Expiry_Date'] - see docstring
 
@@ -6107,9 +6119,6 @@ class QEDI_CustomAutoCallSwap(Deal):
                         self.field.get('Reference', 'this QEDI_CustomAutoCallSwap'),
                         coupon_date, ac[coupon_date], stale))
 
-        if np.any([k <= base_date and v == 0 for k, v in pf.items() if k in pf_dates]):
-            logging.error('AutoCall has past fixing set to 0 - please map the correct fixing')
-
         field_index.update({
             'Price_Fixing': utils.TensorResets.from_observations(
                 base_date, time_grid, [[x, pf[x]] for x in pf_dates]),
@@ -6183,7 +6192,8 @@ class QEDI_CustomAutoCallSwap(Deal):
 
 class QEDI_CustomAutoCallSwap_V2(QEDI_CustomAutoCallSwap):
     vernacular = 'autocall swap, autocallable swap, phoenix swap'
-    observes = Observes('Equity', 'EquityPrice', 'Price_Fixing', 1, monitors=True)
+    observes = Observes('Equity', 'EquityPrice', 'Price_Fixing', monitors=True,
+                        compo=('Currency', 'Payoff_Currency'))
     fields = [ADMIN, PRICING, EQUITYOPTIONBASE, OPTION_STYLE, QEDI_CUSTOMSWAP,
               QEDI_CUSTOMAUTOCALLSWAP_V2]
 
@@ -8059,7 +8069,7 @@ class FXPartialTimeBarrierOption(Deal):
 
 class FXTARFOptionDeal(Deal):
     vernacular = 'TARF, target redemption forward, target forward'
-    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'TARF_ExpiryDates', 2)
+    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'TARF_ExpiryDates')
     # at each fixing an option of its kind on Underlying_Amount and the other kind sold on LeverageNotional
     exposure = (FX_OPTION._replace(per='TARF_ExpiryDates'), FX_OPTION._replace(
         amount='LeverageNotional', long=('Buy_Sell', 'Sell'), call=('Option_Type', 'Put'), per='TARF_ExpiryDates'))
@@ -8091,16 +8101,14 @@ class FXTARFOptionDeal(Deal):
         F('TARF_ExpiryDates', 'Table', shown='null', parts=[
             F('Fixing Date', 'Date',
               description="The day this row's rate fixes and its accrual is measured, strictly "
-                          'after the fixing before it among rows not yet settled'),
+                          "after the fixing before it among rows not yet settled, its level the "
+                          "pair's `Fixings` print once the day is before the base date"),
             F('Settlement Date', 'Date', settles=Cash('Currency'),
               description="The day this fixing's payment settles in `Currency`, on or after its "
                           'fixing; a row settled before the base date has paid, its accrual '
-                          'counted toward the target'),
-            F('Value', 'Float',
-              description='The rate fixed that day in `Currency` per unit of '
-                          '`Underlying_Currency`, required once the fixing date has passed')],
-          description='One row per fixing: its date, the day it settles, and the rate it fixed at, '
-                      'required once the fixing has passed'),
+                          'counted toward the target')],
+          description='One row per fixing: its date and the day it settles; a fixing before the '
+                      'base date with no print filed is refused'),
         F('Barrier', 'Float', shown=0.0, bind='value',
           description="The level the rate must cross for a fixing's leveraged leg to pay, on the "
                       "strike's axis; 0 has every fixing's leveraged leg pay")
@@ -8128,8 +8136,8 @@ class FXTARFOptionDeal(Deal):
             'under **InvertedTarget**) and $\\mathbf 1_{\\text{KI}}$ is $c(H-S_j)\\ge0$ where $H>0$, else 1. The',
             'deal redeems at the first fixing where $A_j\\ge T^*$, that fixing paying exactly the remainder.',
             '$T^*$ is in the accrual\'s own units (price per unit of $N_1$). **Option_Style** and',
-            '**Settlement_Style** are accepted and not read. A fixing dated before the base date must carry',
-            'its observed rate (refused by name otherwise).',
+            '**Settlement_Style** are accepted and not read. A fixing dated before the base date is at',
+            'the pair\'s `Fixings` print that day, which must be filed (refused by name otherwise).',
             '',
             'Let $A_{j-1}$ be the accumulated accrual entering fixing $j$ and $\\Delta_j$ the ITM accrual',
             'for that step. The barrier in the OSS sense is:',
@@ -8143,10 +8151,10 @@ class FXTARFOptionDeal(Deal):
             'drawn from the truncated distribution.',
             '',
             'A SEASONED deal is the same deal with less of it left: a row whose SETTLEMENT date is',
-            'behind the base date has paid, so its `Value` accrues into $A_0$ and its dates leave',
+            'behind the base date has paid, so its print accrues into $A_0$ and its dates leave',
             'the grid - the strip prices against $T^* - A_0$ and never pays that row again, and a',
             'deal whose settled rows reach $T^*$ between them is redeemed and worth zero. A row',
-            'FIXED but not yet settled is still the strip\'s: it pays in-loop on its `Value` at',
+            'FIXED but not yet settled is still the strip\'s: it pays in-loop on its print at',
             'survival 1, banking its payment at its own settlement date, and the strip walks on',
             'from the row\'s spot.',
             '',
@@ -8186,8 +8194,8 @@ class FXTARFOptionDeal(Deal):
         """Resolve the TARF's factor dependencies and the opt-in spot-model switch.
 
         A row whose SETTLEMENT is behind the base date is history: it leaves the grid and its
-        observed value goes to `Settled_Fixings`, which the pricer folds into the pot the strip
-        opens on. What is left is each fixing with its settlement, which is what the strip walks.
+        print goes to `Settled_Fixings`, which the pricer folds into the pot the strip opens on.
+        What is left is each fixing with its settlement, which is what the strip walks (`strip`).
 
         The switch swaps the (moneyness, vol-surface) lookup for the model's own walk in the
         pricer, leaving the GBM `field_index['Volatility']` path untouched when off or absent. No
@@ -8195,33 +8203,15 @@ class FXTARFOptionDeal(Deal):
         which for a TARF forced onto the base is `Currency` rather than `Underlying_Currency`.
         Where the underlying IS the base, `Invert_Spot` carries that one law to this deal's own
         axis and numeraire."""
-        schedule = sorted(self.field['TARF_ExpiryDates'], key=lambda x: x[0])
-        active = [x for x in schedule if x[1] >= base_date]
-        if not active:
-            raise utils.InstrumentExpired(self.field.get('Reference', 'FXTARFOptionDeal'))
-        refuse_unpaired_schedule(self.field, active, 'FXTARFOptionDeal')
-        if any(not x[-1] for x in schedule if x[0] < base_date):
-            raise utils.UnpriceableSchedule(
-                '{}: a TARF fixing whose date has PASSED must carry the rate observed on it - the '
-                'schedule is the record of what the deal has already accrued, and a blank row '
-                'prices it against a target nothing has been taken out of'.format(
-                    self.field.get('Reference', 'FXTARFOptionDeal')))
-
-        pf = {x[0]: (x[-1] if (x[-1] is not None) else 0.0) for x in active}
-        pf_dates = [x[0] for x in active]
-        sd_dates = [x[1] for x in active]
-        all_dates = sorted(set(sd_dates).union(pf_dates))
-
+        strip, settled = self.strip(all_factors, base_date, time_grid, 'TARF_ExpiryDates')
         field, field_index = self.fx_pair(base_date, static_offsets, stochastic_offsets, all_factors, all_tenors,
                                           calendars)
         field_index.update({
             'SettleCurrency': self.field['Currency'],
-            'Expiry': (self.field['Expiry_Date'] - base_date).days,
-            'Fixings': utils.TensorResets.from_observations(
-                base_date, time_grid, [[x, pf.get(x, -1)] for x in all_dates]),
-            'Price_Fixings': utils.TensorResets.from_observations(base_date, time_grid, [[x, pf[x]] for x in pf_dates]),
-            'Settlement': np.array([(x - base_date).days for x in sd_dates]),
-            'Settled_Fixings': [x[-1] for x in schedule if x[1] < base_date],
+            'Expiry': (self.field['Expiry_Date'] - base_date).days})
+        field_index.update(strip)
+        field_index.update({
+            'Settled_Fixings': settled,
             'Buy_Sell': 1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0,
             'Option_Type': 1.0 if self.field['Option_Type'] == 'Call' else -1.0})
         self.fx_spot_model(field, field_index, all_factors, static_offsets, stochastic_offsets)
@@ -8244,7 +8234,7 @@ class FXTARFOptionDeal(Deal):
 
 class FXAccumulatorOptionDeal(Deal):
     vernacular = 'FX accumulator, decumulator, accu'
-    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Accumulator_ExpiryDates', 2)
+    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Accumulator_ExpiryDates')
     exposure = (FX_OPTION._replace(per='Accumulator_ExpiryDates'), FX_OPTION._replace(
         amount='LeverageNotional', long=('Buy_Sell', 'Sell'), call=('Option_Type', 'Put'),
         per='Accumulator_ExpiryDates'))
@@ -8265,17 +8255,14 @@ class FXAccumulatorOptionDeal(Deal):
         F('Accumulator_ExpiryDates', 'Table', shown='null', parts=[
             F('Fixing Date', 'Date',
               description="The day this row's rate fixes and the barrier is observed, strictly "
-                          'after the fixing before it among rows not yet settled'),
+                          "after the fixing before it among rows not yet settled, its level the "
+                          "pair's `Fixings` print once the day is before the base date"),
             F('Settlement Date', 'Date', settles=Cash('Currency'),
               description="The day this fixing's gain or shortfall settles in `Currency`, on or "
                           'after its fixing; a row settled before the base date is read only for a '
-                          'breach'),
-            F('Value', 'Float',
-              description='The rate fixed that day in `Currency` per unit of '
-                          '`Underlying_Currency`; a settled row at or past `Barrier_Price` has '
-                          'knocked the deal out')],
-          description='One row per fixing: its date, the day it settles, and the rate it fixed at, '
-                      'blank until known')
+                          'breach, a print at or past `Barrier_Price` having knocked the deal out')],
+          description='One row per fixing: its date and the day it settles; a fixing before the '
+                      'base date with no print filed is refused')
     ])]
 
     spot_models = ('None', 'LogVar2FJ')
@@ -8301,10 +8288,10 @@ class FXAccumulatorOptionDeal(Deal):
             'knock-out decision stays smooth through the AAD tape; an already-observed fixing is',
             'resolved by its exact indicator.',
             '',
-            'Accumulator_ExpiryDates rows are [fixing date, settlement date, observed fixing],',
-            'with the observed fixing blank until it is known. The knock-out state is DERIVED',
-            'from those rows - a settled fixing whose recorded value breaches the barrier ends',
-            'the deal - and there is no flag to declare it with.',
+            'Accumulator_ExpiryDates rows are [fixing date, settlement date], and a fixing before the',
+            'base date is at the pair\'s `Fixings` print that day, which must be filed. The knock-out',
+            'state is DERIVED from those prints - a settled fixing whose print breaches the barrier',
+            'ends the deal - and there is no flag to declare it with.',
             '',
             '**Valuation options** (set in the Valuation Configuration section, per deal type)',
             '',
@@ -8339,25 +8326,13 @@ class FXAccumulatorOptionDeal(Deal):
         """Resolve the accumulator's factor dependencies and the opt-in spot-model switch.
 
         The knock-out state carried in from before the base date is a FOLD over the schedule:
-        every settled fixing's own breach test, and nothing else. Unsettled and future fixings are
-        the pricer's business. The spot-model switch is the TARF's - see
+        every settled fixing's own breach test on its print, and nothing else. Unsettled and future
+        fixings are the pricer's business (`strip`). The spot-model switch is the TARF's - see
         FXTARFOptionDeal.calc_dependencies."""
         refuse_consequence_field(self.field, 'Barrier_Hit', 'FXAccumulatorOptionDeal', (
-            'record the fixing that knocked it out in Accumulator_ExpiryDates - its date, its '
-            'settlement date and the value that breached'))
-        schedule = sorted(self.field['Accumulator_ExpiryDates'], key=lambda x: x[0])
-        active = [x for x in schedule if x[1] >= base_date]
-        if not active:
-            raise utils.InstrumentExpired(self.field.get('Reference', 'FXAccumulatorOptionDeal'))
-
-        # not defensive: the pricer's block search assumes settlements monotone in fixing order,
-        # and a duplicated fixing date would silently collapse in the lookup
-        refuse_unpaired_schedule(self.field, active, 'FXAccumulatorOptionDeal')
-
-        pf = {x[0]: (x[-1] if (x[-1] is not None) else 0.0) for x in active}
-        fixing_dates = [x[0] for x in active]
-        settlement_dates = [x[1] for x in active]
-        all_dates = sorted(set(fixing_dates).union(settlement_dates))
+            'record the fixing that knocked it out - its row in Accumulator_ExpiryDates and the '
+            "print that breached as the pair's Fixings print that day"))
+        strip, settled = self.strip(all_factors, base_date, time_grid, 'Accumulator_ExpiryDates')
 
         barrier = float(self.field['Barrier_Price'])
         barrier_up = 'Up' in self.field['Barrier_Type']
@@ -8369,19 +8344,15 @@ class FXAccumulatorOptionDeal(Deal):
                              'knock-out is authored with the barrier far out of the money'.format(
                 self.field.get('Reference', 'FXAccumulatorOptionDeal'), barrier))
         settled_breach = any(
-            (x[-1] >= barrier if barrier_up else x[-1] <= barrier)
-            for x in schedule if x[1] < base_date and x[-1] is not None)
+            (level >= barrier if barrier_up else level <= barrier) for level in settled)
 
         field, field_index = self.fx_pair(base_date, static_offsets, stochastic_offsets, all_factors, all_tenors,
                                           calendars)
         field_index.update({
             'SettleCurrency': self.field['Currency'],
-            'Expiry': (settlement_dates[-1] - base_date).days,
-            'Fixings': utils.TensorResets.from_observations(
-                base_date, time_grid, [[x, pf.get(x, -1)] for x in all_dates]),
-            'Price_Fixings': utils.TensorResets.from_observations(
-                base_date, time_grid, [[x, pf[x]] for x in fixing_dates]),
-            'Settlement': np.array([(x - base_date).days for x in settlement_dates]),
+            'Expiry': int(strip['Settlement'][-1])})
+        field_index.update(strip)
+        field_index.update({
             'Buy_Sell': 1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0,
             'Option_Type': 1.0 if self.field['Option_Type'] == 'Call' else -1.0,
             'Barrier_Price': barrier,
@@ -8405,7 +8376,7 @@ class FXAccumulatorOptionDeal(Deal):
 
 class FXExtendableForwardDeal(Deal):
     vernacular = 'extendable forward, extendible forward'
-    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Extendable_ExpiryDates', 2)
+    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Extendable_ExpiryDates')
     exposure = Exposure('Underlying_Amount', 'Underlying_Currency', per='Extendable_ExpiryDates')
     fields = [ADMIN, FX_STRIP_ADMIN, FXOPTIONBASE, own('FXExtendableForwardDeal', [
         F('Extension_Strike', 'Float', bind='value',
@@ -8432,19 +8403,18 @@ class FXExtendableForwardDeal(Deal):
         F('Extendable_ExpiryDates', 'Table', shown='null', parts=[
             F('Fixing Date', 'Date',
               description="The day this row's rate fixes, strictly after the one before, "
-                          '`Extension_Date` being one of these days'),
+                          "`Extension_Date` being one of these days, its level the pair's "
+                          '`Fixings` print once the day is before the base date'),
             F('Settlement Date', 'Date', settles=Cash('Currency'),
               description='The day this fixing settles in `Currency`, on or after its fixing and '
                           "never before an earlier row's settlement"),
-            F('Value', 'Float',
-              description='The rate fixed that day in `Currency` per unit of '
-                          '`Underlying_Currency`, read once the date has passed'),
             F('Extended', 'Text',
               description='Yes or No once the extension decision on this fixing is taken, required '
                           'on a passed decision fixing and refused on a future one or one deciding '
                           'nothing')],
-          description='One row per fixing: its date, settlement date, the rate it fixed at and the '
-                      'extension decision taken, each blank until known')
+          description='One row per fixing: its date, settlement date and the extension decision '
+                      'taken, blank until known; a fixing before the base date with no print filed '
+                      'is refused unless a No before it ended the deal')
     ])]
 
     documentation = (
@@ -8471,10 +8441,12 @@ class FXExtendableForwardDeal(Deal):
             'decision whether to create exactly the next fixing at K2. The first decision',
             'not to extend terminates the deal permanently after the current fixing.',
             '',
-            '**Extendable_ExpiryDates** rows are [fixing date, settlement date, observed fixing,',
-            'observed extension decision]. The decision is a lifecycle fact - and the SAME fact on',
-            'both sides of the mirror: Yes/No once taken (mandatory once the fixing is historical),',
-            'blank otherwise - future blanks are decided scenario-by-scenario by the exercise rule.',
+            '**Extendable_ExpiryDates** rows are [fixing date, settlement date, observed extension',
+            'decision]. A fixing before the base date is at the pair\'s `Fixings` print that day, which',
+            'must be filed unless a No before it ended the deal. The decision is a lifecycle fact - and',
+            'the SAME fact on both sides of the mirror: Yes/No once taken (mandatory once the fixing is',
+            'historical), blank otherwise - future blanks are decided scenario-by-scenario by the',
+            'exercise rule.',
             '',
             'GBM off the implied surface only, every transition variance read from the smile frozen',
             'at the **Extension_Strike** moneyness (an approximation, unmeasured). The exercise',
@@ -8530,7 +8502,8 @@ class FXExtendableForwardDeal(Deal):
             raise ValueError(
                 'Exercised_By must be Bank or Counterparty, not {!r} - book the mirror side as '
                 'Counterparty and leave it blank for the reporter'.format(exercised_by))
-        schedule = sorted(self.field['Extendable_ExpiryDates'], key=lambda x: x[0])
+        schedule = sorted(([fixing, settlement, decided] for fixing, settlement, decided in
+                           self.field['Extendable_ExpiryDates']), key=lambda x: x[0])
         if len(schedule) < 2:
             raise ValueError('FXExtendableForwardDeal requires at least two fixings')
         fixing_dates = [x[0] for x in schedule]
@@ -8560,11 +8533,7 @@ class FXExtendableForwardDeal(Deal):
         else:
             decision_indices = list(range(extension_index, len(fixing_dates) - 1))
 
-        fixing_values = [x[2] if len(x) > 2 and x[2] is not None else 0.0 for x in schedule]
-        decision_codes = np.full(len(schedule), -1, dtype=np.int8)
-        for i, row in enumerate(schedule):
-            if len(row) > 3:
-                decision_codes[i] = self._decision_code(row[3])
+        decision_codes = np.array([self._decision_code(decided) for _, _, decided in schedule], dtype=np.int8)
         invalid = [i for i, code in enumerate(decision_codes) if code >= 0 and i not in decision_indices]
         if invalid:
             raise ValueError('Extension decisions supplied on non-decision fixing(s): {}'.format(invalid))
@@ -8581,6 +8550,10 @@ class FXExtendableForwardDeal(Deal):
                 raise ValueError('Extension decision on {} is in the future'.format(fixing_dates[i]))
             if decision_codes[i] == 0:
                 seen_no = True
+        # a fixing after the first No never fixed - the termination made it moot, as it did its
+        # decision - so it reads no print, the pricer being dead on every path there
+        ended = next((i for i in decision_indices if decision_codes[i] == 0), len(schedule) - 1) + 1
+        fixing_values = self.levels(all_factors, base_date, fixing_dates[:ended]) + [0.0] * (len(schedule) - ended)
 
         _, field_index = self.fx_pair(base_date, static_offsets, stochastic_offsets, all_factors, all_tenors, calendars)
         field_index.update({
@@ -8739,7 +8712,7 @@ class FXBinaryOption(FXOptionDeal):
 
 class FXRangeAccrualDeal(Deal):
     vernacular = 'FX range accrual, corridor, fairway, digital strip'
-    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Observation_Dates', 1)
+    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Observation_Dates')
     # at each observation a digital call bought at the lower bound and one sold at the upper
     exposure = tuple(Exposure('Payoff', 'Underlying_Currency', 'Currency', long=('Buy_Sell', side), strike=bound,
                               call=True, digital=True, per='Observation_Dates')
@@ -8768,12 +8741,10 @@ class FXRangeAccrualDeal(Deal):
           parts=[
               F('Date', 'Date',
                 description='A day the rate is observed against the range, earning `Payoff` where '
-                            'it fixes within the bounds'),
-              F('Value', 'Float',
-                description='The rate fixed that day in `Currency` per unit of '
-                            '`Underlying_Currency`, required for a day before the base date; one '
-                            'on the base date reads the spot')],
-          description='One row per observation: its date and, once known, the fixing')
+                            "it fixes within the bounds, its level the pair's `Fixings` print where "
+                            'the day is before the base date and the spot where it is the base date')],
+          description='The days the rate is observed on; one before the base date with no print '
+                      'filed is refused')
     ])]
 
     documentation = ('Fx And Equity', [
@@ -8789,8 +8760,8 @@ class FXRangeAccrualDeal(Deal):
         'at the vol read at its own strike and that tenor, the whole',
         'discounted on **Discount_Rate** to **Settlement_Date**; under deterministic rates the',
         'fixing\'s forward measure and the payment\'s agree, so no convexity enters. An observation',
-        'dated before the base date is read off the `Value` its row states, which it must; one dated',
-        'on the base date is the engine\'s spot.',
+        'dated before the base date is read off the pair\'s `Fixings` print that day, which must be',
+        'filed; one dated on the base date is the engine\'s spot.',
         '',
         'A wedding cake is a `StructuredDeal` of nested range accruals, each paying the increment over',
         'the tier outside it: tiers earning $P_1$ inside $P_2$ inside $P_3$ book as three ranges',
@@ -8809,18 +8780,12 @@ class FXRangeAccrualDeal(Deal):
 
     def calc_dependencies(self, base_date, static_offsets, stochastic_offsets, all_factors, all_tenors, time_grid,
                           calendars):
-        """The pair, its curves and surface, the range and the observations, sorted by date: a row
-        dated before the base date reads its stated `Value` and one dated on it the simulated spot
-        (`TensorResets.from_observations`). A past row stating no `Value`, an empty range and a
-        non-positive bound refuse by name."""
+        """The pair, its curves and surface, the range and the observations, sorted by date: a day
+        before the base date at its print and one on it the simulated spot (`levels`). A past day
+        with no print (`unprinted`), an empty range and a non-positive bound refuse by name."""
         reference = self.field.get('Reference', 'FXRangeAccrualDeal')
-        rows = sorted(self.field['Observation_Dates'], key=lambda x: x[0])
-        for date, value in rows:
-            if date < base_date and value in (None, ''):
-                raise utils.UnpriceableSchedule(
-                    '{}: the Observation_Dates row {:%Y-%m-%d} is behind the base date and states no '
-                    'Value, so whether it fixed inside the range is unknown. Add the fixing to the '
-                    'row'.format(reference, date))
+        days = sorted(self.field['Observation_Dates'])
+        levels = self.levels(all_factors, base_date, days)
         lower, upper = float(self.field['Lower_Barrier']), float(self.field['Upper_Barrier'])
         if lower <= 0.0 or upper <= 0.0:
             raise ValueError('{}: Lower_Barrier and Upper_Barrier must be positive (got {} and {}); a '
@@ -8836,7 +8801,7 @@ class FXRangeAccrualDeal(Deal):
             'SettleCurrency': self.field['Currency'],
             'Settlement': (self.field['Settlement_Date'] - base_date).days,
             'Observations': utils.TensorResets.from_observations(
-                base_date, time_grid, [[date, value or 0.0] for date, value in rows]),
+                base_date, time_grid, [[day, level] for day, level in zip(days, levels)]),
             'Lower': lower,
             'Upper': upper,
             'Payoff': float(self.field['Payoff']),

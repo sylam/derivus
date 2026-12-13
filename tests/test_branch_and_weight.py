@@ -105,7 +105,7 @@ def _tarf_doc(target=TARGET, barrier=KNOCK_IN, fixings=None, **kwargs):
     deal.update(Strike_Price=STRIKE_FX, TargetLevel=target, Barrier=barrier,
                 Underlying_Amount=N_ITM, LeverageNotional=N_OTM)
     if fixings is not None:
-        deal['TARF_ExpiryDates'] = [[_stamp(d), _stamp(d + 2), 0.0] for d in fixings]
+        deal['TARF_ExpiryDates'] = [[_stamp(d), _stamp(d + 2)] for d in fixings]
         deal['Expiry_Date'] = _stamp(fixings[-1])
     return job
 
@@ -115,11 +115,11 @@ def _acc_doc(same_day=False, **kwargs):
     deal = job['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal']
     deal.update(Strike_Price=STRIKE_FX, Barrier_Price=ACC_BARRIER,
                 Underlying_Amount=N_ITM, LeverageNotional=N_OTM)
-    rows = [[_stamp(f), _stamp(s), 0.0] for f, s in zip(FIX_DAYS, SETTLE_DAYS)]
+    rows = [[_stamp(f), _stamp(s)] for f, s in zip(FIX_DAYS, SETTLE_DAYS)]
     if same_day:
         # a fixing dated ON the base date resolves off the SIMULATED spot, so the latch has a
         # graph-carrying gap - the only way this pricer reaches the refusal
-        rows = [[_stamp(0), _stamp(2), 0.0]] + rows
+        rows = [[_stamp(0), _stamp(2)]] + rows
     deal['Accumulator_ExpiryDates'] = rows
     return job
 
@@ -790,7 +790,7 @@ def _autocall_doc(put_barrier=0.0, coupon_days=AC_DAYS, threshold=1.0, rebate=No
     deal['Autocall_Coupons'] = [[d, AC_COUPON] for d in dates]
     deal['Autocall_Thresholds'] = [[d, threshold] for d in dates]
     # one price fixing per coupon date IS the no-averaging branch - the only one in scope
-    deal['Price_Fixing'] = [[d, 0.0] for d in dates]
+    deal['Price_Fixing'] = list(dates)
     deal['Expiry_Date'] = dates[-1]
     # `Barrier` is declared as a FRACTION of the strike (instruments.py multiplies it through), so
     # 0.7 is a knock-in 30% below the strike and 1.0 sits exactly on it
@@ -807,7 +807,7 @@ def _autocall_doc(put_barrier=0.0, coupon_days=AC_DAYS, threshold=1.0, rebate=No
         d0 = _stamp(0)
         deal['Autocall_Coupons'] = [[d0, AC_COUPON]] + deal['Autocall_Coupons']
         deal['Autocall_Thresholds'] = [[d0, 1.02]] + deal['Autocall_Thresholds']
-        deal['Price_Fixing'] = [[d0, spot]] + deal['Price_Fixing']
+        deal['Price_Fixing'] = [d0] + deal['Price_Fixing']
     job['Calc']['Calculation'].update(
         {'Greeks': greeks, 'MCMC_Simulations': sims, 'Quasi_Seed': seed})
     return job
@@ -827,7 +827,7 @@ def _averaging(job, observation='Spot'):
     """The SAME deal with each coupon averaging a window of two fixings, ten days apart, and the
     put reading the window's last fixing or its average."""
     deal = job['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal']
-    deal['Price_Fixing'] = [[_stamp(d), 0.0] for d in AC_WINDOWS]
+    deal['Price_Fixing'] = [_stamp(d) for d in AC_WINDOWS]
     deal['Barrier_Observation'] = observation
     return job
 

@@ -86,7 +86,7 @@ def _tarf(target, fix_days, barrier=None, leverage=N2, buy_sell='Buy'):
         'Option_Type': 'Call', 'Strike_Price': STRIKE, 'Settlement_Style': 'Physical',
         'Option_Style': 'European', 'InvertedTarget': False, 'LeverageNotional': leverage,
         'TargetLevel': target,
-        'TARF_ExpiryDates': [[d, d, None] for d in fix_dates]}
+        'TARF_ExpiryDates': [[d, d] for d in fix_dates]}
     if barrier is not None:
         deal['Barrier'] = barrier
     return deal

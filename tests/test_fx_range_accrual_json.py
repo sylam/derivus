@@ -33,6 +33,7 @@ import pytest
 import torch
 
 import derivus
+import test_declared_defaults as book
 from derivus import utils
 from derivus.config import CustomJsonEncoder
 from test_digital_spread_json import (
@@ -49,7 +50,7 @@ SPREAD_ON = {'FXRangeAccrualDeal': {'Relative_Digital_Spread': EPS},
 RA = {'Object': 'FXRangeAccrualDeal', 'Reference': 'RA', 'Currency': 'USD',
       'Underlying_Currency': 'EUR', 'Discount_Rate': 'USD', 'FX_Volatility': 'EUR.USD',
       'Buy_Sell': 'Buy', 'Lower_Barrier': LOWER, 'Upper_Barrier': UPPER, 'Payoff': PAYOFF,
-      'Settlement_Date': SETTLE, 'Observation_Dates': [[date, None] for date in MONTHLY]}
+      'Settlement_Date': SETTLE, 'Observation_Dates': MONTHLY}
 
 
 def _binaries(dates):
@@ -151,23 +152,23 @@ PAST = [BASE - pd.DateOffset(months=k) for k in range(6, 0, -1)]
 FUTURE = [BASE + pd.DateOffset(months=k) for k in range(1, 7)]
 
 
-def test_known_fixings_count_exactly_and_a_blank_one_refuses_by_name():
-    """The base date mid-strip: six months fixed before it, four inside the range with one on
-    each bound, and six to come - the value is `(4 + the six digitals) * Payoff * DF`. A past row
-    stating no fixing refuses by name, naming the Reference, the table and the day. With every
-    observation behind the base date and the settlement ahead the value is the count times the
-    payoff discounted, exactly; with the settlement behind it too the compile skips the deal by
-    name as expired and it writes no row.
+def test_known_fixings_count_exactly_and_an_unprinted_one_refuses_by_name():
+    """The base date mid-strip: six months fixed before it at their `Fixings` prints, four inside
+    the range with one on each bound, and six to come - the value is `(4 + the six digitals) *
+    Payoff * DF`. A past day with no print refuses by name, naming the Reference, the day and the
+    factor holding none. With every observation behind the base date and the settlement ahead the
+    value is the count times the payoff discounted, exactly; with the settlement behind it too the
+    compile skips the deal by name as expired and it writes no row.
 
     MEASURED 7251.647721677664, 1.1e-16 off the oracle; the fully fixed strip 3996.932683504693,
     the oracle to the bit.
 
-    Killing mutations: the bounds read exclusive, 5291.91, the two fixings on the bounds out; the
-    refusal deleted, the blank read as 0.0 and priced, no refusal raised.
+    Killing mutations: the bounds read exclusive, 5291.91, the two fixings on the bounds out;
+    `Deal.levels` reading a missing print as 0.0, priced and no refusal raised.
     """
     settle = FUTURE[-1] + pd.DateOffset(days=7)
-    rows = [[date, value] for date, value in zip(PAST, FIXED)] + [[date, None] for date in FUTURE]
-    out, log = _run(_job([dict(RA, Observation_Dates=rows, Settlement_Date=settle)], FACTORS),
+    printed = dict(FACTORS, **book.printed('FxRate.EUR', *zip(PAST, FIXED)))
+    out, log = _run(_job([dict(RA, Observation_Dates=PAST + FUTURE, Settlement_Date=settle)], printed),
                     debug=True)
     assert _organs(log) == ['RANGE_ACCRUAL ref=RA rows=1 known=6 simulated=0 future=6 eps=0'], \
         _organs(log)
@@ -175,23 +176,21 @@ def test_known_fixings_count_exactly_and_a_blank_one_refuses_by_name():
     expected = PAYOFF * df * (4 + sum(_in_range(date) for date in FUTURE))
     assert abs(_mtm(out, 'RA') - expected) / expected < 1e-12, (_mtm(out, 'RA'), expected)
 
-    blank = [list(row) for row in rows]
-    blank[2][1] = None
-    with pytest.raises(utils.UnpriceableSchedule,
-                       match='RA: the Observation_Dates row {:%Y-%m-%d} is behind the base date'.format(
-                           PAST[2])):
-        _run(_job([dict(RA, Observation_Dates=blank, Settlement_Date=settle)], FACTORS))
+    unprinted = dict(FACTORS, **book.printed('FxRate.EUR', *[
+        (date, value) for date, value in zip(PAST, FIXED) if date != PAST[2]]))
+    with pytest.raises(utils.UnpriceableSchedule, match='RA: {:%Y-%m-%d} has fixed by the base date with no '
+                       'print filed for it in Fixings.FxRate.EUR'.format(PAST[2])):
+        _run(_job([dict(RA, Observation_Dates=PAST + FUTURE, Settlement_Date=settle)], unprinted))
 
-    fixed = [[date, value] for date, value in zip(PAST, FIXED)]
     week = BASE + pd.DateOffset(days=7)
-    out, log = _run(_job([dict(RA, Observation_Dates=fixed, Settlement_Date=week)], FACTORS),
+    out, log = _run(_job([dict(RA, Observation_Dates=PAST, Settlement_Date=week)], printed),
                     debug=True)
     assert _organs(log) == ['RANGE_ACCRUAL ref=RA rows=1 known=6 simulated=0 future=0 eps=0'], \
         _organs(log)
     assert _mtm(out, 'RA') == 4 * PAYOFF * math.exp(-R_USD * 7 / 365.0), _mtm(out, 'RA')
 
-    out, log = _run(_job([dict(RA, Observation_Dates=fixed, Settlement_Date=BASE - pd.DateOffset(days=7))],
-                         FACTORS), debug=True)
+    out, log = _run(_job([dict(RA, Observation_Dates=PAST, Settlement_Date=BASE - pd.DateOffset(days=7))],
+                         printed), debug=True)
     assert 'skipping expired deal RA' in log and not _organs(log), log
     assert 'RA' not in set(out['Results']['mtm']['Reference'])
 
@@ -229,7 +228,7 @@ SETTLE_CMC = FOUR_WEEKLY[-1] + pd.DateOffset(days=7)
 #: Half way between the sixth observation and the seventh, a row of the fortnightly grid.
 ROW = BASE + pd.DateOffset(days=182)
 FLAT = dict(RATES, **{'FXVol.EUR.USD': _surface(FX_ATM, 0.0)})
-STRIP = dict(RA, Settlement_Date=SETTLE_CMC, Observation_Dates=[[date, None] for date in FOUR_WEEKLY])
+STRIP = dict(RA, Settlement_Date=SETTLE_CMC, Observation_Dates=FOUR_WEEKLY)
 
 
 def _flat_in_range(date):
