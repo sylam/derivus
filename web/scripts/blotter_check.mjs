@@ -178,7 +178,8 @@ const TARF = { ...ON_USD, Object: 'FXTARFOptionDeal', Option_Type: 'Put', Strike
                InvertedTarget: false, TARF_ExpiryDates: ROWS(6) };
 const RANGE = { Object: 'FXRangeAccrualDeal', Currency: 'EUR', Underlying_Currency: 'ZAR',
                 FX_Volatility: 'EUR.ZAR', Buy_Sell: 'Sell', Lower_Barrier: 0.04587155963302752,
-                Upper_Barrier: 0.050505050505050504, Payoff: 63151.84, Observation_Dates: ROWS(12) };
+                Upper_Barrier: 0.050505050505050504, Payoff: 63151.84,
+                Observation_Dates: ROWS(12).map((row) => row.slice(0, 1)) };
 const XPT = { Object: 'CommodityBarrierOption', Currency: 'USD', Reference_Type: 'XPT',
               Buy_Sell: 'Sell', Option_Type: 'Call', Strike_Price: 1050, Units: 500,
               Barrier_Type: 'Up_And_Out', Barrier_Price: 1250 };
@@ -200,8 +201,8 @@ check('a level written on the pair\'s quote currency reads one over it, its sens
 
 const STRUCK = { Object: 'FXTARFOptionDeal', Trade_Date: { '.Timestamp': '2026-11-16' },
                  Expiry_Date: { '.Timestamp': '2027-01-25' }, TARF_ExpiryDates: [
-                   [{ '.Timestamp': '2026-12-21' }, { '.Timestamp': '2026-12-23' }, null],
-                   [{ '.Timestamp': '2027-01-25' }, { '.Timestamp': '2027-01-27' }, null]] };
+                   [{ '.Timestamp': '2026-12-21' }, { '.Timestamp': '2026-12-23' }],
+                   [{ '.Timestamp': '2027-01-25' }, { '.Timestamp': '2027-01-27' }]] };
 check('a trade struck on the book\'s date shows its first fixing as its next date, the day it was '
       + 'traded being a record that falls due on no day',
       'the trade date read as a date it carries, which shows a TARF booked today as due today with '

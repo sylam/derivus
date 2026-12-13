@@ -987,10 +987,13 @@ def compiled_job(document, lsn=None, strict=True, runs=None, folds=None, market=
         if (runs or calculation.get('Object')) == BaseValuation.__name__:
             balances = {}
         observing = _observing(target)
-        # an index is named in the market's base currency, which only an observed deal asks
-        currency = base_currency(_market(target)) if observing else None
-        observing = [(deal, terms, index_named(deal, terms, currency)) for deal, terms in observing]
-        named = {index for _, _, indices in observing for index in indices}
+        indices = [index_named(deal, terms) for deal, terms in observing]
+        if not all(indices):
+            # a pair and a Compo cross are named against the market's base currency, which nothing
+            # else asks: a book of neither reads no market here
+            currency = base_currency(_market(target))
+            indices = [index_named(deal, terms, currency) for deal, terms in observing]
+        named = {index for of in indices for index in of}
         ordered = _fixings_policy_sources(lsn)
         if strict and named:
             fixings(lsn, indices=named)

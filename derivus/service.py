@@ -2529,9 +2529,13 @@ def diary_document(document):
 
 def diary_etag(compiled):
     """What a diary reads, hashed - its cache key and the etag it answers: the deals, the calculation
-    and the calendar of its compile `compiled` (`diary_of`), and not the market, a schedule being
-    built from terms and a day, so a tick moves no row."""
-    return stamp(compiled, 'Deals', 'Calculation', 'CalendDataFile')
+    and the calendar of its compile `compiled` (`diary_of`) and the prints that compile states
+    (`Fixings.*`), the levels its fixings and barrier days carry, and no more of the market, a
+    schedule being built from terms and a day, so a tick moves no row."""
+    stated = (compiled['Calc'].get('MergeMarketData') or {}).get('ExplicitMarketData') or {}
+    return content_hash({'diary': stamp(compiled, 'Deals', 'Calculation', 'CalendDataFile'), 'prints': {
+        name: block for name, block in (stated.get('Price Factors') or {}).items()
+        if name.startswith('Fixings.')}})
 
 
 def diary_of(document, actor, wait=True, here=False, book_etag=None):

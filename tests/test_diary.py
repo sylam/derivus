@@ -1540,6 +1540,26 @@ def test_a_read_never_refuses_over_the_books_own_undeclared_index(recorded, tmp_
         spine.compiled_job({'Calc': document['Calc']})
 
 
+def test_a_print_the_market_moves_is_another_diary(recorded, tmp_path):
+    """THE DIARY IS KEPT UNDER ITS PRINTS TOO. The watched barrier's monitoring day carries the close
+    its `Fixings` factor printed for it, 108.5; the book's file restating that print at 109.5 is
+    another diary, the day at 109.5.
+
+    Killing mutation: `service.diary_etag` stamping the deals, the calculation and the calendar
+    alone, which answers the restated book the kept diary, the day still at 108.5.
+    """
+    def watched():
+        return [row['observed'] for row in diary_rows()['rows'] if row['kind'] == Diary.BARRIER]
+
+    path = serving(tmp_path, [node(BARRIER_WATCHED)], factors=dict(FACTORS, **EQUITY, **WATCHED_PRINT))
+    assert watched() == [108.5]
+    document = json.loads(path.read_text())
+    document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
+        json.loads(dump(book.printed('EquityPrice.EQ', (WATCHED, 109.5)))))
+    path.write_text(json.dumps(document, indent=2), newline='\n')
+    assert watched() == [109.5]
+
+
 def test_a_diary_that_refused_runs_again_when_the_record_is_fixed(recorded, tmp_path):
     """SUCCESSES ONLY IN THE CACHE. A compile that failed for a reason OUTSIDE the book - here a
     monitoring day whose close the RECORD holds and no policy yet orders - is answered once; the
@@ -1550,10 +1570,7 @@ def test_a_diary_that_refused_runs_again_when_the_record_is_fixed(recorded, tmp_
     until the file moves or the service restarts; and `forget` dropping any stored result rather
     than only an error, which recompiles the whole book on every ask and no reading would say so.
     """
-    # a reference of its own: a diary is kept under its deals and calculation alone, and a book
-    # holding `BARRIER_WATCHED` beside its print is another test's
-    serving(tmp_path, [node(dict(BARRIER_WATCHED, Reference='UNPRINTED'))],
-            factors=dict(FACTORS, **EQUITY))
+    serving(tmp_path, [node(BARRIER_WATCHED)], factors=dict(FACTORS, **EQUITY))
     log = SpineLog(recorded)
     try:
         policy.declare(log, ACTOR, policy.FIXINGS_POLICY, {'sources': {'FxRate.ZAR': ['ECB']}})

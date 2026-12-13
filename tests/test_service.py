@@ -329,10 +329,11 @@ def test_a_run_s_errors_reach_the_log_as_well_as_its_refusal(caplog):
     Killing mutation: `CapturedErrors` withholding by default, which leaves the log silent on every
     run while the refusal still names the skip.
     """
+    # a reference of its own: a run another test filed is answered from the store, which logs nothing
     with caplog.at_level(logging.ERROR):
-        _, result = run(job(deals=(CASHFLOW, UNREAD)))
-    assert result['status'] == 'error' and 'CF_GAP' in result['error'], result
-    assert any('CF_GAP' in record.getMessage() for record in caplog.records), caplog.text
+        _, result = run(job(deals=(CASHFLOW, dict(UNREAD, Reference='CF_LOGGED'))))
+    assert result['status'] == 'error' and 'CF_LOGGED' in result['error'], result
+    assert any('CF_LOGGED' in record.getMessage() for record in caplog.records), caplog.text
 
 
 def test_a_node_the_document_ignores_fails_nothing():

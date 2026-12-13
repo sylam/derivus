@@ -587,6 +587,8 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   (`riskfactors.Fixings`, `Values` declared `bind='value'`) in `ExplicitMarketData['Price Factors']`
   rather than mutating the deal's tables: booked deals stay untouched, daily prints move
   `values_hash` alone while leaving `plan_hash` constant, two deals on one index share one factor.
+  Only a pair and a `Compo` cross are named against the market's base currency, so the compile of
+  a book observing neither reads no market.
   `Deal.prints` is the one lookup of a deal's level on a day (an FX pair's the ratio of its legs'
   prints, a `Compo` payoff's the share's times the exchange rate its type's `compo` pair names,
   `schema.index_named`), and a deal carries the days it observes and no level: an option's expiry
@@ -654,7 +656,8 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   `test_inflation_list.py::test_a_reference_date_is_read_off_the_index_and_a_printed_level_as_printed`,
   `test_energy_leg_fx.py::test_an_energy_option_its_realised_part_already_past_the_strike_is_its_forward_less_the_strike`,
   `test_saccr.py::test_an_energy_option_takes_its_delta_on_its_averages_current_value`,
-  `test_unified_fixings.py::test_a_barrier_a_print_knocks_in_announces_the_vanilla_it_became`.
+  `test_unified_fixings.py::test_a_barrier_a_print_knocks_in_announces_the_vanilla_it_became`,
+  `test_service.py::test_a_new_named_file_is_a_new_run_and_the_request_parses_neither`.
 - **Deal tree & paper (`spine.hydrate_deals`).** For a recorded book, `Calc.Deals.Deals.Children`
   is composed purely from the record's folds: one `NettingCollateralSet` per agreement holding an
   open position (sorted by agreement id), carrying the standing `agreement_declared` terms at the
@@ -722,8 +725,9 @@ the key names any.
 
 The service compiles the book's diary on what it reads of the `Calculation` (`Diary.READS`: the base
 date and the reporting currency, `service.diary_document`), at the record's nets and prints, on the
-request thread (`service.diary_of`), and `service.diary_etag` stamps that compile, so a fill moving
-a net moves the diary and the settlement file read off it while the file's deals stand still, and a
+request thread (`service.diary_of`), and `service.diary_etag` stamps that compile and the prints it
+states (`Fixings.*`), so a fill moving a net or a print moving a level moves the diary and the
+settlement file read off it while the file's deals stand still, a tick moves nothing, and a
 field only a valuation reads - a `Greeks` setting the engine refuses - neither refuses the diary
 and the positions read off it nor moves its cache; a run of the book answers that refusal. A read
 handing the etag it read the book at - the diary, the close, its check, the settlement file and
@@ -732,6 +736,8 @@ the XVA rows' `overdue` - is answered off that etag and where the record stands
 **Held by**
 `test_diary.py::test_a_diary_kept_for_a_book_is_never_served_once_its_text_or_its_record_moved`,
 `::test_a_fill_moving_a_net_moves_the_diary_and_the_settlement_file`,
+`::test_a_print_the_market_moves_is_another_diary`,
+`::test_the_diary_never_runs_on_the_poll_path`,
 `test_pnl.py::test_the_positions_compile_on_what_the_diary_reads_of_a_calculation_the_engine_refuses`.
 
 **Premiums.** The book's diary also announces what its fills paid or received

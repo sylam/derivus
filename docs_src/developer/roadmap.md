@@ -45,10 +45,11 @@ Next, after it:
   an alternative inner estimator. The daily walk's tape at a desk's path counts does not fit one
   device, hence the per-block checkpointing; no coarser chain is licensed (a 5-day gap read 3.4
   standard errors off on the coupon leg).
-- **Barrier state as a fold over fixings, what remains.** `Barrier_Dates` and `Price_Fixing` read
-  the record's prints at compile, but continuous monitoring (one-touch, partial-time) still prices from
-  terms: it needs daily `(low, high)` bars, which nothing files yet; `utils.bars_touched` is the
-  predicate, with no caller and no test. The rule: a window runs from the
+- **Barrier state as a fold over fixings, what remains.** A barrier's `Barrier_Dates` and an
+  option's expiry read their `Fixings` prints at compile, but continuous monitoring (one-touch,
+  partial-time) still prices from terms: it needs daily `(low, high)` bars, which nothing files
+  yet; `utils.bars_touched` is the predicate, with no caller and no test. The rule: a window runs
+  from the
   booking's effective time to the expiry cut; a bar inside it decides, touch being weak; a bar that
   does not touch decides "no" even across an edge; a touching bar across an edge refuses by name
   unless finer bars or a filed `determination` decide it. The same rule serves partial-time windows
@@ -56,9 +57,7 @@ Next, after it:
   remaining decisions are folded parameters, not a substituted deal.
 - **A payoff-shaped settlement amount in the diary.** An option's settlement row is due with
   `amount: null`: no field holds `Units × max(S−K, 0)`, which is a pricer's answer rather than a
-  schedule's. Beside it, the diary's cache key covers the deals and the calculation but not the
-  record, so a print filed after a read does not recompile (the rows stay right, `answered`
-  resolving prints per request); keying on the record's last fill, amendment or fixing would.
+  schedule's.
 - **What a product controller's P&L carries beside the marks.** `GET /book/pnl` explains the held
   positions' moves (carry, market per factor, residual) but carries no reserves, no day-one sales
   margin transfer, no interest earned on collateral and no futures variation margin, which no future

@@ -197,7 +197,7 @@ check('what a quote says of how it was priced reads as it says it: its spot\'s, 
       ['priced on the ticked spot', 'the premium is quoted', 'protection: priced under LogVar2FJ',
        'financing: priced lognormal', 'financing: this book carries no calibration']);
 
-const fixing = (day, settles) => [{ '.Timestamp': day }, { '.Timestamp': settles }, 0.0];
+const fixing = (day, settles) => [{ '.Timestamp': day }, { '.Timestamp': settles }];
 const TARF = {
   Object: 'FXTARFOptionDeal', Reference: 'TargetRedemptionForward-ef_tarf', Currency: 'ZAR',
   Underlying_Currency: 'USD', Underlying_Amount: 500000, FX_Volatility: 'USD.ZAR',
@@ -208,7 +208,7 @@ const TARF = {
 const TARF_SCHEMA = { Instrument: { types: { FXTARFOptionDeal: ['strip'] }, sections: { strip: {
   Underlying_Amount: { widget: 'Float', description: 'Underlying Amount', value: 0, sized: true },
   TARF_ExpiryDates: { widget: 'Table', description: 'TARF ExpiryDates', value: 'null',
-                      col_names: ['Fixing Date', 'Settlement Date', 'Value'] } } } } };
+                      col_names: ['Fixing Date', 'Settlement Date'] } } } } };
 check('a strip\'s fixings ride its leg on the ticket, under the columns its type declares; a vanilla '
       + 'carries none',
       'the schedule\'s declaration not looked up, which prints the fixings as bare rows no column '
@@ -218,7 +218,7 @@ check('a strip\'s fixings ride its leg on the ticket, under the columns its type
         .map((one) => [one.schedule?.value.length, one.schedule?.declared?.col_names, one.solved,
                        one.read.terms.parts]),
        legs.map((one) => one.schedule ?? null)],
-      [[[3, ['Fixing Date', 'Settlement Date', 'Value'], 'strike',
+      [[[3, ['Fixing Date', 'Settlement Date'], 'strike',
          ['3 fixings, amount per fixing', 'target 1.5 ZAR per USD', 'leverage 2×']]], [null, null]]);
 
 check('the solved number is set apart on the market\'s axis; a solved ticket cell as the quote '
