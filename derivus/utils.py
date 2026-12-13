@@ -94,8 +94,6 @@ RESET_INDEX_Weight = 5
 RESET_INDEX_Value = 6
 # used to store the reset accrual period
 RESET_INDEX_Accrual = 7
-# used to store any fx averaging (can't be used with accrual periods)
-RESET_INDEX_FXValue = 7
 
 # Constants for the time grid
 TIME_GRID_PriorScenarioDelta = 0
@@ -2251,9 +2249,10 @@ class TensorCashFlows(TensorSchedule):
         return cls(cash, np.zeros((len(cash), 3)))
 
     @classmethod
-    def equity_swaplet(cls, base_date, time_grid, position, cashflows):
-        """Equity cashflows from a data source: a reset by the base date at the price and fx rate
-        it states, and one stating none from the base date on read off the spot by the pricer."""
+    def equity_swaplet(cls, base_date, time_grid, position, cashflows, levels):
+        """Equity cashflows from a data source, each row's start and end reset at the level
+        `levels` answers for its day (a deal's `Deal.levels`), its print where it has fixed; a reset
+        on or after the base date answering none is read off the spot by the pricer."""
 
         def row(cashflow):
             if cashflow['Payment_Date'] < base_date:
@@ -2265,19 +2264,15 @@ class TensorCashFlows(TensorSchedule):
 
         def resets(cashflow):
             r = []
-            for reset in ['Start', 'End']:
-                Reset_Day = (cashflow[reset + '_Date'] - base_date).days
-                Start_Day = Reset_Day
+            days = [cashflow['Start_Date'], cashflow['End_Date']]
+            for day, level in zip(days, levels(days)):
+                Reset_Day = (day - base_date).days
                 # we map the weight of the reset with the prior dividends
                 Weight = cashflow.get('Known_Dividend_Sum', 0.0)
 
                 # Need to use this reset to estimate future dividends
                 Time_Grid, Scenario = time_grid.get_scenario_offset(max(Reset_Day, 0))
-
-                reset_price = cashflow.get('Known_' + reset + '_Price', 0.0) if Start_Day <= 0 else 0.0
-                r.append(([Time_Grid, Reset_Day, -1, Start_Day, Start_Day, Weight, reset_price,
-                           (cashflow.get('Known_' + reset + '_FX_Rate') or 0.0) if Start_Day <= 0 else 0.0],
-                          Scenario))
+                r.append(([Time_Grid, Reset_Day, -1, Reset_Day, Reset_Day, Weight, level, 0.0], Scenario))
             return r
 
         return cls.from_items(
@@ -2304,9 +2299,11 @@ class TensorCashFlows(TensorSchedule):
 
     @classmethod
     def index(cls, base_date, time_grid, position, cashflows, price_index, index_rate,
-              settlement_date, months_lag, interpolated):
+              settlement_date, months_lag, interpolated, prints):
         """Index-linked cashflows from a data source, against the price_index (the inflation curve)
-        and index_rate (the printed index) factors."""
+        and index_rate (the printed index) factors. A reference date a row states reads the level
+        `prints` answers for it (a deal's `Deal.prints`) where one does, in place of the index
+        lagged and interpolated from it."""
         last_print = index_rate.param['Last_Period_Start']
         # a simulated index holds at each scenario date the print in force there, on its own clock of
         # days since the last print: a month not printed is read where that clock reads it, on the
@@ -2366,25 +2363,25 @@ class TensorCashFlows(TensorSchedule):
                              0.0,
                              0.0])
 
-                # attach the stated base and final reference levels to the cashflow, and whether each
-                # is stated: one that is not is read off its reference date's resets below
-                base_value, final_value = cashflow['Base_Reference_Value'], cashflow['Final_Reference_Value']
+                # attach the printed base and final reference levels to the cashflow, and whether each
+                # is printed: one that is not is read off its reference date's resets below
+                base_value, final_value = (prints(cashflow[key]) if cashflow.get(key) else None
+                                           for key in ('Base_Reference_Date', 'Final_Reference_Date'))
                 cashflow_reset_offsets.append(
                     [base_value or 0.0, final_value or 0.0,
                      Pay_Date if settlement_date is None else -(settlement_date - base_date).days,
-                     float(bool(base_value)), float(bool(final_value))])
+                     float(base_value is not None), float(final_value is not None)])
 
                 index_reference(base_reference_date, base_resets, base_scenario_offsets)
                 index_reference(final_reference_date, final_resets, final_scenario_offsets)
 
         # the pricer splits each row's references at its last print, so those not printed by the base
-        # date come in date order, cashflow by cashflow - a level stated with no date reads the base
-        # date's
+        # date come in date order, cashflow by cashflow - a row stating no date reads the base date's
         printed = (last_print - base_date).days
         if any(np.diff(np.maximum([reset[1] for reset in references[::2 if interpolated else 1]],
                                   printed)).min(initial=0) < 0 for references in (base_resets, final_resets)):
             raise UnpriceableSchedule('Index references fall before an earlier cashflow\'s: state each '
-                                      'Base_ and Final_Reference_Date, the level beside it')
+                                      'Base_ and Final_Reference_Date in date order')
 
         # set the cashflows
         indexed = cls(sorted(cash), cashflow_reset_offsets)
@@ -2469,8 +2466,9 @@ class TensorCashFlows(TensorSchedule):
 
     @classmethod
     def energy(cls, reference_date, time_grid, position, cashflows, reference, forwardsample,
-               fxsample, calendars):
-        """Floating/fixed cashflows from a data source under the energy model.
+               fxsample, calendars, levels):
+        """Floating/fixed cashflows from a data source under the energy model, each sample at the
+        level `levels` answers for its day (a deal's `Deal.levels`): its print behind the base date.
         TODO: allow an fxSample different from the forwardsample.
         """
         forward_calendar_bday = business_day(calendars, forwardsample.get_holiday_calendar(), 'B')
@@ -2502,15 +2500,14 @@ class TensorCashFlows(TensorSchedule):
             # retrieve the fixing dates from the reference curve and adding an offset
             fixing_dates = reference.get_fixings(resets_in_excel_format + forwardsample.param.get('Offset', 0))
 
-            for reset_day, fixing_day in zip(resets_in_excel_format, fixing_dates):
+            for reset_day, fixing_day, level in zip(
+                    resets_in_excel_format, fixing_dates, levels(list(reset_dates))):
                 Reset_Day = reset_day - reference_date_excel
                 Start_Day = reset_day
                 End_Day = fixing_day
                 Weight = 1.0 / len(reset_dates)
                 Time_Grid, Scenario = time_grid.get_scenario_offset(Reset_Day)
-                # only add a reset if its in the past
-                r.append(([Time_Grid, Reset_Day, -1, Start_Day, End_Day, Weight,
-                           cashflow['Realized_Average'] or 0.0,
+                r.append(([Time_Grid, Reset_Day, -1, Start_Day, End_Day, Weight, level,
                            cashflow['FX_Realized_Average'] or 0.0], Scenario))
             return r
 

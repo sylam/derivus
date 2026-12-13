@@ -309,14 +309,23 @@ EXPIRED = [
          Delivery_Date=BASE + pd.offsets.BDay(2)),
     dict(MIXED[0], Reference='EXERCISED', Underlying_Amount=2e6, Expiry_Date=BASE - pd.offsets.BDay(1),
          Delivery_Date=BASE + pd.offsets.BDay(1))]
+#: WTI's fixings from ten days ago to yesterday, each at 79, which the running energy option and
+#: leg average.
+WTI_FIXED = 79.0
 #: The prints the world files: the business day before's, the euro at 1.35, the TARF's fixing that
 #: day, and the share at 50.5; and the Asians' samples and the index barrier's close behind them, the
-#: euro at 1.24 a month back and the index at 3,950 ten days back and 4,150 five; and the dollar
-#: rate the seasoned floating legs fixed at, 4% six months back and 5% three, the cap strip's first.
+#: euro at 1.24 a month back and the index at 3,950 ten days back and 4,150 five; the swaplets'
+#: starts, the index at 3,900 three months and a month back and the share at 49 three months back,
+#: and the index's 3,990 yesterday; WTI's fixings at 79; and the dollar rate the seasoned floating
+#: legs fixed at, 4% six months back and 5% three, the cap strip's first.
 FILED = dict(printed('FxRate.EUR', (BASE - pd.DateOffset(months=1), 1.24), (BASE - pd.offsets.BDay(1), 1.35)),
-             **printed('EquityPrice.SHARE', (BASE - pd.offsets.BDay(1), 50.5)),
+             **printed('EquityPrice.SHARE', (BASE - pd.offsets.BDay(1), 50.5),
+                       (BASE - pd.DateOffset(months=3), 49.0)),
              **printed('EquityPrice.INDEX', (BASE - pd.DateOffset(days=10), 3950.0),
-                       (BASE - pd.DateOffset(days=5), 4150.0)),
+                       (BASE - pd.DateOffset(days=5), 4150.0), (BASE - pd.DateOffset(months=3), 3900.0),
+                       (BASE - pd.DateOffset(months=1), 3900.0), (BASE - pd.DateOffset(days=1), 3990.0)),
+             **printed('ReferencePrice.WTI', *((day, WTI_FIXED) for day in pd.bdate_range(
+                 BASE - pd.DateOffset(days=10), BASE - pd.DateOffset(days=1)))),
              **printed('InterestRate.USD', (BASE - pd.DateOffset(months=6), 4.0),
                        (BASE - pd.DateOffset(months=3), 5.0)))
 
@@ -349,15 +358,15 @@ EQUITY_OPTIONS = [
                   Payoff_Type='Compo')]
 
 
-def energy_option(reference, side, kind, strike, volume, start, end, realised=0.0):
+def energy_option(reference, side, kind, strike, volume, start, end):
     """An option on the average of WTI's daily fixings from `start` to `end`, settled five days on,
-    `realised` the average of those already fixed."""
+    those already fixed at their `Fixings` prints."""
     return {'Object': 'EnergySingleOption', 'Reference': reference, 'Currency': 'USD',
             'Discount_Rate': 'USD', 'Sampling_Type': 'WTI', 'Reference_Type': 'WTI',
             'Reference_Volatility': 'WTI', 'Buy_Sell': side, 'Option_Type': kind, 'Strike': strike,
             'Volume': volume, 'Period_Start': start, 'Period_End': end, 'FX_Period_Start': start,
             'FX_Period_End': end, 'Settlement_Date': end + pd.DateOffset(days=5),
-            'Realized_Average': realised, 'FX_Realized_Average': 0.0}
+            'FX_Realized_Average': 0.0}
 
 
 #: A bought call on a thousand barrels of the month's average from a year out struck at 82, and a
@@ -365,7 +374,7 @@ def energy_option(reference, side, kind, strike, volume, start, end, realised=0.
 #: at 79.
 ENERGY = [energy_option('JANUARY', 'Buy', 'Call', 82.0, 1e3, years(1), years(1) + pd.DateOffset(months=1)),
           energy_option('RUNNING', 'Sell', 'Put', 80.0, 2e3, BASE - pd.DateOffset(days=10),
-                        BASE + pd.DateOffset(days=20), 79.0)]
+                        BASE + pd.DateOffset(days=20))]
 
 
 #: A bought euro call in dollars on the average of a fixing a month ago at 1.24 and two to come,
@@ -512,17 +521,17 @@ def energy_leg(reference, side):
     """A leg on WTI's monthly average, `side` Receiver receiving it: a period paid a month ago; one
     from ten days ago to twenty days on of a thousand barrels, fixed so far at 79; then two thousand
     at a multiplier of a half and 1,500, each paid five days after its month."""
-    def period(start, end, volume, multiplier=1.0, realised=0.0):
+    def period(start, end, volume, multiplier=1.0):
         return {'Payment_Date': end + pd.DateOffset(days=5), 'Period_Start': start, 'Period_End': end,
                 'Volume': volume, 'Fixed_Basis': 0.0, 'Price_Multiplier': multiplier,
-                'Realized_Average_Date': None, 'Realized_Average': realised, 'FX_Period_Start': start,
-                'FX_Period_End': end, 'FX_Realized_Average': 0.0}
+                'Realized_Average_Date': None, 'FX_Period_Start': start, 'FX_Period_End': end,
+                'FX_Realized_Average': 0.0}
     month = pd.DateOffset(months=1)
     return {'Object': 'FloatingEnergyDeal', 'Reference': reference, 'Currency': 'USD', 'Discount_Rate': 'USD',
             'Sampling_Type': 'WTI', 'Reference_Type': 'WTI', 'Commodity': 'WTI', 'Payer_Receiver': side,
             'Payments': {'Items': [
                 period(BASE - 2 * month, BASE - month - pd.DateOffset(days=10), 1e3),
-                period(BASE - pd.DateOffset(days=10), BASE + pd.DateOffset(days=20), 1e3, realised=79.0),
+                period(BASE - pd.DateOffset(days=10), BASE + pd.DateOffset(days=20), 1e3),
                 period(BASE + month, BASE + 2 * month, 2e3, 0.5), period(BASE + 2 * month, BASE + 3 * month, 1.5e3)]}}
 
 
@@ -1312,9 +1321,9 @@ def test_an_equity_option_takes_its_delta_on_the_shares_forward(world):
 def test_an_energy_option_takes_its_delta_on_its_averages_current_value(world):
     """CRE52.36, CRE52.42(1) AND CRE52.31. An energy option is on the average of its reference's
     fixings over its period: its P is that average's current value, every weekday of the period
-    weighted alike, one fixed at the realised average stated for those fixed and one to come at the
-    forward of its own delivery off WTI's curve, 80 today rising 6% over six years; T is the
-    period's end, M the settlement five days on, d its barrels at today's 80, its type crude oil
+    weighted alike, one fixed at its `Fixings` print and one to come at the forward of its own
+    delivery off WTI's curve, 80 today rising 6% over six years; T is the period's end, M the
+    settlement five days on, d its barrels at today's 80, its type crude oil
     at Table 2's 70%. The average over the month from a year out, 80.8326, under a bought call
     struck at 82: +0.6348 on 80,000. The average from ten days ago to twenty days on, its first seven fixings at
     79 and the rest to come, 79.6965, under a sold put struck at 80 over 19/360: +0.4774, long the
@@ -1330,7 +1339,7 @@ def test_an_energy_option_takes_its_delta_on_its_averages_current_value(world):
 
     def average(deal):
         days = pd.bdate_range(deal['Period_Start'], deal['Period_End'])
-        return sum(deal['Realized_Average'] if day < BASE else 80.0 * (
+        return sum(WTI_FIXED if day < BASE else 80.0 * (
             1.0 + 0.06 * (day - BASE).days / six) for day in days) / len(days)
 
     january, running = ENERGY
@@ -2110,8 +2119,8 @@ def inflation(reference, side, dates, notionals):
     return {'Object': 'YieldInflationCashflowListDeal', 'Reference': reference, 'Currency': 'USD',
             'Discount_Rate': 'USD', 'Buy_Sell': side, 'Index': 'CPI',
             'Index_Reference': {'Months_Lag': 3, 'Reference_Type': 'Interpolated'}, 'Cashflows': {'Items': [{
-                'Payment_Date': end, 'Notional': size, 'Base_Reference_Date': start, 'Base_Reference_Value': 0.0,
-                'Final_Reference_Date': end, 'Final_Reference_Value': 0.0, 'Accrual_Start_Date': start,
+                'Payment_Date': end, 'Notional': size, 'Base_Reference_Date': start,
+                'Final_Reference_Date': end, 'Accrual_Start_Date': start,
                 'Accrual_End_Date': end, 'Accrual_Day_Count': 'ACT_365',
                 'Accrual_Year_Fraction': (end - start).days / 365.0, 'Yield': utils.Percent(2.0),
                 'Rate_Multiplier': 1.0} for start, end, size in zip(dates[:-1], dates[1:], sizes)]}}
@@ -2170,14 +2179,14 @@ def test_an_inflation_leg_is_a_rate_trade_in_a_hedging_set_of_its_own(world):
         (10 * 0.5 + 8 + 6 + 4 + 2) * 1e6 / 4.5 * supervisory_duration(0.0, 4.5), rel=1e-14), amortising
 
 
-def swaplets(reference, side, equity, kind, amounts, dates, known):
+def swaplets(reference, side, equity, kind, amounts, dates):
     """A dollar swap of `equity`'s price return over each period between two of `dates`, paid at its
     end, on each of `amounts`, shares under `kind` Shares and dollars under Principal, the return
-    received where `side` is Buy, a start behind the base date fixed at `known`."""
+    received where `side` is Buy, a start or end behind the base date fixed at its `Fixings` print."""
     return {'Object': 'EquitySwapletListDeal', 'Reference': reference, 'Currency': 'USD', 'Equity_Currency': 'USD',
             'Discount_Rate': 'USD', 'Equity': equity, 'Buy_Sell': side, 'Amount_Type': kind, 'Cashflows': {'Items': [{
                 'Start_Date': start, 'End_Date': end, 'Payment_Date': end, 'Amount': amount, 'Start_Multiplier': 1.0,
-                'End_Multiplier': 1.0, 'Dividend_Multiplier': 0.0, 'Known_Start_Price': known if start < BASE else 0.0}
+                'End_Multiplier': 1.0, 'Dividend_Multiplier': 0.0}
                 for start, end, amount in zip(dates[:-1], dates[1:], amounts)]}}
 
 
@@ -2185,11 +2194,11 @@ def swaplets(reference, side, equity, kind, amounts, dates, known):
 #: and a million dollars' worth of the share's paid, then three million; and a thousand index units'
 #: from a month ago to yesterday, fixed at 3,900 and 3,990 and paid in a week.
 HALVES = every(6, 2, BASE - pd.DateOffset(months=3))
-SWAPLETS = [swaplets('SHARES', 'Buy', 'INDEX', 'Shares', [1e3, 2e3], HALVES, 3900.0),
-            swaplets('PRINCIPAL', 'Sell', 'SHARE', 'Principal', [1e6, 3e6], HALVES, 49.0)]
+SWAPLETS = [swaplets('SHARES', 'Buy', 'INDEX', 'Shares', [1e3, 2e3], HALVES),
+            swaplets('PRINCIPAL', 'Sell', 'SHARE', 'Principal', [1e6, 3e6], HALVES)]
 ENDED = swaplets('ENDED', 'Buy', 'INDEX', 'Shares', [1e3], [BASE - pd.DateOffset(months=1), BASE - pd.DateOffset(
-    days=1)], 3900.0)
-ENDED['Cashflows']['Items'][0].update(Payment_Date=BASE + pd.DateOffset(days=7), Known_End_Price=3990.0)
+    days=1)])
+ENDED['Cashflows']['Items'][0].update(Payment_Date=BASE + pd.DateOffset(days=7))
 
 
 def test_a_swaplet_list_is_a_linear_equity_trade_on_the_period_it_is_in(world):

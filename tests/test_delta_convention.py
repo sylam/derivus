@@ -30,6 +30,7 @@ from scipy.special import ndtr, ndtri
 import derivus
 from derivus import utils
 from derivus.config import CustomJsonEncoder
+from test_declared_defaults import printed
 
 BASE = pd.Timestamp('2024-06-28')
 EXPIRY = BASE + pd.DateOffset(days=182)
@@ -72,7 +73,7 @@ def commodity(surface, strike):
         'Reference_Volatility': 'WIDGET', 'Buy_Sell': 'Buy', 'Option_Type': 'Call',
         'Settlement_Date': EXPIRY, 'Period_Start': EXPIRY, 'Period_End': EXPIRY,
         'FX_Period_Start': EXPIRY, 'FX_Period_End': EXPIRY, 'Strike': strike,
-        'Realized_Average': 0.0, 'FX_Realized_Average': 0.0, 'Volume': 1.0}
+        'FX_Realized_Average': 0.0, 'Volume': 1.0}
     return factors, deal
 
 
@@ -172,11 +173,13 @@ def test_a_relative_forward_axis_is_a_fraction():
 
 def seasoned(surface, strike):
     """`(Price Factors, deal)`: the energy option averaging daily from two weeks before the base
-    date to two weeks after it, its realised average the forward's 100."""
+    date to two weeks after it, each sample behind the base date printed at the forward's 100."""
     factors, deal = commodity(surface, strike)
-    deal.update({'Period_Start': BASE - pd.DateOffset(days=14), 'Period_End': BASE + pd.DateOffset(days=14),
-                 'FX_Period_Start': BASE - pd.DateOffset(days=14), 'FX_Period_End': BASE + pd.DateOffset(days=14),
-                 'Settlement_Date': BASE + pd.DateOffset(days=16), 'Realized_Average': FORWARD})
+    start, end = BASE - pd.DateOffset(days=14), BASE + pd.DateOffset(days=14)
+    deal.update({'Period_Start': start, 'Period_End': end, 'FX_Period_Start': start, 'FX_Period_End': end,
+                 'Settlement_Date': BASE + pd.DateOffset(days=16)})
+    factors.update(printed('ReferencePrice.WIDGET', *((day, FORWARD) for day in pd.bdate_range(start, end)
+                                                      if day < BASE)))
     return factors, deal
 
 

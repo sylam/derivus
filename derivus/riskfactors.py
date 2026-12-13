@@ -947,15 +947,6 @@ class Fixings(Factor0D):
         val = values.data.get(pd.Timestamp(date).normalize())
         return float(val) if val is not None else None
 
-    def dates_until(self, base_date):
-        """`{pd.Timestamp: float}` for every print on or before `base_date`."""
-        values = self.param.get('Values')
-        if not values or not values.data:
-            return {}
-        cutoff = pd.Timestamp(base_date).normalize()
-        return {pd.Timestamp(d).normalize(): float(v)
-                for d, v in values.data.items() if pd.Timestamp(d).normalize() <= cutoff}
-
 
 class DividendRate(Factor1D):
     """

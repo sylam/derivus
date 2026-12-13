@@ -6229,8 +6229,7 @@ class InflationRate(Construction):
                 index = dict(terms, Object='YieldInflationCashflowListDeal', Buy_Sell='Buy',
                              Index=name, Index_Reference=reference, Cashflows={'Items': [{
                                  'Payment_Date': maturity, 'Notional': cls.PRINCIPAL,
-                                 'Base_Reference_Date': base_date, 'Base_Reference_Value': 0.0,
-                                 'Final_Reference_Date': maturity, 'Final_Reference_Value': 0.0,
+                                 'Base_Reference_Date': base_date, 'Final_Reference_Date': maturity,
                                  'Accrual_Start_Date': base_date, 'Accrual_End_Date': maturity,
                                  'Accrual_Year_Fraction': 1.0, 'Yield': utils.Percent(100.0),
                                  'Rate_Multiplier': 1.0}]})

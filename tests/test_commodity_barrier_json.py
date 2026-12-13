@@ -103,7 +103,7 @@ def test_with_no_rebate_the_knock_in_and_out_sum_to_the_energy_option_on_the_exp
                'Discount_Rate': 'USD', 'Sampling_Type': 'FUEL', 'Reference_Type': 'FUEL',
                'Reference_Volatility': 'FUEL', 'Buy_Sell': 'Buy', 'Option_Type': option_type,
                'Strike': 82.0, 'Volume': 1000.0, 'Period_Start': E, 'Period_End': E, 'FX_Period_Start': E,
-               'FX_Period_End': E, 'Settlement_Date': E, 'Realized_Average': 0.0, 'FX_Realized_Average': 0.0}
+               'FX_Period_End': E, 'Settlement_Date': E, 'FX_Realized_Average': 0.0}
               for option_type in ('Call', 'Put')]
     marks, _ = book.marks(deals, {**trial_commodity.FACTORS, **SKEW})
     for direction, option_type in pairs:

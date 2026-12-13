@@ -6878,16 +6878,7 @@ def pv_equity_cashflows(shared, time_grid, deal_data):
             past_samples = past_samples.expand(sim_samples.shape[0], shared.simulation_batch)
 
         if compo:
-            # an observed level at the fx rate stated beside it - the rows `known_resets` keeps, at
-            # their fx column - and a simulated one at the cross
-            known_fx = [
-                x[utils.RESET_INDEX_FXValue] for x in samples.schedule
-                if x[utils.RESET_INDEX_Reset_Day] <= 0.0 and x[utils.RESET_INDEX_Value] > 0
-                ]
-            if not all(known_fx):
-                raise ValueError('a compo equity swap states the fx rate beside every known price '
-                                 '(Known_Start_FX_Rate, Known_End_FX_Rate)')
-            known_sample = [level * fx for level, fx in zip(known_sample, known_fx)]
+            # a simulated level at the cross, an observed one being already S*X (`Deal.prints`)
             past_samples = past_samples * utils.calc_fx_cross(
                 factor_dep['Local'][0], factor_dep['Other'][0],
                 sim_samples[:, :utils.RESET_INDEX_Scenario + 1], shared, quoted=True)

@@ -159,10 +159,12 @@ PINNED = {
         '7545f9978aaed19bd393901558ae42afd85e065751d99d3c18a4bad5a1233d67', 5, 0),
     # re-pinned 2026-11-04: the DOCUMENTS changed, losing keys no program read (an `Evaluator`
     # `Object`, eight undeclared `Objective` keys); the universes are unmoved
+    # The energy legs here state no realised average, their samples all to come: the universes are
+    # unmoved
     'platinum_hedge_shipping.json': (
-        '04d2b212e40ac8253110607d2b54ec2bbe6e706171e52ddcbe0117af2bc95dba', 2, 0),
+        '0518a9a8b1dbbc5d251583945a16d3f5e69ad54c060db633f3e325e9a02ee24b', 2, 0),
     'policy_test_simulate_only.json': (
-        'c04b98bb0dc1bf418b12409846d056dcf0563d55171e7d847cee75d4c6762f5c', 2, 0),
+        '265fc76d1c7e3451233297cf3846db4eb9d08a5adbfc0378c0c11881d90f0f52', 2, 0),
 }
 
 
@@ -434,13 +436,12 @@ def test_a_blank_table_reads_the_same_however_it_is_spelled():
         assert not blank and len(blank) == 0
     assert utils.DateList({WORLD_BASE: 1.0}) and utils.CreditSupportList([[0, 1.0]])
 
-    leg = dict(EQUITY_LEG, Reference='OMITTED', Payoff_Currency='USD',
-               Equity_Known_Prices=utils.DateEqualList([[WORLD_BASE, 100.0, 1.0]]))
+    leg = dict(EQUITY_LEG, Reference='OMITTED', Payoff_Currency='USD')
     legs = [leg, dict(leg, Reference='NULL', Known_Dividends=None),
             dict(leg, Reference='EMPTY', Known_Dividends=utils.DateEqualList([])),
             dict(leg, Reference='STATED', Known_Dividends=utils.DateEqualList(
                 [[WORLD_BASE - pd.DateOffset(days=10), 1.5]]))]
-    valued, stats = marks(legs)
+    valued, stats = marks(legs, printed('EquityPrice.EQ', (WORLD_BASE, 100.0)))
     assert 'Deals Skipped' not in stats, stats
     assert valued['OMITTED'] == valued['NULL'] == valued['EMPTY'] == valued['STATED']
     assert math.isfinite(float.fromhex(valued['NULL'])) and float.fromhex(valued['NULL']) != 0.0
@@ -451,8 +452,9 @@ def test_an_equity_swap_leg_reads_its_payoff_currency_start_price_and_known_divi
     discount and repo:
 
     - a blank or omitted `Payoff_Currency` is the leg's own currency, to the bit of the stated one;
-    - started on the base date with no `Equity_Known_Prices` it fixes at the spot and is worth
-      Units S0 (1 - e^{-rT}), 39,210.56; started a month back with none, it refuses by name;
+    - started on the base date with no print filed for it, it fixes at the spot and is worth
+      Units S0 (1 - e^{-rT}), 39,210.56; started a month back with none, it refuses by name, under
+      `Exclude_Deals_With_Missing_Market_Data` `No` as under `Yes`;
     - a dividend of 1.5 between its start and the base date, which the model's own dividends do not
       reach, joins the realised dividends and is carried at the repo rate to the end: on a repo of
       4.5% against the 4% it discounts at it adds Units x 1.5 e^{0.005 T}, 15,075.19; and an ended
@@ -460,28 +462,26 @@ def test_an_equity_swap_leg_reads_its_payoff_currency_start_price_and_known_divi
     - an ended leg awaiting payment is its realised move Units (S1 - S0) D(pay), 19,991.23: the
       model's dividends reach no interval already ended.
 
-    Killing mutations: the payoff currency read raw; the FX slot left None; the unpriced leg priced rather than kept at zero under `No`;
-    either dividend site dropped; the dividend carried at the discount rate, 75.19 short; the ended
-    interval read reversed, 53.12 short.
+    Killing mutations: the payoff currency read raw; a fixing with no print read at nothing
+    (`Deal.levels`), which prices the unpriced leg; either dividend site dropped; the dividend
+    carried at the discount rate, 75.19 short; the ended interval read reversed, 53.12 short.
     """
     import trial_equity_swaps
     leg = dict(trial_equity_swaps.equity_leg('EQL', 'Variable'), Payment_Frequency=pd.DateOffset(years=2))
     end = WORLD_BASE - pd.DateOffset(days=2)
-    ended = dict(leg, Reference='ENDED', Maturity_Date=end, Payment_Offset=5,
-                 Equity_Known_Prices=utils.DateEqualList([[trial_equity_swaps.SEASONED, 97.0, 1.0],
-                                                          [end, 99.0, 1.0]]))
+    ended = dict(leg, Reference='ENDED', Maturity_Date=end, Payment_Offset=5)
+    fixed = printed('EquityPrice.EQ', (trial_equity_swaps.SEASONED, 97.0), (end, 99.0))
     dividend = utils.DateEqualList([[trial_equity_swaps.SEASONED + pd.DateOffset(days=10), 1.5]])
-    unpriced = dict(leg, Reference='UNPRICED', Equity_Known_Prices=None)
     legs = [leg, dict(leg, Reference='BLANK', Payoff_Currency=''),
             {k: v for k, v in dict(leg, Reference='OMITTED').items() if k != 'Payoff_Currency'},
-            dict(leg, Reference='AT_BASE', Effective_Date=WORLD_BASE, Equity_Known_Prices=None), ended,
+            dict(leg, Reference='AT_BASE', Effective_Date=WORLD_BASE), ended,
             dict(ended, Reference='ENDED_DIVIDEND', Known_Dividends=dividend)]
-    valued, stats = marks(legs)
+    valued, stats = marks(legs, fixed)
     value = {reference: float.fromhex(mark) for reference, mark in valued.items()}
     assert 'Deals Skipped' not in stats and valued['EQL'] == valued['BLANK'] == valued['OMITTED']
     assert value['AT_BASE'] == pytest.approx(1e4 * 100.0 * -math.expm1(-0.04), rel=1e-14)
-    repo, _ = marks([leg, dict(leg, Reference='DIVIDEND', Known_Dividends=dividend)], {
-        'EquityPrice.EQ': dict(world()['EquityPrice.EQ'], Interest_Rate='USD-PROJ')})
+    repo, _ = marks([leg, dict(leg, Reference='DIVIDEND', Known_Dividends=dividend)], dict(fixed, **{
+        'EquityPrice.EQ': dict(world()['EquityPrice.EQ'], Interest_Rate='USD-PROJ')}))
     carried = (leg['Maturity_Date'] - WORLD_BASE).days / 365.0
     assert float.fromhex(repo['DIVIDEND']) - float.fromhex(repo['EQL']) == pytest.approx(
         1e4 * 1.5 * math.exp(0.005 * carried), rel=1e-12)
@@ -489,9 +489,11 @@ def test_an_equity_swap_leg_reads_its_payoff_currency_start_price_and_known_divi
     assert value['ENDED_DIVIDEND'] - value['ENDED'] == pytest.approx(1e4 * 1.5 * math.exp(-0.04 * paid),
                                                                     rel=1e-12)
     assert value['ENDED'] == pytest.approx(1e4 * (99.0 - 97.0) * math.exp(-0.04 * paid), rel=1e-12)
-    assert marks([leg, unpriced])[1].get('Deals Skipped') == 1
-    kept, stats = marks([leg, unpriced], system={'Exclude_Deals_With_Missing_Market_Data': 'No'})
-    assert stats.get('Deals Skipped') == 1 and float.fromhex(kept['UNPRICED']) == 0.0 and kept['EQL'] == valued['EQL']
+    unpriced, refusal = dict(leg, Reference='UNPRICED'), ('UNPRICED: {:%Y-%m-%d} has fixed by the base date with no '
+                                                          'print filed for it in Fixings.EquityPrice.EQ')
+    for excluded in ('Yes', 'No'):
+        with pytest.raises(utils.UnpriceableSchedule, match=refusal.format(trial_equity_swaps.SEASONED)):
+            marks([unpriced], system={'Exclude_Deals_With_Missing_Market_Data': excluded})
 
 
 def test_an_omitted_floating_margin_completes_to_the_basis_its_reader_takes():
@@ -990,8 +992,7 @@ CROSSED = [
       'Amount_Type': 'Shares', 'Cashflows': {'Items': [{
           'Start_Date': WORLD_BASE, 'End_Date': WORLD_EXPIRY, 'Payment_Date': WORLD_EXPIRY, 'Amount': 1e4,
           'Start_Multiplier': 1.0, 'End_Multiplier': 1.0, 'Dividend_Multiplier': 0.0,
-          'Known_Start_Price': 0.0, 'Known_End_Price': 0.0, 'Known_Start_FX_Rate': 0.0,
-          'Known_End_FX_Rate': 0.0, 'Quanto_FX_Rate': 0.0}]}},
+          'Quanto_FX_Rate': 0.0}]}},
      {'Currency': 'EUR'})]
 
 

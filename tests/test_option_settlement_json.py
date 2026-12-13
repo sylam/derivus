@@ -150,7 +150,7 @@ def swaplet(reference, start, end, paid, **stated):
         'Equity': 'EQ', 'Equity_Currency': 'USD', 'Buy_Sell': 'Buy', 'Amount_Type': 'Shares',
         'Cashflows': {'Items': [{
             'Start_Date': start, 'End_Date': end, 'Payment_Date': paid, 'Amount': UNITS, 'Start_Multiplier': 0.0,
-            'End_Multiplier': 1.0, 'Dividend_Multiplier': 0.0, 'Known_Start_Price': SPOT}]}}, **stated)
+            'End_Multiplier': 1.0, 'Dividend_Multiplier': 0.0}]}}, **stated)
 
 
 def test_past_the_expiry_every_row_is_the_settlement_payoff_discounted_and_the_ledger_books_it_there():
@@ -696,13 +696,16 @@ def test_a_forward_carries_between_spot_dates():
     monday, paid = holiday - pd.DateOffset(days=1), holiday + pd.DateOffset(days=3)
     named = dict(FACTORS['EquityPrice.EQ'], Holiday_Calendar=book.CALENDAR)
     tenor, ahead = (monday - BASE).days, BASE + pd.DateOffset(days=7)
+    # a start a month back printed at the spot, which a start multiplier of 0 leaves unread
+    seasoned = book.printed('EquityPrice.EQ', (BASE - pd.DateOffset(days=30), SPOT))
     for start in (BASE - pd.DateOffset(days=30), ahead):
         marked = marks([
             swaplet('WEEK', start, monday, paid, Accrual_Calendars=book.CALENDAR),
-            swaplet('RATIO', ahead, monday, paid, Amount_Type='Principal')])
-        marked.update(marks([swaplet('NAMED', start, monday, paid)], factors={'EquityPrice.EQ': named}))
+            swaplet('RATIO', ahead, monday, paid, Amount_Type='Principal')], factors=seasoned)
+        marked.update(marks([swaplet('NAMED', start, monday, paid)], factors=dict(seasoned, **{
+            'EquityPrice.EQ': named})))
         marked.update(marks([swaplet('NONE', start, monday, paid), swaplet('HELD', start, holiday, paid)],
-                            factors={'EquityPrice.EQ': dict(named, Settlement_Days=0)}))
+                            factors=dict(seasoned, **{'EquityPrice.EQ': dict(named, Settlement_Days=0)})))
         for ref, level, between in (
                 ('NONE', SPOT, tenor), ('WEEK', SPOT, tenor + lag(monday, 3) - lag(BASE, 3)),
                 ('NAMED', SPOT, tenor + lag(monday, 3, [holiday]) - lag(BASE, 3)), ('HELD', SPOT, tenor + 1),

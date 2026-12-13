@@ -54,9 +54,9 @@ PINNED = {'EquityPrice': 'Risk_Equity', 'EquityPriceVol': 'Risk_EquityVol', 'FXV
 CREDIT = ('Risk_CreditQ', 'Risk_CreditNonQ')
 #: The factor types ISDA names no risk factor for, mapped null: a dividend curve, a correlation, a
 #: commodity's carry curve, a basis on no mapped commodity spot, a sampling rule, the delivery a
-#: fixing reads and an index's prints.
+#: fixing reads, an index's prints and a deal's past fixings.
 UNNAMED = ('DividendRate', 'Correlation', 'ForwardRate', 'ObservedBasis', 'ForwardPriceSample',
-           'ReferencePrice', 'PriceIndex')
+           'ReferencePrice', 'PriceIndex', 'Fixings')
 #: The columns of MAPPING_<date>.txt.
 NOTE = ['Outcome', 'Kind', 'Name', 'Stated', 'Derived', 'Detail']
 #: What a mapping states or a derivation finds for nothing, where None is the null.

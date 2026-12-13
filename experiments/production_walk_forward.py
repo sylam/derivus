@@ -238,7 +238,7 @@ def build_deal_config(template, arch, trade_date, calibrated_md, margin, volume,
     deal['Payments']['Items'][0].update({
         'Payment_Date': _ts(pay), 'Period_Start': _ts(avg_start), 'Period_End': _ts(avg_end),
         'FX_Period_Start': _ts(avg_start), 'FX_Period_End': _ts(avg_end), 'Volume': volume,
-        'Realized_Average': 0.0, 'FX_Realized_Average': 0.0, 'Fixed_Basis': -(k_fair - margin)})
+        'FX_Realized_Average': 0.0, 'Fixed_Basis': -(k_fair - margin)})
 
     # --- tradables: CME strip at the tenor ladder (Commodity=PLATINUM_CME = the primary P) -------
     futs, positions, limits = {}, {}, {}

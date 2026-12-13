@@ -12,7 +12,6 @@
 ########################################################################
 
 
-import copy
 import logging
 from functools import partial, reduce
 
@@ -569,8 +568,8 @@ def became(source, deal_type, calendars, valuation_options, **overrides):
     field = {k: v for k, v in field.items() if k in declared}
     field['Object'] = deal_type
     deal = construct_instrument(field, valuation_options)
-    # the booked deal, not a copy `with_fixings` made of it: the compile is looked up under it
-    deal.base_currency, deal.resolved_from = source.base_currency, source.resolved_from or source
+    # the booked deal, under which the compile is looked up
+    deal.base_currency, deal.resolved_from = source.base_currency, source
     deal.reset(calendars)
     return deal
 
@@ -1150,19 +1149,18 @@ class Deal(object):
             return value
         return level
 
-    def levels(self, all_factors, base_date, days):
+    def levels(self, all_factors, base_date, days, today=False):
         """The level a reset reads on each of `days` (`TensorResets.from_observations`): its print
         (`prints`) for a day before `base_date`, refused by name where none is filed (`unprinted`),
-        and 0.0 for a day on or after it, which a reset does not read."""
+        and 0.0 for a day on or after it, which a reset does not read; with `today`, a day on
+        `base_date` reads its print where one is filed, 0.0 where none is."""
         level = self.prints(all_factors, base_date)
 
         def known(day):
-            if day >= base_date:
-                return 0.0
-            printed = level(day)
-            if printed is None:
+            printed = level(day) if day < base_date or today and day == base_date else None
+            if printed is None and day < base_date:
                 raise self.unprinted(all_factors, day)
-            return printed
+            return 0.0 if printed is None else printed
         return [known(day) for day in days]
 
     def fixed(self, all_factors, base_date):
@@ -1225,87 +1223,6 @@ class Deal(object):
             '{}: {:%Y-%m-%d} has fixed by the base date with no print filed for it in {}, so what '
             'that day fixed has no level. File the print in the market data'.format(
                 self.field.get('Reference', type(self).__name__), day, ' or '.join(missing)))
-
-    def with_fixings(self, all_factors, base_date):
-        """A shallow copy of `self` with past fixings populated from static `Fixings.<index>`
-        factors in `all_factors` up to `base_date`, leaving the booked deal untouched. Returns
-        `self` unchanged when no matching `Fixings` factor is loaded."""
-        terms = type(self).observes
-        if terms is None or not all_factors:
-            return self
-        held = self.print_factors(all_factors)
-        if not any(factor for _, factor in held.values()):
-            return self
-
-        cutoff = pd.Timestamp(base_date).normalize()
-        level_at = self.prints(all_factors, base_date)
-
-        fields = DealFields(dict(self.field), type(self))
-        changed = False
-        kind = type(self).__name__
-
-        # Single-index known-price maps and schedule items.
-        if len(held) == 1:
-            only_factor = next(iter(held.values()))[1]
-            known_map = only_factor.dates_until(cutoff) if only_factor is not None else {}
-            if known_map:
-                declared = declared_fields(type(self))
-                if 'Equity_Known_Prices' in declared:
-                    existing = self.field['Equity_Known_Prices']
-                    merged = {d: list(v) for d, v in existing.data.items()} if existing else {}
-                    for d, val in known_map.items():
-                        # a row is a price and an FX rate: the print is the price, the rate the
-                        # row's own, none where the deal states none for the day
-                        merged[d] = [val] + merged.get(d, [None, 0.0])[1:]
-                    fields['Equity_Known_Prices'] = utils.DateEqualList(
-                        [[d] + v for d, v in sorted(merged.items())])
-                    changed = True
-                if kind == 'EquitySwapletListDeal' and self.field.get('Cashflows'):
-                    cf = copy.deepcopy(self.field['Cashflows'])
-                    for item in cf.get('Items', ()):
-                        for d_key, p_key in (('Start_Date', 'Known_Start_Price'),
-                                             ('End_Date', 'Known_End_Price')):
-                            if item.get(d_key):
-                                lvl = level_at(item[d_key])
-                                if lvl is not None:
-                                    item[p_key] = lvl
-                                    changed = True
-                    fields['Cashflows'] = cf
-                if kind == 'YieldInflationCashflowListDeal' and self.field.get('Cashflows'):
-                    cf = copy.deepcopy(self.field['Cashflows'])
-                    for item in cf.get('Items', ()):
-                        for d_key, v_key in (('Base_Reference_Date', 'Base_Reference_Value'),
-                                             ('Final_Reference_Date', 'Final_Reference_Value')):
-                            if item.get(d_key) and not item.get(v_key):
-                                lvl = level_at(item[d_key])
-                                if lvl is not None:
-                                    item[v_key] = lvl
-                                    changed = True
-                    fields['Cashflows'] = cf
-                if kind == 'FloatingEnergyDeal' and self.field.get('Payments'):
-                    pmts = copy.deepcopy(self.field['Payments'])
-                    for item in pmts.get('Items', ()):
-                        s = pd.Timestamp(item['Period_Start']).normalize()
-                        e = min(pd.Timestamp(item['Period_End']).normalize(), cutoff)
-                        vals = [v for d, v in known_map.items() if s <= d <= e]
-                        if vals:
-                            item['Realized_Average'] = float(np.mean(vals))
-                            changed = True
-                    fields['Payments'] = pmts
-                if kind == 'EnergySingleOption' and self.field.get('Period_Start'):
-                    s = pd.Timestamp(self.field['Period_Start']).normalize()
-                    e = min(pd.Timestamp(self.field['Period_End']).normalize(), cutoff)
-                    vals = [v for d, v in known_map.items() if s <= d <= e]
-                    if vals:
-                        fields['Realized_Average'] = float(np.mean(vals))
-                        changed = True
-
-        if not changed:
-            return self
-        deal = copy.copy(self)
-        deal.field = fields
-        deal.resolved_from = self.resolved_from or self
-        return deal
 
     def pays_on_grid(self):
         """Whether this deal can pay on a grid date before its expiry - a touch, a rebate, an exercise."""
@@ -1437,8 +1354,9 @@ class Deal(object):
         """The factor index `pricing.pv_equity_leg` prices the swaplet rows `items` off, paid in
         `paid` on `field`'s `Currency` and `Payoff_Currency` pair (a compo or quanto through
         `check_option_data`) and discounted on its `Discount_Rate`: on a principal where `principal`,
-        else on shares, each forward carried between spot dates under the share's `spot_lag`. A
-        compo or quanto reinvesting its dividends is not built and refuses by name."""
+        else on shares, each forward carried between spot dates under the share's `spot_lag`, and
+        each start and end fixed by the base date at its print (`levels`, the base date's where one
+        is filed). A compo or quanto reinvesting its dividends is not built and refuses by name."""
         field.update(Equity=utils.check_rate_name(self.field['Equity']),
                      Equity_Volatility=self.check_factor_name('Equity_Volatility'))
         field_index = {
@@ -1454,7 +1372,8 @@ class Deal(object):
             'Expiry': max((x['Payment_Date'] - base_date).days for x in items),
             'Spot_Lag': self.spot_lag('EquityPrice', field['Equity'], all_factors, base_date, calendars),
             'Flows': utils.TensorCashFlows.equity_swaplet(
-                base_date, time_grid, 1 if self.field['Buy_Sell'] == 'Buy' else -1, {'Items': items})}
+                base_date, time_grid, 1 if self.field['Buy_Sell'] == 'Buy' else -1, {'Items': items},
+                partial(self.levels, all_factors, base_date, today=True))}
         self.check_option_data(field, field_index, static_offsets, stochastic_offsets, all_tenors, all_factors,
                                equity_fx_correlation, vol_field='Equity_Volatility')
         if field_index['Check_Payoff_Type'] and any(x.get('Dividend_Multiplier', 1.0) for x in items):
@@ -4414,21 +4333,15 @@ class YieldInflationCashflowListDeal(Deal):
                     description='The principal the indexed coupon is paid on, in `Currency`, a Buy '
                                 'receiving the coupon where it is positive'),
                   F('Base_Reference_Date', 'Date',
-                    description='The day the base index level is read for, lagged and interpolated '
-                                'as `Index_Reference` says, where `Base_Reference_Value` states '
-                                'none'),
-                  F('Base_Reference_Value', 'Float',
-                    description="The index level the cashflow's growth is measured from; stated "
-                                'non-zero, it is read in place of the level at '
-                                '`Base_Reference_Date`'),
+                    description="The day the base index level the cashflow's growth is measured "
+                                "from is read for: on or before the base date the `Index`'s "
+                                '`Fixings` print for it where one is filed, else the index lagged and '
+                                'interpolated as `Index_Reference` says'),
                   F('Final_Reference_Date', 'Date',
-                    description='The day the final index level is read for, lagged and '
-                                'interpolated as `Index_Reference` says, where '
-                                '`Final_Reference_Value` states none'),
-                  F('Final_Reference_Value', 'Float',
-                    description="The index level the cashflow's growth is measured to; stated "
-                                'non-zero, it is read in place of the level at '
-                                '`Final_Reference_Date`'),
+                    description="The day the final index level the cashflow's growth is measured "
+                                "to is read for: on or before the base date the `Index`'s `Fixings` "
+                                'print for it where one is filed, else the index lagged and '
+                                'interpolated as `Index_Reference` says'),
                   F('Accrual_Start_Date', 'Date',
                     description="The first day of the cashflow's accrual period, the payment date "
                                 'where blank, on which the rows are ordered; the coupon reads '
@@ -4454,8 +4367,8 @@ class YieldInflationCashflowListDeal(Deal):
                   F('Is_Coupon', 'Text', values=['Yes', 'No'],
                     description='Whether the cashflow is a coupon, accepted and not read')],
                 description='One row per cashflow: payment date, notional, base and final '
-                            'reference dates or values, accrual, yield and rate multiplier; margin '
-                            'and coupon flag are not read')],
+                            'reference dates, accrual, yield and rate multiplier; margin and coupon '
+                            'flag are not read')],
           description="The list's inflation-indexed cashflows"),
         F('Calendars', 'Text', default='',
           description="A calendar for the list's dates, accepted and not read: every row states "
@@ -4477,6 +4390,9 @@ class YieldInflationCashflowListDeal(Deal):
                                    '',
                                    '$$P\\Big(A\\frac{I_R(t,T_f)}{I_R(t,T_b)}\\Big)r\\alpha$$',
                                    '',
+                                   'where a reference date on or before the base date reads the **Index**\'s `Fixings`',
+                                   'print for that day in place of $I_R$ where one is filed.',
+                                   '',
                                    'Under a simulation a price index with no model is constant: the deal is priced',
                                    'only where the calculation\'s `NoModel` is `RiskNeutral` - the print in force',
                                    'on every row that one constant, the inflation curve read forward from the row, or',
@@ -4495,18 +4411,16 @@ class YieldInflationCashflowListDeal(Deal):
             paydates, self.field['Investment_Horizon'], self.field.get('Settlement_Date')), self.field['Currency'])
 
     def validate(self):
-        """Each cashflow must pin both index references: the known VALUE, or the DATE to read it at,
-        and the list is a forward or a holding, not both.
+        """Each cashflow must pin both index references by the DATE to read each at, and the list is a
+        forward or a holding, not both.
 
-        TensorCashFlows.index flags a reference stating no value and reads it off its date, the
-        base date where none was given - so supplying neither prices against the base date's
-        reference rather than failing.
+        TensorCashFlows.index reads a reference stating no date off the base date - so leaving one
+        out prices against the base date's reference rather than failing.
         """
         for i, cashflow in enumerate((self.field.get('Cashflows') or {}).get('Items') or []):
             for ref in ('Base', 'Final'):
-                if not (cashflow.get(ref + '_Reference_Value') or cashflow.get(ref + '_Reference_Date')):
-                    yield ('Cashflows.Items[{}]: supply {}_Reference_Value or '
-                           '{}_Reference_Date'.format(i, ref, ref))
+                if not cashflow.get(ref + '_Reference_Date'):
+                    yield 'Cashflows.Items[{}]: supply {}_Reference_Date'.format(i, ref)
         yield from forward_and_holding(self.field)
         # a reference lags in months and interpolates over its own month, whatever these say
         reference = self.field.get('Index_Reference') or {}
@@ -4554,7 +4468,8 @@ class YieldInflationCashflowListDeal(Deal):
 
         field_index['Cashflows'], field_index['Base_Resets'], field_index['Final_Resets'] = utils.TensorCashFlows.index(
             base_date, time_grid, 1 if self.field['Buy_Sell'] == 'Buy' else -1, self.field['Cashflows'],
-            inflation_factor, index_factor, self.field.get('Settlement_Date'), months_lag, interpolated)
+            inflation_factor, index_factor, self.field.get('Settlement_Date'), months_lag, interpolated,
+            self.prints(all_factors, base_date))
 
         field_index['SettleCurrency'] = self.field['Currency']
         field_index['Settlement_Date'] = (self.field.get('Settlement_Date') -
@@ -7526,7 +7441,7 @@ class EquityDeal(Deal):
 
 class EquitySwapletListDeal(Deal):
     vernacular = 'equity swap, total return swap, TRS'
-    observes = Observes('Equity', 'EquityPrice')
+    observes = Observes('Equity', 'EquityPrice', compo=('Equity_Currency', 'Currency'))
     exposure = Exposure('Cashflows', 'Currency', 'Equity', units=('Amount_Type', 'Shares'))
     fields = [ADMIN, PRICING, own('EquitySwapletListDeal', [
         F('Accrual_Calendars', 'Text', default='',
@@ -7536,8 +7451,9 @@ class EquitySwapletListDeal(Deal):
           description='The share or index the deal is on, named as its price factor, its own '
                       'dividend curve read with it'),
         F('Equity_Currency', 'Text', shown='', factors=['FxRate'],
-          description="The share's own currency, read only to judge whether a Quanto or Compo swap "
-                      'names its volatility surface'),
+          description="The share's own currency, read to judge whether a Quanto or Compo swap names "
+                      "its volatility surface and, under Compo, to name the exchange rate a fixing's "
+                      'print is scaled by'),
         F('Buy_Sell', 'Text', shown='Buy', values=['Buy', 'Sell'], side=True,
           description='Buy receives the equity return, Sell pays it'),
         F('Payoff_Type', 'Text', default='Standard', values=['Standard', 'Quanto', 'Compo'],
@@ -7553,10 +7469,10 @@ class EquitySwapletListDeal(Deal):
               F('Items', 'Table', shown='null', parts=[
                   F('Start_Date', 'Date',
                     description="The day the swaplet's start price fixes, from which its dividends "
-                                'count'),
+                                "count, a day behind the base date at the share's `Fixings` print for it"),
                   F('End_Date', 'Date',
                     description="The day the swaplet's end price fixes, to which its dividends "
-                                'count'),
+                                "count, a day behind the base date at the share's `Fixings` print for it"),
                   F('Payment_Date', 'Date',
                     description="The day the swaplet's return is paid; one paid before the base "
                                 'date is dropped'),
@@ -7573,20 +7489,6 @@ class EquitySwapletListDeal(Deal):
                   F('Dividend_Multiplier', 'Float',
                     description="The share of the period's dividends the swaplet pays, 1 where "
                                 'omitted; a Quanto or Compo payoff refuses any but 0'),
-                  F('Known_Start_Price', 'Float',
-                    description="The share price the swaplet's start fixed at, read where "
-                                '`Start_Date` is on or before the base date; where none is stated '
-                                'the spot is read'),
-                  F('Known_End_Price', 'Float',
-                    description="The share price the swaplet's end fixed at, read where `End_Date` "
-                                'is on or before the base date; where none is stated the spot is '
-                                'read'),
-                  F('Known_Start_FX_Rate', 'Float',
-                    description='The exchange rate beside `Known_Start_Price`, read only under a '
-                                'Compo payoff, which refuses a known price stated without it'),
-                  F('Known_End_FX_Rate', 'Float',
-                    description='The exchange rate beside `Known_End_Price`, read only under a '
-                                'Compo payoff, which refuses a known price stated without it'),
                   F('Quanto_FX_Rate', 'Float',
                     description='A fixed quanto exchange rate, accepted and not read: a Quanto '
                                 'payoff pays at one'),
@@ -7595,8 +7497,8 @@ class EquitySwapletListDeal(Deal):
                                 "base date, added to those the swaplet's `Dividend_Multiplier` "
                                 'pays')],
                 description='One row per swaplet: start, end and payment dates, amount, start, end '
-                            'and dividend multipliers, and any prices, exchange rates and '
-                            'dividends already fixed')], description='The swaplets the swap pays'),
+                            'and dividend multipliers, and any dividends already paid')],
+          description='The swaplets the swap pays'),
         F('Equity_Volatility', 'Text', default='', factors=['EquityPriceVol'],
           description='The equity volatility surface, read only under a Quanto or Compo payoff for '
                       "its at-the-money vol and the pair's correlation")
@@ -7605,11 +7507,14 @@ class EquitySwapletListDeal(Deal):
     documentation = ('Fx And Equity', [
         'Described [here](#equity-swaps)',
         '',
+        'A start or end fixed before the base date is the share\'s `Fixings` print for its day, refused by',
+        'name where none is filed; one on the base date its print where one is filed and the spot where not.',
+        '',
         'Paid in a **Currency** other than the equity\'s own, **Payoff_Type** says how: `Compo` prices the',
-        'product $S\\cdot X$ - an observed level at the fx rate stated beside it, a forward one at the',
-        'outright fx forward - and `Quanto` carries each forward by $-\\rho\\sigma_S\\sigma_X$ and pays at',
-        'one. Both are the forward calculation on a price return: a row reinvesting its dividends refuses',
-        'by name.'])
+        'product $S\\cdot X$ - an observed level the share\'s print times the exchange rate\'s, the rate of',
+        '**Currency** per unit of **Equity_Currency**, a forward one at the outright fx forward - and',
+        '`Quanto` carries each forward by $-\\rho\\sigma_S\\sigma_X$ and pays at one. Both are the forward',
+        'calculation on a price return: a row reinvesting its dividends refuses by name.'])
 
     def validate(self):
         """A Quanto or Compo in a Currency other than the Equity_Currency names its surface - the
@@ -7638,7 +7543,7 @@ class EquitySwapletListDeal(Deal):
 
 class EquitySwapLeg(Deal):
     vernacular = 'equity swap leg, total return leg'
-    observes = Observes('Equity', 'EquityPrice')
+    observes = Observes('Equity', 'EquityPrice', compo=('Currency', 'Payoff_Currency'))
     fields = [ADMIN, PRICING, own('EquitySwapLeg', [
         F('Accrual_Calendars', 'Text', default='',
           description='The calendar the period dates roll on by `Rate_Adjustment_Method`, and the '
@@ -7657,20 +7562,6 @@ class EquitySwapLeg(Deal):
         F('Equity_Volatility', 'Text', default='', factors=['EquityPriceVol'],
           description='The equity volatility surface, read only under a Quanto or Compo payoff for '
                       "its at-the-money vol and the pair's correlation"),
-        F('Equity_Known_Prices', 'DateEqualList', default='null',
-          parts=[
-              F('Date', 'Date',
-                description="The day the price fixed; a fixing reads its own day's row, or, before "
-                            'the base date, the latest row before it'),
-              F('Asset Price', 'Float',
-                description="The share's price that day in the share's currency, standing in for a "
-                            "period's start or end fixing on or before the base date"),
-              F('FX Rate', 'Float',
-                description='The exchange rate that day in `Payoff_Currency` per unit of '
-                            '`Currency`, read under a Compo payoff alone, which needs one beside '
-                            'every known price')],
-          description='The share price and exchange rate each past fixing fixed at, by date; a '
-                      "fixing reads its own day's row, else the latest before it"),
         F('Effective_Date', 'Date', shown='', description="The start of the leg's first period"),
         F('First_Coupon_Date', 'Date', default='',
           description='The first regular coupon date, the period before it a front stub; blank, a '
@@ -7742,12 +7633,13 @@ class EquitySwapLeg(Deal):
         'dates roll on the accrual calendar by the business-day convention **Rate_Adjustment_Method** names,',
         '`None` leaving them unrolled. A period fixes its start and end **Reset_Offset** business days of',
         '**Reset_Calendars** before its accrual dates (the accrual calendar where blank, weekdays where both',
-        'are). A fixing reads the **Equity_Known_Prices** row stated on its day, else, before the base date,',
-        'the latest stated before it, refusing by name where there is none, and on the base date the spot;',
-        'a period carries the **Known_Dividends** paid between its start and the base date.',
+        'are). A fixing before the base date reads the share\'s `Fixings` print for its day, refusing by',
+        'name where none is filed, and one on the base date its print where one is filed and the spot where',
+        'not; a period carries the **Known_Dividends** paid between its start and the base date.',
         '',
         'Paid in a **Payoff_Currency** other than its **Currency**, **Payoff_Type** reads as the swaplet',
-        'list\'s, so a compo or quanto leg states **Include_Dividends** `No`.'])
+        'list\'s, a compo\'s observed level the share\'s print times the rate of **Payoff_Currency** per unit',
+        'of **Currency**, so a compo or quanto leg states **Include_Dividends** `No`.'])
 
     def validate(self):
         """A Quanto or Compo paid in a Payoff_Currency other than its Currency names its surface."""
@@ -7770,27 +7662,11 @@ class EquitySwapLeg(Deal):
         field = {'Currency': utils.check_rate_name(self.field['Currency']),
                  'Payoff_Currency': utils.check_rate_name(self.payoff_ccy)}
         field['Discount_Rate'] = utils.check_rate_name(self.field['Discount_Rate'])
-        known = self.field['Equity_Known_Prices'].data if self.field['Equity_Known_Prices'] else {}
-
-        def fixed(day):
-            """The price and fx rate a fixing reads: the row stated on its day, else, before the base
-            date, the latest stated before it, and from the base date on none, the pricer reading the
-            spot and the pair."""
-            if day >= base_date and day not in known:
-                return 0.0, 0.0
-            stated = [date for date in known if date <= day]
-            return known[max(stated)] if stated else (None, None)
-
         items = []
         for start, end, pay in zip(self.fixings[:-1], self.fixings[1:], self.pays):
-            (start_price, start_fx), (end_price, end_fx) = fixed(start), fixed(end)
-            if start_price is None:
-                raise ValueError('Equity_Known_Prices states no price on or before the fixing {:%Y-%m-%d}, '
-                                 'before the base date'.format(start))
             items.append({
                 'Start_Date': start, 'End_Date': end, 'Payment_Date': pay, 'Start_Multiplier': 1.0,
-                'End_Multiplier': 1.0, 'Known_Start_Price': start_price, 'Known_Start_FX_Rate': start_fx,
-                'Known_End_Price': end_price, 'Known_End_FX_Rate': end_fx,
+                'End_Multiplier': 1.0,
                 'Known_Dividend_Sum': self.field['Known_Dividends'].sum_range(base_date, start, 0)
                 if self.field['Known_Dividends'] else 0.0,
                 'Dividend_Multiplier': 1.0 if self.field['Include_Dividends'] == 'Yes' else 0.0,
@@ -9237,7 +9113,8 @@ class FloatingEnergyDeal(Deal):
                                 'the base date is dropped'),
                   F('Period_Start', 'Date',
                     description='The first day of the period the reference price is averaged over, '
-                                'sampled on the business days `Sampling_Type` names'),
+                                'sampled on the business days `Sampling_Type` names, a sample behind '
+                                "the base date at the `Reference_Type`'s `Fixings` print for its day"),
                   F('Period_End', 'Date',
                     description='The last day of the averaging period, a bullet convention '
                                 'sampling only its last business day'),
@@ -9252,9 +9129,6 @@ class FloatingEnergyDeal(Deal):
                                 '`Volume`, 1 where omitted'),
                   F('Realized_Average_Date', 'Date',
                     description='A date for the realised average, accepted and not read'),
-                  F('Realized_Average', 'Float',
-                    description='The average of the samples already fixed in the period, which '
-                                'every sample behind the base date reads'),
                   F('FX_Period_Start', 'Date',
                     description='The first day of an exchange-rate averaging period, read by '
                                 'nothing, the engine taking no average of the rate (`Average_FX`)'),
@@ -9263,9 +9137,9 @@ class FloatingEnergyDeal(Deal):
                                 'nothing, the engine taking no average of the rate (`Average_FX`)'),
                   F('FX_Realized_Average', 'Float',
                     description='An average exchange rate already realised over the period, '
-                                'accepted and not read: the realised average is taken as stated')],
+                                'accepted and not read')],
                 description='One row per payment: its date, the sampling period, volume, price '
-                            'multiplier, fixed basis added, and the average already realised')],
+                            'multiplier and fixed basis added')],
           description='The floating energy payments the leg makes'),
         F('Reference_Type', 'Text', shown='', factors=['ReferencePrice'],
           description='The commodity reference price whose forward curve the payments are priced '
@@ -9283,7 +9157,8 @@ class FloatingEnergyDeal(Deal):
         '',
         '$$V (A S^R(t,t_s^s,t_e^s,\\mathcal S)+b)D(t,T)$$',
         '',
-        'where $A$ is the **Price Multiplier** and $b$ is the **Fixed Basis**.',
+        'where $A$ is the **Price Multiplier** and $b$ is the **Fixed Basis**. A sample behind the base date is',
+        'the **Reference_Type**\'s `Fixings` print for its sample day, refused by name where none is filed.',
         '',
         '**Valuation options** (set in the Valuation Configuration section, per deal type)',
         '',
@@ -9348,7 +9223,8 @@ class FloatingEnergyDeal(Deal):
             field['Discount_Rate'], static_offsets, stochastic_offsets, all_tenors)
         field_index['Cashflows'] = utils.TensorCashFlows.energy(
             base_date, time_grid, -1.0 if self.field['Payer_Receiver'] == 'Payer' else 1.0,
-            self.field['Payments'], reference_factor, forward_sample, fx_sample, calendars)
+            self.field['Payments'], reference_factor, forward_sample, fx_sample, calendars,
+            partial(self.levels, all_factors, base_date))
         field_index['Currency'] = get_fx_and_zero_rate_factor(
             field['Currency'], static_offsets, stochastic_offsets, all_tenors, all_factors)
         field_index['SettleCurrency'] = self.payoff_ccy
@@ -9431,7 +9307,7 @@ class EnergySingleOption(Deal):
     observes = Observes('Reference_Type', 'ReferencePrice')
     # an option on the average its samples fix over its period, struck at its end
     exposure = Exposure('Volume', underlying='Reference_Type', long=('Buy_Sell', 'Buy'), strike='Strike',
-                        expiry='Period_End', call=('Option_Type', 'Call'), average='Realized_Average')
+                        expiry='Period_End', call=('Option_Type', 'Call'), average='Sampling_Type')
     fields = [ADMIN, PRICING, own('EnergySingleOption', [
         F('Buy_Sell', 'Text', shown='Buy', values=['Buy', 'Sell'], side=True,
           description="Buy is long the option and Sell has written it, a sold option's value being "
@@ -9448,15 +9324,13 @@ class EnergySingleOption(Deal):
         F('Settlement_Date', 'Date', shown='', settles=Cash('Payoff_Currency'),
           description='The day the option pays, which the pricer also takes as its expiry'),
         F('Period_Start', 'Date', shown='',
-          description='The first day the reference is sampled for the average'),
+          description='The first day the reference is sampled for the average, a sample behind the '
+                      "base date at the `Reference_Type`'s `Fixings` print for its day"),
         F('Period_End', 'Date', shown='',
           description='The last day the reference is sampled for the average'),
         F('Strike', 'Float', shown=0.0,
           description='The strike the average is compared with, a price per unit of the reference '
                       'in `Currency`'),
-        F('Realized_Average', 'Float', shown=0.0,
-          description='The average of the samples already fixed in the period, which every sample '
-                      'behind the base date reads'),
         F('Option_Type', 'Text', shown='Call', values=['Call', 'Put'],
           description="Call pays the underlying's excess over the strike, Put its shortfall below "
                       'it'),
@@ -9495,7 +9369,8 @@ class EnergySingleOption(Deal):
         '$$\\mathcal B_\\delta (S^R(t,t_s^s,t_e^s,\\mathcal S),K,w(t,t_e^s,t_s^s,t_e^s,\\mathcal S))D(t,T)$$',
         '',
         'where $w(t,t_e^s,t_s^s,t_e^s,\\mathcal S)$ is the standard deviation of $S^R(t,t_s^s,t_e^s,\\mathcal S)$',
-        'and $\\mathcal B_\\delta$ is the Black formula [@black1976].',
+        'and $\\mathcal B_\\delta$ is the Black formula [@black1976]. A sample behind the base date is the',
+        '**Reference_Type**\'s `Fixings` print for its sample day, refused by name where none is filed.',
         '',
         'Paid in a **Currency** other than the forward curve\'s own, **Payoff_Type** says how: `Compo`, what',
         'omission means, averages the product $S\\cdot X$ - every sample at its own fx forward and its variance',
@@ -9528,7 +9403,6 @@ class EnergySingleOption(Deal):
                              'Period_End': self.field['Period_End'],
                              'Volume': 1.0,
                              'Fixed_Price': self.field['Strike'],
-                             'Realized_Average': self.field['Realized_Average'] or 0.0,
                              'FX_Period_Start': self.field['FX_Period_Start'],
                              'FX_Period_End': self.field['FX_Period_End'],
                              'FX_Realized_Average': self.field['FX_Realized_Average'] or 0.0}
@@ -9540,7 +9414,7 @@ class EnergySingleOption(Deal):
             'FX_Sampling_Type'] else None
         cashflow = utils.TensorCashFlows.energy(
             base_date, time_grid, 1, {'Items': [field['cashflow']]},
-            reference_factor, forward_sample, fx_sample, calendars)
+            reference_factor, forward_sample, fx_sample, calendars, partial(self.levels, all_factors, base_date))
         field_index['Cashflow'] = cashflow
 
         field_index['ForwardPrice'], field_index['ForwardFX'], field_index['CashFX'] = get_forwardprice_factor(

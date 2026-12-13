@@ -50,14 +50,14 @@ DEALS = [
     dict(FUEL, Object='FloatingEnergyDeal', Reference='FUEL_FLOAT', Payer_Receiver='Receiver',
          Payments={'Items': [
              dict(period(n), Payment_Date=paid(n), Volume=5000.0 * n, Fixed_Basis=2.5,
-                  Price_Multiplier=1.0, Realized_Average=0.0, FX_Realized_Average=0.0)
+                  Price_Multiplier=1.0, FX_Realized_Average=0.0)
              for n in (2, 3)]}),
     {'Object': 'FixedEnergyDeal', 'Reference': 'FUEL_FIXED', 'Currency': 'USD',
      'Discount_Rate': 'USD', 'Payer_Receiver': 'Payer', 'Payments': {'Items': [
          {'Payment_Date': paid(n), 'Volume': 5000.0 * n, 'Fixed_Price': 81.0} for n in (2, 3)]}},
     dict(FUEL, Object='EnergySingleOption', Reference='FUEL_OPT', Buy_Sell='Buy',
-         Option_Type='Call', Settlement_Date=paid(4), Strike=82.0, Realized_Average=0.0,
-         FX_Realized_Average=0.0, Volume=1000.0, Reference_Volatility='FUEL', **period(4)),
+         Option_Type='Call', Settlement_Date=paid(4), Strike=82.0, FX_Realized_Average=0.0,
+         Volume=1000.0, Reference_Volatility='FUEL', **period(4)),
     {'Object': 'CommodityDigitalOption', 'Reference': 'FUEL_DIG', 'Currency': 'USD',
      'Discount_Rate': 'USD', 'Reference_Type': 'FUEL', 'Reference_Volatility': 'FUEL',
      'Buy_Sell': 'Buy', 'Option_Type': 'Call', 'Expiry_Date': E, 'Strike_Price': 82.0,

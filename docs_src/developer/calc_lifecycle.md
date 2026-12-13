@@ -112,9 +112,10 @@ A fitted model's vega, a refit no backward pass differentiates, is refused by na
 `::test_the_graph_run_sharded_equals_the_serial_run_to_the_bit`.
 
 A price reads a factor's value off its leaf at pricing, where a move's write and the tape both see
-it, never off the factor at the compile: an equity swaplet's level fixing on the base date and
-stating no price is a sample the pricer reads off the spot (`utils.TensorCashFlows.equity_swaplet`),
-a compo leg's pair there likewise off the fx rates (`EquitySwapLeg.calc_dependencies`), and an
+it, never off the factor at the compile: an equity swaplet's level fixing on the base date with no
+`Fixings` print filed for it is a sample the pricer reads off the spot
+(`utils.TensorCashFlows.equity_swaplet`, `Deal.levels`), a compo's there likewise off the fx rates
+(`pricing.pv_equity_cashflows`), and an
 amortising swaption's vol tenor and Lognormal level scale are `SwaptionDeal.duration_tenor`'s
 tensors off the curves its pricer reads, a leg that does not amortise reading its stated tenor and
 1.0. So the SIMM row of each is the central difference of two full compiles and `Greeks: First`
@@ -290,8 +291,8 @@ of its underlying's currency in its payoff's, or, its expiry behind the base dat
 print (`SACCR.underlying`, `Deal.prints`); an option on an average's P that average's current value (`SACCR.mean`), its
 samples the `[day, weight]` rows of the table its `average` field names, each behind the base date
 at its `Fixings` print, or an energy
-option's those its compiled cash flow draws, the fixed at the realised average its `average` field
-states and each to come at its delivery's forward - its delta at T nothing
+option's those its compiled cash flow draws by the sampling convention its `average` field names,
+the fixed at their `Fixings` prints and each to come at its delivery's forward - its delta at T nothing
 the formula's limit, an FX option's taken on the pair in the order its `FXVol` surface's name
 states, as the pricer's `Invert_Moneyness` reads that name, and a date in years of 30/360 from the
 base date. A set is margined

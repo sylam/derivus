@@ -1,6 +1,7 @@
 """An inflation-linked cashflow list pays its fixed interest grown by the ratio of its final to its
-base index reference. A reference states its level, or names a date the level is read off: the
-index's prints where published, projected off the last print at the inflation curve otherwise.
+base index reference. A reference names a date the level is read off: its `Fixings` print where one
+is filed for it, else the index's prints where published, projected off the last print at the
+inflation curve otherwise.
 
 The reference is the linker by hand off `trial_rates`' own index: printed monthly at 0.2% a month
 to June 2026, then growing at the curve's flat 2.5%, and read three months back, interpolated.
@@ -26,6 +27,9 @@ from test_position_scaling import document, marks
 
 B = book.WORLD_BASE
 LINKER = next(d for d in trial_rates.DEALS if d['Reference'] == 'LINKER')
+#: `{reference date: level}` the trial's `Fixings` prints file for the linker's references
+PRINTED = {pd.Timestamp(day['.Timestamp']): level for day, level in
+           trial_rates.FACTORS['Fixings.InflationRate.INFL']['Values']['.DateList']}
 
 
 def in_force(at):
@@ -65,10 +69,11 @@ def reference_level(date, at=B, drift=0.025, zero=None, lag=3, interpolated=True
 
 def rolled(items, at, drift=0.025, zero=None, lag=3, interpolated=True):
     """`items` valued by hand at `at`: `Notional Rate_Multiplier final / base Yield accrual DF(pay)`
-    summed over the cashflows paying on or after it, USD at 4%."""
+    summed over the cashflows paying on or after it, USD at 4%, a reference the trial prints read
+    at its print and one stating no date at the base date's."""
     def reference(item, ref):
-        return item[ref + '_Reference_Value'] or reference_level(
-            item[ref + '_Reference_Date'], at, drift, zero, lag, interpolated)
+        day = item[ref + '_Reference_Date'] or B
+        return PRINTED[day] if day in PRINTED else reference_level(day, at, drift, zero, lag, interpolated)
 
     return sum(item['Notional'] * item['Rate_Multiplier'] * item['Yield'].amount *
                item['Accrual_Year_Fraction'] * math.exp(-book.DISCOUNT[0] * (
@@ -117,24 +122,26 @@ def still(job, drift, grid='0d 1m(1m)', vol=0.0, paths=16, nomodel='Constant', c
 
 
 def dated(items, when, rows=slice(None)):
-    """`items` with the base reference of each row in `rows` a date, `when(item)`, and no level."""
+    """`items` with the base reference of each row in `rows` a date, `when(item)`, no print filed
+    for it."""
     items = copy.deepcopy(items)
     for item in items[rows]:
-        item.update(Base_Reference_Value=0.0, Base_Reference_Date=when(item))
+        item.update(Base_Reference_Date=when(item))
     return items
 
 
-def test_a_reference_date_is_read_off_the_index_and_a_stated_level_as_stated():
-    """The trialled linker, its base print stated at 104, beside the same linker naming its base
-    reference as a date and stating no level - 90 days back, on the base date, and, on its last two
-    coupons only, their own accrual starts a year and more ahead - each marks the linker by hand.
+def test_a_reference_date_is_read_off_the_index_and_a_printed_level_as_printed():
+    """The trialled linker, its base reference a year back printed at 104, beside the same linker
+    naming its base reference on a date no print is filed for - 90 days back, on the base date,
+    and, on its last two coupons only, their own accrual starts a year and more ahead - each marks
+    the linker by hand.
 
     Reference, by hand: each reference's level off the index as the module docstring reads it, or
-    the level stated; `sum N A (I_final / I_base) r alpha DF(pay)`.
+    the level printed; `sum N A (I_final / I_base) r alpha DF(pay)`.
 
     Killing mutations: a reference's level read whatever its flag says, which prices a date 90 days
     back or on the base date against a level of nothing; the flag inverted, which reads the mixed
-    list's stated levels off the index and its dates as levels.
+    list's printed levels off the index and its unprinted dates as levels.
     """
     items = LINKER['Cashflows']['Items']
     for variant in (items, dated(items, lambda item: B - pd.Timedelta(days=90)),
@@ -191,7 +198,7 @@ def test_a_month_not_yet_printed_reads_the_forward_the_base_valuation_projects()
     is a GBM at zero vol drifting at the curve's 2.5% on its own 365.25-day clock and whose USD
     curve is a Hull-White at zero vol: every row is the base valuation rolled to it by hand, July
     100 x 1.002^29 x exp(0.025 x 30/365) = 106.1833 where it read June's 106.0151 from the row
-    printing August on. A level stated with no date reads the base date's references, which after a
+    printing August on. A reference stating no date reads the base date's references, which after a
     cashflow still forecast the pricer cannot split at a print: it refuses by name. The order is a
     cashflow's, and only among months not yet printed: a principal paid beside the last coupon on its
     final reference, coupons sharing a base reference whose second month is not printed, and printed
@@ -211,7 +218,7 @@ def test_a_month_not_yet_printed_reads_the_forward_the_base_valuation_projects()
     for at, row in profile.iterrows():
         assert row.mean() == pytest.approx(rolled([item], at), rel=1e-12, abs=1e-9), at
     blank = copy.deepcopy(LINKER['Cashflows']['Items'])
-    blank[2].update(Final_Reference_Value=106.0, Final_Reference_Date=None)
+    blank[2].update(Final_Reference_Date=None)
     with pytest.raises(utils.UnpriceableSchedule, match="Index references fall before an earlier"):
         marks(linker(blank)[0])
     redeeming = copy.deepcopy(LINKER['Cashflows']['Items'])

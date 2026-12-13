@@ -33,18 +33,16 @@ def leg(reference, amount_type, effective, maturity, **conventions):
                  'Principal': 1e6}, **conventions)
 
 
-def listed(reference, amount_type, fixings, paid, known=None, dividends=None):
+def listed(reference, amount_type, fixings, paid, dividends=None):
     """The swaplet list a hand authors: a total-return swaplet per period of `fixings` paying on
-    `paid`, `known` the `{fixing: price}` a fixing by the base date reads at an fx of one and
-    `dividends` the `{start: dividends stated between it and the base date}`."""
-    known, dividends = known or {}, dividends or {}
+    `paid`, a fixing by the base date at its `Fixings` print, and `dividends` the `{start: dividends
+    stated between it and the base date}`."""
+    dividends = dividends or {}
     return {'Object': 'EquitySwapletListDeal', 'Reference': reference, 'Currency': 'USD', 'Discount_Rate': 'USD',
             'Equity': 'EQ', 'Equity_Currency': 'USD', 'Buy_Sell': 'Buy',
             'Amount_Type': 'Shares' if amount_type == 'Variable' else 'Principal', 'Cashflows': {'Items': [
                 {'Start_Date': s, 'End_Date': e, 'Payment_Date': pay, 'Amount': 1e4 if amount_type == 'Variable'
                  else 1e6, 'Start_Multiplier': 1.0, 'End_Multiplier': 1.0, 'Dividend_Multiplier': 1.0,
-                 'Known_Start_Price': known.get(s, 0.0), 'Known_End_Price': known.get(e, 0.0),
-                 'Known_Start_FX_Rate': 1.0 if s in known else 0.0, 'Known_End_FX_Rate': 1.0 if e in known else 0.0,
                  'Known_Dividend_Sum': dividends.get(s, 0.0)}
                 for s, e, pay in zip(fixings[:-1], fixings[1:], paid)]}}
 
@@ -52,7 +50,7 @@ def listed(reference, amount_type, fixings, paid, known=None, dividends=None):
 def test_a_leg_is_the_swaplet_list_its_periods_spell():
     """A two-year quarterly leg of a million from three months before the base date, paying two
     Johannesburg business days after each period ends, on shares and on principal: its first
-    period started at the 97 stated for it, ends on the base date at the spot and carries the 1.5
+    period started at the 97 printed for it, ends on the base date at the spot and carries the 1.5
     dividend paid inside it; the second starts at the spot. The base valuation mark and the
     credit Monte Carlo exposure are the eight swaplets the hand writes, to the bit.
 
@@ -68,17 +66,17 @@ def test_a_leg_is_the_swaplet_list_its_periods_spell():
     paid = [pd.Timestamp(day) for day in ('2026-08-05', '2026-11-05', '2027-02-05', '2027-05-05',
                                           '2027-08-05', '2027-11-05', '2028-02-07', '2028-05-05')]
     terms = dict(Payment_Calendars=book.CALENDAR, Payment_Offset=2,
-                 Equity_Known_Prices=utils.DateEqualList([[effective, 97.0, 1.0]]),
                  Known_Dividends=utils.DateEqualList([[effective + pd.DateOffset(months=1), 1.5]]))
     pairs = [(leg(amount_type, amount_type, effective, fixings[-1], **terms),
-              listed('HAND_' + amount_type, amount_type, fixings, paid, {effective: 97.0, B: 100.0},
-                     {effective: 1.5})) for amount_type in ('Variable', 'Principal')]
-    marks, stats = book.marks([deal for pair in pairs for deal in pair], factors=WORLD)
+              listed('HAND_' + amount_type, amount_type, fixings, paid, {effective: 1.5}))
+             for amount_type in ('Variable', 'Principal')]
+    world = dict(WORLD, **book.printed('EquityPrice.EQ', (effective, 97.0)))
+    marks, stats = book.marks([deal for pair in pairs for deal in pair], factors=world)
     assert 'Deals Skipped' not in stats, stats
     moved = {}
     for deal, hand in pairs:
         exposure, listing = (book.simulated(
-            [document], ('USD', 'USD-PROJ'), WORLD,
+            [document], ('USD', 'USD-PROJ'), world,
             models={'EquityPrice.EQ': ('GBMAssetPriceModel', {'Vol': 0.2, 'Drift': 0.0})})[1]['Results']['mtm']
             for document in (deal, hand))
         if marks[deal['Reference']] != marks[hand['Reference']] or not np.array_equal(exposure.values, listing.values):

@@ -125,12 +125,12 @@ Observes = namedtuple('Observes', 'index family table elects expires monitors co
 #: `expiry` and `call` the (field, value) of a call where an option, True always one; `amortisation`
 #: its steps; `other` an FX trade's amount in that other currency, where its terms state one; `runs`
 #: the (field, value) under which it runs to its end, else settling at its start; `average` the
-#: field stating what has fixed of the average an option is on; `digital` the (field, value) of a
-#: digital paying its amount in cash, in the currency its settlement states, any value after it one
-#: paying it in units of its underlying, True always the first (`pays`); `end` its last day, the
-#: last its tenor fields name where None; `per` the table a strip deals its amount again at every
-#: row of, each row's first cell the day it fixes, an option's expiry. A type of several declares
-#: each.
+#: field naming the samples of the average an option is on, a table of them or the convention
+#: they are drawn by; `digital` the (field, value) of a digital paying its amount in cash, in the
+#: currency its settlement states, any value after it one paying it in units of its underlying,
+#: True always the first (`pays`); `end` its last day, the last its tenor fields name where None;
+#: `per` the table a strip deals its amount again at every row of, each row's first cell the day
+#: it fixes, an option's expiry. A type of several declares each.
 class Exposure(namedtuple('Exposure', 'amount currency underlying price start long strike expiry call '
                                       'amortisation other runs average digital end per units', defaults=(None,) * 16)):
     __slots__ = ()

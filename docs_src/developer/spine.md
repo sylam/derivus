@@ -609,9 +609,17 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   print is forecast, and one behind it with none is fixed at 0% with a warning in `Deal.unprinted`'s
   sentence, its row in `Resets.unstated`, a print of 0.0 being a rate of 0% known. An autocall
   swap's floating period begun before the base date pays the amount its own `Autocall_Floating`
-  states. `Deal.with_fixings` feeds the other observed deal types through the same lookup at compile
-  time, filling a print into the known-price field or schedule item a type reads it from: an equity
-  swap leg's price beside the FX rate its row states. A barrier
+  states. An equity swaplet list's and an equity swap leg's start and end fixings read the share's
+  print for their day (`Deal.levels`, handed to `utils.TensorCashFlows.equity_swaplet`): one behind
+  the base date refuses by name where none is filed, and one on it reads its print where one is
+  filed and the spot where not; a `Compo` level is the share's print times the exchange rate's, the
+  list's `compo` pair `Equity_Currency` over `Currency` and the leg's `Currency` over
+  `Payoff_Currency`. An inflation list's reference date on or before the base date reads its
+  index's print for that day where one is filed, in place of the index lagged and interpolated
+  from it, and the index where none is (`utils.TensorCashFlows.index`). A floating energy leg's and
+  an energy option's samples behind the base date read their reference price's print dated their
+  sample day, refused by name where none is (`utils.TensorCashFlows.energy`), and SA-CCR's average
+  of an energy option reads the same prints. A barrier
   a print knocks in is the option it became, announced in the diary under the booked deal. A plain
   floating-rate coupon whose resets are all known is determined in `Diary._payment_rows`. A plan is
   `strict` and refuses an unordered index; a read names it on the row. **Held by**
@@ -641,7 +649,11 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   `test_barrier_fold_json.py::test_a_knocked_out_barrier_pays_its_rebate_on_the_crossing_date`,
   `test_compo_analytic_pricers.py::test_a_seasoned_compo_asian_samples_the_share_s_print_times_the_exchange_rate_s`,
   `test_compo_analytic_pricers.py::test_a_compo_barrier_folds_on_the_share_s_print_times_the_exchange_rate_s`,
-  `test_unified_fixings.py::test_a_print_is_the_price_an_equity_swap_leg_states_on_its_own_row`,
+  `test_unified_fixings.py::test_a_print_is_the_price_an_equity_swap_leg_fixes_at`,
+  `test_compo_analytic_pricers.py::test_a_compo_and_a_quanto_price_return_swap_are_their_forwards_at_each_end`,
+  `test_inflation_list.py::test_a_reference_date_is_read_off_the_index_and_a_printed_level_as_printed`,
+  `test_energy_leg_fx.py::test_an_energy_option_its_realised_part_already_past_the_strike_is_its_forward_less_the_strike`,
+  `test_saccr.py::test_an_energy_option_takes_its_delta_on_its_averages_current_value`,
   `test_unified_fixings.py::test_a_barrier_a_print_knocks_in_announces_the_vanilla_it_became`.
 - **Deal tree & paper (`spine.hydrate_deals`).** For a recorded book, `Calc.Deals.Deals.Children`
   is composed purely from the record's folds: one `NettingCollateralSet` per agreement holding an

@@ -64,8 +64,8 @@ def leg(reference, *months):
         'Discount_Rate': 'USD', 'Reference_Type': 'FUEL', 'Sampling_Type': 'DAILY',
         'FX_Sampling_Type': '', 'Payer_Receiver': 'Receiver', 'Payments': {'Items': [
             {'Period_Start': pd.Timestamp(start), 'Period_End': pd.Timestamp(end),
-             'Payment_Date': pd.Timestamp(paid), 'Volume': 2500.0, 'Realized_Average': 0.0,
-             'FX_Realized_Average': 0.0} for start, end, paid in months]}}}}
+             'Payment_Date': pd.Timestamp(paid), 'Volume': 2500.0, 'FX_Realized_Average': 0.0}
+            for start, end, paid in months]}}}}
 
 
 def results(*legs, market=MARKET):
@@ -226,15 +226,18 @@ def test_an_energy_option_paid_in_another_currency_is_a_compo_or_a_quanto():
 
 
 def test_an_energy_option_its_realised_part_already_past_the_strike_is_its_forward_less_the_strike():
-    """FUEL_OPT half-way through its sampling at a realised 81, struck at 30, is `Volume DF (E[A] - K)`
-    to 1e-12; red with the intrinsic read off the clamped net strike, the realised excess dropped."""
+    """FUEL_OPT half-way through its sampling, each sample behind the base date printed at 81, struck
+    at 30, is `Volume DF (E[A] - K)` to 1e-12; red with the intrinsic read off the clamped net strike,
+    the realised excess dropped."""
     start, end = trial_commodity.B - pd.DateOffset(days=14), trial_commodity.B + pd.DateOffset(days=14)
     settle = trial_commodity.B + pd.DateOffset(days=20)
     samples = pd.bdate_range(start, end)
     average = np.where(samples < trial_commodity.B, 81.0, fuel_forward(samples)).mean()
     hand = 1000.0 * discount(book.DISCOUNT[0], settle) * (average - 30.0)
     job = trial('FUEL_OPT', Period_Start=start, Period_End=end, FX_Period_Start=start, FX_Period_End=end,
-                Settlement_Date=settle, Strike=30.0, Realized_Average=81.0)
+                Settlement_Date=settle, Strike=30.0)
+    job['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(book.printed(
+        'ReferencePrice.FUEL', *((day, 81.0) for day in samples if day < trial_commodity.B)))
     mark = float.fromhex(marks(job)['FUEL_OPT'])
     assert abs(mark - hand) <= 1e-12 * hand, (mark, hand)
 
@@ -310,8 +313,7 @@ def test_an_energy_leg_paying_two_periods_on_one_day_beside_a_third_is_its_hand_
 
     def item(n, paid):
         return dict(trial_commodity.period(n), Payment_Date=paid, Volume=5000.0 * n,
-                    Fixed_Basis=2.5, Price_Multiplier=1.0, Realized_Average=0.0,
-                    FX_Realized_Average=0.0)
+                    Fixed_Basis=2.5, Price_Multiplier=1.0, FX_Realized_Average=0.0)
 
     paid = trial_commodity.paid
     for reference, items in (('FUEL_SHARED_DAY', [item(2, paid(3)), item(3, paid(3)), item(4, paid(4))]),

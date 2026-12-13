@@ -230,7 +230,6 @@
           "FX_Period_Start": {
            ".Timestamp": "2026-07-01"
           },
-          "Realized_Average": 0.0,
           "FX_Period_End": {
            ".Timestamp": "2026-07-31"
           },

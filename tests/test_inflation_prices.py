@@ -101,8 +101,7 @@ def legs(maturity, rule, reference):
              'Index_Reference': {'Months_Lag': lag, 'Reference_Type': kind},
              'Cashflows': {'Items': [{
                  'Payment_Date': maturity, 'Notional': 1e6, 'Base_Reference_Date': B,
-                 'Base_Reference_Value': 0.0, 'Final_Reference_Date': maturity,
-                 'Final_Reference_Value': 0.0, 'Accrual_Start_Date': B, 'Accrual_End_Date': maturity,
+                 'Final_Reference_Date': maturity, 'Accrual_Start_Date': B, 'Accrual_End_Date': maturity,
                  'Accrual_Year_Fraction': 1.0, 'Yield': utils.Percent(100.0),
                  'Margin': utils.Basis(0.0), 'Rate_Multiplier': 1.0, 'Is_Coupon': 'No'}]}},
             {'Object': 'FixedCashflowDeal', 'Reference': reference + ' fixed', 'Currency': 'USD',
@@ -637,7 +636,9 @@ def test_the_terminal_authors_the_block_and_the_index_the_family_solves():
 
     linker = dict(LINKER, Index='USCPI')
     on_world, _ = marks([LINKER], {CURVE: inflation()})
-    on_emitted, _ = marks([linker], factors)
+    # the linker's base reference printed on the emitted index as the trial prints it on its own
+    base = {'Fixings.InflationRate.USCPI': trial_rates.FACTORS['Fixings.InflationRate.INFL']}
+    on_emitted, _ = marks([linker], dict(factors, **base))
     assert abs(on_emitted['LINKER'] / on_world['LINKER'] - 1.0) < 1e-15, (on_emitted, on_world)
 
 

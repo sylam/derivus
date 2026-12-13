@@ -408,20 +408,22 @@ RESETTING = {'Object': 'EquitySwapLeg', 'Reference': 'LEG', 'Currency': 'USD',
              'Buy_Sell': 'Buy', 'Effective_Date': BASE, 'Maturity_Date': BASE + pd.DateOffset(years=1),
              'Payment_Frequency': pd.DateOffset(months=3), 'Principal_Fixed_Variable': 'Variable',
              'Units': 1e4}
-#: The leg paid in ZAR as a compo, seasoned a quarter at 97 and 18 rand a dollar: its first period
-#: ends and its second starts on the base date, each at the level and the pair fixed there.
+#: The leg paid in ZAR as a compo, seasoned a quarter at 97 and 18 rand a dollar, the rand printed at
+#: a dollar over 18: its first period ends and its second starts on the base date, each at the level
+#: and the pair fixed there.
 COMPO = dict(RESETTING, Reference='CMP', Payoff_Currency='ZAR', Payoff_Type='Compo',
              Discount_Rate='ZAR-JIBAR', Equity_Volatility='EQ', Include_Dividends='No',
-             Effective_Date=BASE - pd.DateOffset(months=3), Equity_Known_Prices=utils.DateEqualList(
-                 [[BASE - pd.DateOffset(months=3), 97.0, 18.0]]))
+             Effective_Date=BASE - pd.DateOffset(months=3))
+COMPO_PRINTS = dict(book.printed('EquityPrice.EQ', (BASE - pd.DateOffset(months=3), 97.0)),
+                    **book.printed('FxRate.ZAR', (BASE - pd.DateOffset(months=3), 1.0 / 18.0)))
 PAIR_CORRELATION = {'Correlation.EquityPrice.EQ/FxRate.USD.ZAR': {'Value': 0.3}}
 
 
-def spot_read(deal, extra, factor, risk_type):
+def spot_read(deal, extra, factor, risk_type, mapping=MAPPING):
     """`(row, its central difference, delta, its central difference)` of `deal` reading `factor`'s
     spot: its SIMM row of `risk_type` at a thousandth of a percent against the central difference of
-    two full compiles on the spot so moved, and `Greeks: First`'s delta to the spot against the
-    central difference of two full compiles a millionth of it either side."""
+    two full compiles on the spot so moved, the row's run on `mapping`, and `Greeks: First`'s delta
+    to the spot against the central difference of two full compiles a millionth of it either side."""
     node, shift, reference = [{'Instrument': {'.Deal': deal}}], 1e-3, deal['Reference']
     stated = dict(factors(), **extra)[factor]
 
@@ -429,7 +431,7 @@ def spot_read(deal, extra, factor, risk_type):
         return holding(calculation, node, extra=dict(
             extra, **{factor: dict(stated, Spot=stated['Spot'] * scale)}), **kwargs)
 
-    row = rows(at(1.0, {'Spot_Shift': shift}).run_job()[1], reference, risk_type)['']
+    row = rows(at(1.0, {'Spot_Shift': shift, 'Mapping': mapping}).run_job()[1], reference, risk_type)['']
     across = (solved(at(1 + shift / 100))[reference] - solved(at(1 - shift / 100))[reference]) / (
         2 * shift)
     delta = gradient(at(1.0, dict(VALUATION, Greeks='First'), configuration={}))[factor, 0.0]
@@ -456,21 +458,22 @@ def test_a_level_the_base_date_fixes_moves_with_the_spot():
         row, across, delta, exact)
 
 
-def test_a_compo_level_the_base_date_fixes_moves_with_the_pair():
+def test_a_compo_level_the_base_date_fixes_moves_with_the_pair(tmp_path):
     """A COMPO FIXING ON THE BASE DATE IS THE SPOT AND THE PAIR. The compo leg seasoned a quarter
     fixes on the base date its first period's end and its second's start at the level and the pair
-    there, so its dollar value moves with the pair through those fixings as through its stated
+    there, so its dollar value moves with the pair through those fixings as through its printed
     one: its SIMM FX row at a thousandth of a percent is the central difference of two full
     compiles on the rand so moved, -9,567.12 a percent, and `Greeks: First`'s delta to the rand the
     central difference of two full compiles a millionth either side, -17,460,000 a unit, each to
     1e-6 of itself.
 
     Killing mutation: the fixings on the base date written at the compile off the spot's and the
-    pair's values (`EquitySwapLeg.calc_dependencies`' `fixed` answering them), constants to the move
-    and to the tape - the row -9,392.23 and the delta -17,140,824.
+    pair's values (`Deal.levels` answering them for the base date), constants to the move and to the
+    tape - the row -9,392.23 and the delta -17,140,824.
     """
-    row, across, delta, exact = spot_read(COMPO, dict(INDICES, **PAIR_CORRELATION), 'FxRate.ZAR',
-                                          'Risk_FX')
+    row, across, delta, exact = spot_read(
+        COMPO, dict(INDICES, **PAIR_CORRELATION, **COMPO_PRINTS), 'FxRate.ZAR', 'Risk_FX',
+        remapped(tmp_path, dict.fromkeys(COMPO_PRINTS)))
     assert row == pytest.approx(across, rel=1e-6) and delta == pytest.approx(exact, rel=1e-6), (
         row, across, delta, exact)
 

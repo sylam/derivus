@@ -260,6 +260,10 @@
   "PriceIndex.INFL": {
    "SIMM": null,
    "FRTB_SA": null
+  },
+  "Fixings.InflationRate.INFL": {
+   "SIMM": null,
+   "FRTB_SA": null
   }
  }
 }

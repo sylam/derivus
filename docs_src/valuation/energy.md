@@ -50,10 +50,9 @@ The set of dates $\mathcal S$ used to compute the reference price is defined by 
 
 ### Realized Averages
 
-The realized average price is prorated according to the number of sample dates within the realized
-period (exactly as with unrealized samples). The currency depends on whether **FX Averaging** is
-selected or if the deal is a compo. If the deal is a compo, the realized average is in the
- **payoff currency**, otherwise, it's in the currency of the forward price.
+A sample behind the base date is the reference price's `Fixings` print for its sample day, refused by
+name where none is filed, and is weighted as a sample still to come is. The print is read as it
+stands: in the **payoff currency** for a compo, otherwise in the currency of the forward price.
 
 ### FX Averaging
 
@@ -67,8 +66,8 @@ currency as:
 $$F^f(t,T^f)=\frac{1}{N}\sum_{i=1}^N F(t_i^s,T^f)X(t_i^s) $$
 
 Where $F(t,T)$ is the forward price in price factor currency and $X(t)$ is the price of one unit of
-price factor currency in deal currency. Here, the realized average of any historical price samples must
-be in deal currency.
+price factor currency in deal currency. Here, the print of a historical price sample is read as a
+deal-currency level.
 
 Note that forward FX rates $X(t,T)$ are calculated under the usual risk-neutral measure.
 
@@ -123,5 +122,5 @@ Spreads on top of reference prices and volatilities are not currently implemente
 Pricing energy composite (compo) deals requires the forward price in payoff currency $F(t,T)X(t,T)$ 
 with the compo-adjusted volatility $\sqrt{\sigma_S^2+\sigma_X^2+2\rho\sigma_S\sigma_x}$ used at
 each sampling date for both the reference price and reference price volatility (during moment matching)
-respectively. The deal currency and the payoff currency must be the same with the **Realized Average**
-expressed in payoff currency.
+respectively. The deal currency and the payoff currency must be the same, a historical sample's print
+read in payoff currency.

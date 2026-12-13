@@ -154,7 +154,10 @@ def _asian(ref, option_type='Call', payoff='EUR', strike=STRIKE):
         'Sampling_Data': [[d, 1.0] for d in SAMPLES]}, **_ccy(payoff))
 
 
+#: a seasoned swaplet's and leg's start, the share printed at 97 dollars and the euro at 1.25, 0.8
+#: euros a dollar
 SEASONED, KNOWN_FX = BASE - pd.DateOffset(months=1), 0.8
+SEASONED_PRINTS = dict(printed('EquityPrice.EQ', (SEASONED, 97.0)), **printed('FxRate.EUR', (SEASONED, 1.25)))
 
 
 def _forward(ref, payoff='EUR', strike=STRIKE):
@@ -164,13 +167,12 @@ def _forward(ref, payoff='EUR', strike=STRIKE):
         'Maturity_Date': EXPIRY}, **_ccy(payoff))
 
 
-def _swaplet(start, end, known_start=0.0, known_fx=0.0):
-    """One price-return swaplet on `UNITS` shares paid at its end; a seasoned one states its
-    start's level and the fx rate beside it."""
+def _swaplet(start, end):
+    """One price-return swaplet on `UNITS` shares paid at its end; a seasoned one's start fixed at
+    its `Fixings` prints."""
     return {'Start_Date': start, 'End_Date': end, 'Payment_Date': end, 'Amount': UNITS,
             'Start_Multiplier': 1.0, 'End_Multiplier': 1.0, 'Dividend_Multiplier': 0.0,
-            'Known_Start_Price': known_start, 'Known_End_Price': 0.0,
-            'Known_Start_FX_Rate': known_fx, 'Known_End_FX_Rate': 0.0, 'Quanto_FX_Rate': 0.0}
+            'Quanto_FX_Rate': 0.0}
 
 
 def _swap(ref, items, payoff='EUR'):
@@ -188,8 +190,7 @@ def _leg(ref, payoff='EUR'):
         'Equity': 'EQ', 'Equity_Volatility': 'EQ', 'Buy_Sell': 'Buy', 'Effective_Date': SEASONED,
         'Maturity_Date': EXPIRY, 'Payment_Frequency': pd.DateOffset(months=13),
         'Principal_Fixed_Variable': 'Variable', 'Units': UNITS,
-        'Include_Dividends': 'No', 'Known_Dividends': None,
-        'Equity_Known_Prices': utils.DateEqualList([[SEASONED, 97.0, KNOWN_FX]])}, **_ccy(payoff))
+        'Include_Dividends': 'No', 'Known_Dividends': None}, **_ccy(payoff))
 
 
 # --------------------------------------------------------------------------------------------
@@ -577,20 +578,22 @@ def test_a_compo_and_a_quanto_price_return_swap_are_their_forwards_at_each_end()
     """The swaplet list and the swap leg through the same seam, on `UNITS` shares: a swaplet with
     both ends ahead pays the difference of its two ends' forwards - each at its own fx forward
     under Compo, the quanto's drift over its own tenor under Quanto, every forward carried between
-    the share's spot dates - a seasoned one its end's forward less the start's observed level at
-    the fx rate stated beside it, and the leg paid in one period is that seasoned swaplet to the
-    expiry. On the EUR curve, flat surfaces, exact.
+    the share's spot dates - a seasoned one its end's forward less the start's observed level, the
+    share's print times the exchange rate's, and the leg paid in one period is that seasoned
+    swaplet to the expiry. On the EUR curve, flat surfaces, exact.
 
     Killing mutations: the cross left off the spot the forwards grow from (`spot_scale`) - 247.76
-    against 198.21 on the both-ahead swaplet; the observed start's fx rate dropped - -16,432.29
-    against 2,774.15 on the seasoned one; the carry left off the forwards, the fx forward's own
-    under Compo and the quanto's under Quanto - 599.12 against 198.21 on the both-ahead one.
+    against 198.21 on the both-ahead swaplet; the `compo` pair not named, the observed start the
+    share's print alone - -16,432.29 against 2,774.15 on the seasoned one; the carry left off the
+    forwards, the fx forward's own under Compo and the quanto's under Quanto - 599.12 against
+    198.21 on the both-ahead one.
     """
     t1, t2 = [(d - BASE).days / 365.0 for d in SAMPLES[:2]]
     s1, s2 = [_spot_years(d) for d in SAMPLES[:2]]
-    ahead, seasoned = _swaplet(SAMPLES[0], SAMPLES[1]), _swaplet(SEASONED, SAMPLES[1], 97.0, KNOWN_FX)
+    ahead, seasoned = _swaplet(SAMPLES[0], SAMPLES[1]), _swaplet(SEASONED, SAMPLES[1])
     out = _run(_job([_swap('AHEAD', [ahead]), _swap('SEASONED', [seasoned]),
-                     dict(_swap('QTO', [ahead]), Payoff_Type='Quanto'), _leg('LEG')], _factors(skew=0.0)))
+                     dict(_swap('QTO', [ahead]), Payoff_Type='Quanto'), _leg('LEG')],
+                    dict(_factors(skew=0.0), **SEASONED_PRINTS)))
     df2 = math.exp(-R_EUR * t2)
     expected = {
         'AHEAD': UNITS * (_eq_fwd(s2) * _fx_fwd(s2) - _eq_fwd(s1) * _fx_fwd(s1)) * df2,

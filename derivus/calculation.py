@@ -111,7 +111,6 @@ class DealStructure(object):
         try:
             if unstated := deal.unstated():
                 raise ValueError('; '.join(unstated))
-            deal = deal.with_fixings(all_factors, base_date)
             deal = deal.resolve_history(all_factors, base_date, calendars, valuation_options or {})
             deal_time_dep = self.calc_time_dependency(base_date, deal, time_grid)
             if deal_time_dep is None:
@@ -2775,9 +2774,8 @@ class Diary(BaseValuation):
                 continue
             held = compiled.get(deal)
             # a deal carrying the compile's verdict is read by it, which resolving again could raise
-            became = deal if held is not None or hasattr(deal, 'unpriced_because') else (
-                deal.with_fixings(self.all_factors, base_date).resolve_history(
-                    self.all_factors, base_date, self.config.holidays, options))
+            became = deal if held is not None or hasattr(deal, 'unpriced_because') else deal.resolve_history(
+                self.all_factors, base_date, self.config.holidays, options)
             rows.extend(dict(row, deal_path=path, netting_set=netting_set) for row in (
                 self._deal_rows(held.Instrument, held.Factor_dep, base_date,
                                 held.Instrument.prints(self.all_factors, base_date)) if held is not None
@@ -5764,7 +5762,7 @@ class SACCR(NettingSetCalculation):
         'an option on an average\'s $P$ that average\'s current value (CRE52.42(1)), each sample fixed at',
         'its level and each to come at its forward, by its weight - a discrete Asian\'s the rows of its',
         '**Sampling_Data**, those fixed at their `Fixings` prints, an energy option\'s its samples as its compile',
-        'draws them over its period, those fixed at its **Realized_Average** - an FX option\'s on its',
+        'draws them over its period, those fixed at theirs - an FX option\'s on its',
         'pair in the order its FX vol surface names it, the order a book quotes the pair\'s options in, a',
         'call on one currency a put on the other (CRE52.59 FAQ1), and at or past its exercise date, $T$',
         'nothing,',
@@ -6042,21 +6040,21 @@ class SACCR(NettingSetCalculation):
         return (self.held[deal] or {}).get('Model') in (pricing.pricer_cap, pricing.pricer_floor)
 
     def mean(self, asset, deal, terms):
-        """P of an option on an average (52.42(1)), its current value: each sample fixed at its level
-        and each to come at its forward, by its weight. `average` names a table of `[day, weight]`
-        samples, each fixed at its `Fixings` print (`Deal.prints`), or the realised average of an
-        energy option's samples as its compile draws them, each to come at its delivery's forward."""
+        """P of an option on an average (52.42(1)), its current value: each sample fixed at its
+        `Fixings` print (`Deal.prints`) and each to come at its forward, by its weight. `average` names
+        a table of `[day, weight]` samples, or an energy option's sampling convention, its samples read
+        as its compile draws them, each to come at its delivery's forward."""
         base, stated = self.valuation['Base_Date'], deal.field[terms.average]
+        printed = deal.prints(self.compiled.all_factors, base)
         if isinstance(stated, list):
-            printed = deal.prints(self.compiled.all_factors, base)
-            rows = [(day, printed(day), weight, None) for day, weight in stated]
+            rows = [(day, weight, None) for day, weight in stated]
         else:
             curve = self.compiled.all_factors[self.unit(deal, terms.underlying)]
             samples = self.schedule(deal).Resets.schedule
-            rows = [(base + pd.Timedelta(days=row[utils.RESET_INDEX_Reset_Day]), stated, row[utils.RESET_INDEX_Weight],
+            rows = [(base + pd.Timedelta(days=row[utils.RESET_INDEX_Reset_Day]), row[utils.RESET_INDEX_Weight],
                      curve.current_value([row[utils.RESET_INDEX_End_Day]])[0]) for row in samples]
-        return sum(weight * (level if day < base else self.underlying(asset, deal, terms, day, forward))
-                   for day, level, weight, forward in rows) / sum(weight for _, _, weight, _ in rows)
+        return sum(weight * (printed(day) if day < base else self.underlying(asset, deal, terms, day, forward))
+                   for day, weight, forward in rows) / sum(weight for _, weight, _ in rows)
 
     def exposures(self, index, mpor):
         """Trade `index`'s rows of the trades frame (`read`), each `Component` blank where it reads

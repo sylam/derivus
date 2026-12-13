@@ -418,7 +418,10 @@ ENERGY_FACTORS = {
     'ForwardPrice.PLATINUM': {'Curve': utils.Curve([], [[45900, 1600.0], [46600, 1700.0]]),
                               'Currency': 'USD', 'Fixings': '', 'Property_Aliases': ''},
     'ForwardPriceSample.USD': {'Offset': 0, 'Holiday_Calendar': '',
-                               'Sampling_Convention': 'ForwardPriceSampleDaily'}}
+                               'Sampling_Convention': 'ForwardPriceSampleDaily'},
+    # the energy leg's samples fixed by the base date, each at 1,595
+    **book.printed('ReferencePrice.PLATINUM', *((day, 1595.0) for day in pd.bdate_range(
+        pd.Timestamp('2025-12-15'), BASE - pd.DateOffset(days=1))))}
 
 XCCY_FACTORS = {
     'FxRate.ZAR': {'Domestic_Currency': 'USD', 'Interest_Rate': 'ZAR-SWAP', 'Spot': 0.0543},
@@ -434,7 +437,7 @@ ENERGY_LEG = {'Instrument': {'.Deal': {
     'Payer_Receiver': 'Receiver', 'Average_FX': 'No', 'Payments': {'Items': [{
         'Payment_Date': pd.Timestamp('2026-03-05'), 'Period_Start': pd.Timestamp('2025-12-15'),
         'Period_End': pd.Timestamp('2026-02-27'), 'Volume': 2500.0, 'Fixed_Basis': -1600.0,
-        'Price_Multiplier': 1.0, 'Realized_Average': 1595.0, 'FX_Realized_Average': 0.0}]}}}}
+        'Price_Multiplier': 1.0, 'FX_Realized_Average': 0.0}]}}}}
 
 
 def mtm_cross_currency_swap():

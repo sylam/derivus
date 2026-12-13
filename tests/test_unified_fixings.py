@@ -10,8 +10,8 @@ In valuation and diary compilation, `spine.compiled_job` emits prints as static 
 price factors (`bind='value'`), leaving booked deal tables untouched so daily prints move
 `values_hash` alone and leave `plan_hash` constant. An option reads its expiry's print, a
 discrete barrier its monitoring days', an Asian its samples', a strip and an autocall their
-fixings' and a rate reset its fixing day's through `Deal.prints`, `Deal.with_fixings` feeds the
-other observed deal types (equity swaps, inflation, and energy deals), and `Diary._payment_rows`
+fixings', a rate reset its fixing day's, an equity swaplet its start's and end's, a linker its
+reference dates' and an energy deal its samples' through `Deal.prints`, and `Diary._payment_rows`
 determines plain floating coupons once all their resets fix.
 """
 
@@ -283,29 +283,30 @@ def test_a_print_sheet_returning_to_earlier_content_stands_again(home):
     assert in_force() == 101.0
 
 
-def test_a_print_is_the_price_an_equity_swap_leg_states_on_its_own_row():
-    """An equity swap leg reads a `Fixings` print as the price typed on its `Equity_Known_Prices`
-    row, bit for bit, and a print over a row the deal states replaces its price alone.
+def test_a_print_is_the_price_an_equity_swap_leg_fixes_at():
+    """An equity swap leg started a month back fixes its start at the `Fixings` print for that day:
+    printed at 100 and at 90 it marks as the leg stating each price for the day did, bit for bit,
+    and with no print it is refused by name.
 
-    Killing mutation: `Deal.with_fixings` writing the print as a row of one value, which the leg
-    unpacks as a price and an FX rate, so it is skipped.
+    Killing mutation: `utils.TensorCashFlows.equity_swaplet` writing no level for a reset, which
+    the pricer then reads off the spot.
     """
     past = pd.Timestamp(book.WORLD_BASE) - pd.DateOffset(days=30)
     leg = dict(book.EQUITY_LEG, Effective_Date=past)
 
-    def job(price=None, printed=None):
-        deal = leg if price is None else dict(leg, Equity_Known_Prices={
-            '.DateEqualList': [[{'.Timestamp': past.strftime('%Y-%m-%d')}, price, 1.0]]})
-        document = json.loads(json.dumps(book.book([deal]), cls=CustomJsonEncoder))
+    def job(printed=None):
+        document = json.loads(json.dumps(book.book([leg]), cls=CustomJsonEncoder))
         if printed is not None:
             document['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
                 book.printed('EquityPrice.EQ', (past, printed)))
         return document
 
-    typed = _mtm(job(price=100.0), leg['Reference'])
-    assert _mtm(job(printed=100.0), leg['Reference']) == typed
-    assert _mtm(job(price=90.0, printed=100.0), leg['Reference']) == typed
-    assert _mtm(job(price=90.0), leg['Reference']) != typed
+    # the marks of the leg stating each price for its start, banked
+    assert _mtm(job(printed=100.0), leg['Reference']).hex() == '0x1.8fcb98311b8acp+8'
+    assert _mtm(job(printed=90.0), leg['Reference']).hex() == '0x1.5c2ca0ca26e29p+10'
+    with pytest.raises(utils.UnpriceableSchedule, match='EQL: {:%Y-%m-%d} has fixed by the base date '
+                       'with no print filed for it in Fixings.EquityPrice.EQ'.format(past)):
+        _mtm(job(), leg['Reference'])
 
 
 def test_a_barrier_a_print_knocks_in_announces_the_vanilla_it_became():
@@ -332,25 +333,26 @@ def test_a_barrier_a_print_knocks_in_announces_the_vanilla_it_became():
 B, E = book.WORLD_BASE, book.WORLD_EXPIRY
 DAY, WEEK, MONTH, YEAR = (pd.DateOffset(days=1), pd.DateOffset(days=7), pd.DateOffset(months=1),
                           pd.DateOffset(years=1))
-FIRST_ROW = ('Cashflows', 'Items', 0)
 
 #: Each deal reading a `Fixings` print: the trial `family`'s deal `reference` valued on `base` with
-#: `cells` over it, the `level` its `index` printed on `day`, the refusal a deal fed no print raises
-#: where it must read one, and the mark the print gives, as float hex.
+#: `cells` over it, the `level` its `index` printed on each of `days`, the refusal a deal fed no
+#: print raises where it must read one, and the mark the prints give, as float hex.
 FED = [
-    ('core', 'EQO', E + WEEK, 'EquityPrice.EQ', E, 90.0, {('Settlement_Date',): E + MONTH},
+    ('core', 'EQO', E + WEEK, 'EquityPrice.EQ', [E], 90.0, {('Settlement_Date',): E + MONTH},
      utils.UnpriceableSchedule, '0x1.f2afc8e904bb9p+8'),
-    ('core', 'FRA', B + 4 * MONTH, 'InterestRate.USD-PROJ', B + 3 * MONTH, 5.1, {}, None,
+    ('core', 'FRA', B + 4 * MONTH, 'InterestRate.USD-PROJ', [B + 3 * MONTH], 5.1, {}, None,
      '0x1.fba66ebed79d8p+10'),
-    ('core', 'FLOAT', E + MONTH, 'InterestRate.USD-PROJ', E, 5.1, {}, None, '0x1.f8fb5b6b27562p+16'),
-    ('equity_swaps', 'EQSL', B, 'EquityPrice.EQ', B - MONTH, 97.0,
-     {FIRST_ROW + ('Known_Start_Price',): 0.0}, None, '0x1.86470cb099e36p+15'),
-    ('rates', 'LINKER', B, 'InflationRate.INFL', B - YEAR, 104.0,
-     {FIRST_ROW + ('Base_Reference_Value',): 0.0}, None, '0x1.384d62b55596dp+15'),
-    ('commodity', 'FUEL_FLOAT', B + 3 * MONTH, 'ReferencePrice.FUEL', B + 3 * MONTH - DAY, 83.5, {}, None,
+    ('core', 'FLOAT', E + MONTH, 'InterestRate.USD-PROJ', [E], 5.1, {}, None, '0x1.f8fb5b6b27562p+16'),
+    ('equity_swaps', 'EQSL', B, 'EquityPrice.EQ', [B - MONTH], 97.0, {}, utils.UnpriceableSchedule,
+     '0x1.86470cb099e36p+15'),
+    ('rates', 'LINKER', B, 'InflationRate.INFL', [B - YEAR], 104.0, {}, None, '0x1.384d62b55596dp+15'),
+    # every sample of the period the base date has passed, and of the option's period to it
+    ('commodity', 'FUEL_FLOAT', B + 3 * MONTH, 'ReferencePrice.FUEL',
+     list(pd.bdate_range(B + 2 * MONTH, B + 3 * MONTH - DAY)), 83.5, {}, utils.UnpriceableSchedule,
      '0x1.01882bbcaca86p+21'),
-    ('commodity', 'FUEL_OPT', B + 4 * MONTH + 2 * WEEK, 'ReferencePrice.FUEL', B + 4 * MONTH, 85.0, {},
-     None, '0x1.51726f72f0b02p+10'),
+    ('commodity', 'FUEL_OPT', B + 4 * MONTH + 2 * WEEK, 'ReferencePrice.FUEL',
+     list(pd.bdate_range(B + 4 * MONTH, B + 4 * MONTH + 2 * WEEK - DAY)), 85.0, {}, utils.UnpriceableSchedule,
+     '0x1.51726f72f0b02p+10'),
 ]
 
 
@@ -358,15 +360,17 @@ FED = [
 def test_a_print_is_the_level_a_deal_reads(fed):
     """A `Fixings` print on or before the base date is the level the deal reads, its mark the one
     `FED` banks bit for bit, for every kind it holds: an option's expiry print, an FRA's known
-    rate, a floating list's reset rate, a swaplet's start price, a linker's base index level, and an
-    energy leg's and an energy option's realised average. And the print is read: the deal fed none
-    marks off the market, or refuses by name where it must read a print.
+    rate, a floating list's reset rate, a swaplet's start price, a linker's base index level, and
+    each sample behind the base date of an energy leg and an energy option. And the print is read:
+    the deal fed none marks off the market, or refuses by name where it must read a print.
 
-    Killing mutation: `Deal.with_fixings` dropping that type's branch, a rate reset reading no print
-    (`Deal.fixed`), or `expiry_fixing` reading no `Deal.prints`, so the printed document reads as the
-    unfed one: another mark, or the refusal.
+    Killing mutation: a type reading no print where it reads one - a swaplet's start or an energy
+    sample at a level of nothing (`Deal.levels`), a linker's reference off its index
+    (`utils.TensorCashFlows.index` handed no `Deal.prints`), a rate reset reading no print
+    (`Deal.fixed`), or `expiry_fixing` reading no `Deal.prints` - so the printed document reads as
+    the unfed one: another mark, or no refusal.
     """
-    family, reference, base, index, day, level, cells, refused, banked = fed
+    family, reference, base, index, days, level, cells, refused, banked = fed
     trial = scaling.FAMILIES[family]
     booked = next(deal for deal in trial.DEALS if deal['Reference'] == reference)
 
@@ -383,7 +387,9 @@ def test_a_print_is_the_level_a_deal_reads(fed):
         document['Calc']['Calculation']['Base_Date'] = market['System Parameters']['Base_Date'] = {
             '.Timestamp': base.strftime('%Y-%m-%d')}
         if printed:
-            market['Price Factors'].update(book.printed(index, (day, level)))
+            market['Price Factors'].update(book.printed(index, *((day, level) for day in days)))
+        else:
+            market['Price Factors'].pop('Fixings.' + index, None)
         return document
 
     marked = _mtm(job(printed=True), reference)
@@ -395,25 +401,31 @@ def test_a_print_is_the_level_a_deal_reads(fed):
         assert _mtm(job(printed=False), reference) != marked
 
 
-#: Each average with a sample, and each strip with a fixing, behind the base date nobody printed:
-#: the trial `family`'s deal `reference` valued on `base`, the day and the index it names.
+#: Each average with a sample, and each strip, swaplet list and energy deal with a fixing, behind
+#: the base date nobody printed: the trial `family`'s deal `reference` valued on `base`, the day and
+#: the index it names, an energy period's first business day.
 UNPRINTED = [('fx', 'FXASN', B + 4 * MONTH, B + 3 * MONTH, 'FxRate.EUR'),
              ('fx', 'FXDASN', B + 2 * MONTH, B + MONTH, 'FxRate.EUR'),
              ('equity', 'EQASN', B + 4 * MONTH, B + 3 * MONTH, 'EquityPrice.EQ'),
              ('commodity', 'METAL_APS', B + 2 * MONTH, B + MONTH, 'CommodityPrice.METAL'),
              ('core', 'ACC', B + 10 * MONTH, B + 9 * MONTH, 'FxRate.EUR'),
-             ('fx', 'FXEXT', B + 4 * MONTH, B + 3 * MONTH, 'FxRate.EUR')]
+             ('fx', 'FXEXT', B + 4 * MONTH, B + 3 * MONTH, 'FxRate.EUR'),
+             ('equity_swaps', 'EQSL', B + 4 * MONTH, B + 3 * MONTH, 'EquityPrice.EQ'),
+             ('commodity', 'FUEL_FLOAT', B + 2 * MONTH + WEEK, B + 2 * MONTH + 2 * DAY, 'ReferencePrice.FUEL'),
+             ('commodity', 'FUEL_OPT', B + 4 * MONTH + WEEK, B + 4 * MONTH, 'ReferencePrice.FUEL')]
 
 
 @pytest.mark.parametrize('unprinted', UNPRINTED, ids=[row[1] for row in UNPRINTED])
 def test_a_past_sample_or_fixing_nobody_printed_is_refused_by_name(unprinted):
     """A sample or a fixing behind the base date with no `Fixings` print is a level the deal has
     not got: the deal is refused, naming it, the day and the factor holding no print, rather than
-    averaged with that sample at nothing or paid on that fixing at nothing - an FX, a double, an
-    equity Asian, an average price swap, an accumulator and an extendable forward alike.
+    averaged with that sample at nothing, paid on that fixing at nothing or, a swaplet's, fixed at
+    the spot - an FX, a double and an equity Asian, an average price swap, an accumulator, an
+    extendable forward, a swaplet list, an energy leg and an energy option alike.
 
-    Killing mutation: `Deal.levels` reading a missing print as 0.0, which prices the average and
-    the accumulator, and leaves the extendable forward to its pricer's skip.
+    Killing mutation: `Deal.levels` reading a missing print as 0.0, which prices the average, the
+    accumulator, the swaplet list and the energy deals, and leaves the extendable forward to its
+    pricer's skip.
     """
     family, reference, base, day, index = unprinted
     trial = scaling.FAMILIES[family]

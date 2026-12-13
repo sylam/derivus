@@ -3568,8 +3568,8 @@ SWAPLETS = {'Object': 'EquitySwapletListDeal', 'Reference': 'SHARES', 'Currency'
 LINKER = {'Object': 'YieldInflationCashflowListDeal', 'Reference': 'LINKER', 'Currency': 'USD', 'Discount_Rate': 'USD',
           'Buy_Sell': 'Buy', 'Index': 'CPI', 'Index_Reference': {'Months_Lag': 3, 'Reference_Type': 'Interpolated'},
           'Cashflows': {'Items': [{
-              'Payment_Date': end, 'Notional': notional, 'Base_Reference_Date': start, 'Base_Reference_Value': 0.0,
-              'Final_Reference_Date': end, 'Final_Reference_Value': 0.0, 'Accrual_Start_Date': start,
+              'Payment_Date': end, 'Notional': notional, 'Base_Reference_Date': start,
+              'Final_Reference_Date': end, 'Accrual_Start_Date': start,
               'Accrual_End_Date': end, 'Accrual_Day_Count': 'ACT_365', 'Accrual_Year_Fraction': 1.0,
               'Yield': utils.Percent(2.0), 'Rate_Multiplier': 1.0}
               for start, end, notional in zip(YEARS[:-1], YEARS[1:], (1e6, 2e6))]}}

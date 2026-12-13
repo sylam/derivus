@@ -72,7 +72,9 @@ FACTORS = {
         'Publication_Period': 'Monthly', 'Currency': 'USD'},
     'InflationRate.INFL': {
         'Price_Index': 'INFL', 'Day_Count': 'ACT_365', 'Accrual_Calendar': '', 'Currency': 'USD',
-        'Curve': utils.Curve([], [[0.0, 0.025], [10.0, 0.025]])}}
+        'Curve': utils.Curve([], [[0.0, 0.025], [10.0, 0.025]])},
+    # the seasoned linker's base reference, printed a year behind the base date
+    **book.printed('InflationRate.INFL', (B - pd.DateOffset(years=1), 104.0))}
 CONFIGURATION = {}
 
 COUPONS = [B + months(6 * count) for count in range(5)]
@@ -106,7 +108,7 @@ DEALS = [
                          'Reference_Type': 'Interpolated', 'Reference_Day': 1, 'Days_In_Period': 0},
      'Cashflows': {'Items': [{
          'Payment_Date': end, 'Notional': 1e6, 'Base_Reference_Date': B - pd.DateOffset(years=1),
-         'Base_Reference_Value': 104.0, 'Final_Reference_Date': end, 'Final_Reference_Value': 0.0,
+         'Final_Reference_Date': end,
          'Accrual_Start_Date': start, 'Accrual_End_Date': end, 'Accrual_Day_Count': 'ACT_365',
          'Accrual_Year_Fraction': accrual(start, end), 'Yield': utils.Percent(2.0),
          'Margin': utils.Basis(0.0), 'Rate_Multiplier': 1.0, 'Is_Coupon': 'Yes'}
