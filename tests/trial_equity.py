@@ -12,7 +12,7 @@ OPTION = {'Currency': 'USD', 'Discount_Rate': 'USD', 'Equity': 'EQ', 'Equity_Vol
           'Buy_Sell': 'Buy', 'Expiry_Date': E}
 
 #: Twelve monthly closes to the expiry, none fixed yet.
-MONTHLY = [[B + pd.DateOffset(months=month), ''] for month in range(1, 13)]
+MONTHLY = [B + pd.DateOffset(months=month) for month in range(1, 13)]
 
 DEALS = [
     {'Object': 'EquityDeal', 'Reference': 'EQS', 'Currency': 'USD', 'Equity': 'EQ',
@@ -36,7 +36,7 @@ DEALS = [
      'Barrier_Price': 90.0},
     dict(OPTION, Object='EquityDiscreteExplicitAsianOption', Reference='EQASN', Option_Type='Call',
          Strike_Price=100.0, Units=100.0,
-         Sampling_Data=[[B + pd.DateOffset(months=month), 0.0, 1.0] for month in (3, 6, 9, 12)]),
+         Sampling_Data=[[B + pd.DateOffset(months=month), 1.0] for month in (3, 6, 9, 12)]),
 ]
 FACTORS = {}
 CONFIGURATION = {}

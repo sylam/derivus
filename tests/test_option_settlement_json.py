@@ -317,7 +317,7 @@ PAID = {'PKO': dict(PARTIAL, Reference='PKO', Barrier_Type='Up_And_Out'),
         'OT_TOUCH': dict(TOUCH, Object='FXOneTouchOption', Reference='OT_TOUCH', Payment_Timing='Touch'),
         'NT': dict(TOUCH, Object='FXNoTouchOption', Reference='NT'),
         'ASIAN': dict(FX, Object='FXDiscreteExplicitAsianOption', Reference='ASIAN', Sampling_Data=[
-            [BASE + pd.DateOffset(months=m), 0.0, 1.0] for m in (3, 6, 9)] + [[EXPIRY, 0.0, 1.0]])}
+            [BASE + pd.DateOffset(months=m), 1.0] for m in (3, 6, 9)] + [[EXPIRY, 1.0]])}
 
 
 def test_an_fx_option_paid_at_expiry_pays_on_the_delivery_date_its_family_declares():
@@ -347,8 +347,8 @@ DELIVERING = {
                 Reference='FXB', Payoff=CASH),
     'KI': KNOCKS['KI'], 'PKO': PAID['PKO'], 'OT': PAID['OT'], 'NT': PAID['NT'], 'ASIAN': PAID['ASIAN'],
     'DASIAN': dict(FX, Object='FXDiscreteExplicitDoubleAsianOption', Reference='DASIAN', Strike_Price=0.01,
-                   Sampling_Data_1=[[BASE + pd.DateOffset(months=m), 0.0, 1.0] for m in (9, 10, 11, 12)],
-                   Sampling_Data_2=[[BASE + pd.DateOffset(months=m), 0.0, 1.0] for m in (1, 2, 3, 4)])}
+                   Sampling_Data_1=[[BASE + pd.DateOffset(months=m), 1.0] for m in (9, 10, 11, 12)],
+                   Sampling_Data_2=[[BASE + pd.DateOffset(months=m), 1.0] for m in (1, 2, 3, 4)])}
 #: Each strip settling on its own schedule, which declares `Delivery_Date` and never reads it
 STRIPS = {
     'TARF': dict(STRIP, Object='FXTARFOptionDeal', Reference='TARF', TargetLevel=0.1, TARF_ExpiryDates=ROWS,
@@ -484,7 +484,7 @@ SETTLING = {
     'OTT': dict(TOUCHES, Object='FXOneTouchOption', Reference='OTT', Payment_Timing='Touch'),
     'NT': dict(TOUCHES, Object='FXNoTouchOption', Reference='NT'),
     'ASN': book.fx_leg('FXDiscreteExplicitAsianOption', 'ASN', Expiry_Date=WORLD_EXPIRY, Sampling_Data=[
-        [book.WORLD_BASE + pd.DateOffset(months=m), 0.0, 1.0] for m in (3, 6, 9, 12)])}
+        [book.WORLD_BASE + pd.DateOffset(months=m), 1.0] for m in (3, 6, 9, 12)])}
 #: Each settles where `SETTLING` does, on its expiry, and forty days after it
 TWINS = {'': {}, '_D': {'Delivery_Date': DELIVERED}}
 #: EURUSD a GBM at the surface's 15%
@@ -601,13 +601,13 @@ def test_between_its_expiry_and_its_delivery_an_fx_option_marks_what_the_expiry_
     """
     base, printed = EXPIRY + pd.offsets.BDay(1), 1.30
     d = df((SETTLE - base).days)
-    samples = [[day, 1.28 + 0.02 * n, weight] for n, (day, _, weight) in enumerate(PAID['ASIAN']['Sampling_Data'])]
+    samples = [(day, 1.28 + 0.02 * n) for n, (day, _) in enumerate(PAID['ASIAN']['Sampling_Data'])]
     barriers = [dict(KNOCKS['KO'], Delivery_Date=SETTLE), dict(KNOCKS['KI_REBATE'], Delivery_Date=SETTLE),
                 dict(PAID['PKO'], Delivery_Date=SETTLE)]
-    # the Asian's samples are its own, so it is valued where no print of the pair overwrites them
+    # the Asian's samples print levels of their own, the expiry's among them, in a market of its own
     marked = dict(marks(barriers, base, factors=book.printed('FxRate.EUR', (EXPIRY, printed))), **marks([
         dict(PAID[name], Delivery_Date=SETTLE) for name in ('OT', 'NT')] + [
-        dict(PAID['ASIAN'], Delivery_Date=SETTLE, Sampling_Data=samples)], base))
+        dict(PAID['ASIAN'], Delivery_Date=SETTLE)], base, factors=book.printed('FxRate.EUR', *samples)))
     intrinsic = UNITS * (printed - FX_SPOT) * d
     assert marked['KO'] == pytest.approx(intrinsic, rel=1e-12)
     assert marked['PKO'] == pytest.approx(intrinsic, rel=1e-12)
@@ -1104,12 +1104,12 @@ BLANK_PAYOFF = [
      'Equity': 'EQ', 'Dividends': 'EQ', 'Discount_Rate': 'USD', 'Equity_Volatility': 'EQ',
      'Buy_Sell': 'Buy', 'Option_Type': 'Call', 'Strike_Price': 95.0, 'Units': UNITS,
      'Expiry_Date': EXPIRY,
-     'Sampling_Data': [[BASE + pd.DateOffset(months=m), 0.0, 1.0] for m in (3, 6, 9)] + [[EXPIRY, 0.0, 1.0]]},
+     'Sampling_Data': [[BASE + pd.DateOffset(months=m), 1.0] for m in (3, 6, 9)] + [[EXPIRY, 1.0]]},
     {'Object': 'EquityBarrierBinaryOption', 'Reference': 'KOBIN', 'Currency': 'USD',
      'Equity': 'EQ', 'Dividends': 'EQ', 'Discount_Rate': 'USD', 'Equity_Volatility': 'EQ',
      'Buy_Sell': 'Buy', 'Option_Type': 'Call', 'Strike_Price': STRIKE, 'Cash_Payoff': CASH,
      'Barrier_Type': 'Up_And_Out', 'Barrier_Price': 130.0, 'Expiry_Date': EXPIRY,
-     'Barrier_Dates': [[BASE + pd.DateOffset(months=m)] for m in range(1, 12)] + [[EXPIRY]]},
+     'Barrier_Dates': [BASE + pd.DateOffset(months=m) for m in range(1, 12)] + [EXPIRY]},
     {'Object': 'QEDI_CustomAutoCallSwap', 'Reference': 'AC', 'Currency': 'USD', 'Equity': 'EQ',
      'Dividends': 'EQ', 'Discount_Rate': 'USD', 'Equity_Volatility': 'EQ', 'Buy_Sell': 'Buy',
      'Option_Type': 'Call', 'Strike_Price': STRIKE, 'Expiry_Date': EXPIRY, 'Units': UNITS,

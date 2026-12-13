@@ -517,7 +517,7 @@ TRAFFIC_DEALS = [
     dict(ON_SKEW, Object='EquityBarrierOption', Reference='SKB', Units=1.0, Cash_Rebate=0.0,
          Barrier_Type='Down_And_Out', Barrier_Price=85.0,
          Barrier_Monitoring_Frequency=pd.DateOffset(days=0),
-         Barrier_Dates=[[d, ''] for d in QUARTERS]),
+         Barrier_Dates=QUARTERS),
     dict(ON_SKEW, Object='QEDI_CustomAutoCallSwap', Reference='SKAC', Units=10.0,
          Settlement_Style='Cash', Option_On_Forward='No', Option_Style='European', Barrier=0.0,
          Payoff_Type='Standard', Price_Fixing=[[d, 0.0] for d in QUARTERS],

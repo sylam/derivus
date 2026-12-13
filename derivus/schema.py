@@ -110,9 +110,10 @@ MARKET_QUOTE_REQUIRED = ('Quoted_Market_Value',)
 Cash = namedtuple('Cash', 'currency amount sign otherwise', defaults=(None, 1.0, None))
 
 #: What a deal type OBSERVES: `index` the field naming a fixing's factor, or a pair, first over
-#: second, `family` its type, `table` and `column` the cell a print fills, `elects`/`expires` the
-#: choice and day an expiry vests, `monitors` barrier days, `unless` the (field, value) naming none.
-Observes = namedtuple('Observes', 'index family table column elects expires monitors unless',
+#: second, `family` its type, `table` the table its days are in and `column` the cell a print fills
+#: there, none where its rows carry no level, `elects`/`expires` the choice and day an expiry vests,
+#: `monitors` barrier days, `compo` the pair a Compo payoff's exchange rate is, first over second.
+Observes = namedtuple('Observes', 'index family table column elects expires monitors compo',
                       defaults=(None,) * 6)
 
 #: What a deal type's SA-CCR exposure is read off: `amount` its size, a notional in the currency
@@ -429,15 +430,22 @@ def index_named(fields, terms, base=None):
     spells a factor name, `EquityPrice.SPX` or `InterestRate.ZAR`, at the power each enters the
     level it observes; empty where the type names none. A pair's legs are rates against `base`,
     the book's base currency, whose own rate is one: `FxRate.<other>` for a base-relative pair,
-    both legs for a cross, and none where the base is not known."""
+    both legs for a cross, and none where the base is not known. A `Compo` payoff observes the
+    index times the exchange rate its type's `compo` pair names where the two currencies differ,
+    that pair's legs named as a pair's are."""
     keys = () if terms is None else terms.index if isinstance(terms.index, tuple) else (terms.index,)
     named = [fields.get(key) for key in keys]
-    if not keys or not all(named) or terms.unless and fields.get(terms.unless[0]) == terms.unless[1] \
-            or len(keys) > 1 and not base:
+    pair = [fields.get(key) for key in terms.compo] if keys and terms.compo and \
+        fields.get('Payoff_Type') == 'Compo' else []
+    crossed = pair if all(pair) and len({utils.check_rate_name(name) for name in pair}) == 2 else []
+    if not keys or not all(named) or (len(keys) > 1 or crossed) and not base:
         return {}
-    return {'{}.{}'.format(terms.family, '.'.join(utils.check_rate_name(name))): power
-            for name, power in zip(named, (1, -1)) if len(keys) == 1 or
-            utils.check_rate_name(name) != utils.check_rate_name(base)}
+
+    def legs(family, names):
+        return {'{}.{}'.format(family, '.'.join(utils.check_rate_name(name))): power
+                for name, power in zip(names, (1, -1)) if len(names) == 1 or
+                utils.check_rate_name(name) != utils.check_rate_name(base)}
+    return dict(legs(terms.family, named), **legs('FxRate', crossed))
 
 
 def instrument_fields(deal_type):

@@ -80,7 +80,7 @@ def _job(interpolation=None):
             'Commodity': 'PLATINUM_CME', 'Carry': 'PLATINUM_CARRY', 'Discount_Rate': 'USD-ZERO',
             'Buy_Sell': 'Buy', 'Units': UNITS, 'Fixed_Price': STRIKE,
             'Settlement_Date': {'.Timestamp': FIX_DATE},
-            'Sampling_Data': [[{'.Timestamp': FIX_DATE}, 0.0, 1.0]]}
+            'Sampling_Data': [[{'.Timestamp': FIX_DATE}, 1.0]]}
     return {'Calc': {
         'Calculation': {'Object': 'BaseValuation', 'Currency': 'USD', 'Greeks': 'No',
                         'Base_Date': {'.Timestamp': BASE.strftime('%Y-%m-%d')}},

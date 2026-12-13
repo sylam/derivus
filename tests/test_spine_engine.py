@@ -70,6 +70,7 @@ from derivus_spine.capability import CAPABILITIES_POLICY, UNGOVERNED, canonical_
 from derivus_spine.verbs import money
 from derivus_spine.vocabulary import VERBS
 
+import test_declared_defaults
 import test_spine_identity
 from test_service import (FUNDED, SHORT_CALL, VANILLA, answered, file_world, recalc, xva_book,
                           poll_kept, xva_rows)
@@ -5056,9 +5057,9 @@ WATCHED = BASE - pd.DateOffset(days=30)
 INDEX = 'EquityPrice.EQ'
 
 
-def barrier_book(observed=''):
+def barrier_book(observed=None):
     """A book whose one deal declares its observations in `Barrier_Dates` - one monitoring date
-    already past, blank unless the desk typed a close into it."""
+    already past, its close a print in the book's own market where `observed` names one."""
     return job(deals=({
         'Object': 'EquityBarrierOption', 'Reference': 'BR', 'Currency': 'USD',
         'Payoff_Currency': 'USD', 'Equity': 'EQ', 'Dividends': 'EQ', 'Discount_Rate': 'USD',
@@ -5066,7 +5067,8 @@ def barrier_book(observed=''):
         'Strike_Price': 100.0, 'Units': 1.0, 'Cash_Rebate': 0.0,
         'Expiry_Date': BASE + pd.DateOffset(days=365), 'Barrier_Type': 'Up_And_Out',
         'Barrier_Price': 115.0, 'Barrier_Monitoring_Frequency': pd.DateOffset(days=0),
-        'Barrier_Dates': [[WATCHED, observed]]},), factors=dict(FACTORS, **EQUITY))
+        'Barrier_Dates': [WATCHED]},), factors=dict(FACTORS, **EQUITY, **(
+            {} if observed is None else test_declared_defaults.printed(INDEX, (WATCHED, observed)))))
 
 
 def observe(home, value, effective_time=None, index=INDEX, date=WATCHED):
@@ -5102,7 +5104,7 @@ def test_the_plan_compiles_from_the_fold_rather_than_from_what_was_typed(recorde
     """GATE 10. The record's prints travel as a static `Fixings.<index>` price factor rather than
     editing the deal's `Barrier_Dates` table: the deal stays as booked, `Fixings` carries the
     watched day's close (moving `values_hash` while keeping `plan_hash` stable across prints), and
-    the run values bit-identically to the same close typed by hand.
+    the run values bit-identically to the same close filed by hand in the document's own market.
 
     Killing mutation: `compiled_job` returning its argument under a configured home, which leaves
     the plan the desk typed and the record's own observations disagreeing in silence.
@@ -5112,8 +5114,8 @@ def test_the_plan_compiles_from_the_fold_rather_than_from_what_was_typed(recorde
 
     terms = barrier_book()
     compiled = spine.compiled_job(terms)
-    assert watched_row(compiled) == [[WATCHED, '']], 'the deal must stay as booked'
-    assert watched_row(terms) == [[WATCHED, '']], 'the submitted document was edited in place'
+    assert watched_row(compiled) == [WATCHED], 'the deal must stay as booked'
+    assert watched_row(terms) == [WATCHED], 'the submitted document was edited in place'
     assert fixings_of(compiled) == [[{'.Timestamp': WATCHED.strftime('%Y-%m-%d')}, 108.5]]
     assert values_of_job(compiled) != values_of_job(terms), 'the fold did not move values_hash'
 
@@ -5189,7 +5191,7 @@ def test_a_print_dated_after_the_base_date_is_left_standing(recorded, desk):
     observe(recorded, 133.75, date=ahead)
 
     both = job(deals=(dict(barrier_book()['Calc']['Deals']['Deals']['Children'][0][
-        'Instrument']['.Deal'], Barrier_Dates=[[WATCHED, ''], [ahead, '']]),),
+        'Instrument']['.Deal'], Barrier_Dates=[WATCHED, ahead]),),
         factors=dict(FACTORS, **EQUITY))
     assert fixings_of(spine.compiled_job(both)) == [
         [{'.Timestamp': WATCHED.strftime('%Y-%m-%d')}, 108.5]]

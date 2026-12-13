@@ -486,13 +486,11 @@ def declared_settlement(deal, base_date):
 
 
 def expiry_fixing(deal, all_factors, base_date, time_grid):
-    """The expiry's print as a one-row reset, the `Fixings` print (`Deal.prints`) of a deal expired
+    """The expiry's print as a one-row reset, the `Fixings` print (`Deal.levels`) of a deal expired
     before the base date: a payoff settling after the expiry is on that print, not on today's spot."""
     expiry = deal.field['Expiry_Date']
-    level = deal.prints(all_factors, base_date)(expiry)
-    if expiry < base_date and not level:
-        raise deal.unprinted(all_factors, expiry)
-    return utils.TensorResets.from_observations(base_date, time_grid, [[expiry, level or 0.0]])
+    return utils.TensorResets.from_observations(
+        base_date, time_grid, [[expiry, *deal.levels(all_factors, base_date, [expiry])]])
 
 
 def refuse_consequence_field(field, name, deal_type, remedy):
@@ -587,68 +585,34 @@ def became(source, deal_type, calendars, valuation_options, **overrides):
     return deal
 
 
-def barrier_monitoring_rows(rows):
-    """A `Barrier_Dates` table as `[(date, observed-or-None)]`.
-
-    One column is a bare date and reads blank; two is the date and its `Observed` close. Both
-    shapes load, so a document written before the column existed is unchanged on the wire.
-    """
-    out = []
-    for row in rows:
-        if isinstance(row, (list, tuple)):
-            observed = row[1] if len(row) > 1 and row[1] not in ('', None) else None
-            out.append((row[0], None if observed is None else float(observed)))
-        else:
-            out.append((row, None))
-    return out
-
-
-def barrier_state_at(rows, base_date, barrier, barrier_up, deal_type, reference):
-    """The monitoring schedule's resolved verdict at `base_date`: `(hit, date)`, `(False, None)`
-    where nothing observed has crossed.
-
-    A monitoring date on or before the base date with no `Observed` REFUSES - the absence of a
-    fixing is not the absence of a hit, and a schedule the engine silently walked past is a deal
-    priced alive on no evidence.
-    """
-    hit_on = None
-    for date, observed in sorted(barrier_monitoring_rows(rows), key=lambda row: row[0]):
-        if date > base_date:
-            break
-        if observed is None:
-            raise utils.UnpriceableSchedule(
-                '{}: the {} monitoring date {:%Y-%m-%d} is on or before the base date '
-                '{:%Y-%m-%d} and its Observed close is blank. The absence of a fixing is not the '
-                'absence of a hit, and the engine will not price the deal alive on no evidence - '
-                'author the close that date fixed at in the Barrier_Dates row, or delete the row '
-                'if the level was never watched then'.format(
-                    reference or deal_type, deal_type, date, base_date))
-        if hit_on is None and (observed >= barrier if barrier_up else observed <= barrier):
-            hit_on = date
-    return hit_on is not None, hit_on
-
-
-def resolve_discrete_barrier(deal, base_date, calendars, valuation_options, vanilla_type,
+def resolve_discrete_barrier(deal, all_factors, base_date, calendars, valuation_options, vanilla_type,
                              **vanilla):
-    """A discretely-monitored barrier deal folded against the `Observed` closes already in.
+    """A discretely-monitored barrier deal folded against the `Fixings` prints of its monitoring
+    dates on or before the base date (`Deal.prints`), a level at or past the barrier a crossing.
 
     No decisions left and the level was crossed: the deal IS the vanilla (knock-in) - `vanilla`
     naming what that type calls by another name - or IS its rebate cashflow at the crossing
     (knock-out), built as a document of that type. Decisions remain - or nothing crossed - and the
-    deal is unchanged, its resolved rows already behind the pricer's first monitored date.
+    deal is unchanged, its resolved dates already behind the pricer's first monitored date. A
+    monitoring date on or before the base date with no print REFUSES by name (`Deal.unprinted`):
+    the absence of a fixing is not the absence of a hit.
 
     A t0-folded state registers no boundary set, so nothing here reaches the sensitivity
     architecture. Continuous monitoring (no `Barrier_Dates`) needs a daily bar series to fold
     over, which nothing files yet, so it is returned untouched.
     """
-    rows = deal.field.read('Barrier_Dates', [])
-    if not rows:
+    dates = deal.field.read('Barrier_Dates', [])
+    if not dates:
         return deal
-    barrier_type = deal.field['Barrier_Type']
-    hit, hit_on = barrier_state_at(
-        rows, base_date, float(deal.field['Barrier_Price']), 'Up' in barrier_type,
-        type(deal).__name__, deal.field.get('Reference'))
-    if not hit:
+    level, barrier = deal.prints(all_factors, base_date), float(deal.field['Barrier_Price'])
+    barrier_type, hit_on = deal.field['Barrier_Type'], None
+    for date in sorted(date for date in dates if date <= base_date):
+        observed = level(date)
+        if observed is None:
+            raise deal.unprinted(all_factors, date)
+        if hit_on is None and (observed >= barrier if 'Up' in barrier_type else observed <= barrier):
+            hit_on = date
+    if hit_on is None:
         return deal
     if 'In' in barrier_type:
         return became(deal, vanilla_type, calendars, valuation_options,
@@ -1076,8 +1040,8 @@ class Deal(object):
     #: recurses on `Children` being PRESENT, never on the type.
     accepts_children = False
 
-    #: What the type observes (`schema.Observes`) - the index a fixing is of, the table a print
-    #: fills, the choice its expiry vests. Read through `schema.OBSERVES`, which holds each type's
+    #: What the type observes (`schema.Observes`) - the index a fixing is of, the table its days
+    #: are in, the choice its expiry vests. Read through `schema.OBSERVES`, which holds each type's
     #: own declaration and never a parent's, as `vernacular` is read.
     observes = None
 
@@ -1161,8 +1125,9 @@ class Deal(object):
         self.reval_dates = set()
         self.settlement_currencies = {}
 
-    def resolve_history(self, base_date, calendars, valuation_options):
-        """This deal as its OBSERVED history has already made it, or `self` where decisions remain.
+    def resolve_history(self, all_factors, base_date, calendars, valuation_options):
+        """This deal as its OBSERVED history has already made it, or `self` where decisions remain,
+        the history its `Fixings` prints in `all_factors` (`prints`).
 
         Called once per deal by the compile driver. A deal with no decisions left is not this deal
         priced through a dead branch, it is the simpler deal it became.
@@ -1195,15 +1160,38 @@ class Deal(object):
             return value
         return level
 
+    def levels(self, all_factors, base_date, days):
+        """The level a reset reads on each of `days` (`TensorResets.from_observations`): its print
+        (`prints`) for a day before `base_date`, refused by name where none is filed (`unprinted`),
+        and 0.0 for a day on or after it, which a reset does not read."""
+        level = self.prints(all_factors, base_date)
+
+        def known(day):
+            if day >= base_date:
+                return 0.0
+            printed = level(day)
+            if printed is None:
+                raise self.unprinted(all_factors, day)
+            return printed
+        return [known(day) for day in days]
+
+    def sampled(self, all_factors, base_date, time_grid, table):
+        """The weighted reset an average reads off `table`'s `[day, weight]` samples, each day at
+        its level (`levels`)."""
+        rows = [(day, weight) for day, weight in self.field[table]]
+        levels = self.levels(all_factors, base_date, [day for day, _ in rows])
+        return utils.TensorResets.from_observations(base_date, time_grid, [
+            [day, level, weight] for (day, weight), level in zip(rows, levels)], weighted=True)
+
     def unprinted(self, all_factors, day):
-        """`utils.UnpriceableSchedule` for a `day` behind the base date whose level this deal reads
-        no print for (`prints`), naming its `Reference`, the day and each `Fixings.<index>` factor
-        in `all_factors` holding none."""
+        """`utils.UnpriceableSchedule` for a `day` on or behind the base date whose level this deal
+        reads no print for (`prints`), naming its `Reference`, the day and each `Fixings.<index>`
+        factor in `all_factors` holding none."""
         missing = ['Fixings.' + index for index, (_, factor) in self.print_factors(all_factors).items()
                    if factor is None or not factor.get_fixing(day)]
         return utils.UnpriceableSchedule(
-            '{}: {:%Y-%m-%d} is behind the base date with no print filed for it in {}, so what that '
-            'day fixed has no level. File the print in the market data'.format(
+            '{}: {:%Y-%m-%d} has fixed by the base date with no print filed for it in {}, so what '
+            'that day fixed has no level. File the print in the market data'.format(
                 self.field.get('Reference', type(self).__name__), day, ' or '.join(missing)))
 
     def with_fixings(self, all_factors, base_date):
@@ -1224,11 +1212,9 @@ class Deal(object):
         changed = False
         kind = type(self).__name__
 
-        # Positional observation tables (`Price_Fixing`, `Barrier_Dates`, `TARF_ExpiryDates`,
-        # `Accumulator_ExpiryDates`, `Extendable_ExpiryDates`, `Observation_Dates`, `Sampling_Data*`).
-        tables = ((terms.table, terms.column),) if terms.table else ()
-        if kind == 'FXDiscreteExplicitDoubleAsianOption':
-            tables = (('Sampling_Data_1', 1), ('Sampling_Data_2', 1))
+        # Positional observation tables whose rows state a level (`Price_Fixing`, `TARF_ExpiryDates`,
+        # `Accumulator_ExpiryDates`, `Extendable_ExpiryDates`, `Observation_Dates`).
+        tables = ((terms.table, terms.column),) if terms.column is not None else ()
         for tbl, col in tables:
             rows = self.field.get(tbl)
             if rows:
@@ -5314,7 +5300,7 @@ class SwaptionDeal(Deal):
 
 class FXDiscreteExplicitAsianOption(Deal):
     vernacular = 'FX Asian option, average-rate option'
-    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Sampling_Data', 1)
+    observes = Observes(('Underlying_Currency', 'Currency'), 'FxRate', 'Sampling_Data')
     exposure = FX_OPTION._replace(average='Sampling_Data', digital=('Is_Digital', 'Yes'))
     fields = [ADMIN, FX_ADMIN, FXOPTIONBASE, own('FXDiscreteExplicitAsianOption', [
         F('Expiry_Date', 'Date', shown='',
@@ -5328,16 +5314,13 @@ class FXDiscreteExplicitAsianOption(Deal):
           description='The amount of `Underlying_Currency` the option is written on, a magnitude '
                       'whose sign `Buy_Sell` sets'),
         F('Sampling_Data', 'Table', shown='null',
-          description='The samples the average is taken over: each date, the rate it fixed at once '
-                      'known, and its weight, the weights normalised to one',
+          description='The samples the average is taken over: each date and its weight, the '
+                      'weights normalised to one',
           parts=[
               F('Date', 'Date',
                 description='A day the exchange rate is sampled into the average the option pays '
-                            'on'),
-              F('Price', 'Float',
-                description='The rate fixed that day in `Currency` per unit of '
-                            '`Underlying_Currency`, read only once the day is before the base '
-                            'date'),
+                            "on, its level the pair's `Fixings` print once the day is before the "
+                            'base date'),
               F('Weight', 'Float',
                 description="The sample's weight, divided by the sum of the table's weights to "
                             'give its share of the average')])
@@ -5363,18 +5346,13 @@ class FXDiscreteExplicitAsianOption(Deal):
             'Settlement': declared_settlement(self, base_date),
             'Buy_Sell': 1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0,
             'Option_Type': 1.0 if self.field['Option_Type'] == 'Call' else -1.0})
-        field_index.update(self.samples(base_date, time_grid))
+        field_index.update(self.samples(all_factors, base_date, time_grid))
         return field_index
 
-    def samples(self, base_date, time_grid):
+    def samples(self, all_factors, base_date, time_grid):
         """The averaged fixings and the strike, as this type's pricer reads them."""
-        missing_fixings = [x for x in self.field['Sampling_Data'] if x[0] < base_date and not x[1]]
-        if missing_fixings:
-            logging.error('Past fixings not defined - please specify fixings for {}'.format(
-                ', '.join([str(x[0]) for x in missing_fixings])))
         return {'Digital': self.field.read('Is_Digital', 'No') == 'Yes',
-                'Samples': utils.TensorResets.from_observations(
-                    base_date, time_grid, self.field['Sampling_Data'], weighted=True)}
+                'Samples': self.sampled(all_factors, base_date, time_grid, 'Sampling_Data')}
 
     def generate(self, shared, time_grid, deal_data):
         deal_time = time_grid.time_grid[deal_data.Time_dep.deal_time_grid]
@@ -5410,15 +5388,12 @@ class FXDiscreteExplicitDoubleAsianOption(FXDiscreteExplicitAsianOption):
                       "average times its multiplier, less the second's, less this times the "
                       'strike'),
         F('Sampling_Data_1', 'Table', shown='null',
-          description='The samples of the first average: each date, the rate it fixed at once '
-                      'known, and its weight, the weights normalised to one',
+          description='The samples of the first average: each date and its weight, the weights '
+                      'normalised to one',
           parts=[
               F('Date', 'Date',
-                description='A day the exchange rate is sampled into the first average'),
-              F('Price', 'Float',
-                description='The rate fixed that day in `Currency` per unit of '
-                            '`Underlying_Currency`, read only once the day is before the base '
-                            'date'),
+                description="A day the exchange rate is sampled into the first average, its level "
+                            "the pair's `Fixings` print once the day is before the base date"),
               F('Weight', 'Float',
                 description="The sample's weight, divided by the sum of this table's weights to "
                             'give its share of the first average')]),
@@ -5426,16 +5401,13 @@ class FXDiscreteExplicitDoubleAsianOption(FXDiscreteExplicitAsianOption):
           description="The multiple of the first average, `Sampling_Data_1`'s, in the spread the "
                       'option pays on'),
         F('Sampling_Data_2', 'Table', shown='null',
-          description='The samples of the second average, the one subtracted: each date, the rate '
-                      'it fixed at once known, and its weight, normalised to one',
+          description='The samples of the second average, the one subtracted: each date and its '
+                      'weight, normalised to one',
           parts=[
               F('Date', 'Date',
                 description='A day the exchange rate is sampled into the second average, the one '
-                            'subtracted'),
-              F('Price', 'Float',
-                description='The rate fixed that day in `Currency` per unit of '
-                            '`Underlying_Currency`, read only once the day is before the base '
-                            'date'),
+                            "subtracted, its level the pair's `Fixings` print once the day is "
+                            'before the base date'),
               F('Weight', 'Float',
                 description="The sample's weight, divided by the sum of this table's weights to "
                             'give its share of the second average')]),
@@ -5451,22 +5423,18 @@ class FXDiscreteExplicitDoubleAsianOption(FXDiscreteExplicitAsianOption):
 
     pricer = staticmethod(pricing.pv_discrete_double_asian_option)
 
-    def samples(self, base_date, time_grid):
+    def samples(self, all_factors, base_date, time_grid):
         """The two averaged strips, their multipliers and the strike."""
         return {'Alpha_0': self.field['Strike_Multiplier'],
                 'Alpha_1': self.field['Sampling_Multiplier_1'],
                 'Alpha_2': self.field['Sampling_Multiplier_2'],
-                'Samples_1': utils.TensorResets.from_observations(
-                    base_date, time_grid, self.field['Sampling_Data_1'], weighted=True),
-                'Samples_2': utils.TensorResets.from_observations(
-                    base_date, time_grid, self.field['Sampling_Data_2'], weighted=True)}
+                'Samples_1': self.sampled(all_factors, base_date, time_grid, 'Sampling_Data_1'),
+                'Samples_2': self.sampled(all_factors, base_date, time_grid, 'Sampling_Data_2')}
 
 
 class EquityDiscreteExplicitAsianOption(Deal):
     vernacular = 'equity Asian option, average-rate option'
-    # a Compo's samples are S*X, which no print of the equity is
-    observes = Observes('Equity', 'EquityPrice', 'Sampling_Data', 1,
-                        unless=('Payoff_Type', 'Compo'))
+    observes = Observes('Equity', 'EquityPrice', 'Sampling_Data', compo=('Currency', 'Payoff_Currency'))
     exposure = EQUITY_OPTION._replace(average='Sampling_Data', digital=('Is_Digital', 'Yes'))
     fields = [ADMIN, PRICING, EQUITYOPTIONBASE, own('EquityDiscreteExplicitAsianOption', [
         F('Is_Digital', 'Text', default='No', values=['Yes', 'No'],
@@ -5476,15 +5444,13 @@ class EquityDiscreteExplicitAsianOption(Deal):
           description='The number of shares the deal is on, a magnitude whose sign `Buy_Sell` '
                       'sets'),
         F('Sampling_Data', 'Table', shown='null',
-          description='The samples the average is taken over: each date, the share price it fixed '
-                      'at once known, and its weight, the weights normalised to one',
+          description='The samples the average is taken over: each date and its weight, the '
+                      'weights normalised to one',
           parts=[
               F('Date', 'Date',
-                description='A day the share is sampled into the average the option pays on'),
-              F('Price', 'Float',
-                description="The share's price fixed that day on `Strike_Price`'s scale, the share "
-                            'times the exchange rate under Compo, read only once the day is before '
-                            'the base date'),
+                description="A day the share is sampled into the average the option pays on, its "
+                            "level the share's `Fixings` print once the day is before the base "
+                            "date, times the exchange rate's under Compo"),
               F('Weight', 'Float',
                 description="The sample's weight, divided by the sum of the table's weights to "
                             'give its share of the average')]),
@@ -5497,10 +5463,11 @@ class EquityDiscreteExplicitAsianOption(Deal):
     documentation = ('Fx And Equity', [
         'A path independent option described [here](#discrete-asian-options)',
         '',
-        'Under **Payoff_Type** `Compo` the average is on $S\\cdot X$: every future sample takes the',
-        'composite forward, carry and vol at its own tenor, the realised fixings the document carries',
-        'ARE composite prices and nothing converts them, and the local smile is read at the translated',
-        'strike $K/F_X(T)$.'])
+        'A sample before the base date is fixed at the share\'s `Fixings` print that day, which must',
+        'be filed. Under **Payoff_Type** `Compo` the average is on $S\\cdot X$: every future sample',
+        'takes the composite forward, carry and vol at its own tenor, a fixed one is the share\'s',
+        'print times the print of the exchange rate from **Currency** into **Payoff_Currency**, and',
+        'the local smile is read at the translated strike $K/F_X(T)$.'])
 
     def reset(self, calendars):
         super(EquityDiscreteExplicitAsianOption, self).reset()
@@ -5531,17 +5498,11 @@ class EquityDiscreteExplicitAsianOption(Deal):
             'Digital': self.field['Is_Digital'] == 'Yes',
             'Volatility': get_vol_factor('EquityPriceVol',
                                          field['Equity_Volatility'], static_offsets, stochastic_offsets, all_tenors),
-            'Samples': utils.TensorResets.from_observations(
-                base_date, time_grid, self.field['Sampling_Data'], weighted=True),
+            'Samples': self.sampled(all_factors, base_date, time_grid, 'Sampling_Data'),
             'Buy_Sell': 1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0,
             'Option_Type': 1.0 if self.field['Option_Type'] == 'Call' else -1.0,
             'Spot_Lag': self.spot_lag('EquityPrice', field['Equity'], all_factors, base_date, calendars)
         }
-
-        missing_fixings = [x for x in self.field['Sampling_Data'] if x[0] < base_date and not x[1]]
-        if missing_fixings:
-            logging.error('Past fixings not defined - please specify fixings for {}'.format(
-                ', '.join([str(x[0]) for x in missing_fixings])))
 
         self.check_option_data(field, field_index, static_offsets, stochastic_offsets, all_tenors, all_factors,
                                equity_fx_correlation)
@@ -5568,8 +5529,8 @@ class EquityDiscreteExplicitAsianOption(Deal):
 
 class EquityBarrierBinaryOption(Deal):
     vernacular = 'barrier digital, knock-in digital, knock-out binary'
-    observes = Observes('Equity', 'EquityPrice', 'Barrier_Dates', 1, expires='Expiry_Date',
-                        monitors=True)
+    observes = Observes('Equity', 'EquityPrice', 'Barrier_Dates', expires='Expiry_Date', monitors=True,
+                        compo=('Currency', 'Payoff_Currency'))
     # CRE52 states no barrier's delta: the digital at its strike and expiry, the barrier unread
     exposure = EQUITY_OPTION._replace(amount='Cash_Payoff', digital=True)
     fields = [ADMIN, PRICING, EQUITYOPTIONBASE, own('EquityBarrierBinaryOption', [
@@ -5577,13 +5538,10 @@ class EquityBarrierBinaryOption(Deal):
           parts=[
               F('Date', 'Date',
                 description='A day the barrier is observed, the barrier watched on these days '
-                            'alone'),
-              F('Observed', 'Float',
-                description="The close that day on `Barrier_Price`'s scale, required for a day on "
-                            'or before the base date; one at or past the barrier settles the '
-                            'knock')],
-          description='The dates the barrier is observed on, each with the close it fixed once '
-                      'known; a past date with no close is refused'),
+                            "alone and its level the share's `Fixings` print, times the exchange "
+                            "rate's under Compo, once the day is on or before the base date")],
+          description='The dates the barrier is observed on; one on or before the base date with '
+                      'no print filed is refused'),
         F('Cash_Payoff', 'Float', sized=True,
           description='The cash the digital pays in the payoff currency where it finishes in the '
                       'money and its barrier condition holds'),
@@ -5606,11 +5564,11 @@ class EquityBarrierBinaryOption(Deal):
         'A discrete barrier binary (digital) option priced using the same One-Step Survival (OSS)',
         'Monte Carlo approach as `EquityBarrierOption`, with `isdigital=True` so the terminal payoff',
         'is a fixed cash amount rather than a vanilla call/put payoff.',
-        'See `EquityBarrierOption` for the full OSS methodology, the `Barrier_Dates` `Observed`',
-        'column and its compile-time fold, and the **SpotModel** valuation option shared by both',
-        'deals - `LogVar2FJ`, which walks its own internal step and is exact where the',
-        'observation dates lie on that grid. A knocked-in binary compiles as the plain',
-        '`EquityBinaryOption` it now is.',
+        'See `EquityBarrierOption` for the full OSS methodology, the compile-time fold of the',
+        '`Fixings` prints of the **Barrier_Dates** on or before the base date, and the **SpotModel**',
+        'valuation option shared by both deals - `LogVar2FJ`, which walks its own internal step and',
+        'is exact where the observation dates lie on that grid. A knocked-in binary compiles as the',
+        'plain `EquityBinaryOption` it became.',
         '',
         'If the **Relative_Digital_Spread** Valuation Configuration option is set (> 0), the',
         'digital is the call/put spread of half-width `Strike * Relative_Digital_Spread` the plain',
@@ -5626,16 +5584,16 @@ class EquityBarrierBinaryOption(Deal):
 
     option_defaults = {'Relative_Digital_Spread': 0.0}
 
-    def resolve_history(self, base_date, calendars, valuation_options):
+    def resolve_history(self, all_factors, base_date, calendars, valuation_options):
         # the plain binary pays its cash as `Payoff`, the style it defaults to
         return resolve_discrete_barrier(
-            self, base_date, calendars, valuation_options, 'EquityBinaryOption',
+            self, all_factors, base_date, calendars, valuation_options, 'EquityBinaryOption',
             Payoff=self.field['Cash_Payoff'])
 
     def reset(self, calendars):
         super(EquityBarrierBinaryOption, self).reset()
-        barrierdates = {d for d, _ in barrier_monitoring_rows(self.field['Barrier_Dates'])}
-        self.add_reval_dates(barrierdates.union({self.field['Expiry_Date']}), self.payoff_ccy)
+        self.add_reval_dates(set(self.field['Barrier_Dates']).union({self.field['Expiry_Date']}),
+                             self.payoff_ccy)
 
     def calc_dependencies(self, base_date, static_offsets, stochastic_offsets, all_factors, all_tenors, time_grid,
                           calendars):
@@ -5648,7 +5606,7 @@ class EquityBarrierBinaryOption(Deal):
         field['Dividends'] = self.check_factor_name('Dividends', field['Equity'][:1])
         field['Discount_Rate'] = utils.check_rate_name(self.field['Discount_Rate'])
 
-        ab = {d for d, _ in barrier_monitoring_rows(self.field.read('Barrier_Dates', []))}
+        ab = set(self.field.read('Barrier_Dates', []))
         all_dates = sorted(ab.union([self.field['Expiry_Date']]))
 
         field_index = {
@@ -6447,8 +6405,8 @@ class EquityNoTouchOption(EquityOneTouchOption):
 
 class EquityBarrierOption(BarrierLifecycle, Deal):
     vernacular = 'equity barrier option, knock-in, knock-out'
-    observes = Observes('Equity', 'EquityPrice', 'Barrier_Dates', 1, expires='Expiry_Date',
-                        monitors=True)
+    observes = Observes('Equity', 'EquityPrice', 'Barrier_Dates', expires='Expiry_Date', monitors=True,
+                        compo=('Currency', 'Payoff_Currency'))
     # CRE52 states no barrier's delta: the vanilla at its strike and expiry, the barrier unread
     exposure = EQUITY_OPTION
     fields = [ADMIN, PRICING, EQUITYOPTIONBASE, own('EquityBarrierOption', [
@@ -6462,13 +6420,11 @@ class EquityBarrierOption(BarrierLifecycle, Deal):
           parts=[
               F('Date', 'Date',
                 description='A day the barrier is observed, the barrier watched on these days '
-                            'alone; with no rows it is watched continuously'),
-              F('Observed', 'Float',
-                description="The close that day on `Barrier_Price`'s scale, required for a day on "
-                            'or before the base date; one at or past the barrier settles the '
-                            'knock')],
-          description='The dates the barrier is observed on, each with the close it fixed once '
-                      'known; blank, the barrier is watched continuously'),
+                            "alone and its level the share's `Fixings` print, times the exchange "
+                            "rate's under Compo, once the day is on or before the base date; with "
+                            'no rows it is watched continuously')],
+          description='The dates the barrier is observed on, one on or before the base date with '
+                      'no print filed refused; blank, the barrier is watched continuously'),
         BARRIER_MONITORING,
         F('Barrier_Type', 'Text', shown='Down_And_In',
           values=['Down_And_In', 'Down_And_Out', 'Up_And_In', 'Up_And_Out'],
@@ -6499,16 +6455,17 @@ class EquityBarrierOption(BarrierLifecycle, Deal):
         '',
         '**Observed history**',
         '',
-        'A `Barrier_Dates` row is `[date, Observed]`, the close that date fixed at, blank until it',
-        'is known. A row on or before the base date with a blank `Observed` is REFUSED: the absence',
-        'of a fixing is not the absence of a hit. Any observed close crossing the level resolves the',
-        'deal at compile - a knocked-in option compiles as the plain `EquityOptionDeal` it now is,',
-        'and a knocked-out one as the `FixedCashflowDeal` paying its rebate on the crossing date.',
-        'There is no hit flag to declare; the state is derived from the rows.',
+        'A `Barrier_Dates` row is a date; the level it fixed at is the share\'s `Fixings` print that',
+        'day, under **Payoff_Type** `Compo` times the print of the exchange rate from **Currency**',
+        'into **Payoff_Currency**. A date on or before the base date with no print filed is REFUSED:',
+        'the absence of a fixing is not the absence of a hit. Any printed level crossing the barrier',
+        'resolves the deal at compile - a knocked-in option compiles as the plain `EquityOptionDeal`',
+        'it became, and a knocked-out one as the `FixedCashflowDeal` paying its rebate on the',
+        'crossing date. There is no hit flag to declare; the state is derived from the prints.',
         '',
-        'The two readings differ on a level touched exactly: an `Observed` close EQUAL to the barrier',
-        'counts as a crossing at the compile-time fold, while on a simulated path (the outer hit mask',
-        'and the OSS step alike) a spot exactly on the barrier survives - crossing there is strict.',
+        'The two readings differ on a level touched exactly: a print EQUAL to the barrier counts as',
+        'a crossing at the compile-time fold, while on a simulated path (the outer hit mask and the',
+        'OSS step alike) a spot exactly on the barrier survives - crossing there is strict.',
         '',
         '**Knock-Out**',
         '',
@@ -6578,14 +6535,14 @@ class EquityBarrierOption(BarrierLifecycle, Deal):
         '$S\\cdot X$ is worth; the bridge composes the two factors\' published variance rates',
         'with the implied correlation and observes endpoints where either publishes none.'])
 
-    def resolve_history(self, base_date, calendars, valuation_options):
+    def resolve_history(self, all_factors, base_date, calendars, valuation_options):
         return resolve_discrete_barrier(
-            self, base_date, calendars, valuation_options, 'EquityOptionDeal')
+            self, all_factors, base_date, calendars, valuation_options, 'EquityOptionDeal')
 
     def reset(self, calendars):
         super(EquityBarrierOption, self).reset(calendars)
         if self.field.read('Barrier_Dates'):
-            self.add_reval_dates({d for d, _ in barrier_monitoring_rows(self.field['Barrier_Dates'])}, self.payoff_ccy)
+            self.add_reval_dates(set(self.field['Barrier_Dates']), self.payoff_ccy)
 
     def calc_dependencies(self, base_date, static_offsets, stochastic_offsets, all_factors, all_tenors, time_grid,
                           calendars):
@@ -6633,7 +6590,7 @@ class EquityBarrierOption(BarrierLifecycle, Deal):
                        }
 
         if self.field.read('Barrier_Dates'):
-            ab = {d for d, _ in barrier_monitoring_rows(self.field['Barrier_Dates'])}
+            ab = set(self.field['Barrier_Dates'])
             all_dates = sorted(ab.union([self.field['Expiry_Date']]))
             field_index['Observation_Dates'] = utils.TensorResets.from_observations(
                 base_date, time_grid, [[x, 0] for x in all_dates])
@@ -7194,7 +7151,7 @@ class CommodityFutureDeal(Deal):
 
 class CommodityAveragePriceSwapDeal(Deal):
     vernacular = 'average price swap, commodity swap, Asian swap'
-    observes = Observes('Commodity', 'CommodityPrice', 'Sampling_Data', 1)
+    observes = Observes('Commodity', 'CommodityPrice', 'Sampling_Data')
     exposure = Exposure('Units', underlying='Commodity', long=('Buy_Sell', 'Buy'))
     fields = [ADMIN, PRICING, own('CommodityAveragePriceSwapDeal', [
         F('Buy_Sell', 'Text', shown='Buy', values=['Buy', 'Sell'], side=True,
@@ -7215,15 +7172,13 @@ class CommodityAveragePriceSwapDeal(Deal):
           description='The day the difference between the average and the fixed price is paid, on '
                       'or after the last sample'),
         F('Sampling_Data', 'Table',
-          description='The samples the average is taken over: each date, the price it fixed at '
-                      'once known, and its weight, the weights normalised to one',
+          description='The samples the average is taken over: each date and its weight, the '
+                      'weights normalised to one',
           parts=[
               F('Date', 'Date',
                 description='A day the commodity is sampled into the average, none after '
-                            '`Settlement_Date`'),
-              F('Price', 'Float',
-                description="The commodity's price fixed that day per unit, in `Currency` as "
-                            '`Fixed_Price` is, read only once the day is before the base date'),
+                            "`Settlement_Date`, its level the spot's `Fixings` print once the day "
+                            'is before the base date'),
               F('Weight', 'Float',
                 description="The sample's weight, divided by the sum of the table's weights to "
                             'give its share of the average')])
@@ -7238,9 +7193,10 @@ class CommodityAveragePriceSwapDeal(Deal):
         '',
         'where $\\omega=\\pm1$ is **Buy_Sell**, $N$ is **Units**, $K$ is **Fixed_Price** and the',
         'weights come from **Sampling_Data**, normalised. A fixing already observed at $t$ enters',
-        'at its realised level - the declared `Price` before the base date, the simulated spot at',
-        'that fixing\'s own scenario row after it. One still to come enters as the cost-of-carry',
-        'forward on the PRIMARY spot plus the conditional mean of the basis,',
+        'at its realised level - the **Commodity**\'s `Fixings` print before the base date, which',
+        'must be filed, the simulated spot at that fixing\'s own scenario row after it. One still to',
+        'come enters as the cost-of-carry forward on the PRIMARY spot plus the conditional mean of',
+        'the basis,',
         '',
         '$$\\tilde S(t,T_j)=S(t)e^{c(T_j)(T_j-t)+\\int_t^{T_j}r}+\\mu_t+\\phi^{n_j}(b_t-\\mu_t)$$',
         '',
@@ -7302,19 +7258,13 @@ class CommodityAveragePriceSwapDeal(Deal):
                 field['Carry'], static_offsets, stochastic_offsets, all_tenors),
             'Discount': get_interest_factor(
                 field['Discount_Rate'], static_offsets, stochastic_offsets, all_tenors),
-            'Samples': utils.TensorResets.from_observations(
-                base_date, time_grid, self.field['Sampling_Data'], weighted=True),
+            'Samples': self.sampled(all_factors, base_date, time_grid, 'Sampling_Data'),
             'base_index': (base_date - utils.excel_offset).days,
             'Settlement': (self.field['Settlement_Date'] - base_date).days,
             'Strike': self.field['Fixed_Price'],
             'Buy_Sell': 1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0,
             'SettleCurrency': self.field['Currency']
         }
-
-        missing_fixings = [x for x in self.field['Sampling_Data'] if x[0] < base_date and not x[1]]
-        if missing_fixings:
-            logging.error('Past fixings not defined - please specify fixings for {}'.format(
-                ', '.join([str(x[0]) for x in missing_fixings])))
 
         return field_index
 

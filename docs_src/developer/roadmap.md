@@ -45,8 +45,8 @@ Next, after it:
   an alternative inner estimator. The daily walk's tape at a desk's path counts does not fit one
   device, hence the per-block checkpointing; no coarser chain is licensed (a 5-day gap read 3.4
   standard errors off on the coupon leg).
-- **Barrier state as a fold over fixings, what remains.** `Barrier_Dates` and `Price_Fixing` fill
-  from the record at compile, but continuous monitoring (one-touch, partial-time) still prices from
+- **Barrier state as a fold over fixings, what remains.** `Barrier_Dates` and `Price_Fixing` read
+  the record's prints at compile, but continuous monitoring (one-touch, partial-time) still prices from
   terms: it needs daily `(low, high)` bars, which nothing files yet; `utils.bars_touched` is the
   predicate, with no caller and no test. The rule: a window runs from the
   booking's effective time to the expiry cut; a bar inside it decides, touch being weak; a bar that

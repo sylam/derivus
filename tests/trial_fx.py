@@ -18,11 +18,11 @@ FIXINGS = [[date, date + pd.DateOffset(days=2), None, None] for date in dates(3,
 
 DEALS = [
     book.fx_leg('FXDiscreteExplicitAsianOption', 'FXASN', Expiry_Date=E,
-                Sampling_Data=[[date, 0.0, 1.0] for date in dates(3, 6, 9, 12)]),
+                Sampling_Data=[[date, 1.0] for date in dates(3, 6, 9, 12)]),
     # a call on the last four months' average over the first four's
     book.fx_leg('FXDiscreteExplicitDoubleAsianOption', 'FXDASN', Expiry_Date=E, Strike_Price=0.01,
-                Sampling_Data_1=[[date, 0.0, 1.0] for date in dates(9, 10, 11, 12)],
-                Sampling_Data_2=[[date, 0.0, 1.0] for date in dates(1, 2, 3, 4)]),
+                Sampling_Data_1=[[date, 1.0] for date in dates(9, 10, 11, 12)],
+                Sampling_Data_2=[[date, 1.0] for date in dates(1, 2, 3, 4)]),
     {'Object': 'FXOneTouchOption', 'Reference': 'FXOT', 'Currency': 'USD',
      'Underlying_Currency': 'EUR', 'Discount_Rate': 'USD', 'FX_Volatility': 'EUR.USD',
      'Buy_Sell': 'Buy', 'Expiry_Date': E, 'Delivery_Date': E, 'Cash_Payoff': 10_000.0, 'Barrier_Type': 'Up',

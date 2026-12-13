@@ -157,9 +157,10 @@ put. **Is_Digital** `Yes` pays the amount itself when $\delta(\bar S-K)>0$. The 
 **Discount_Rate** from the day it is paid, which books it: an FX Asian's **Delivery_Date**, an equity
 Asian's **Expiry_Date**.
 
-A sample dated before the base date is the **Price** its row states; one between the base date and $t$
-is the simulated spot on that sample's scenario date (today's spot for an unsimulated underlying). A
-past sample with no price is logged as an error and not refused.
+A sample dated before the base date is its underlying's `Fixings` print that day, a `Compo`'s the
+share's times the exchange rate's, and one with no print filed is refused by name; one between the
+base date and $t$ is the simulated spot on that sample's scenario date (today's spot for an
+unsimulated underlying).
 
 For valuation date $t$ let $m$ be the number of samples on or before $t$. Then $\bar S-K=A-\bar K$ with
 

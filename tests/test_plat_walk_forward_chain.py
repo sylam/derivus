@@ -86,7 +86,7 @@ def test_the_regime_ramp_is_the_record_at_one_and_the_passive_at_zero_off_the_da
 
     cfg, schedule = knots(arch)
     (leg,) = cfg['Calc']['Calculation']['Hedging_Problem']['Liabilities']['CommodityAveragePriceSwapDeal'].values()
-    fixings = [pd.Timestamp(f['.Timestamp']) for f, _, _ in leg['Sampling_Data']]
+    fixings = [pd.Timestamp(f['.Timestamp']) for f, _ in leg['Sampling_Data']]
     days = pd.bdate_range(TRADE, leg['Settlement_Date']['.Timestamp'])
     r = regime(arch, days)
     passive = [round(-leg['Units'] * sum(f > d for f in fixings) / len(fixings) / 50) for d in days]

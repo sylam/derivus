@@ -8,10 +8,11 @@ daily `official_close_declared` blobs) as a content-addressed table and Excel-in
 
 In valuation and diary compilation, `spine.compiled_job` emits prints as static `Fixings.<index>`
 price factors (`bind='value'`), leaving booked deal tables untouched so daily prints move
-`values_hash` alone and leave `plan_hash` constant. An option reads its expiry's print through
-`Deal.prints`, `Deal.with_fixings` feeds the other observed deal types (including floating-rate
-`Known_Rates`, double Asians, equity swaps, inflation, and energy deals), and
-`Diary._payment_rows` determines plain floating coupons once all their resets fix.
+`values_hash` alone and leave `plan_hash` constant. An option reads its expiry's print, a
+discrete barrier its monitoring days' and an Asian its samples' through `Deal.prints`,
+`Deal.with_fixings` feeds the other observed deal types (including floating-rate `Known_Rates`,
+equity swaps, inflation, and energy deals), and `Diary._payment_rows` determines plain floating
+coupons once all their resets fix.
 """
 
 import copy
@@ -175,11 +176,12 @@ def test_archive_materialises_prints_and_official_closes_into_calibration_frame(
 def test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_identical(home):
     """Static `Fixings.<index>` factors leave booked deals untouched, keep `plan_hash` constant
     across daily prints (moving `values_hash` alone), share one print across two deals on the same
-    index, and match hand-typed inline fixings BIT-FOR-BIT across double Asian, equity swap,
-    floating-rate swap, FRA, and floating cashflow list deals.
+    index, price a double Asian's sample at its print to the mark banked for it, and match
+    hand-typed known rates BIT-FOR-BIT on a floating-rate swap.
 
-    Killing mutations: `Fixings.Values` missing `bind='value'` (moves `plan_hash`), or any family
-    ignoring `Fixings.<index>` in `Deal.with_fixings`.
+    Killing mutations: `Fixings.Values` missing `bind='value'` (moves `plan_hash`), or an Asian
+    reading no print for its samples (`Deal.sampled`), or the swap ignoring `Fixings.<index>` in
+    `Deal.with_fixings`.
     """
     # 1. Constant plan_hash across Day 0 -> Day 1 -> Day 2 on a pair of deals sharing FxRate.EUR
     _policy(home, {'FxRate.EUR': ['ECB'], 'InterestRate.USD-PROJ': ['SOFR'], 'EquityPrice.EQ': ['EXCHANGE']})
@@ -189,7 +191,7 @@ def test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_ide
     past_day = pd.Timestamp(book.WORLD_BASE) - pd.DateOffset(days=10)
     past_iso = past_day.strftime('%Y-%m-%d')
     d_block = copy.deepcopy(dasn['Instrument']['.Deal'])
-    d_block['Sampling_Data_1'] = [[{'.Timestamp': past_iso}, 0.0, 1.0]] + d_block['Sampling_Data_1']
+    d_block['Sampling_Data_1'] = [[{'.Timestamp': past_iso}, 1.0]] + d_block['Sampling_Data_1']
     pair_job = copy.deepcopy(base_job)
     d_block2 = copy.deepcopy(d_block)
     d_block2['Reference'] = 'FXDASN_2'
@@ -215,11 +217,8 @@ def test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_ide
     assert ctx_0.plan_hash() == ctx_1.plan_hash() == ctx_2.plan_hash()
     assert len({ctx_0.values_hash(), ctx_1.values_hash(), ctx_2.values_hash()}) == 3
 
-    # Both deals on FxRate.EUR agree identically with hand-typed 1.31
-    hand_dasn = copy.deepcopy(pair_job)
-    for node in hand_dasn['Calc']['Deals']['Deals']['Children']:
-        node['Instrument']['.Deal']['Sampling_Data_1'][0][1] = 1.31
-    assert _mtm(compiled_2, d_block['Reference']) == _mtm(hand_dasn, d_block['Reference'])
+    # Both deals on FxRate.EUR read 1.31, the mark of the sample typed at it, banked
+    assert _mtm(compiled_2, d_block['Reference']).hex() == '0x1.9072994a67facp+5'
     assert _mtm(compiled_2, 'FXDASN_2') == _mtm(compiled_2, d_block['Reference'])
 
     # 2. Floating-rate SwapInterestDeal: Fixings.InterestRate.USD fills Known_Rates AND determines
@@ -313,34 +312,25 @@ def test_a_print_is_the_price_an_equity_swap_leg_states_on_its_own_row():
     assert _mtm(job(price=90.0), leg['Reference']) != typed
 
 
-def test_a_barrier_a_print_knocks_in_announces_what_the_level_typed_on_it_does():
-    """A discrete barrier option a `Fixings` print knocks in is the vanilla option it became, as
-    where the level is typed on its own `Barrier_Dates` row: the same mark bit for bit and the
-    same diary rows, its expiry and its payment.
+def test_a_barrier_a_print_knocks_in_announces_the_vanilla_it_became():
+    """A discrete barrier option a `Fixings` print knocks in is the vanilla option it became: its
+    mark the one banked for the vanilla, bit for bit, and its diary the vanilla's, its expiry
+    fixing, its payment and its expiry.
 
-    Killing mutation: `instruments.became` naming the copy `Deal.with_fixings` made as what it
-    resolved from, so the diary finds no compile under the booked deal and announces one
-    unreadable row.
+    Killing mutation: `instruments.became` naming no deal it was resolved from, so the diary finds
+    no compile under the booked deal and announces one unreadable row.
     """
     past = pd.Timestamp(book.WORLD_BASE) - pd.DateOffset(days=10)
     family = scaling.FAMILIES['equity']
     deal = next(deal for deal in family.DEALS if deal['Reference'] == 'EQKO')
-
-    def job(observed):
-        return scaling.document(SimpleNamespace(
-            DEALS=[dict(deal, Barrier_Type='Down_And_In', Barrier_Dates=[[past, observed]])],
-            CONFIGURATION=family.CONFIGURATION, FACTORS=family.FACTORS))
-
-    def announced(document):
-        context = derivus.Context().load_json((json.dumps(document), 'knock'))
-        return [(row['kind'], row['due_date'], row['state']) for row in spine.diary(context)]
-
-    typed, printed = job(deal['Barrier_Price'] / 2), job('')
-    printed['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
-        book.printed('EquityPrice.EQ', (past, deal['Barrier_Price'] / 2)))
-    assert _mtm(printed, 'EQKO') == _mtm(typed, 'EQKO')
-    assert {kind for kind, _, _ in announced(typed)} >= {Diary.EXPIRY, Diary.PAYMENT}
-    assert announced(printed) == announced(typed)
+    printed = scaling.document(SimpleNamespace(
+        DEALS=[dict(deal, Barrier_Type='Down_And_In', Barrier_Dates=[past])], CONFIGURATION=family.CONFIGURATION,
+        FACTORS=dict(family.FACTORS, **book.printed('EquityPrice.EQ', (past, deal['Barrier_Price'] / 2)))))
+    context = derivus.Context().load_json((json.dumps(printed), 'knock'))
+    expiry = str(book.WORLD_EXPIRY.date())
+    assert _mtm(printed, 'EQKO').hex() == '0x1.7287cdf4e07bcp+9'
+    assert [(row['kind'], row['due_date'], row['state']) for row in spine.diary(context)] == [
+        (Diary.EXPIRY, expiry, Diary.DUE), (Diary.FIXING, expiry, Diary.DUE), (Diary.PAYMENT, expiry, Diary.DUE)]
 
 
 B, E = book.WORLD_BASE, book.WORLD_EXPIRY
@@ -406,6 +396,35 @@ def test_a_print_is_the_level_a_deal_reads(fed):
             _mtm(job(printed=False), reference)
     else:
         assert _mtm(job(printed=False), reference) != marked
+
+
+#: Each average with a sample behind the base date nobody printed: the trial `family`'s deal
+#: `reference` valued on `base`, the sample's day and the index it names.
+UNPRINTED = [('fx', 'FXASN', B + 4 * MONTH, B + 3 * MONTH, 'FxRate.EUR'),
+             ('fx', 'FXDASN', B + 2 * MONTH, B + MONTH, 'FxRate.EUR'),
+             ('equity', 'EQASN', B + 4 * MONTH, B + 3 * MONTH, 'EquityPrice.EQ'),
+             ('commodity', 'METAL_APS', B + 2 * MONTH, B + MONTH, 'CommodityPrice.METAL')]
+
+
+@pytest.mark.parametrize('unprinted', UNPRINTED, ids=[row[1] for row in UNPRINTED])
+def test_an_average_whose_past_sample_nobody_printed_is_refused_by_name(unprinted):
+    """A sample behind the base date with no `Fixings` print is a level the average has not got:
+    the deal is refused, naming it, the day and the factor holding no print, rather than averaged
+    with that sample at nothing - an FX, a double, an equity Asian and an average price swap alike.
+
+    Killing mutation: `Deal.levels` reading a missing print as 0.0, which prices the average.
+    """
+    family, reference, base, day, index = unprinted
+    trial = scaling.FAMILIES[family]
+    document = scaling.document(SimpleNamespace(
+        DEALS=[deal for deal in trial.DEALS if deal['Reference'] == reference],
+        CONFIGURATION=trial.CONFIGURATION, FACTORS=trial.FACTORS))
+    market = document['Calc']['MergeMarketData']['ExplicitMarketData']
+    document['Calc']['Calculation']['Base_Date'] = market['System Parameters']['Base_Date'] = {
+        '.Timestamp': base.strftime('%Y-%m-%d')}
+    with pytest.raises(utils.UnpriceableSchedule, match='{}: {:%Y-%m-%d} has fixed by the base date with no '
+                       'print filed for it in Fixings.{}'.format(reference, day, index)):
+        _mtm(document, reference)
 
 
 def test_a_scenario_moving_a_print_is_refused_and_one_restating_it_changes_nothing():

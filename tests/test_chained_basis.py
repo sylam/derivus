@@ -906,7 +906,7 @@ def test_the_average_price_swap_projects_the_basis_over_its_market_days():
     swap = {'Object': 'CommodityAveragePriceSwapDeal', 'Reference': 'APS', 'Currency': 'USD',
             'Commodity': 'LBMA_AM.CME', 'Carry': 'PLATINUM_CARRY', 'Discount_Rate': 'USD-SOFR', 'Buy_Sell': 'Buy',
             'Units': 1.0, 'Fixed_Price': 1630.0, 'Settlement_Date': {'.Timestamp': '2026-01-22'},
-            'Sampling_Data': [[{'.Timestamp': '2026-01-20'}, 0.0, 1.0]]}
+            'Sampling_Data': [[{'.Timestamp': '2026-01-20'}, 1.0]]}
 
     def share(mark):                                    # the spot 1638.9, the deviation -5 off -2.35
         return (mark + 1630.0 - 1638.9 + 2.35) / -5.0
@@ -980,7 +980,7 @@ def test_a_coarse_row_walks_one_step_a_market_day():
     swap = {'Object': 'CommodityAveragePriceSwapDeal', 'Reference': 'APS', 'Currency': 'USD',
             'Commodity': 'LBMA_AM.CME', 'Carry': 'PLATINUM_CARRY', 'Discount_Rate': 'USD-SOFR', 'Buy_Sell': 'Buy',
             'Units': 1.0, 'Fixed_Price': 1630.0, 'Settlement_Date': {'.Timestamp': '2026-02-05'},
-            'Sampling_Data': [[{'.Timestamp': '2026-02-03'}, 0.0, 1.0]]}
+            'Sampling_Data': [[{'.Timestamp': '2026-02-03'}, 1.0]]}
     mtm = _band_mtm(dict(linear, A=0.0, Sigma=0.5), deal=swap, Batch_Size=16384, Time_Grid='0d 1w(1w)',
                     Dynamic_Scenario_Dates='Yes', **grid)
     assert list(mtm.index.strftime('%m-%d')) == ['01-15', '01-22', '01-29', '02-03', '02-05', '02-06']

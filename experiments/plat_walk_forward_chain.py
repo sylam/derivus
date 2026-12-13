@@ -359,7 +359,7 @@ def build_deal_config(template, arch, trade_date, calibrated_md, args, delta_cor
     for leg in legs.values():                      # the template owns each leg's Commodity/routing
         leg.update({'Units': args.volume / len(legs),
                     'Fixed_Price': round(k_fair - args.margin, 6), 'Settlement_Date': _ts(pay),
-                    'Sampling_Data': [[_ts(f), 0.0, 1.0] for f in fixings]})
+                    'Sampling_Data': [[_ts(f), 1.0] for f in fixings]})
 
     # --- tradables: the listed CME ladder on the COMPOSED fix+basis reference -------------------
     futs = hp['Tradable_Instruments']['CommodityFutureDeal']

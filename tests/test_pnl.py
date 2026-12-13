@@ -498,7 +498,7 @@ WATCHING = {'Object': 'EquityBarrierOption', 'Reference': 'EQ-UO', 'Currency': '
             'Strike_Price': 100.0, 'Units': 1.0, 'Cash_Rebate': 0.0,
             'Expiry_Date': START + pd.DateOffset(years=1), 'Barrier_Type': 'Up_And_Out',
             'Barrier_Price': 115.0, 'Barrier_Monitoring_Frequency': pd.DateOffset(days=0),
-            'Barrier_Dates': [[pd.Timestamp('2024-06-30'), '']]}
+            'Barrier_Dates': [pd.Timestamp('2024-06-30')]}
 
 
 def test_a_struck_window_s_explain_never_moves_and_a_live_one_reads_the_print_standing(recorded,

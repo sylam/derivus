@@ -42,7 +42,7 @@ import pandas as pd
 import pytest
 
 import derivus
-from derivus import utils
+from derivus import spine, utils
 from derivus.config import CustomJsonEncoder
 from test_declared_defaults import printed
 from test_option_settlement_json import lag
@@ -151,7 +151,7 @@ def _asian(ref, option_type='Call', payoff='EUR', strike=STRIKE):
         'Equity': 'EQ', 'Dividends': 'EQ', 'Equity_Volatility': 'EQ', 'Buy_Sell': 'Buy',
         'Option_Type': option_type, 'Strike_Price': strike, 'Units': UNITS,
         'Expiry_Date': EXPIRY, 'Is_Digital': 'No',
-        'Sampling_Data': [[d, 0.0, 1.0] for d in SAMPLES]}, **_ccy(payoff))
+        'Sampling_Data': [[d, 1.0] for d in SAMPLES]}, **_ccy(payoff))
 
 
 SEASONED, KNOWN_FX = BASE - pd.DateOffset(months=1), 0.8
@@ -313,7 +313,7 @@ def test_a_knocked_in_discrete_composite_barrier_is_the_composite_european(skew)
     Killing mutation: the discrete barrier's expiry read at the untranslated strike (`compo_strike`
     dropped from its moneyness).
     """
-    observed = [[BASE + pd.DateOffset(months=3 * k), ''] for k in range(1, 5)]
+    observed = [BASE + pd.DateOffset(months=3 * k) for k in range(1, 5)]
     deals = [dict(_barrier('KI' + kind[0], 'Down_And_In', 1000.0, kind), Barrier_Dates=observed)
              for kind in ('Call', 'Put')]
     deals += [_vanilla('V' + kind[0], kind) for kind in ('Call', 'Put')]
@@ -331,7 +331,7 @@ def test_a_composite_barrier_s_strip_reads_the_local_smile_at_the_translated_str
     Killing mutation: the payoff-currency strike read untranslated (`compo_strike` returning the
     level).
     """
-    deals = [dict(_barrier(kind, kind, DOWN, 'Put'), Barrier_Dates=[[EXPIRY, '']])
+    deals = [dict(_barrier(kind, kind, DOWN, 'Put'), Barrier_Dates=[EXPIRY])
              for kind in ('Down_And_In', 'Down_And_Out')]
     skewed = _run(_job(deals, _factors(q=R_USD)))
     flat = _run(_job(deals, _factors(skew=0.0, eq_vol=_local_sigma(STRIKE), q=R_USD)))
@@ -520,7 +520,7 @@ def test_on_a_sloped_curve_every_asian_sample_is_forwarded_to_its_own_date():
     fx = {'Object': 'FXDiscreteExplicitAsianOption', 'Currency': 'USD', 'Underlying_Currency': 'EUR',
           'Discount_Rate': 'USD', 'FX_Volatility': 'EUR.USD', 'Buy_Sell': 'Buy',
           'Strike_Price': FX_SPOT, 'Underlying_Amount': UNITS, 'Expiry_Date': EXPIRY, 'Delivery_Date': EXPIRY,
-          'Sampling_Data': [[d, 0.0, 1.0] for d in SAMPLES]}
+          'Sampling_Data': [[d, 1.0] for d in SAMPLES]}
     kinds = ('Call', 'Put')
     out = _run(_job([_asian('EQ' + k, k, payoff=None, strike=SPOT) for k in kinds] +
                     [dict(fx, Reference='FX' + k, Option_Type=k) for k in kinds],
@@ -615,7 +615,7 @@ def test_a_quanto_discrete_barrier_is_the_local_barrier_on_the_quanto_carry():
 
     Killing mutation: the quanto carry left off the barrier's strip (`carry_adj` not added).
     """
-    observed = [[BASE + pd.DateOffset(months=3 * k), ''] for k in range(1, 5)]
+    observed = [BASE + pd.DateOffset(months=3 * k) for k in range(1, 5)]
     legs = [('KI', 'Up_And_In', 115.0, 'Call', 90.0, 0.0),
             ('KO', 'Down_And_Out', 85.0, 'Put', 110.0, 30.0)]
     quanto = [dict(_barrier(ref, kind, level, option, strike=strike), Payoff_Type='Quanto',
@@ -663,15 +663,70 @@ def test_a_seasoned_asian_whose_fixings_pass_the_strike_is_exercised_for_certain
     Killing mutation: that strike clamped where the payoff reads it, not only where Black does.
     """
     month = lambda m: BASE + pd.DateOffset(months=m)
-    samples = [[month(-6), 100.0, 1.0], [month(-3), 100.0, 1.0], [month(3), 0.0, 1.0],
-               [month(6), 0.0, 1.0]]
+    samples = [[month(m), 1.0] for m in (-6, -3, 3, 6)]
     deals = [dict(_asian(ref, kind, payoff=None, strike=20.0), Sampling_Data=samples,
                   Expiry_Date=month(6)) for ref, kind in (('CALL', 'Call'), ('PUT', 'Put'))]
-    out = _run(_job(deals, _factors(), currency='USD'))
+    factors = dict(_factors(), **printed('EquityPrice.EQ', (month(-6), 100.0), (month(-3), 100.0)))
+    out = _run(_job(deals, factors, currency='USD'))
     forwards = sum(SPOT * math.exp((R_USD - Q_EQ) * _spot_years(month(m))) for m in (3, 6))
     ref = UNITS * math.exp(-R_USD * (month(6) - BASE).days / 365.0) * (
         0.25 * forwards + 0.25 * 200.0 - 20.0)
     assert _mtm(out, 'CALL') == pytest.approx(ref, rel=1e-12) and _mtm(out, 'PUT') == 0.0
+
+
+def _legs(deals, factors):
+    """`{(kind, index)}` the diary of `deals` asks a print for."""
+    context = derivus.Context().load_json((json.dumps(_job(deals, factors), cls=CustomJsonEncoder), 'legs'))
+    return {(row['kind'], row['index']) for row in spine.diary(context) if row['index']}
+
+
+def test_a_seasoned_compo_asian_samples_the_share_s_print_times_the_exchange_rate_s():
+    """A compo sample behind the base date is S*X on the day: the share's `Fixings` print in
+    dollars over the euro's in dollars. Printed at 100 over 1.25 and 120 over 1.5, 80 euros each,
+    against a strike of 20 euros, the call is exercised for certain, `D N (sum_rem w F + sum_fixed
+    w S X - K)` on the composite forwards, and the put is worth nothing, to 1e-12; and its diary
+    asks the share's and the euro's prints on every sample day.
+
+    Killing mutations: the `compo` legs not named, each sample the share's print alone, 100 and
+    120, which moves the call by 15,000 discounted; the exchange rate's leg at the wrong power,
+    125 and 180.
+    """
+    month = lambda m: BASE + pd.DateOffset(months=m)
+    deals = [dict(_asian(ref, kind, strike=20.0), Sampling_Data=[[month(m), 1.0] for m in (-6, -3, 3, 6)],
+                  Expiry_Date=month(6)) for ref, kind in (('CALL', 'Call'), ('PUT', 'Put'))]
+    factors = dict(_factors(), **printed('EquityPrice.EQ', (month(-6), 100.0), (month(-3), 120.0)),
+                   **printed('FxRate.EUR', (month(-6), 1.25), (month(-3), 1.5)))
+    out = _run(_job(deals, factors))
+    forwards = sum(CMP_SPOT * math.exp((R_EUR - Q_EQ) * _spot_years(month(m))) for m in (3, 6))
+    ref = UNITS * math.exp(-R_EUR * (month(6) - BASE).days / 365.0) * (
+        0.25 * forwards + 0.25 * 160.0 - 20.0)
+    assert _mtm(out, 'CALL') == pytest.approx(ref, rel=1e-12) and _mtm(out, 'PUT') == 0.0
+    assert _legs(deals[:1], factors) == {('fixing', 'EquityPrice.EQ'), ('fixing', 'FxRate.EUR')}
+
+
+def test_a_compo_barrier_folds_on_the_share_s_print_times_the_exchange_rate_s():
+    """A compo barrier's level on a monitoring day is S*X, the share's print over the euro's: a
+    down-and-out at 70 euros whose share printed 100 dollars on the base date, at 1.5 dollars a
+    euro, 66.67 euros, has knocked out, and marks its rebate exactly; an up-and-in at 92 euros
+    whose share printed 110 dollars at 1.1, 100 euros, is the composite vanilla it became, to the
+    bit, and at 1.25, 88 euros, is not, whatever the share alone printed. Its diary asks the share's
+    and the euro's prints on every monitoring day.
+
+    Killing mutations: the `compo` legs not named, the knock-out alive at 100 and the knock-in at
+    88 euros read 110 and knocked in; the exchange rate's leg at the wrong power, 150.
+    """
+    watched = [BASE + pd.DateOffset(months=3 * k) for k in range(1, 4)]
+    past = BASE - pd.DateOffset(months=1)
+    out = dict(_barrier('KO', 'Down_And_Out', DOWN), Cash_Rebate=40.0, Barrier_Dates=[BASE] + watched)
+    knocked = _mtm(_run(_job([out], dict(_factors(), **printed('EquityPrice.EQ', (BASE, 100.0)),
+                                         **printed('FxRate.EUR', (BASE, 1.5))))), 'KO')
+    assert knocked == 40.0
+    into = dict(_barrier('KI', 'Up_And_In', UP), Barrier_Dates=[past] + watched)
+    vanilla = _mtm(_run(_job([_vanilla('KI')], _factors())), 'KI')
+    for euro, crossed in ((1.1, True), (1.25, False)):
+        factors = dict(_factors(), **printed('EquityPrice.EQ', (past, 110.0)), **printed('FxRate.EUR', (past, euro)))
+        assert (_mtm(_run(_job([into], factors)), 'KI') == vanilla) is crossed, euro
+    assert {('barrier', 'EquityPrice.EQ'), ('barrier', 'FxRate.EUR')} <= _legs([into], factors)
 
 
 # --------------------------------------------------------------------------------------------

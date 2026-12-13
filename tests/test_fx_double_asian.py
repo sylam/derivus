@@ -47,14 +47,16 @@ SPOT_ENDS, SPOT_BASE = np.array([spot_years(month(m)) for m in range(1, 13)]), s
 
 def option(first, second, factors=None, **terms):
     """`trial_fx`'s double Asian - a call on its first average less its second, struck at 0.01 -
-    sampling `first` and `second`, each `[(month, print)]` with no print for a sample to come, with
-    `terms` over the deal's and `factors` over the world's."""
+    sampling `first` and `second`, each `[(month, print)]` with no print for a sample to come, the
+    prints the pair's `Fixings`, with `terms` over the deal's and `factors` over the world's."""
     def table(samples):
-        return [[month(m), price or 0.0, 1.0] for m, price in samples]
+        return [[month(m), 1.0] for m, _ in samples]
 
     deal = dict(next(d for d in trial_fx.DEALS if d['Reference'] == 'FXDASN'),
                 Sampling_Data_1=table(first), Sampling_Data_2=table(second), **terms)
-    return document(SimpleNamespace(DEALS=[deal], FACTORS=factors or {}, CONFIGURATION={}))
+    prints = [(month(m), price) for m, price in first + second if price is not None]
+    return document(SimpleNamespace(DEALS=[deal], FACTORS=dict(factors or {}, **(
+        book.printed('FxRate.EUR', *prints) if prints else {})), CONFIGURATION={}))
 
 
 def monte_carlo(carry=book.DISCOUNT[0] - book.R_EUR, vol=book.SIGMA, rate=book.DISCOUNT[0]):
@@ -152,7 +154,7 @@ def test_a_fixed_leg_leaving_a_strike_at_or_below_zero_is_worth_its_forward():
     forward = [book.X0 * math.exp(carry * (spot_years(month(m)) - SPOT_BASE)) for m in (11, 12)]
     reference = 1000.0 * math.exp(-book.DISCOUNT[0] * (E - B).days / 365.0) * (
         0.25 * (2.0 + 2.0 + sum(forward)) - 0.5 - 0.01)
-    job = option([(-2, 2.0), (-1, 2.0), (11, None), (12, None)], [(m, 0.5) for m, _ in PRINTS])
+    job = option([(-2, 2.0), (-1, 2.0), (11, None), (12, None)], [(m, 0.5) for m in (-6, -5, -4, -3)])
     mark = float.fromhex(marks(job)['FXDASN'])
     assert abs(mark - reference) <= 1e-12 * reference, (mark, reference)
 

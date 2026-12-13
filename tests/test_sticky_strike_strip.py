@@ -125,7 +125,7 @@ DEAL = {'Object': 'EquityBarrierOption', 'Reference': 'BR', 'Currency': 'USD',
         'Strike_Price': STRIKE, 'Units': UNITS, 'Cash_Rebate': 0.0,
         'Expiry_Date': day(EXPIRY_D), 'Barrier_Type': 'Down_And_Out', 'Barrier_Price': BARRIER,
         'Barrier_Monitoring_Frequency': pd.DateOffset(days=0),
-        'Barrier_Dates': [[day(d), ''] for d in MONITOR_D]}
+        'Barrier_Dates': [day(d) for d in MONITOR_D]}
 
 BV = {'Object': 'BaseValuation', 'Base_Date': BASE, 'Currency': 'USD',
       'MCMC_Simulations': 8192, 'Quasi_Seed': 1}
@@ -181,19 +181,19 @@ def book(stretch=1):
     equity = {k: DEAL[k] for k in ('Currency', 'Payoff_Currency', 'Equity', 'Dividends',
                                    'Discount_Rate', 'Equity_Volatility', 'Buy_Sell')}
     return (
-        dict(DEAL, Expiry_Date=at(EXPIRY_D), Barrier_Dates=[[at(d), ''] for d in MONITOR_D]),
+        dict(DEAL, Expiry_Date=at(EXPIRY_D), Barrier_Dates=[at(d) for d in MONITOR_D]),
         dict(short, Reference='KI', Barrier_Type='Down_And_In',
-             Barrier_Dates=[[at(d), ''] for d in MONITOR_D[:10]]),
+             Barrier_Dates=[at(d) for d in MONITOR_D[:10]]),
         dict(short, Reference='CONT', Barrier_Dates=[]),
         dict(equity, Object='EquityOneTouchOption', Reference='TOUCH', Cash_Payoff=100.0,
              Barrier_Type='Down', Barrier_Price=BARRIER, Payment_Timing='Expiry', Expiry_Date=at(300),
              Barrier_Dates=[], Barrier_Monitoring_Frequency=pd.DateOffset(days=0)),
         dict(equity, Object='EquityDiscreteExplicitAsianOption', Reference='ASIAN', Option_Type='Call',
              Strike_Price=STRIKE, Units=UNITS, Expiry_Date=at(300), Is_Digital='No',
-             Sampling_Data=[[at(d), 0.0, 1.0] for d in (90, 180, 270, 300)]),
+             Sampling_Data=[[at(d), 1.0] for d in (90, 180, 270, 300)]),
         dict(short, Reference='COMPO', Payoff_Currency='EUR', Discount_Rate='EUR', Payoff_Type='Compo',
              Strike_Price=72.0, Barrier_Price=70.0, Barrier_Type='Down_And_In',
-             Barrier_Dates=[[at(d), ''] for d in (90, 180, 270, 300)]),
+             Barrier_Dates=[at(d) for d in (90, 180, 270, 300)]),
         {'Object': 'FXPartialTimeBarrierOption', 'Reference': 'PARTIAL', 'Currency': 'USD',
          'Underlying_Currency': 'EUR', 'Payoff_Currency': 'USD', 'Discount_Rate': 'USD',
          'FX_Volatility': 'EUR.USD', 'Buy_Sell': 'Buy', 'Option_Type': 'Call', 'Strike_Price': X0,

@@ -48,6 +48,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import rates_world
 import derivus
+import test_declared_defaults as book
 import test_position_scaling as trials
 from derivus import instruments, schema, service, spine, utils
 from derivus.calculation import Diary
@@ -165,7 +166,9 @@ OPTION = {'Object': 'EquityOptionDeal', 'Reference': 'EQO', 'Currency': 'ZAR', '
           'Expiry_Date': BASE + pd.DateOffset(days=60)}
 
 
-BARRIER_WATCHED = dict(BARRIER, Barrier_Dates=[[WATCHED, 108.5]])
+BARRIER_WATCHED = dict(BARRIER, Barrier_Dates=[WATCHED])
+#: The close the watched day printed, a `Fixings` factor of the book's market.
+WATCHED_PRINT = book.printed('EquityPrice.EQ', (WATCHED, 108.5))
 
 #: A forward and an FX swap between the two currencies, each leg a settlement its date declares.
 FX_FORWARD = {'Object': 'FXForwardDeal', 'Reference': 'FWD', 'Buy_Currency': 'USD',
@@ -1052,11 +1055,12 @@ def test_a_monitoring_date_is_never_a_payment_and_a_declared_one_always_is(recor
     a `FixedCashflowDeal` - a plain bullet - vanish from the diary and from the close check.
     """
     watched = BASE - pd.DateOffset(days=30)
-    barrier = dict(BARRIER, Barrier_Dates=[[watched, 108.5]])
+    barrier = dict(BARRIER, Barrier_Dates=[watched])
     cash = {'Object': 'FixedCashflowDeal', 'Reference': 'CF1', 'Currency': 'ZAR',
             'Discount_Rate': 'ZAR', 'Calendars': None, 'Amount': NOTIONAL,
             'Payment_Date': COUPONS[0]}
-    serving(tmp_path, [node(barrier), node(cash)], factors=dict(FACTORS, **EQUITY))
+    serving(tmp_path, [node(barrier), node(cash)], factors=dict(FACTORS, **EQUITY, **book.printed(
+        'EquityPrice.EQ', (watched, 108.5))))
 
     rows = diary_rows()['rows']
     monitoring = [row for row in rows if row['due_date'] == str(watched.date())]
@@ -1079,18 +1083,19 @@ UNOBSERVED = set()
 def test_every_fixing_names_the_index_its_type_declares():
     """THE CENSUS. Every type's own `observes` is sound - the type declares the fields naming the
     index, whose factors include the family, a Table wide enough for the column a print fills, the
-    fields electing at expiry, expiring and naming no index, and a table where it monitors - and
-    over one deal of every type, the trial books, the types announcing a fixing or a monitoring day
-    under no index are EXACTLY `UNOBSERVED`: a type gaining a declaration leaves it, and a new
-    floating type cannot join it silently. Only a monitoring table announces barrier days, a 0.0 in
-    it no close, and a Compo equity Asian, averaging S*X, names no index. An FX table names its
-    pair's legs against the book's base, whose own rate is one: the other leg for a base-relative
-    pair, at the power it enters the level at, and both for a cross - the base spelt as the fill
-    hands it and as the diary does.
+    fields electing at expiry, expiring and naming a Compo's exchange rate, and a table where it
+    monitors - and over one deal of every type, the trial books, the types announcing a fixing or a
+    monitoring day under no index are EXACTLY `UNOBSERVED`: a type gaining a declaration leaves it,
+    and a new floating type cannot join it silently. Only a monitoring table announces barrier
+    days, a 0.0 in it no close, and a Compo equity Asian, averaging S*X, names the share and the
+    exchange rate's legs into its payoff currency, none where it pays in the share's own. An FX
+    table names its pair's legs against the book's base, whose own rate is one: the other leg for
+    a base-relative pair, at the power it enters the level at, and both for a cross - the base
+    spelt as the fill hands it and as the diary does.
 
     Killing mutations: `FRADeal.observes` deleted, which puts the FRA back among the types naming
     no index; a declaration naming a field its type does not declare; every declared table read as
-    a monitoring one; `unless` unread; a barrier row reading the autocall's 0.0 placeholder
+    a monitoring one; `compo` unread; a barrier row reading the autocall's 0.0 placeholder
     observed; the base's own leg named; a leg compared to the base as spelt.
     """
     for name, observes in schema.OBSERVES.items():
@@ -1098,13 +1103,18 @@ def test_every_fixing_names_the_index_its_type_declares():
         factors, table = getattr(instruments, name).factor_fields, fields.get(observes.table)
         keys = observes.index if isinstance(observes.index, tuple) else (observes.index,)
         assert all(key in fields and observes.family in factors.get(key, ()) for key in keys), name
-        assert observes.table is None or table is not None and table.type in schema.TABLES and len(
-            table.parts) > observes.column, name
-        assert {observes.elects, observes.expires, (observes.unless or [None])[0]} - {None} <= set(
+        assert observes.table is None or table is not None and table.type in schema.TABLES and (
+            observes.column is None or len(table.parts) > observes.column), name
+        assert {observes.elects, observes.expires, *(observes.compo or ())} - {None} <= set(
             fields) and (observes.table or not observes.monitors), name
     asian = schema.OBSERVES['EquityDiscreteExplicitAsianOption']
     assert schema.index_named({'Equity': 'EQ'}, asian) == {'EquityPrice.EQ': 1}
-    assert schema.index_named({'Equity': 'EQ', 'Payoff_Type': 'Compo'}, asian) == {}
+    for currency, payoff, named in (('USD', 'EUR', {'EquityPrice.EQ': 1, 'FxRate.EUR': -1}),
+                                    ('EUR', 'USD', {'EquityPrice.EQ': 1, 'FxRate.EUR': 1}),
+                                    ('EUR', 'GBP', {'EquityPrice.EQ': 1, 'FxRate.EUR': 1, 'FxRate.GBP': -1}),
+                                    ('USD', 'USD', {'EquityPrice.EQ': 1}), ('USD', '', {'EquityPrice.EQ': 1})):
+        assert schema.index_named({'Equity': 'EQ', 'Currency': currency, 'Payoff_Currency': payoff,
+                                   'Payoff_Type': 'Compo'}, asian, 'USD') == named, (currency, payoff)
     pair = schema.OBSERVES['FXAccumulatorOptionDeal']
     for underlying, currency, named in (('EUR', 'USD', {'FxRate.EUR': 1}),
                                         ('USD', 'EUR', {'FxRate.EUR': -1}),
@@ -1162,33 +1172,35 @@ def discounted(days):
     return math.exp(-0.04 * days / 365.0)
 
 
-#: A row of each type's own table fixed a month before the base date with the close the desk typed
-#: on it, the print the record holds for that day, the terms it is traded on, and the mark's move per
-#: unit of the level fixed by hand, discounted: an Asian's sample share, an FX fixing's whole move.
+#: A row of each type's own table fixed a month before the base date, the level the document states
+#: for that day - the close the desk typed on the row, or the print the document files where the row
+#: is the day alone - the print the record holds for that day, the terms it is traded on, and the
+#: mark's move per unit of the level fixed by hand, discounted: an Asian's sample share, an FX
+#: fixing's whole move.
 PAST, SETTLES = trials.B - pd.DateOffset(months=1), trials.B + pd.DateOffset(days=2)
 FILLS = {
-    'FXASN': ('fx', 'Sampling_Data', [wire(PAST), 1.20, 1.0], 1.23, {'Strike_Price': 0.01},
+    'FXASN': ('fx', 'Sampling_Data', [wire(PAST), 1.0], 1.20, 1.23, {'Strike_Price': 0.01},
               1000.0 / 5 * discounted(365)),
-    'EQASN': ('equity', 'Sampling_Data', [wire(PAST), 98.0, 1.0], 101.5, {'Strike_Price': 0.01},
+    'EQASN': ('equity', 'Sampling_Data', [wire(PAST), 1.0], 98.0, 101.5, {'Strike_Price': 0.01},
               100.0 / 5 * discounted(365)),
-    'METAL_APS': ('commodity', 'Sampling_Data', [wire(PAST), 1005.0, 1.0], 1012.5, {},
+    'METAL_APS': ('commodity', 'Sampling_Data', [wire(PAST), 1.0], 1005.0, 1012.5, {},
                   250.0 / 7 * discounted(189)),
-    'FXEXT': ('fx', 'Extendable_ExpiryDates', [wire(PAST), wire(SETTLES), 1.27, None], 1.30, {},
+    'FXEXT': ('fx', 'Extendable_ExpiryDates', [wire(PAST), wire(SETTLES), 1.27, None], 1.27, 1.30, {},
               1000.0 * discounted(2)),
-    'ACC': ('core', 'Accumulator_ExpiryDates', [wire(PAST), wire(SETTLES), 1.27], 1.30, {},
+    'ACC': ('core', 'Accumulator_ExpiryDates', [wire(PAST), wire(SETTLES), 1.27], 1.27, 1.30, {},
             1000.0 * discounted(2)),
-    'ACC USD/EUR': ('core', 'Accumulator_ExpiryDates', [wire(PAST), wire(SETTLES), 0.79], 1.25,
+    'ACC USD/EUR': ('core', 'Accumulator_ExpiryDates', [wire(PAST), wire(SETTLES), 0.79], 0.79, 1.25,
                     {'Underlying_Currency': 'USD', 'Currency': 'EUR', 'Discount_Rate': 'EUR'},
                     # crossed into dollars at the euro's price today, 1.25 carried back two spot days
                     2000.0 * 1.25 * math.exp(-0.02 * 2 / 365.0) * math.exp(-(0.04 - 0.02) * 2 / 365.0)),
-    'TARF': ('core', 'TARF_ExpiryDates', [wire(PAST), wire(SETTLES), 1.27], 1.30, {},
+    'TARF': ('core', 'TARF_ExpiryDates', [wire(PAST), wire(SETTLES), 1.27], 1.27, 1.30, {},
              1000.0 * discounted(2))}
 
 
 def fill(key, printed, recorded):
     """`FILLS[key]`'s one-deal job, that job compiled with `printed` filed on the row's day under the
     index its type names against the book's dollars, the type's `observes` and `{index: power}`."""
-    family, table, row, _, traded, _ = FILLS[key]
+    family, table, row, stated, _, traded, _ = FILLS[key]
     job = trials.document(trials.FAMILIES[family])
     children = job['Calc']['Deals']['Deals']['Children']
     children[:] = [node for node in children
@@ -1197,6 +1209,9 @@ def fill(key, printed, recorded):
     deal.update(traded, **{table: [row] + [other for other in deal[table] if other[0] != row[0]]})
     terms = schema.OBSERVES[deal['Object']]
     named = schema.index_named(deal, terms, 'USD')
+    if terms.column is None:
+        job['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(
+            book.printed(next(iter(named)), (PAST, stated)))
     log = SpineLog(recorded)
     try:
         (index,) = named
@@ -1211,8 +1226,9 @@ def fill(key, printed, recorded):
 @pytest.mark.parametrize('key', sorted(FILLS))
 def test_a_print_fills_the_cell_its_type_declares_and_moves_the_mark_by_hand(key, recorded):
     """A FIXING THE RECORD HOLDS IS THE ONE THE MARK READS. A print filed under the index a type
-    declares lands in the column it declares, over the close the desk typed there, and the mark
-    moves by the hand amount: an Asian struck below its average, with samples to come, a sample's
+    declares is the level it reads, over the close the desk typed in the column it declares or the
+    print the document files for a row that is its day alone, and the mark moves by the hand
+    amount: an Asian struck below its average, with samples to come, a sample's
     share of the move discounted to its payment; an accumulator's, an extendable's and a TARF's
     fixing - each a pair against the book's dollars, so one print - its whole move at its
     settlement, the TARF's strip walking on from the row's spot; and an accumulator on dollars
@@ -1223,18 +1239,18 @@ def test_a_print_fills_the_cell_its_type_declares_and_moves_the_mark_by_hand(key
     declaration refuses; the TARF's strip walking on from the print, which moves it 113.94 where
     the cash moves 29.99; a pair's one print written as it stands, which fills 1.25.
     """
-    _, table, row, printed, _, per_unit = FILLS[key]
+    _, table, row, stated, printed, _, per_unit = FILLS[key]
     job, filled, terms, named = fill(key, printed, recorded)
     level = printed if min(named.values()) > 0 else 1.0 / printed
     # The deal keeps its booked table; the print travels in the static `Fixings.<index>` factor.
     cell = filled['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal'][table][0]
-    assert cell[terms.column] == row[terms.column], cell
+    assert cell == row, cell
     pf = filled['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors']
     idx = next(iter(named))
     assert pf['Fixings.' + idx]['Values']['.DateList'] == [[{'.Timestamp': str(PAST.date())}, printed]]
     typed, read = (float.fromhex(trials.marks(document)[key.split()[0]])
                    for document in (job, filled))
-    assert read - typed == pytest.approx(per_unit * (level - row[terms.column]), rel=1e-12)
+    assert read - typed == pytest.approx(per_unit * (level - stated), rel=1e-12)
 
 
 #: The cross the desk closed at 1.15, GBP in EUR, as the two legs' prints in the book's dollars.
@@ -1490,7 +1506,7 @@ def test_a_read_never_refuses_over_the_books_own_undeclared_index(recorded, tmp_
     Killing mutation: `DiaryJob` compiling through the strict fold, which raises the record's own
     refusal out of a GET and 500s both verbs on a book nothing is wrong with.
     """
-    serving(tmp_path, [node(BARRIER_WATCHED)], factors=dict(FACTORS, **EQUITY))
+    serving(tmp_path, [node(BARRIER_WATCHED)], factors=dict(FACTORS, **EQUITY, **WATCHED_PRINT))
     log = SpineLog(recorded)
     try:
         policy.declare(log, ACTOR, policy.FIXINGS_POLICY, {'sources': {'FxRate.ZAR': ['ECB']}})
@@ -1527,7 +1543,9 @@ def test_a_diary_that_refused_runs_again_when_the_record_is_fixed(recorded, tmp_
     until the file moves or the service restarts; and `forget` dropping any stored result rather
     than only an error, which recompiles the whole book on every ask and no reading would say so.
     """
-    serving(tmp_path, [node(dict(BARRIER, Barrier_Dates=[[WATCHED, '']]))],
+    # a reference of its own: a diary is kept under its deals and calculation alone, and a book
+    # holding `BARRIER_WATCHED` beside its print is another test's
+    serving(tmp_path, [node(dict(BARRIER_WATCHED, Reference='UNPRINTED'))],
             factors=dict(FACTORS, **EQUITY))
     log = SpineLog(recorded)
     try:
@@ -1541,7 +1559,7 @@ def test_a_diary_that_refused_runs_again_when_the_record_is_fixed(recorded, tmp_
     refused = CLIENT.get('/book/diary')
     assert refused.status_code == 422, refused.text
     assert 'will not compile a diary' in refused.json()['detail']
-    assert 'Observed close is blank' in refused.json()['detail']
+    assert 'no print filed for it in Fixings.EquityPrice.EQ' in refused.json()['detail']
 
     # the desk does exactly what the refusal instructs, in the RECORD - the file does not move
     log = SpineLog(recorded)
@@ -1753,7 +1771,7 @@ def test_a_deal_the_compile_could_not_read_is_named_and_blocks_the_close(recorde
 
     unpriced = {key: value for key, value in BARRIER_WATCHED.items() if key != 'Barrier_Price'}
     serving(tmp_path, [node(dict(unpriced, Reference='NOPRICE'))],
-            factors=dict(FACTORS, **EQUITY), book='diary-noprice')
+            factors=dict(FACTORS, **EQUITY, **WATCHED_PRINT), book='diary-noprice')
     assert [(row['kind'], row['reference']) for row in diary_rows()['rows']] == [
         (Diary.UNREADABLE, 'NOPRICE')]
 
@@ -1768,8 +1786,9 @@ def test_a_barrier_its_history_knocked_in_is_read_as_the_vanilla_it_became(recor
     barrier's node reads as one the compile could not read, its one row outstanding every day.
     """
     knocked = dict(BARRIER, Reference='KNOCKED', Barrier_Type='Up_And_In',
-                   Barrier_Dates=[[WATCHED, 120.0]])
-    serving(tmp_path, [node(knocked)], factors=dict(FACTORS, **EQUITY))
+                   Barrier_Dates=[WATCHED])
+    serving(tmp_path, [node(knocked)], factors=dict(FACTORS, **EQUITY, **book.printed(
+        'EquityPrice.EQ', (WATCHED, 120.0))))
     rows = diary_rows()['rows']
     assert sorted(row['kind'] for row in rows) == [Diary.EXPIRY, Diary.FIXING, Diary.PAYMENT], rows
     assert all(row['deal_path'] == '0/0' and row['key'] for row in rows), rows
@@ -1800,7 +1819,7 @@ def test_a_barrier_its_prints_knocked_out_owes_its_rebate_and_nothing_after(reco
     finally:
         log.close()
     knocked = dict(BARRIER, Reference='OUT', Buy_Sell='Sell', Cash_Rebate=2_500.0,
-                   Barrier_Dates=[[WATCHED]])
+                   Barrier_Dates=[WATCHED])
     booked = CLIENT.post('/book/deals', content=dump(
         {'action': 'add', 'deal': knocked, 'parent_reference': CLIENT_SET, 'quantity': 1.0,
          'execution_reference': 'EXEC-OUT'}), headers=JSON).json()

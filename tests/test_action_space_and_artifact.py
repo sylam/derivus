@@ -500,7 +500,7 @@ def _passive_cfg(save=None, load=None):
             'Currency': 'USD', 'Commodity': 'PLATINUM_LME.LME_CME', 'Carry': 'PLATINUM_CARRY',
             'Discount_Rate': 'USD-SOFR', 'Buy_Sell': side, 'Units': units, 'Fixed_Price': strike,
             'Settlement_Date': {'.Timestamp': '2026-05-27'},
-            'Sampling_Data': [[{'.Timestamp': d}, 0.0, 1.0] for d in FIXINGS]}
+            'Sampling_Data': [[{'.Timestamp': d}, 1.0] for d in FIXINGS]}
         for side, units, strike in SWAP_LEGS}}
     del hp['Tradable_Instruments']['CommodityFutureDeal']['PL_APR_2026']
     hp['Tradable_Instruments']['CashAccountDeal']['USD_CASH']['Investment_Horizon'] = {
@@ -1309,7 +1309,7 @@ def _swap_paying_early(currency='USD', curve='USD-SOFR', **kw):
     deals['PLAT_APS_EARLY'] = dict(deals['PLAT_APS_BUY'], Units=400.0, Fixed_Price=2050.0,
                                    Currency=currency, Discount_Rate=curve,
                                    Settlement_Date={'.Timestamp': '2026-05-11'},
-                                   Sampling_Data=[[{'.Timestamp': d}, 0.0, 1.0] for d in FIXINGS[:6]])
+                                   Sampling_Data=[[{'.Timestamp': d}, 1.0] for d in FIXINGS[:6]])
     return cfg
 
 

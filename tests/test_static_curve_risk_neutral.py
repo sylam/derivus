@@ -85,7 +85,7 @@ READERS = {
     'compo one touch': lambda: composite(compo._one_touch('CT', 'Down', compo.DOWN)),
     'compo discrete barrier': lambda: composite(dict(
         compo._barrier('CB', 'Down_And_Out', compo.DOWN),
-        Barrier_Dates=[[day, ''] for day in compo.SAMPLES])),
+        Barrier_Dates=compo.SAMPLES)),
 }
 
 

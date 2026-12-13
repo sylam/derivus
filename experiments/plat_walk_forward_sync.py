@@ -274,7 +274,7 @@ def build_deal_config(template, arch, trade_date, calibrated_md, args, delta_cor
         'Carry': 'PLATINUM_CARRY', 'Discount_Rate': 'USD-SOFR', 'Buy_Sell': 'Buy',
         'Units': args.volume, 'Fixed_Price': round(k_fair - args.margin, 6),
         'Settlement_Date': _ts(pay),
-        'Sampling_Data': [[_ts(f), 0.0, 1.0] for f in fixings]}}}
+        'Sampling_Data': [[_ts(f), 1.0] for f in fixings]}}}
 
     # --- tradables: the listed CME ladder, each referencing the martingale primary -------------
     mats = listed_expiries(args.expiries, trade_date)

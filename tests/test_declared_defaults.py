@@ -142,9 +142,11 @@ PINNED = {
     # `Settlement_Period`, `Liquidation_Period` and `Opening_Balance` into the authored block,
     # which the plan hashes; the declaration says all three, so the block is four keys instead of
     # seven and the program is the same one. Measured both ways: 65,584 reported floats, 0
-    # mismatches, and the factor universe unmoved at (6, 0)
+    # mismatches, and the factor universe unmoved at (6, 0).
+    # The swap's samples are its days and weights, the two fixed ones' levels the `Fixings` factor
+    # the universe adds
     'commodity_aps_world.json': (
-        'abf762a7d6f3541c4f385d0ff31f3f8d4dffe028013e5e8ed1ba51580f7f73d0', 6, 0),
+        '922b0ba3c5fe60e2f5eaa110b309f568e7324669d5d5f4e16ace4331e559e380', 7, 0),
     # re-pinned 2026-09-03: the DOCUMENT changed, not the reading of it. `Barrier_Hit` retired -
     # the knock-out is a fold over the schedule - so the block lost a field and the plan is a
     # different program. The factor universe is untouched (5, 0) and the mark is bit-identical at
@@ -1367,16 +1369,18 @@ def test_a_blank_curve_is_its_currency_s_own_whatever_the_book_calls_it():
     import trial_equity
 
     knocked = dict(next(deal for deal in trial_equity.DEALS if deal['Reference'] == 'EQKO'),
-                   Reference='EQKO_HIT', Barrier_Dates=[[WORLD_BASE, 85.0]] + trial_equity.MONTHLY)
+                   Reference='EQKO_HIT', Barrier_Dates=[WORLD_BASE] + trial_equity.MONTHLY)
     for family, trial in scaling.FAMILIES.items():
         deals = trial.DEALS + [knocked] * (family == 'equity')
+        # the knock-out's close today, 85 below its 90
+        factors = dict(trial.FACTORS, **(printed('EquityPrice.EQ', (WORLD_BASE, 85.0)) if family == 'equity' else {}))
         # a commodity funding on its currency's own curve, stated in the book and blank beside it
         funded = {key: dict(block, Interest_Rate=block['Currency'])
                   for key, block in trial.FACTORS.items() if key.startswith('CommodityPrice.')}
-        stated, _ = marks(deals, dict(trial.FACTORS, **funded))
+        stated, _ = marks(deals, dict(factors, **funded))
         assert set(scaling.references(deals)) <= set(stated), family
         for names in (BARE, UNNAMED, RENAMED):
-            blank, stats = marks([named_curves(deal, names) for deal in deals], dict(trial.FACTORS, **{
+            blank, stats = marks([named_curves(deal, names) for deal in deals], dict(factors, **{
                 key: dict(block, Interest_Rate='') for key, block in funded.items()}), names=names)
             assert stats.get('Deals Skipped', 0) == 0, (family, names, stats)
             assert blank == stated, (family, names, sorted(key for key in stated

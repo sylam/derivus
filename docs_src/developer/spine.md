@@ -588,22 +588,35 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   rather than mutating the deal's tables: booked deals stay untouched, daily prints move
   `values_hash` alone while leaving `plan_hash` constant, two deals on one index share one factor.
   `Deal.prints` is the one lookup of a deal's level on a day (an FX pair's the ratio of its legs'
-  prints): an option's expiry print is read through it where its compile reads its other factors
-  (`instruments.expiry_fixing`) and by SA-CCR (`SACCR.underlying`), no deal field stating it, and an
-  expiry behind the base date with no print refuses by name (`Deal.unprinted`), naming the deal, the
-  day and the factor. `Deal.with_fixings` feeds the other observed deal types through the same
-  lookup at compile time: an equity swap leg's price beside the FX rate its row states, and a
-  barrier a print knocks in the option it became, announced in the diary under the booked deal. A
-  plain floating-rate coupon whose resets are all known is determined in `Diary._payment_rows`. A
-  plan is `strict` and refuses an unordered index; a read names it on the row. **Held by**
+  prints, a `Compo` payoff's the share's times the exchange rate its type's `compo` pair names,
+  `schema.index_named`), and a deal carries the days it observes and no level: an option's expiry
+  print is read through it where its compile reads its other factors (`instruments.expiry_fixing`)
+  and by SA-CCR (`SACCR.underlying`, `SACCR.mean`); a discrete barrier's monitoring days on or
+  before the base date are folded on their prints (`instruments.resolve_discrete_barrier`), a print
+  at or past the barrier a crossing, and the diary's barrier rows read them (`Diary._barrier_rows`);
+  and an Asian's or an average price swap's `[day, weight]` samples behind the base date are fixed
+  at theirs (`Deal.levels`, `Deal.sampled`). A day that has fixed with no print refuses by name
+  (`Deal.unprinted`), naming the deal, the day and the factor. `Deal.with_fixings` feeds the other
+  observed deal types through the same lookup at compile time, filling a print into the `column` a
+  type's `Observes` names: an equity swap leg's price beside the FX rate its row states. A barrier
+  a print knocks in is the option it became, announced in the diary under the booked deal. A plain
+  floating-rate coupon whose resets are all known is determined in `Diary._payment_rows`. A plan is
+  `strict` and refuses an unordered index; a read names it on the row. **Held by**
   `test_spine_engine.py::test_a_print_dated_after_the_base_date_is_left_standing`,
   `test_diary.py::test_a_cross_is_the_ratio_of_its_legs_prints_and_waits_for_both`,
+  `test_diary.py::test_every_fixing_names_the_index_its_type_declares`,
   `test_unified_fixings.py::test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_identical`,
   `test_unified_fixings.py::test_a_print_is_the_level_a_deal_reads`,
+  `test_unified_fixings.py::test_an_average_whose_past_sample_nobody_printed_is_refused_by_name`,
   `test_option_settlement_json.py::test_expired_before_the_base_date_the_payoff_is_on_the_print_and_a_missing_one_refuses`,
   `test_saccr.py::test_an_fx_option_at_or_past_its_expiry_is_its_deltas_limit`,
+  `test_saccr.py::test_an_asian_option_takes_its_delta_on_its_averages_current_value`,
+  `test_barrier_fold_json.py::test_a_monitoring_date_by_the_base_date_with_no_print_refuses_by_name`,
+  `test_barrier_fold_json.py::test_a_knocked_out_barrier_pays_its_rebate_on_the_crossing_date`,
+  `test_compo_analytic_pricers.py::test_a_seasoned_compo_asian_samples_the_share_s_print_times_the_exchange_rate_s`,
+  `test_compo_analytic_pricers.py::test_a_compo_barrier_folds_on_the_share_s_print_times_the_exchange_rate_s`,
   `test_unified_fixings.py::test_a_print_is_the_price_an_equity_swap_leg_states_on_its_own_row`,
-  `test_unified_fixings.py::test_a_barrier_a_print_knocks_in_announces_what_the_level_typed_on_it_does`.
+  `test_unified_fixings.py::test_a_barrier_a_print_knocks_in_announces_the_vanilla_it_became`.
 - **Deal tree & paper (`spine.hydrate_deals`).** For a recorded book, `Calc.Deals.Deals.Children`
   is composed purely from the record's folds: one `NettingCollateralSet` per agreement holding an
   open position (sorted by agreement id), carrying the standing `agreement_declared` terms at the
@@ -646,7 +659,8 @@ they need to its last day, no payment and nothing after. A deal asks one fixing 
 per day: where two of its reset schedules observe the same rate on the same day - a TARF's or an
 accumulator's pricer grid over its fixing and settlement days beside its fixings alone - the
 schedule observing fewer days lists it (`Diary._deal_rows`), every row the fixings' own; a cross
-still asks each of its two legs. A row carries its deal's `reference`,
+still asks each of its two legs, and a `Compo` the share and its exchange rate's legs. A row
+carries its deal's `reference`,
 its `deal_path` and the `netting_set` it
 sits in, and takes the instrument booked at that path (`service.booked_instruments`), references
 not being unique in a book: two live deals under one reference are two instruments, each row keyed
@@ -665,7 +679,8 @@ the key names any.
 `test_pnl.py::test_a_payment_is_shared_within_the_agreement_it_names`,
 `test_bond_holding_json.py::test_the_diary_of_a_holding_pays_to_its_horizon_and_settles_there_and_nothing_after`,
 `test_price_swap_json.py::test_the_diary_announces_one_settlement_on_the_maturity_and_of_the_children_their_fixings_to_it`,
-`test_diary.py::test_a_rate_observed_once_on_a_day_is_one_fixing`.
+`test_diary.py::test_a_rate_observed_once_on_a_day_is_one_fixing`,
+`test_compo_analytic_pricers.py::test_a_compo_barrier_folds_on_the_share_s_print_times_the_exchange_rate_s`.
 
 The service compiles the book's diary on what it reads of the `Calculation` (`Diary.READS`: the base
 date and the reporting currency, `service.diary_document`), at the record's nets and prints, on the

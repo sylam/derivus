@@ -32,8 +32,8 @@ from functools import partial, reduce
 from collections import Counter, namedtuple, defaultdict
 from .riskfactors import construct_factor
 from .stochasticprocess import REVEAL_CONTINUOUS, SuppliedValuesModel, construct_process
-from .instruments import (Deal, barrier_monitoring_rows, get_fxrate_factor, get_survival_component,
-                          get_interest_factor, get_survival_factor)
+from .instruments import (Deal, get_fxrate_factor, get_survival_component, get_interest_factor,
+                          get_survival_factor)
 from .pricing import SensitivitiesEstimator, fixed_payments
 from . import utils, instruments, pricing, riskfactors
 from . import schema
@@ -112,7 +112,7 @@ class DealStructure(object):
             if unstated := deal.unstated():
                 raise ValueError('; '.join(unstated))
             deal = deal.with_fixings(all_factors, base_date)
-            deal = deal.resolve_history(base_date, calendars, valuation_options or {})
+            deal = deal.resolve_history(all_factors, base_date, calendars, valuation_options or {})
             deal_time_dep = self.calc_time_dependency(base_date, deal, time_grid)
             if deal_time_dep is None:
                 return
@@ -2777,9 +2777,10 @@ class Diary(BaseValuation):
             # a deal carrying the compile's verdict is read by it, which resolving again could raise
             became = deal if held is not None or hasattr(deal, 'unpriced_because') else (
                 deal.with_fixings(self.all_factors, base_date).resolve_history(
-                    base_date, self.config.holidays, options))
+                    self.all_factors, base_date, self.config.holidays, options))
             rows.extend(dict(row, deal_path=path, netting_set=netting_set) for row in (
-                self._deal_rows(held.Instrument, held.Factor_dep, base_date) if held is not None
+                self._deal_rows(held.Instrument, held.Factor_dep, base_date,
+                                held.Instrument.prints(self.all_factors, base_date)) if held is not None
                 else self._dropped_rows(became) if self._expired(base_date, became)
                 else [self._unreadable_row(base_date, deal)])
                 # beneath a deal settling in its place, a child pays nothing and observes to its last day
@@ -2857,10 +2858,11 @@ class Diary(BaseValuation):
                              deal.field.get('Reference'), deal.field.get('Object'), said))
 
     @classmethod
-    def _deal_rows(cls, deal, compiled, base_date):
-        """One deal's whole diary: its schedules, its monitoring table, the payments its
-        declarations settle, and its expiry. A holding of a list is read to its `Investment_Horizon`,
-        where it is closed out at a value the market decides, the `Settlement` leg."""
+    def _deal_rows(cls, deal, compiled, base_date, level):
+        """One deal's whole diary: its schedules, its monitoring table at `level(day)`, the deal's
+        print that day (`Deal.prints`), the payments its declarations settle, and its expiry. A
+        holding of a list is read to its `Investment_Horizon`, where it is closed out at a value the
+        market decides, the `Settlement` leg."""
         fields = deal.field
         terms = schema.OBSERVES.get(fields.get('Object'))
         reference = fields.get('Reference')
@@ -2889,7 +2891,7 @@ class Diary(BaseValuation):
             rows.extend(row for row in observed if (days is None or row['due_date'] in days)
                         and (row['index'], row['due_date']) not in listed)
             listed.update((row['index'], row['due_date']) for row in observed if row['index'])
-        rows.extend(cls._barrier_rows(fields, terms, indices, reference))
+        rows.extend(cls._barrier_rows(fields, terms, indices, reference, level))
         rows.extend(cls._expiry_fixing(fields, terms, indices, reference, rows))
         rows.extend(cls._settled_rows(fields, type(deal), reference, since=base_date))
         horizon = compiled.get('Investment_Horizon') if isinstance(compiled, dict) else None
@@ -2993,18 +2995,22 @@ class Diary(BaseValuation):
         return rows
 
     @classmethod
-    def _barrier_rows(cls, fields, terms, indices, reference):
-        """The deal's own monitoring table: a date and the close it fixed at, through the one
-        reader that already tolerates both shapes of the row, a 0.0 placeholder read unfixed as the
-        fixing rows read it. Only a table its type declares `monitors` has barrier days - one it
-        averages or settles off has none."""
+    def _barrier_rows(cls, fields, terms, indices, reference, level):
+        """The deal's own monitoring table: each date and the level it fixed at, `level(date)` for
+        a row that is a date alone and the close a row states beside its date otherwise (an
+        autocall's `Price_Fixing`), a 0.0 placeholder read unfixed as the fixing rows read it. Only
+        a table its type declares `monitors` has barrier days - one it averages or settles off has
+        none."""
         if terms is None or not terms.monitors:
             return []
-        return [asked for position, (date, observed)
-                in enumerate(barrier_monitoring_rows(fields.get(terms.table) or []))
-                for asked in cls._asked(cls._row(
-                    cls.BARRIER, reference, terms.table, position, date, observed=observed or None,
-                    state=cls.OBSERVED if observed else cls.DUE), indices)]
+        rows = []
+        for position, row in enumerate(fields.get(terms.table) or []):
+            date, observed = (row[0], float(row[1]) if row[1] else None) if isinstance(
+                row, (list, tuple)) else (row, level(row))
+            rows.extend(cls._asked(cls._row(
+                cls.BARRIER, reference, terms.table, position, date, observed=observed or None,
+                state=cls.OBSERVED if observed else cls.DUE), indices))
+        return rows
 
     @classmethod
     def _settled_rows(cls, fields, deal_type, reference, since=None):
@@ -5761,7 +5767,7 @@ class SACCR(NettingSetCalculation):
         'shift (CRE52.40 FAQ2), a reference price\'s for the delivery its fixing curve maps $T$ to,',
         'an option on an average\'s $P$ that average\'s current value (CRE52.42(1)), each sample fixed at',
         'its level and each to come at its forward, by its weight - a discrete Asian\'s the rows of its',
-        '**Sampling_Data**, an energy option\'s its samples as its compile',
+        '**Sampling_Data**, those fixed at their `Fixings` prints, an energy option\'s its samples as its compile',
         'draws them over its period, those fixed at its **Realized_Average** - an FX option\'s on its',
         'pair in the order its FX vol surface names it, the order a book quotes the pair\'s options in, a',
         'call on one currency a put on the other (CRE52.59 FAQ1), and at or past its exercise date, $T$',
@@ -6041,12 +6047,13 @@ class SACCR(NettingSetCalculation):
 
     def mean(self, asset, deal, terms):
         """P of an option on an average (52.42(1)), its current value: each sample fixed at its level
-        and each to come at its forward, by its weight. `average` names a table of `[day, price,
-        weight]` samples, or the realised average of an energy option's samples as its compile draws
-        them, each to come at its delivery's forward."""
+        and each to come at its forward, by its weight. `average` names a table of `[day, weight]`
+        samples, each fixed at its `Fixings` print (`Deal.prints`), or the realised average of an
+        energy option's samples as its compile draws them, each to come at its delivery's forward."""
         base, stated = self.valuation['Base_Date'], deal.field[terms.average]
         if isinstance(stated, list):
-            rows = [(day, price, weight, None) for day, price, weight in stated]
+            printed = deal.prints(self.compiled.all_factors, base)
+            rows = [(day, printed(day), weight, None) for day, weight in stated]
         else:
             curve = self.compiled.all_factors[self.unit(deal, terms.underlying)]
             samples = self.schedule(deal).Resets.schedule

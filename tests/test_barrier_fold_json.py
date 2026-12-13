@@ -1,9 +1,9 @@
 """Barrier state as a fold over fixings, end to end through the JSON contract and nothing else.
 
-A discretely-monitored barrier deal carries its own history in `Barrier_Dates`: each row is
-`[date, Observed]`, the close that date fixed at. The engine folds those rows at COMPILE. Where a
-crossing leaves no decisions the deal is not priced through a dead branch - it compiles as the deal
-it became, built as a document of that type.
+A discretely-monitored barrier deal carries the days it is watched in `Barrier_Dates`, and what a
+day fixed at is the share's `Fixings` print for it. The engine folds the prints of the days on or
+before the base date at COMPILE. Where a crossing leaves no decisions the deal is not priced
+through a dead branch - it compiles as the deal it became, built as a document of that type.
 
 WHY NOT A BRANCH IN THE PRICER. `pv_discrete_barrier_option` already carries one for the CVA outer
 path (`torch.where(row_barrier_hit, hit_value, oss_result)`), and its `hit_value` leg is a SECOND
@@ -54,6 +54,7 @@ from scipy import stats
 import derivus
 from derivus import utils
 from derivus.config import CustomJsonEncoder
+from test_declared_defaults import printed
 from test_option_settlement_json import lag
 
 BASE = pd.Timestamp('2024-06-28')
@@ -80,16 +81,17 @@ def day(offset):
 
 
 #: monthly monitoring from three months BEFORE the base date to just short of expiry, so the
-#: schedule straddles today: three resolved rows and eleven still to come
+#: schedule straddles today: three resolved days and eleven still to come
 PAST_DAYS = [-90, -60, -30]
 FUTURE_DAYS = list(range(30, 331, 30))
+MONITORED, FUTURE = [day(d) for d in PAST_DAYS + FUTURE_DAYS], [day(d) for d in FUTURE_DAYS]
 
 
-def rows(observed_by_day=None):
-    """The monitoring table: every past row carries a close, every future row is blank."""
+def closes(observed_by_day=None, *also):
+    """The share's `Fixings` prints of the past monitoring days, each `SPOT` unless
+    `observed_by_day` says otherwise, and the `(day, close)` prints `also`."""
     observed_by_day = observed_by_day or {}
-    return ([[day(d), observed_by_day.get(d, SPOT)] for d in PAST_DAYS] +
-            [[day(d), ''] for d in FUTURE_DAYS])
+    return printed('EquityPrice.EQ', *[(day(d), observed_by_day.get(d, SPOT)) for d in PAST_DAYS], *also)
 
 
 def barrier(barrier_type, monitoring, rebate=REBATE, reference='BR'):
@@ -112,7 +114,7 @@ def vanilla(reference='BR'):
             'Strike_Price': STRIKE, 'Units': UNITS, 'Expiry_Date': day(EXPIRY_D)}
 
 
-def job(deal, calc=None):
+def job(deal, calc=None, prints=None):
     return {'Calc': {
         'Calculation': dict({'Object': 'BaseValuation', 'Base_Date': BASE, 'Currency': 'USD',
                              'MCMC_Simulations': 1024}, **(calc or {})),
@@ -121,67 +123,69 @@ def job(deal, calc=None):
                                          for d in (deal if isinstance(deal, list) else [deal])]}},
         'MergeMarketData': {'MarketDataFile': '', 'ExplicitMarketData': {
             'System Parameters': {'Base_Currency': 'USD', 'Base_Date': BASE},
-            'Valuation Configuration': {}, 'Price Factors': FACTORS}}}}
+            'Valuation Configuration': {}, 'Price Factors': dict(FACTORS, **(prints or {}))}}}}
 
 
-def run(deal, calc=None):
+def run(deal, calc=None, prints=None):
     cx = derivus.Context()
-    cx.load_json((json.dumps(job(deal, calc), cls=CustomJsonEncoder), 'fold'))
+    cx.load_json((json.dumps(job(deal, calc, prints), cls=CustomJsonEncoder), 'fold'))
     _, out = cx.run_job()
     return out
 
 
-def mtm(deal, reference='BR', calc=None):
+def mtm(deal, reference='BR', calc=None, prints=None):
     """One deal's own row. A deal that left no row was skipped or expired, and says so."""
-    rows_out = run(deal, calc)['Results']['mtm']
+    rows_out = run(deal, calc, prints)['Results']['mtm']
     own = rows_out[rows_out['Reference'] == reference]['Value']
     assert len(own) == 1, 'the deal left no row in Results: it was skipped, not priced'
     return float(own.iloc[0])
 
 
-def no_row(deal, reference='BR', calc=None):
-    rows_out = run(deal, calc)['Results']['mtm']
+def no_row(deal, reference='BR', calc=None, prints=None):
+    rows_out = run(deal, calc, prints)['Results']['mtm']
     return rows_out[rows_out['Reference'] == reference].empty
 
 
 # --------------------------------------------------------------------------------------------
-# the Observed column: what a blank means on each side of the base date
+# the prints: what a missing one means on and before the base date, and one dated after it
 # --------------------------------------------------------------------------------------------
-def test_a_blank_observed_before_the_base_date_refuses_by_name():
-    """The absence of a fixing is not the absence of a hit. A monitoring date already past with no
-    close recorded is a schedule the engine has no verdict for, and walking past it silently prices
-    the deal ALIVE on no evidence - which is what the one-column table did.
+def test_a_monitoring_date_by_the_base_date_with_no_print_refuses_by_name():
+    """The absence of a fixing is not the absence of a hit. A monitoring date on or before the base
+    date with no print filed is a schedule the engine has no verdict for, and walking past it
+    silently prices the deal ALIVE on no evidence.
 
     FATAL rather than skipped: a refusal swallowed into `Deals Skipped` marks the trade at nothing
     on a job that reports success, which is the same silence in a different costume.
 
-    Killing mutation: a blank `Observed` behind the base date walked past rather than refused.
+    Killing mutation: a monitoring date by the base date with no print walked past rather than
+    refused.
     """
     for barrier_type in ('Down_And_In', 'Down_And_Out', 'Up_And_In', 'Up_And_Out'):
-        # the one-column form every document written before the column carried
-        blank = [day(d) for d in PAST_DAYS] + [day(d) for d in FUTURE_DAYS]
-        with pytest.raises(Exception) as refusal:
-            run(barrier(barrier_type, blank))
-        message = str(refusal.value)
-        assert 'Observed' in message and 'blank' in message, message
-        assert '2024-03-30' in message, message                 # the first offending row, by date
-        assert 'Barrier_Dates' in message, message              # the remedy names where to write it
+        for monitored, prints, offending in ((MONITORED, None, '2024-03-30'),
+                                             ([BASE] + FUTURE, None, '2024-06-28'),
+                                             ([BASE] + FUTURE, closes(), '2024-06-28')):
+            with pytest.raises(Exception) as refusal:
+                run(barrier(barrier_type, monitored), prints=prints)
+            message = str(refusal.value)
+            assert 'no print filed' in message, message
+            assert offending in message, message                # the first offending day, by date
+            assert 'Fixings.EquityPrice.EQ' in message, message  # the remedy names where to file it
 
 
-def test_a_blank_observed_after_the_base_date_is_nothing():
-    """A future row has nothing to observe yet, so the column's presence must not move a price.
-    Priced to the BIT against the same schedule with no closes at all - the only rows that differ
-    are ones neither reading resolves.
+def test_a_print_dated_after_the_base_date_is_nothing():
+    """A day still to come has nothing to observe yet, so a print filed for it, one crossing the
+    level, must not move a price. Priced to the BIT against the same schedule with no prints at
+    all.
 
-    Killing mutation: a blank `Observed` row dropped from the monitoring schedule.
+    Killing mutation: the fold reading a monitoring date after the base date.
     """
-    future_only = [[day(d), ''] for d in FUTURE_DAYS]
-    bare = [day(d) for d in FUTURE_DAYS]
     for barrier_type in ('Down_And_In', 'Down_And_Out', 'Up_And_In', 'Up_And_Out'):
-        with_column = mtm(barrier(barrier_type, future_only))
-        without = mtm(barrier(barrier_type, bare))
-        assert with_column == without, (barrier_type, with_column, without)
-        assert abs(with_column) > 1.0, 'the fixture must have something to lose'
+        crossing = 200.0 if 'Up' in barrier_type else 50.0
+        ahead = mtm(barrier(barrier_type, FUTURE), prints=printed(
+            'EquityPrice.EQ', *[(when, crossing) for when in FUTURE]))
+        without = mtm(barrier(barrier_type, FUTURE))
+        assert ahead == without, (barrier_type, ahead, without)
+        assert abs(ahead) > 1.0, 'the fixture must have something to lose'
 
 
 # --------------------------------------------------------------------------------------------
@@ -196,11 +200,11 @@ def test_a_knocked_in_barrier_prices_as_the_vanilla_s_own_document(barrier_type,
 
     Killing mutation: a crossed knock-in left the barrier it was rather than the vanilla it became.
     """
-    knocked = mtm(barrier(barrier_type, rows({-60: crossing})))
+    knocked = mtm(barrier(barrier_type, MONITORED), prints=closes({-60: crossing}))
     plain = mtm(vanilla())
     assert knocked == plain, (barrier_type, knocked, plain)
 
-    unfolded = mtm(barrier(barrier_type, rows()))          # nothing crossed - still a barrier
+    unfolded = mtm(barrier(barrier_type, MONITORED), prints=closes())   # nothing crossed - still a barrier
     assert abs(unfolded - plain) > 0.5 * abs(plain), (
         'the fold must be worth something: unfolded {:.4f} vs vanilla {:.4f}'.format(
             unfolded, plain))
@@ -214,14 +218,14 @@ def test_a_knocked_out_barrier_pays_its_rebate_on_the_crossing_date(barrier_type
 
     Killing mutation: the folded rebate's `Amount` left unsigned by `Buy_Sell`.
     """
-    today = [[BASE, crossing]] + [[day(d), ''] for d in FUTURE_DAYS]
-    assert mtm(barrier(barrier_type, today)) == REBATE
+    today, prints = [BASE] + FUTURE, printed('EquityPrice.EQ', (BASE, crossing))
+    assert mtm(barrier(barrier_type, today), prints=prints) == REBATE
 
     sold = dict(barrier(barrier_type, today), Buy_Sell='Sell')
-    assert mtm(sold) == -REBATE
+    assert mtm(sold, prints=prints) == -REBATE
 
     no_rebate = barrier(barrier_type, today, rebate=0.0)
-    assert mtm(no_rebate) == 0.0
+    assert mtm(no_rebate, prints=prints) == 0.0
 
 
 def test_the_rebate_is_absolute_cash_and_the_vanilla_carries_the_units():
@@ -233,9 +237,9 @@ def test_the_rebate_is_absolute_cash_and_the_vanilla_carries_the_units():
     Killing mutation: a crossed knock-in left the barrier it was rather than the vanilla it became.
     """
     units = 3.0
-    today = [[BASE, 85.0]] + [[day(d), ''] for d in FUTURE_DAYS]
-    assert mtm(dict(barrier('Down_And_Out', today), Units=units)) == REBATE
-    knocked = mtm(dict(barrier('Down_And_In', rows({-60: 85.0})), Units=units))
+    today = printed('EquityPrice.EQ', (BASE, 85.0))
+    assert mtm(dict(barrier('Down_And_Out', [BASE] + FUTURE), Units=units), prints=today) == REBATE
+    knocked = mtm(dict(barrier('Down_And_In', MONITORED), Units=units), prints=closes({-60: 85.0}))
     plain = mtm(dict(vanilla(), Units=units))
     assert knocked == plain and knocked != mtm(vanilla()), (knocked, plain)
 
@@ -248,22 +252,22 @@ def test_a_knock_out_whose_rebate_already_settled_leaves_no_mark(barrier_type, c
 
     Killing mutation: the crossing test's direction swapped.
     """
-    assert no_row(barrier(barrier_type, rows({-60: crossing})))
-    alive = mtm(barrier(barrier_type, rows()))
+    assert no_row(barrier(barrier_type, MONITORED), prints=closes({-60: crossing}))
+    alive = mtm(barrier(barrier_type, MONITORED), prints=closes())
     assert abs(alive) > 1.0, ('the unfolded document marks {:.4f} of an option that '
                               'knocked out three months ago'.format(alive))
 
 
 @pytest.mark.parametrize('barrier_type', ['Down_And_In', 'Down_And_Out', 'Up_And_In', 'Up_And_Out'])
 def test_an_observed_close_that_does_not_cross_changes_nothing(barrier_type):
-    """The other side of every corner above. A resolved row that did NOT cross leaves the deal the
-    deal it was, and prices to the bit of the same document with those rows deleted - the pricer's
-    first monitored date is already past them either way.
+    """The other side of every corner above. A resolved day whose print did NOT cross leaves the
+    deal the deal it was, and prices to the bit of the same document with those days deleted - the
+    pricer's first monitored date is already past them either way.
 
     Killing mutation: the crossing test's direction swapped.
     """
-    with_history = mtm(barrier(barrier_type, rows()))
-    without = mtm(barrier(barrier_type, [[day(d), ''] for d in FUTURE_DAYS]))
+    with_history = mtm(barrier(barrier_type, MONITORED), prints=closes())
+    without = mtm(barrier(barrier_type, FUTURE))
     assert with_history == without, (barrier_type, with_history, without)
 
 
@@ -273,23 +277,23 @@ def test_a_spot_beyond_the_level_today_has_not_crossed_before_its_first_observat
 
     Killing mutation: the block's observation read on a row not dated on it - exactly 0.
     """
-    ahead = [[day(d), ''] for d in FUTURE_DAYS]
-    assert mtm(dict(barrier('Down_And_Out', ahead, rebate=0.0), Barrier_Price=SPOT + 1.0)) > 0.0
+    assert mtm(dict(barrier('Down_And_Out', FUTURE, rebate=0.0), Barrier_Price=SPOT + 1.0)) > 0.0
 
 
 @pytest.mark.parametrize('barrier_type,level', [('Down_And_In', BARRIER_DOWN),
                                                 ('Up_And_In', BARRIER_UP)])
 def test_a_close_exactly_ON_the_level_has_crossed(barrier_type, level):
-    """The crossing corner. Touching IS crossing on both sides, so a close landing exactly on the
+    """The crossing corner. Touching IS crossing on both sides, so a print landing exactly on the
     barrier resolves the deal - the same weak inequality the pricer's own survival test uses
     (`s < H` for Up, `s > H` for Down: equality does NOT survive).
 
     Killing mutation: the crossing test taken strictly, so a touch does not cross.
     """
-    assert mtm(barrier(barrier_type, rows({-60: level}))) == mtm(vanilla())
-    # and a close one tick the SURVIVING side of it does not
+    assert mtm(barrier(barrier_type, MONITORED), prints=closes({-60: level})) == mtm(vanilla())
+    # and a print one tick the SURVIVING side of it does not
     inside = level * (1.0 - 1e-9) if 'Up' in barrier_type else level * (1.0 + 1e-9)
-    assert mtm(barrier(barrier_type, rows({-60: inside}))) == mtm(barrier(barrier_type, rows()))
+    assert mtm(barrier(barrier_type, MONITORED), prints=closes({-60: inside})) == mtm(
+        barrier(barrier_type, MONITORED), prints=closes())
 
 
 def test_a_folded_barrier_reports_the_vanilla_s_own_second_order_block():
@@ -299,8 +303,8 @@ def test_a_folded_barrier_reports_the_vanilla_s_own_second_order_block():
 
     Killing mutation: a crossed knock-in left the barrier it was rather than the vanilla it became.
     """
-    folded, plain = (run(deal, calc={'Greeks': 'All'})['Results']['Greeks_Second'].values
-                     for deal in (barrier('Down_And_In', rows({-60: 85.0})), vanilla()))
+    folded, plain = (run(deal, calc={'Greeks': 'All'}, prints=closes({-60: 85.0}))['Results'][
+        'Greeks_Second'].values for deal in (barrier('Down_And_In', MONITORED), vanilla()))
     assert np.array_equal(folded, plain)
 
 
@@ -318,13 +322,13 @@ def test_the_digital_barrier_folds_to_its_own_vanilla():
                'Option_Type': 'Call', 'Strike_Price': STRIKE, 'Cash_Payoff': cash,
                'Expiry_Date': day(EXPIRY_D), 'Settlement_Date': day(EXPIRY_D),
                'Barrier_Type': 'Down_And_In', 'Barrier_Price': BARRIER_DOWN,
-               'Barrier_Dates': rows({-60: 85.0})}
+               'Barrier_Dates': MONITORED}
     plain = {'Object': 'EquityBinaryOption', 'Reference': 'BR', 'Currency': 'USD',
              'Payoff_Currency': 'USD', 'Equity': 'EQ', 'Dividends': 'EQ',
              'Discount_Rate': 'USD', 'Equity_Volatility': 'EQ', 'Buy_Sell': 'Buy',
              'Option_Type': 'Call', 'Strike_Price': STRIKE, 'Payoff': cash,
              'Expiry_Date': day(EXPIRY_D), 'Settlement_Date': day(EXPIRY_D)}
-    assert mtm(digital) == mtm(plain)
+    assert mtm(digital, prints=closes({-60: 85.0})) == mtm(plain)
 
 
 # --------------------------------------------------------------------------------------------
@@ -334,9 +338,9 @@ CMC_CALC = {'Object': 'CreditMonteCarlo', 'Time_grid': '0d 12m(1m)', 'Batch_Size
             'Random_Seed': 1, 'Simulation_Batches': 1, 'Deflation_Interest_Rate': 'USD'}
 
 
-def cmc_profile(deal):
+def cmc_profile(deal, prints=None):
     """The deal's exposure profile (dates x scenarios) under a credit Monte Carlo on a GBM spot."""
-    doc = job(deal, CMC_CALC)
+    doc = job(deal, CMC_CALC, prints)
     market = doc['Calc']['MergeMarketData']['ExplicitMarketData']
     market['Price Models'] = {'GBMAssetPriceModel.EQ': {'Vol': SIGMA, 'Drift': 0.0}}
     market['Model Configuration'] = {'.ModelParams': {
@@ -365,8 +369,8 @@ def test_a_knocked_in_barrier_walks_the_vanilla_s_own_exposure_profile(barrier_t
 
     Killing mutation: a crossed knock-in left the barrier it was rather than the vanilla it became.
     """
-    past_only = rows({-60: crossing})[:len(PAST_DAYS)]
-    folded = cmc_profile(barrier(barrier_type, past_only))
+    past_only = [day(d) for d in PAST_DAYS]
+    folded = cmc_profile(barrier(barrier_type, past_only), closes({-60: crossing}))
     plain = cmc_profile(vanilla())
     assert same_profile(folded, plain), (folded.shape, plain.shape)
     assert np.isfinite(folded.values).all() and folded.values.std() > 0, 'a profile, not a constant'
@@ -383,8 +387,8 @@ def test_a_knocked_out_barrier_walks_its_rebate_s_own_exposure_profile(barrier_t
 
     Killing mutation: the crossing test's direction swapped.
     """
-    today = [[day(d), SPOT] for d in PAST_DAYS] + [[BASE, crossing]]
-    folded = cmc_profile([barrier(barrier_type, today), vanilla('V')])
+    today = [day(d) for d in PAST_DAYS] + [BASE]
+    folded = cmc_profile([barrier(barrier_type, today), vanilla('V')], closes(None, (BASE, crossing)))
     plain = cmc_profile([rebate_cashflow(REBATE, BASE), vanilla('V')])
     assert same_profile(folded, plain), (folded.shape, plain.shape)
     assert not same_profile(folded, cmc_profile(vanilla('V'))), 'the rebate must be in the profile'
@@ -415,8 +419,8 @@ def test_a_row_every_scenario_has_crossed_is_what_the_barrier_became():
     Killing mutation: the already-hit leg scaled by 1.01.
     """
     for barrier_type in ('Up_And_In', 'Up_And_Out'):
-        doc = job(dict(barrier(barrier_type, [[day(d), ''] for d in FUTURE_DAYS]),
-                       Barrier_Price=95.0, Strike_Price=90.0), dict(CMC_CALC, Time_grid='0d 1m(1m)'))
+        doc = job(dict(barrier(barrier_type, FUTURE), Barrier_Price=95.0, Strike_Price=90.0),
+                  dict(CMC_CALC, Time_grid='0d 1m(1m)'))
         market = doc['Calc']['MergeMarketData']['ExplicitMarketData']
         market['Price Models'] = {'GBMAssetPriceModel.EQ': {'Vol': 0.0, 'Drift': 0.0}}
         market['Model Configuration'] = {'.ModelParams': {
@@ -440,8 +444,8 @@ def test_an_already_hit_knock_in_at_the_money_is_worth_nothing_on_its_expiry_row
     Killing mutation: the expiry row's standard deviation left at the clamp's 1e-4 years.
     """
     forward = SPOT * math.exp((R_USD - Q_EQ) * (EXPIRY_D + lag(day(EXPIRY_D), 3) - lag(BASE, 3)) / 365.0)
-    doc = job(dict(barrier('Up_And_In', [[day(d), ''] for d in FUTURE_DAYS]),
-                   Barrier_Price=95.0, Strike_Price=forward), dict(CMC_CALC, Time_grid='0d 1m(1m)'))
+    doc = job(dict(barrier('Up_And_In', FUTURE), Barrier_Price=95.0, Strike_Price=forward),
+              dict(CMC_CALC, Time_grid='0d 1m(1m)'))
     market = doc['Calc']['MergeMarketData']['ExplicitMarketData']
     market['Price Models'] = {'GBMAssetPriceModel.EQ': {'Vol': 0.0, 'Drift': 0.0}}
     market['Model Configuration'] = {'.ModelParams': {
@@ -458,16 +462,14 @@ def test_an_already_hit_knock_in_at_the_money_is_worth_nothing_on_its_expiry_row
 
 @pytest.mark.parametrize('barrier_type', ['Down_And_In', 'Down_And_Out', 'Up_And_In', 'Up_And_Out'])
 def test_an_unaffected_document_is_bit_identical_under_a_credit_monte_carlo(barrier_type):
-    """The other half of the rule: a document the fold does not touch must not move. A blank
-    column on future rows, and past rows that did not cross, both walk the profile the bare
-    one-column schedule walks, bit for bit.
+    """The other half of the rule: a document the fold does not touch must not move. Past days
+    whose prints did not cross walk the profile the schedule of the days to come alone walks, bit
+    for bit.
 
-    Killing mutation: a blank `Observed` row dropped from the monitoring schedule.
+    Killing mutation: the crossing test's direction swapped.
     """
-    bare = cmc_profile(barrier(barrier_type, [day(d) for d in FUTURE_DAYS]))
-    with_column = cmc_profile(barrier(barrier_type, [[day(d), ''] for d in FUTURE_DAYS]))
-    with_history = cmc_profile(barrier(barrier_type, rows()))
-    assert same_profile(bare, with_column), (bare.shape, with_column.shape)
+    bare = cmc_profile(barrier(barrier_type, FUTURE))
+    with_history = cmc_profile(barrier(barrier_type, MONITORED), closes())
     assert same_profile(bare, with_history), (bare.shape, with_history.shape)
     assert bare.values.std() > 0, 'the fixture must have something to lose'
 
@@ -482,7 +484,7 @@ def test_a_knock_in_s_rebate_far_beyond_its_level_is_its_survival_s_upper_tail()
     sd = SIGMA * math.sqrt(EXPIRY_D / 365.0)
     forward = SPOT * math.exp((R_USD - Q_EQ) * (EXPIRY_D + lag(day(EXPIRY_D), 3) - lag(BASE, 3)) / 365.0)
     level = lambda z: forward * math.exp(z * sd - 0.5 * sd * sd)
-    mark = mtm(dict(barrier('Down_And_In', [[day(EXPIRY_D), '']]), Barrier_Price=level(7.5),
+    mark = mtm(dict(barrier('Down_And_In', [day(EXPIRY_D)]), Barrier_Price=level(7.5),
                     Strike_Price=level(12.0)))
     survival = REBATE * math.exp(-R_USD * EXPIRY_D / 365.0) * stats.norm.sf(7.5)
     assert abs(mark / survival - 1.0) <= 1e-12, (mark, survival)

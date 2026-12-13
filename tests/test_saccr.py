@@ -310,10 +310,13 @@ EXPIRED = [
          Delivery_Date=BASE + pd.offsets.BDay(2)),
     dict(MIXED[0], Reference='EXERCISED', Underlying_Amount=2e6, Expiry_Date=BASE - pd.offsets.BDay(1),
          Delivery_Date=BASE + pd.offsets.BDay(1))]
-#: The business day before's prints the world files: the euro at 1.35, the TARF's fixing that day,
-#: and the share at 50.5.
-FILED = dict(printed('FxRate.EUR', (BASE - pd.offsets.BDay(1), 1.35)),
-             **printed('EquityPrice.SHARE', (BASE - pd.offsets.BDay(1), 50.5)))
+#: The prints the world files: the business day before's, the euro at 1.35, the TARF's fixing that
+#: day, and the share at 50.5; and the Asians' samples and the index barrier's close behind them, the
+#: euro at 1.24 a month back and the index at 3,950 ten days back and 4,150 five.
+FILED = dict(printed('FxRate.EUR', (BASE - pd.DateOffset(months=1), 1.24), (BASE - pd.offsets.BDay(1), 1.35)),
+             **printed('EquityPrice.SHARE', (BASE - pd.offsets.BDay(1), 50.5)),
+             **printed('EquityPrice.INDEX', (BASE - pd.DateOffset(days=10), 3950.0),
+                       (BASE - pd.DateOffset(days=5), 4150.0)))
 
 #: The bought euro call written as a dollar put in euros, and a bought dollar call in yen struck at
 #: 150 a year out written each way up, each pair's surface named as the market quotes it.
@@ -368,11 +371,10 @@ ENERGY = [energy_option('JANUARY', 'Buy', 'Call', 82.0, 1e3, years(1), years(1) 
 #: ten days ago at 3,950 weighing twice each of two to come, three and six months out.
 ASIANS = [
     dict(MIXED[0], Object='FXDiscreteExplicitAsianOption', Reference='FX_AVERAGE', Sampling_Data=[
-        [BASE - pd.DateOffset(months=1), 1.24, 1.0], [SIX_MONTHS, 0.0, 1.0], [years(1), 0.0, 1.0]]),
+        [BASE - pd.DateOffset(months=1), 1.0], [SIX_MONTHS, 1.0], [years(1), 1.0]]),
     dict(equity_option('INDEX_AVERAGE', 'INDEX', 'Sell', 'Put', 3900.0, 1e3, SIX_MONTHS),
          Object='EquityDiscreteExplicitAsianOption', Sampling_Data=[
-             [BASE - pd.DateOffset(days=10), 3950.0, 2.0], [BASE + pd.DateOffset(months=3), 0.0, 1.0],
-             [SIX_MONTHS, 0.0, 1.0]])]
+             [BASE - pd.DateOffset(days=10), 2.0], [BASE + pd.DateOffset(months=3), 1.0], [SIX_MONTHS, 1.0]])]
 
 
 #: The euro call knocked out above 1.6, and sold knocked in below 1.1 watched for six months; the
@@ -385,9 +387,9 @@ BARRIERS = [
     dict(MIXED[0], Object='FXPartialTimeBarrierOption', Reference='FX_WINDOW', Buy_Sell='Sell',
          Barrier_Type='Down_And_In', Barrier_Price=1.1, Barrier_Limit_Date=SIX_MONTHS),
     dict(EQUITY_OPTIONS[0], Object='EquityBarrierOption', Reference='INDEX_IN', Barrier_Type='Up_And_In',
-         Barrier_Price=4100.0, Barrier_Dates=[[BASE - pd.DateOffset(days=5), 4150.0]]),
+         Barrier_Price=4100.0, Barrier_Dates=[BASE - pd.DateOffset(days=5)]),
     dict(EQUITY_OPTIONS[1], Object='EquityBarrierOption', Reference='SHARE_OUT', Barrier_Type='Down_And_Out',
-         Barrier_Price=40.0, Barrier_Dates=[[BASE + pd.DateOffset(months=k), None] for k in range(1, 7)]),
+         Barrier_Price=40.0, Barrier_Dates=[BASE + pd.DateOffset(months=k) for k in range(1, 7)]),
     {'Object': 'CommodityBarrierOption', 'Reference': 'WTI_OUT', 'Currency': 'USD', 'Discount_Rate': 'USD',
      'Reference_Type': 'WTI', 'Reference_Volatility': 'WTI', 'Buy_Sell': 'Buy', 'Option_Type': 'Put',
      'Strike_Price': 81.0, 'Units': 1e3, 'Barrier_Type': 'Down_And_Out', 'Barrier_Price': 60.0,
@@ -408,7 +410,7 @@ SINGLES = [fra('PAID_AT_END', 'Borrower', 'End'), fra('PAID_AT_START', 'Lender',
            {'Object': 'CommodityAveragePriceSwapDeal', 'Reference': 'WTI_SWAP', 'Currency': 'USD',
             'Discount_Rate': 'USD', 'Commodity': 'WTI', 'Carry': 'CARRY', 'Buy_Sell': 'Sell', 'Units': 1e3,
             'Fixed_Price': 80.0, 'Settlement_Date': BASE + pd.DateOffset(months=4), 'Sampling_Data': [
-                [BASE + pd.DateOffset(months=k), 0.0, 1.0] for k in (1, 2, 3)]}]
+                [BASE + pd.DateOffset(months=k), 1.0] for k in (1, 2, 3)]}]
 
 
 def node(deal):
@@ -613,7 +615,7 @@ def touch(kind, reference, barrier, **terms):
 DIGITALS = [
     binary('CALL'), binary('BARRIER', payoff='Cash_Payoff', Object='EquityBarrierBinaryOption',
                            Barrier_Type='Up_And_Out', Barrier_Price=70.0, Barrier_Dates=[
-                               [BASE + pd.DateOffset(months=k), None] for k in range(1, 13)]),
+                               BASE + pd.DateOffset(months=k) for k in range(1, 13)]),
     binary('CALL_55', Strike_Price=55.0),
     *[touch(kind, reference, 55.0, Equity='SHARE', Equity_Volatility='SHARE')
       for kind, reference in (('EquityOneTouchOption', 'ONE_TOUCH'), ('EquityNoTouchOption', 'NO_TOUCH'))],
@@ -1340,7 +1342,7 @@ def test_an_energy_option_takes_its_delta_on_its_averages_current_value(world):
 
 def test_an_asian_option_takes_its_delta_on_its_averages_current_value(world):
     """CRE52.35, CRE52.36 AND CRE52.42(1). An option on a discrete average reads P as the average's
-    current value: each sample its table states fixed at its price, each to come at the forward to
+    current value: each sample its table states fixed at its `Fixings` print, each to come at the forward to
     its day, by its weight over all the weights; else it reads as its vanilla. The euro call in
     dollars struck at 1.3 a year out, on a fixing at 1.24 and EUR/USD's forwards six months and a
     year out, 1.2353: +0.3954 on its million euros crossed, 1,250,000. The sold put on a thousand
