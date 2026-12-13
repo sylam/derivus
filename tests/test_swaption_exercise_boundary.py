@@ -143,8 +143,7 @@ def floating_leg(reference, buy_sell):
             'Payment_Date': end, 'Notional': NOTIONAL,
             'Accrual_Start_Date': start, 'Accrual_End_Date': end,
             'Accrual_Day_Count': DAY_COUNT, 'Accrual_Year_Fraction': accrual,
-            'Resets': [[start, start, end, accrual, pd.DateOffset(days=1), DAY_COUNT, '0D', 0.0,
-                        'No', utils.Percent(0.0)]],
+            'Resets': [[start, start, end, accrual]],
             'Margin': utils.Basis(0.0), 'Fixed_Amount': 0.0,
             'FX_Reset_Date': None, 'Known_FX_Rate': 0.0})
     return rw._cashflow_leg('CFFloatingInterestListDeal', reference, CURRENCY, DISCOUNT_CURVE,
@@ -486,8 +485,7 @@ def payer(reference, expiry, effective, maturity, rate, months, cut=0.0):
              for a, b, n, year in rows(fixed_dates)]
     floating = [{'Payment_Date': b, 'Notional': n, 'Accrual_Start_Date': a, 'Accrual_End_Date': b,
                  'Accrual_Day_Count': 'ACT_365', 'Accrual_Year_Fraction': year,
-                 'Resets': [[a, a, b, year, pd.DateOffset(days=1), 'ACT_365', '0D', 0.0, 'No',
-                             utils.Percent(0.0)]],
+                 'Resets': [[a, a, b, year]],
                  'Margin': utils.Basis(0.0), 'Fixed_Amount': 0.0, 'FX_Reset_Date': None,
                  'Known_FX_Rate': 0.0} for a, b, n, year in rows(float_dates)]
     amortisation = utils.DateList({day: cut for day in fixed_dates[1:-1]}) if cut else None

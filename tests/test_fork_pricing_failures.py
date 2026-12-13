@@ -126,8 +126,7 @@ def _degenerate_float_leg(rate_end_is_start):
                               'Accrual_End_Date': end, 'Accrual_Year_Fraction': 0.25,
                               'Notional': 1_000_000.0, 'Margin': utils.Basis(0.0),
                               'Fixed_Amount': 0.0,
-                              'Resets': [[start, start, start if rate_end_is_start else end, 0.25,
-                                          'ACT_365', 0.0, utils.Percent(0.0)]]}]}}
+                              'Resets': [[start, start, start if rate_end_is_start else end, 0.25]]}]}}
 
 
 def _priced(deal, name):

@@ -212,8 +212,7 @@ def receiver(expiry, dates, **terms):
                 'Compounding_Method': 'None', 'Averaging_Method': 'Average_Rate', 'Properties': []},
                 lambda start, end: {
                     'Accrual_Day_Count': 'ACT_365', 'Accrual_Year_Fraction': (end - start).days / 365.0,
-                    'Resets': [[start, start, end, (end - start).days / 365.0, pd.DateOffset(days=1),
-                                'ACT_365', '0D', 0.0, 'No', utils.Percent(0.0)]],
+                    'Resets': [[start, start, end, (end - start).days / 365.0]],
                     'Margin': utils.Basis(0.0)}, dates)]}
 
 
@@ -312,11 +311,14 @@ EXPIRED = [
          Delivery_Date=BASE + pd.offsets.BDay(1))]
 #: The prints the world files: the business day before's, the euro at 1.35, the TARF's fixing that
 #: day, and the share at 50.5; and the Asians' samples and the index barrier's close behind them, the
-#: euro at 1.24 a month back and the index at 3,950 ten days back and 4,150 five.
+#: euro at 1.24 a month back and the index at 3,950 ten days back and 4,150 five; and the dollar
+#: rate the seasoned floating legs fixed at, 4% six months back and 5% three, the cap strip's first.
 FILED = dict(printed('FxRate.EUR', (BASE - pd.DateOffset(months=1), 1.24), (BASE - pd.offsets.BDay(1), 1.35)),
              **printed('EquityPrice.SHARE', (BASE - pd.offsets.BDay(1), 50.5)),
              **printed('EquityPrice.INDEX', (BASE - pd.DateOffset(days=10), 3950.0),
-                       (BASE - pd.DateOffset(days=5), 4150.0)))
+                       (BASE - pd.DateOffset(days=5), 4150.0)),
+             **printed('InterestRate.USD', (BASE - pd.DateOffset(months=6), 4.0),
+                       (BASE - pd.DateOffset(months=3), 5.0)))
 
 #: The bought euro call written as a dollar put in euros, and a bought dollar call in yen struck at
 #: 150 a year out written each way up, each pair's surface named as the market quotes it.
@@ -429,7 +431,7 @@ def held(prefix, nodes):
 def cashflows(kind, reference, side, dates, notionals, currency='USD', curve=None, **terms):
     """A list of `kind` in `currency`, at 4% where fixed and on `curve` (the currency's own where
     None) where floating, received where `side` is Buy: a period between each two of `dates`, on
-    each of `notionals` (or the one), paid at its end, a reset behind the base date fixed at 4%."""
+    each of `notionals` (or the one), paid at its end."""
     fixed = kind == 'CFFixedInterestListDeal'
 
     def item(start, end, notional):
@@ -438,8 +440,7 @@ def cashflows(kind, reference, side, dates, notionals, currency='USD', curve=Non
                      'Accrual_End_Date': end, 'Accrual_Day_Count': 'ACT_365',
                      'Accrual_Year_Fraction': accrual, 'Fixed_Amount': 0.0, 'FX_Reset_Date': None,
                      'Known_FX_Rate': 0.0}, **({'Rate': utils.Percent(4.0), 'Discounted': 'No'} if fixed else {
-                         'Margin': utils.Basis(0.0), 'Resets': [[start, start, end, accrual, pd.DateOffset(
-                             days=1), 'ACT_365', '0D', 0.0, 'No', utils.Percent(4.0)]]}))
+                         'Margin': utils.Basis(0.0), 'Resets': [[start, start, end, accrual]]}))
 
     sizes = notionals if isinstance(notionals, list) else [notionals] * (len(dates) - 1)
     return dict({'Object': kind, 'Reference': reference, 'Currency': currency, 'Discount_Rate': currency,
@@ -558,7 +559,7 @@ def overnight(leg):
     day = pd.DateOffset(days=1)
     leg['Cashflows'] = dict(leg['Cashflows'], Compounding_Method='OIS', Items=[dict(
         item, Accrual_Start_Date=start, Accrual_End_Date=start + day, Accrual_Year_Fraction=1 / 365,
-        Resets=[[start, start, start + day, 1 / 365] + item['Resets'][0][4:]])
+        Resets=[[start, start, start + day, 1 / 365]])
         for item in leg['Cashflows']['Items']
         for start in pd.date_range(item['Accrual_Start_Date'], item['Accrual_End_Date'] - day)])
     return leg
@@ -581,9 +582,8 @@ def cap(reference, side, legs):
 
 #: A period of a year from a year out, and three such periods.
 ONE_YEAR, THREE_YEARS = [years(1), years(2)], every(12, 3, years(1))
-#: A cap of four half-years from three months ago, the first fixed at 5%.
+#: A cap of four half-years from three months ago, the first fixed at 5%, the print `FILED` holds.
 STRIP = optioned('Cap', 'LEG', 'Buy', every(6, 4, BASE - pd.DateOffset(months=3)))
-STRIP['Cashflows']['Items'][0]['Resets'][0][-1] = utils.Percent(5.0)
 #: Caps on three legs: a year from a year out, a year from two years out and three months from three.
 CAP_LEGS = [optioned('Cap', 'FIRST', 'Buy', ONE_YEAR), optioned('Cap', 'SECOND', 'Buy', THREE_YEARS[1:3]),
             optioned('Cap', 'SHORT', 'Buy', every(3, 1, BASE + pd.DateOffset(months=3)))]
@@ -649,8 +649,11 @@ def run(job):
 
 
 def valued(nodes):
-    """`{reference: value}` of `nodes`, held under a set `BOOK`, off one base valuation."""
-    frame = run(document({'BOOK': ({}, nodes)}, {'Object': 'BaseValuation'}))['Results']['mtm']
+    """`{reference: value}` of `nodes`, held under a set `BOOK`, off one base valuation on the
+    world's prints."""
+    job = document({'BOOK': ({}, nodes)}, {'Object': 'BaseValuation'})
+    job['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(FILED)
+    frame = run(job)['Results']['mtm']
     return dict(zip(frame['Reference'], frame['Value']))
 
 

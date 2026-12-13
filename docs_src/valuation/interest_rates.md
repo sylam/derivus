@@ -48,6 +48,10 @@ The value of a standard floating interest rate cashflow at time $t\lt t_0$ is,
 
 $$P(L(t)+m)\alpha D(t,T_2)$$
 
+A reset dated on or before the base date reads its index's `Fixings` print for $t_0$, in percent, as
+$L(t_0)$: one behind the base date with no print is fixed at 0% with a warning naming the deal, the
+day and the factor, and one on it with no print is forecast.
+
 If $T=t_2, \alpha=\alpha_2$ and the discount and forecast rate are the same, then the value is
 
 $$P(D(t,t_1)-D(t,t_2))+Pm\alpha D(t,t_2)$$
@@ -112,8 +116,8 @@ where the tenor is zero. A period spanning several whole tenors resets once each
 rolling its end past one adding none; **Reset_Type** `Arrears` takes each reset one reset period later, the
 period's end where it holds one reset, and `Advance` one earlier, the previous period's start where
 it holds one reset and the first period's a leg period before its own. A reset fixes
-**Index_Offset** business days of **Index_Calendars** before its window (weekdays where blank), a
-known rate being the row stated for that day, and its rate accrues on the leg's own day count
+**Index_Offset** business days of **Index_Calendars** before its window (weekdays where blank), the
+day whose print a reset by the base date reads, and its rate accrues on the leg's own day count
 ($\alpha_2$ above). Under **Index_Publication_Calendars** a reset reads the
 rate published on or before its day, so the days of a daily index reading one rate are one reset
 over their joined windows, weighted by their count: a weekend reads Friday's rate over Friday to

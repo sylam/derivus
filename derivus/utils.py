@@ -842,7 +842,6 @@ class Offsets:
 class DateList:
     def __init__(self, data):
         self.data = dict(data)
-        self.dates = set()
 
     def __len__(self):
         return len(self.data)
@@ -856,19 +855,6 @@ class DateList:
         """The values dated strictly between the two dates, each read by `read`."""
         return sum([read(val) for date, val in self.data.items()
                     if run_date > date > cuttoff_date], 0.0)
-
-    def prepare_dates(self):
-        self.dates = set(self.data.keys())
-
-    def consume(self, cuttoff, date):
-        datelist = set([x for x in self.dates if x >= cuttoff]) if cuttoff else self.dates
-        if datelist:
-            closest_date = min(datelist, key=lambda x: np.abs((x - date).days))
-            if closest_date <= date:
-                self.dates.remove(closest_date)
-            return closest_date, self.data[closest_date]
-        else:
-            return None, 0.0
 
 
 class CreditSupportList:
@@ -1931,15 +1917,6 @@ def segment_sum(data, lengths, axis=0):
     return _SegmentSum.apply(data, lengths, axis)
 
 
-def unstated_reset(reference, day):
-    """Warn that a rate reset fixed by the base date states no rate and is fixed at 0%."""
-    logging.warning(
-        '%s: the reset fixing %s has fixed by the base date and its document states no rate for it, '
-        'so it is fixed at 0%%. State the rate it fixed at where it prices: a Known_Rates row, a '
-        'deposit\'s Interest_Rate_Schedule row, a cashflow list\'s reset row, or an FRA\'s Known_Rate '
-        'under Use_Known_Rate Yes', reference, '{:%Y-%m-%d}'.format(day))
-
-
 class TensorResets(TensorSchedule):
     def __init__(self, schedule, offsets):
         # no reset left is every column of one and no row
@@ -2061,6 +2038,18 @@ class TensorCashFlows(TensorSchedule):
                              nominal, fixed_amount, spread_or_rate, 0, 0])
 
     @staticmethod
+    def make_reset(time_grid, fixed, fixing, reset_day, start_day, end_day, weight, accrual):
+        """`((reset vector, scenario offset), unstated)` for a reset fixing on `fixing`, `reset_day`
+        days from the base date: on or before it, known (offset -1) at the rate `fixed(fixing)`
+        answers (a deal's `Deal.fixed`), and behind it at 0% and `unstated` where nothing answers;
+        otherwise forecast on its own scenario offset."""
+        Time_Grid, Scenario = time_grid.get_scenario_offset(reset_day)
+        rate = fixed(fixing) if fixed is not None and reset_day <= 0 else None
+        unstated = rate is None and reset_day < 0
+        return ([Time_Grid, reset_day, -1, start_day, end_day, weight, rate or 0.0, accrual],
+                -1 if rate is not None or unstated else Scenario), unstated
+
+    @staticmethod
     def periods(reference_date, reset_dates, nominal, amort, daycount_code, spread_or_rate,
                 pay_dates=None):
         """Start_day, End_day, Pay_day, Year_Frac, Nominal, FixedAmount (=0) and rate/spread, as
@@ -2135,14 +2124,13 @@ class TensorCashFlows(TensorSchedule):
         return cashflows
 
     @classmethod
-    def generate_float(cls, reference_date, time_grid, reset_dates, nominal, amort, known_rate_list,
-                       reset_tenor, reset_frequency, daycount_code, spread, reference=None,
-                       pay_dates=None, index=None):
+    def generate_float(cls, reference_date, time_grid, reset_dates, nominal, amort, fixed,
+                       reset_tenor, reset_frequency, daycount_code, spread, pay_dates=None, index=None):
         """`periods`' schedule plus the reset structure. The nominal array must be one shorter
-        than `reset_dates`, or a single number for a constant profile; `reference` names the deal
-        a reset behind the base date with no known rate is fixed at 0% for, with a warning. `index`,
-        a `FloatIndex`, says how each reset fixes, on its window's start where None, its rate
-        accruing in the leg's own `daycount_code`; a known rate is the row stated for the day it fixes.
+        than `reset_dates`, or a single number for a constant profile. `index`, a `FloatIndex`, says
+        how each reset fixes, on its window's start where None, its rate accruing in the leg's own
+        `daycount_code`; a reset fixing by the base date reads the rate `fixed` answers for the
+        day it fixes (`make_reset`).
 
         A reset moves by its `Reset_Type`'s `RESET_SHIFTS` reset periods, a period holding one reset
         fixing on the accrual date that many periods from its start. Under a publication calendar a
@@ -2152,15 +2140,11 @@ class TensorCashFlows(TensorSchedule):
         index = index or FloatIndex('Standard', 0, None, None, None)
         shift = RESET_SHIFTS[index.reset_type]
         accruals = ([reset_dates[0] - index.frequency] if shift < 0 else []) + list(reset_dates)
-        # prepare to consume reset dates
-        known_rates = known_rate_list if known_rate_list is not None else DateList({})
-        known_rates.prepare_dates()
-        min_date = None
         unstated_rows = set()
         reset_cursor = 0
 
         def resets(cashflow):
-            nonlocal min_date, reset_tenor, reset_cursor
+            nonlocal reset_tenor, reset_cursor
             r = []
             start = reference_date + pd.DateOffset(days=int(cashflow[CASHFLOW_INDEX_Start_Day]))
             end = reference_date + pd.DateOffset(days=int(cashflow[CASHFLOW_INDEX_End_Day]))
@@ -2186,21 +2170,12 @@ class TensorCashFlows(TensorSchedule):
                 End_Day = (days[-1] + reset_tenor - reference_date).days
                 Accrual = DayCount.accrual(reference_date, End_Day - Start_Day, daycount_code)
                 Weight = len(days) / len(reset_days)
-                Time_Grid, Scenario = time_grid.get_scenario_offset(Reset_Day)
-
-                # match the closest reset
-                closest_date, Value = known_rates.consume(min_date, fixing)
-                if closest_date is not None:
-                    min_date = closest_date if min_date is None else max(min_date, closest_date)
-
-                # a reset on or before the base date reads the row stated for it, a known reset
-                stated = Reset_Day <= 0 and closest_date is not None and closest_date <= reference_date
-                if Reset_Day < 0 and not stated:
-                    unstated_reset(reference, fixing)
+                reset, unstated = cls.make_reset(
+                    time_grid, fixed, fixing, Reset_Day, Start_Day, End_Day, Weight, Accrual)
+                if unstated:
                     unstated_rows.add(reset_cursor)
                 reset_cursor += 1
-                r.append(([Time_Grid, Reset_Day, -1, Start_Day, End_Day, Weight,
-                           Value / 100.0 if stated else 0.0, Accrual], -1 if stated else Scenario))
+                r.append(reset)
 
                 if Start_Day == End_Day:
                     raise Exception("Reset Start and End Days coincide")
@@ -2432,8 +2407,10 @@ class TensorCashFlows(TensorSchedule):
             final_resets, final_scenario_offsets)
 
     @classmethod
-    def float(cls, reference_date, time_grid, position, cashflows, reference=None):
-        """Floating cashflows from a data source.
+    def float(cls, reference_date, time_grid, position, cashflows, reference=None, fixed=None):
+        """Floating cashflows from a data source, each item's `Resets` rows `[fixing, rate start,
+        rate end, year fraction]`; a reset fixing by the base date reads the rate `fixed` answers
+        for its fixing day (`make_reset`).
 
         `reference` is the deal's own, here for the refusal below: a reset with a zero-length rate
         window is refused BY NAME, and a refusal that cannot say which deal it is about is one a desk
@@ -2460,37 +2437,26 @@ class TensorCashFlows(TensorSchedule):
         def resets(cashflow):
             nonlocal reset_cursor
             r = []
-            for reset in cashflow['Resets']:
+            for fixing, start, end, accrual in cashflow['Resets']:
                 # A DEGENERATE RATE WINDOW IS REFUSED, not derived: the rate tenor is a quantity the
                 # author did not state and no rule recovers - the accrual window is the period's,
                 # not the rate's - so widening one would be a number nobody quoted
-                if reset[2] == reset[1]:
+                if end == start:
                     raise UnpriceableSchedule(
                         '{}: the reset fixing {:%Y-%m-%d} on the cashflow paying {:%Y-%m-%d} has a '
                         'rate window that starts and ends on {:%Y-%m-%d}. A zero-length window has '
                         'no forward rate to read and the schedule states no tenor to widen it to. '
                         'Author the reset\'s rate end date after its rate start (the accrual end '
                         'is the usual one), or drop the reset.'.format(
-                            reference or 'this CashflowListDeal', reset[0],
-                            cashflow['Payment_Date'], reset[1]))
+                            reference or 'this CashflowListDeal', fixing, cashflow['Payment_Date'], start))
 
-                # create the reset vector
-                Reset_Day = (reset[0] - reference_date).days
-                Start_Day = (reset[1] - reference_date).days
-                End_Day = (reset[2] - reference_date).days
-                Accrual = reset[3]
-                Weight = 1.0 / len(cashflow['Resets'])
-                Time_Grid, Scenario = time_grid.get_scenario_offset(Reset_Day)
-                # a reset reads its row's rate once behind the base date, or on it where the row's
-                # Use_Known_Rate (its next-to-last column) says Yes
-                known = Reset_Day < 0 or Reset_Day == 0 and reset[-2] == 'Yes'
-                if known and reset[-1] is None:
-                    unstated_reset(reference, reset[0])
+                reset, unstated = cls.make_reset(
+                    time_grid, fixed, fixing, (fixing - reference_date).days, (start - reference_date).days,
+                    (end - reference_date).days, 1.0 / len(cashflow['Resets']), accrual)
+                if unstated:
                     unstated_rows.add(reset_cursor)
                 reset_cursor += 1
-                r.append(([Time_Grid, Reset_Day, -1, Start_Day, End_Day, Weight,
-                           getattr(reset[-1], 'amount', 0.0) if known else 0.0, Accrual],
-                          -1 if known else Scenario))
+                r.append(reset)
             return r
 
         built = cls.from_items(

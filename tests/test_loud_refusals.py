@@ -22,6 +22,7 @@ import pandas as pd
 import pytest
 
 import derivus
+import test_declared_defaults as book
 from derivus import utils
 from derivus.config import Config, CustomJsonEncoder, ModelParams
 
@@ -422,7 +423,9 @@ ENERGY_FACTORS = {
 XCCY_FACTORS = {
     'FxRate.ZAR': {'Domestic_Currency': 'USD', 'Interest_Rate': 'ZAR-SWAP', 'Spot': 0.0543},
     'InterestRate.ZAR-SWAP': {'Currency': 'ZAR', 'Day_Count': 'ACT_365', 'Sub_Type': None,
-                              'Curve': utils.Curve([], [[0.0, 0.078], [1.0, 0.085]])}}
+                              'Curve': utils.Curve([], [[0.0, 0.078], [1.0, 0.085]])},
+    # the rate the October reset fixed at
+    **book.printed('InterestRate.ZAR-SWAP', (XCCY_DATES[0], 7.5))}
 
 ENERGY_LEG = {'Instrument': {'.Deal': {
     'Object': 'FloatingEnergyDeal', 'Reference': 'PLAT_FEB26', 'Currency': 'USD',
@@ -443,7 +446,7 @@ def mtm_cross_currency_swap():
             'Payment_Date': end, 'Notional': 18e6, 'Accrual_Start_Date': start,
             'Accrual_End_Date': end, 'Accrual_Day_Count': 'ACT_365', 'Fixed_Amount': 0.0,
             'Accrual_Year_Fraction': 0.25, 'Margin': utils.Basis(0.0),
-            'Resets': [[start, start, end, 0.25, 'ACT_365', 0.0, utils.Percent(7.5)]],
+            'Resets': [[start, start, end, 0.25]],
             'FX_Reset_Date': start, 'Known_FX_Rate': 18.40 if start < BASE else 0.0})
         fixed.append({
             'Payment_Date': end, 'Notional': 1e6, 'Rate': utils.Percent(4.0), 'Discounted': 'No',

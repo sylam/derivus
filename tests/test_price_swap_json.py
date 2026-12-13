@@ -71,8 +71,7 @@ def floating():
         accrual = utils.DayCount.accrual(start, (end - start).days, utils.DayCount.code('ACT_365'))
         rows.append({'Payment_Date': end, 'Notional': N, 'Accrual_Start_Date': start, 'Accrual_End_Date': end,
                      'Accrual_Day_Count': 'ACT_365', 'Accrual_Year_Fraction': accrual,
-                     'Resets': [[start, start, end, accrual, pd.DateOffset(days=1), 'ACT_365', '0D', 0.0, 'No',
-                                 utils.Percent(0.0)]],
+                     'Resets': [[start, start, end, accrual]],
                      'Margin': utils.Basis(0.0), 'Fixed_Amount': N if end == starts[-1] else 0.0,
                      'FX_Reset_Date': None, 'Known_FX_Rate': 0.0})
     return rows

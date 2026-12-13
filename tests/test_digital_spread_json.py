@@ -31,6 +31,7 @@ import pytest
 import torch
 
 import derivus
+import test_declared_defaults as book
 from derivus import utils
 from derivus.config import CustomJsonEncoder
 from test_option_settlement_json import lag
@@ -638,12 +639,11 @@ def _cap_surface(slope):
                                         for t in (0.25, 1.0)])}
 
 
-def _float_item(start, end, tau, payment, known=0.0):
+def _float_item(start, end, tau, payment):
     return {'Payment_Date': payment, 'Notional': NOTIONAL,
             'Accrual_Start_Date': start, 'Accrual_End_Date': end,
             'Accrual_Day_Count': 'ACT_365', 'Accrual_Year_Fraction': tau,
-            'Resets': [[start, start, end, tau, pd.DateOffset(days=1), 'ACT_365', '0D',
-                        0.0, 'No', utils.Percent(known)]],
+            'Resets': [[start, start, end, tau]],
             'Margin': utils.Basis(0.0), 'Fixed_Amount': 0.0,
             'FX_Reset_Date': None, 'Known_FX_Rate': 0.0}
 
@@ -752,13 +752,13 @@ def test_a_caplet_spread_reads_each_leg_at_its_own_cap_vol():
 # --------------------------------------------------------------------------------------------
 # aggregated legs: Averaging_Method picks the cap convention around the SAME payoff
 # --------------------------------------------------------------------------------------------
-def _agg_items(start, n=4, step=7, known=0.0):
+def _agg_items(start, n=4, step=7):
     """One item per fixing sharing the period's payment date - the OIS authoring shape
     `compress_no_compounding` merges into a single cashflow owning every reset at weight 1."""
     end = start + pd.DateOffset(days=n * step)
     return [_float_item(start + pd.DateOffset(days=i * step),
                         start + pd.DateOffset(days=(i + 1) * step),
-                        step / 365.0, end, known=known) for i in range(n)]
+                        step / 365.0, end) for i in range(n)]
 
 
 def _bs_rate(fwd, strike, vol, t, cp):
@@ -835,9 +835,10 @@ def test_an_in_period_post_aggregation_cap_integrates_the_remaining_variance():
     Killing mutation: the plain decay rule inside the period - 4.116 against the oracle's 22.868.
     """
     known = 4.0                 # ATM: the remaining-variance term IS the price here
-    items = _agg_items(BASE - pd.DateOffset(days=14), known=known)
+    items = _agg_items(BASE - pd.DateOffset(days=14))
+    printed = book.printed('InterestRate.USD', *[(BASE - pd.DateOffset(days=days), known) for days in (14, 7)])
     out, _ = _run(_job([_cap_deal('MID', True, items=items, averaging='Post_Aggregation',
-                                  compounding='OIS', digital=False)], _cap_factors(0.0)))
+                                  compounding='OIS', digital=False)], dict(_cap_factors(0.0), **printed)))
     tau_a = AGG_N * AGG_STEP / 365.0
     fwd_a = math.expm1(2.0 * math.log1p(0.01 * known * AGG_TAU) +
                        2.0 * R_USD * AGG_STEP / 365.0) / tau_a

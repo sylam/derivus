@@ -154,7 +154,7 @@ def _par_swap(reference, currency, curve, years, quote, day_count='ACT_365'):
         'Index_Calendars': None, 'Index_Publication_Calendars': None,
         'Reset_Type': 'Standard', 'Rate_Multiplier': 1.0, 'Rate_Constant': utils.Percent(0.0),
         'Floating_Margin': 0.0, 'Fixed_Compounding': 'No', 'Compounding_Method': 'None',
-        'Known_Rates': None, 'Amortisation': None, 'Swap_Rate': quote, 'Principal': 1e6,
+        'Amortisation': None, 'Swap_Rate': quote, 'Principal': 1e6,
         'Interest_Rate_Volatility': '', 'Discount_Rate_Volatility': ''}
 
 

@@ -150,10 +150,10 @@ def test_a_discounted_period_pays_at_its_start_what_its_own_rate_discounts():
         assert amount == pytest.approx(-N * RATE * tau(s, e) / (1.0 + RATE * tau(s, e)), rel=1e-12)
 
 
-def ledger(deal):
+def ledger(deal, factors=FACTORS):
     """`(the deal's mean profile by row, its cash booked by day)` off a zero-vol Hull-White credit
     Monte Carlo in float64, where every path is the authored curves' own evolution."""
-    _, out = book.simulated([deal], ['USD', 'USD-PROJ'], factors=FACTORS, sigma=0.0, prec=torch.float64,
+    _, out = book.simulated([deal], ['USD', 'USD-PROJ'], factors=factors, sigma=0.0, prec=torch.float64,
                             Generate_Cashflows='Yes')
     cash = out['Results']['cashflows']['USD']
     return out['Results']['mtm'].mean(axis=1), {day: float(cash.loc[day].mean()) for day in cash.index
@@ -298,17 +298,17 @@ def test_a_leg_with_nothing_left_to_pay_is_worth_nothing():
     """
     end = pd.Timestamp('2026-10-16')
     start = end - QUARTER
-    swap = dict(SWAP, Effective_Date=end - pd.DateOffset(years=2), Maturity_Date=end,
-                Known_Rates=utils.DateList({start: 5.0}))
+    swap = dict(SWAP, Effective_Date=end - pd.DateOffset(years=2), Maturity_Date=end)
+    printed = dict(FACTORS, **book.printed('InterestRate.USD-PROJ', (start, 5.0)))
     live = {'FLOATING_BEGIN': ({'Receive_Timing': 'Begin'}, -N * RATE * tau(start, end)),
             'FLOATING_DISCOUNTED': ({'Receive_Timing': 'Discounted'}, -N * RATE * tau(start, end)),
             'FIXED_BEGIN': ({'Pay_Timing': 'Begin'}, N * 0.05 * tau(start, end))}
     values = marks([dict(swap, Reference=name, **timings) for name, (timings, _) in live.items()] +
-                   [dict(swap, Reference='BOTH_BEGIN', Pay_Timing='Begin', Receive_Timing='Begin')])
+                   [dict(swap, Reference='BOTH_BEGIN', Pay_Timing='Begin', Receive_Timing='Begin')], printed)
     assert values['BOTH_BEGIN'] == 0.0, values
     for name, (timings, coupon) in live.items():
         assert abs(values[name] / (coupon * D(end)) - 1.0) < 1e-12, (name, values[name], coupon * D(end))
-        profile, cash = ledger(dict(swap, Reference=name, **timings))
+        profile, cash = ledger(dict(swap, Reference=name, **timings), printed)
         assert abs(profile.iloc[0] / (coupon * D(end)) - 1.0) < 1e-12, (name, profile.iloc[0])
         assert list(cash) == [end] and abs(cash[end] - coupon) < 1e-12 * N, (name, cash)
         assert (profile[profile.index > end] == 0.0).all() and (profile[profile.index <= end] != 0.0).all()
@@ -394,6 +394,26 @@ def test_a_forecast_deposit_reads_each_period_its_own_rate():
     for name, dates in (('ROLLED', ROLLED), ('STUB', stub)):
         hand = N * (D(dates[-1]) - D(dates[0])) + sum(
             N * growth(s, e) * D(e) for s, e in zip(dates[:-1], dates[1:]))
+        assert abs(value[name] - hand) < 1e-12 * N, (name, value[name], hand)
+
+
+def test_a_floating_deposit_reads_its_index_print_for_a_period_begun():
+    """A deposit of a million forecast in quarters from 3 July 2026, a month before the base date: its
+    first quarter's rate is the index's `Fixings` print of 5% for the quarter's start and the second
+    quarter's is forecast, `N 5% tau(s_0, s_1) D(s_1) + N F tau(s_1, s_2) D(s_2) + N D(s_2)` to 1e-12
+    of the million; a schedule pinning the first quarter alone is not read, so its 4.2% moves nothing.
+
+    Killing mutations: the deposit reading no print - its first quarter at 0%, -12,737.62 against the
+    hand; a schedule short of a period read for the rows it states - the first quarter at 4.2%,
+    -2,038.02."""
+    start = BASE - pd.DateOffset(months=1)
+    dates = [start + QUARTER * k for k in range(3)]
+    deal = dict(DEPOSIT, Reference='SEASONED', Effective_Date=start, Maturity_Date=dates[-1], Amortisation=None,
+                Interest_Rate='USD-PROJ', Interest_Rate_Schedule=None)
+    value = marks([deal, dict(deal, Reference='PINNED_FIRST', Interest_Rate_Schedule=utils.DateList({start: 4.2}))],
+                  dict(FACTORS, **book.printed('InterestRate.USD-PROJ', (start, 5.0))))
+    hand = N * 0.05 * tau(dates[0], dates[1]) * D(dates[1]) + N * (growth(dates[1], dates[2]) + 1.0) * D(dates[2])
+    for name in ('SEASONED', 'PINNED_FIRST'):
         assert abs(value[name] - hand) < 1e-12 * N, (name, value[name], hand)
 
 

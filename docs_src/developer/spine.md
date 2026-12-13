@@ -601,10 +601,17 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   extendable forward's `[fixing, settlement]` rows, those settling on or after the base date
   compiled as the strip its pricer walks and those settled before it as its history (`Deal.strip`),
   an extendable's fixings after its first recorded No never having fixed. A day that has fixed
-  with no print refuses by name (`Deal.unprinted`), naming the deal, the day and the factor.
-  `Deal.with_fixings` feeds the other observed deal types through the same lookup at compile time,
-  filling a print into the known-rate field or schedule item a type reads it from: an equity swap
-  leg's price beside the FX rate its row states. A barrier
+  with no print refuses by name (`Deal.unprinted`), naming the deal, the day and the factor. A rate
+  reset - a swap's, a cap's or floor's, an FRA's, a floating cashflow list's, its `Resets` rows
+  `[fixing, rate start, rate end, year fraction]`, and a floating deposit's - reads the print dated
+  its fixing day, in percent, through `Deal.fixed`, which both reset builders ask
+  (`utils.TensorCashFlows.make_reset`) for a fixing on or before the base date: one on it with no
+  print is forecast, and one behind it with none is fixed at 0% with a warning in `Deal.unprinted`'s
+  sentence, its row in `Resets.unstated`, a print of 0.0 being a rate of 0% known. An autocall
+  swap's floating period begun before the base date pays the amount its own `Autocall_Floating`
+  states. `Deal.with_fixings` feeds the other observed deal types through the same lookup at compile
+  time, filling a print into the known-price field or schedule item a type reads it from: an equity
+  swap leg's price beside the FX rate its row states. A barrier
   a print knocks in is the option it became, announced in the diary under the booked deal. A plain
   floating-rate coupon whose resets are all known is determined in `Diary._payment_rows`. A plan is
   `strict` and refuses an unordered index; a read names it on the row. **Held by**
@@ -614,6 +621,10 @@ the level it writes at, as `service.xva_document` and `service.consolidated_risk
   `test_unified_fixings.py::test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_identical`,
   `test_unified_fixings.py::test_a_print_is_the_level_a_deal_reads`,
   `test_unified_fixings.py::test_a_past_sample_or_fixing_nobody_printed_is_refused_by_name`,
+  `test_interest_rate_prices.py::test_a_reset_fixed_by_the_base_date_reads_its_index_print`,
+  `test_interest_rate_prices.py::test_a_print_of_zero_is_a_known_rate_of_zero_and_determines_its_coupon`,
+  `test_rate_leg_conventions.py::test_a_floating_deposit_reads_its_index_print_for_a_period_begun`,
+  `test_autocall_json.py::test_the_swap_leg_pays_what_it_declares_and_settles_on_its_own_rows`,
   `test_diary.py::test_a_print_the_record_holds_is_the_level_and_moves_the_mark_by_hand`,
   `test_diary.py::test_a_divisor_printing_zero_fixes_no_level`,
   `test_fx_tarf_json.py::test_a_fixing_whose_date_has_passed_with_no_print_is_refused_by_name`,

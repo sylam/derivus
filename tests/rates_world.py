@@ -87,8 +87,7 @@ def fra(ref, currency, forecast, discount, start_months, end_months, quote, day_
         'Maturity_Date': BASE + pd.DateOffset(months=end_months),
         'Reset_Date': effective - pd.Timedelta(days=fixing_lag),
         'Day_Count': day_count, 'Principal': principal, 'FRA_Rate': quote,
-        'Borrower_Lender': side, 'Use_Known_Rate': 'No', 'Known_Rate': 0.0,
-        'Payment_Timing': timing, 'Calendars': None}
+        'Borrower_Lender': side, 'Payment_Timing': timing, 'Calendars': None}
 
 
 def par_swap(ref, currency, forecast, discount, years, quote, fixed_frequency=12,
@@ -118,7 +117,7 @@ def par_swap(ref, currency, forecast, discount, years, quote, fixed_frequency=12
         'Index_Calendars': None, 'Index_Publication_Calendars': None,
         'Reset_Type': 'Standard', 'Rate_Multiplier': 1.0, 'Rate_Constant': utils.Percent(0.0),
         'Floating_Margin': 0.0, 'Fixed_Compounding': 'No', 'Compounding_Method': compounding,
-        'Known_Rates': None, 'Amortisation': None, 'Swap_Rate': quote, 'Principal': 1e6,
+        'Amortisation': None, 'Swap_Rate': quote, 'Principal': 1e6,
         'Interest_Rate_Volatility': '', 'Discount_Rate_Volatility': ''}
 
 
@@ -150,8 +149,7 @@ def ois_swap(ref, currency, curve, months, quote, day_count='ACT_360'):
                 'Payment_Date': end, 'Notional': 1e6,
                 'Accrual_Start_Date': fixing, 'Accrual_End_Date': nxt,
                 'Accrual_Day_Count': day_count, 'Accrual_Year_Fraction': accrual,
-                'Resets': [[fixing, fixing, nxt, accrual, pd.DateOffset(days=1), day_count, '0D',
-                            0.0, 'No', utils.Percent(0.0)]],
+                'Resets': [[fixing, fixing, nxt, accrual]],
                 'Margin': utils.Basis(0.0), 'Fixed_Amount': 0.0,
                 'FX_Reset_Date': None, 'Known_FX_Rate': 0.0})
         fixed_items.append({

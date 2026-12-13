@@ -528,8 +528,7 @@ AMORTISING = {'Instrument': {'.Deal': {
         amortising_leg('CFFixedInterestListDeal', 'SWPT_FIX', lambda start, end: {
             'Rate': utils.Percent(4.0), 'Discounted': 'No'}, Compounding='No'),
         amortising_leg('CFFloatingInterestListDeal', 'SWPT_FLT', lambda start, end: {
-            'Resets': [[start, start, end, (end - start).days / 365.0, pd.DateOffset(days=1),
-                        'ACT_365', '0D', 0.0, 'No', utils.Percent(0.0)]],
+            'Resets': [[start, start, end, (end - start).days / 365.0]],
             'Margin': utils.Basis(0.0)},
             Compounding_Method='None', Averaging_Method='Average_Rate', Properties=[])]}
 AMORTISING['Children'][1]['Instrument']['.Deal']['Forecast_Rate'] = 'USD-OIS'

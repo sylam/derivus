@@ -415,17 +415,8 @@ CAP_FLOOR = Group('CapFloor', 'Cap/floor terms', [
       description='Buy is long the caplets or floorlets and Sell has written them; booked over '
                   "legs, each leg's own side is read instead"),
     F('Forecast_Rate', 'Text', factors=['InterestRate'],
-      description='The interest-rate curve the floating index is forecast on'),
-    F('Known_Rates', 'DateList', default='null',
-      parts=[
-          F('Date', 'Date',
-            description='The day an index reset fixed, each reset on or before the base date '
-                        'reading the row nearest its fixing day'),
-          F('Amount', 'Float',
-            description='The rate the index fixed at, in percent, which the caplet or floorlet '
-                        'sets against its strike')],
-      description='Rates already fixed, each a fixing date and the rate in percent, read for '
-                  'resets on or before the base date'),
+      description="The interest-rate curve the floating index is forecast on, a reset fixing by the "
+                  "base date reading the index's `Fixings` print in percent for its fixing day"),
     F('Maturity_Date', 'Date', shown='',
       description='The end of the last optionlet period, from which the schedule is spelled back'),
     F('Effective_Date', 'Date', shown='', description='The start of the first optionlet period'),
@@ -1174,6 +1165,19 @@ class Deal(object):
             return printed
         return [known(day) for day in days]
 
+    def fixed(self, all_factors, base_date):
+        """`rate(day)`: the rate a reset fixing on `day` fixed at (`utils.TensorCashFlows.make_reset`),
+        its print (`prints`) in percent over 100, None where none is filed; for a day before
+        `base_date` with none it warns in `unprinted`'s sentence that the reset is fixed at 0%."""
+        level = self.prints(all_factors, base_date)
+
+        def rate(day):
+            printed = level(day)
+            if printed is None and day < base_date:
+                logging.warning('%s; until it is, the reset is fixed at 0%%', self.unprinted(all_factors, day))
+            return None if printed is None else printed / 100.0
+        return rate
+
     def sampled(self, all_factors, base_date, time_grid, table):
         """The weighted reset an average reads off `table`'s `[day, weight]` samples, each day at
         its level (`levels`)."""
@@ -1240,24 +1244,12 @@ class Deal(object):
         changed = False
         kind = type(self).__name__
 
-        # Single-index known-rate / known-price maps and schedule items.
+        # Single-index known-price maps and schedule items.
         if len(held) == 1:
             only_factor = next(iter(held.values()))[1]
             known_map = only_factor.dates_until(cutoff) if only_factor is not None else {}
             if known_map:
                 declared = declared_fields(type(self))
-                if 'Known_Rates' in declared:
-                    existing = self.field['Known_Rates']
-                    merged = dict(existing.data) if existing else {}
-                    merged.update(known_map)
-                    fields['Known_Rates'] = utils.DateList(merged)
-                    changed = True
-                if 'Known_Rate' in declared and 'Use_Known_Rate' in declared and self.field.get('Reset_Date'):
-                    lvl = level_at(self.field['Reset_Date'])
-                    if lvl is not None:
-                        fields['Use_Known_Rate'] = 'Yes'
-                        fields['Known_Rate'] = utils.Percent(lvl)
-                        changed = True
                 if 'Equity_Known_Prices' in declared:
                     existing = self.field['Equity_Known_Prices']
                     merged = {d: list(v) for d, v in existing.data.items()} if existing else {}
@@ -1268,16 +1260,6 @@ class Deal(object):
                     fields['Equity_Known_Prices'] = utils.DateEqualList(
                         [[d] + v for d, v in sorted(merged.items())])
                     changed = True
-                if kind == 'CFFloatingInterestListDeal' and self.field.get('Cashflows'):
-                    cf = copy.deepcopy(self.field['Cashflows'])
-                    for item in cf.get('Items', ()):
-                        for reset in item.get('Resets', ()):
-                            lvl = level_at(reset[0])
-                            if lvl is not None:
-                                reset[-2] = 'Yes'
-                                reset[-1] = utils.Percent(lvl)
-                                changed = True
-                    fields['Cashflows'] = cf
                 if kind == 'EquitySwapletListDeal' and self.field.get('Cashflows'):
                     cf = copy.deepcopy(self.field['Cashflows'])
                     for item in cf.get('Items', ()):
@@ -3549,9 +3531,9 @@ class DepositDeal(Deal):
     covers every period's unadjusted start, and is forecast off the **Interest_Rate** curve otherwise. A
     fully-pinned schedule prices as a pure fixed leg and pulls NO forecast factor, which is what
     lets a curve bootstrapper price a depo quote without depending on the curve it is solving for.
-    Coverage is all-or-nothing rather than per-period, because the float path's known-rate override
-    pins only resets ON OR BEFORE the reference date - the right reading for a seasoned floating
-    deposit, a reset behind it with no row fixed at 0% with a warning.
+    A schedule pinning fewer periods is not read: the deposit floats, a period begun by the base
+    date reading its **Interest_Rate** index's `Fixings` print for its start (`Deal.fixed`), one
+    behind it with no print fixed at 0% with a warning.
 
     The amount lent is an outflow at the start that drops out once the deposit has started, and
     comes back as the steps and the final balance. Flows discount on **Discount_Rate**.
@@ -3593,18 +3575,18 @@ class DepositDeal(Deal):
                       'accrues until it is repaid'),
         F('Interest_Rate', 'Text', factors=['InterestRate'],
           description="The curve each period's rate is forecast on where `Interest_Rate_Schedule` "
-                      'does not pin every period'),
+                      "does not pin every period, a period begun by the base date reading the "
+                      "index's `Fixings` print in percent for its start"),
         F('Interest_Rate_Schedule', 'DateList', default='null',
           parts=[
               F('Date', 'Date',
-                description='The unadjusted start of the period the rate is pinned for; a schedule '
-                            'missing a start fixes only periods begun by the base date, each off '
-                            'its nearest row'),
+                description='The unadjusted start of the period the rate is pinned for'),
               F('Amount', 'Float',
                 description="The period's rate in percent, accrued over its `Accrual_Day_Count` "
                             'year fraction')],
           description="Rates in percent pinned on each period's unadjusted start; covering every "
-                      'period, it prices the deposit fixed and reads no forecast curve')
+                      'period, it prices the deposit fixed and reads no forecast curve, and covering '
+                      'fewer it is not read')
     ])]
 
     documentation = ('Interest Rates', [
@@ -3616,10 +3598,11 @@ class DepositDeal(Deal):
         'where $N_i$ is the balance accruing over period $i$, $N_{n+1}=0$, $r_i$ is the accrual',
         'rate for period $i$ - read from **Interest_Rate_Schedule** when that pins every period, a row',
         'dated on the unadjusted start of the period it pins, otherwise forecast from **Interest_Rate**',
-        'over the period itself - and $D(t,T)$ is the discount factor from **Discount_Rate**. The',
-        'periods are the deposit\'s [coupon schedule](#coupon-schedules): period $i$ ends on $T_i$ and',
-        'its interest is paid on $P_i$ as its **Payment_Timing** says, its principal at its end',
-        'whatever the timing.',
+        'over the period itself, a period begun by the base date at the index\'s `Fixings` print for',
+        'its start (a schedule pinning fewer periods is not read) - and $D(t,T)$ is the discount',
+        'factor from **Discount_Rate**. The periods are the deposit\'s',
+        '[coupon schedule](#coupon-schedules): period $i$ ends on $T_i$ and its interest is paid on',
+        '$P_i$ as its **Payment_Timing** says, its principal at its end whatever the timing.',
     ])
 
     @staticmethod
@@ -3678,11 +3661,11 @@ class DepositDeal(Deal):
             field['Interest_Rate'] = utils.check_rate_name(self.field['Interest_Rate'])
             field_index['Forward'] = get_interest_factor(
                 field['Interest_Rate'], static_offsets, stochastic_offsets, all_tenors)
-            # a deposit names no index: each period resets once, over the period itself
+            # a deposit states no index conventions: each period resets once, over the period itself
             zero = pd.DateOffset(months=0)
             cashflows = utils.TensorCashFlows.generate_float(
                 base_date, time_grid, self.paydates, self.field['Amount'], self.field['Amortisation'],
-                schedule, zero, zero, daycount, 0.0, self.field.get('Reference'), self.pays)
+                self.fixed(all_factors, base_date), zero, zero, daycount, 0.0, self.pays)
             field_index['Model'] = pricing.pricer_float_cashflows
 
         # the amount lent on the effective date, and each period's end repaying the step its
@@ -3717,22 +3700,13 @@ class SwapInterestDeal(Deal):
         F('Rate_Multiplier', 'Float', default=1.0,
           description='A multiplier on the floating index, which the engine takes as 1 alone: '
                       'the floating leg pays the index plus `Floating_Margin`'),
-        F('Known_Rates', 'DateList', default='null',
-          parts=[
-              F('Date', 'Date',
-                description='The day an index reset fixed, each reset on or before the base date '
-                            'reading the row nearest its fixing day'),
-              F('Amount', 'Float',
-                description='The rate the index fixed at, in percent, `Floating_Margin` added on '
-                            'top')],
-          description='Rates already fixed, each a fixing date and the rate in percent, read for '
-                      'resets on or before the base date'),
         F('Maturity_Date', 'Date', shown='',
           description="The end of both legs' last period, from which their schedules are spelled "
                       'back'),
         F('Interest_Rate', 'Text', factors=['InterestRate'],
-          description="The curve the floating leg's index is forecast on; one in a currency other "
-                      'than `Currency` is not built and the swap is skipped'),
+          description="The curve the floating leg's index is forecast on, a reset fixing by the base "
+                      "date reading the index's `Fixings` print in percent for its fixing day; one in "
+                      'a currency other than `Currency` is not built and the swap is skipped'),
         F('Interest_Rate_Volatility', 'Text', default='', factors=['InterestRateVol'],
           description='A rate volatility surface for the forecast curve, accepted and not read by '
                       'the swap'),
@@ -3825,7 +3799,8 @@ class SwapInterestDeal(Deal):
         '([fixed](#fixed-interest-cashflows), [floating](#floating-interest-cashflows)) and discounted',
         'on **Discount_Rate**. **Pay_Rate_Type** `Fixed` pays the fixed leg on the `Pay_` schedule and',
         'receives the floating leg on the `Receive_` schedule; `Floating` the reverse. Each is the',
-        '[coupon schedule](#coupon-schedules) its leg\'s conventions spell.',
+        '[coupon schedule](#coupon-schedules) its leg\'s conventions spell. A reset fixing by the base',
+        'date reads the **Interest_Rate** index\'s `Fixings` print for its fixing day, in percent.',
         '',
         'An **Interest_Rate** curve in a currency other than **Currency** (a quanto swap) is not built:',
         'the deal is skipped. Booked over `Children`, its legs, it is their sum, revalued on their',
@@ -3887,9 +3862,9 @@ class SwapInterestDeal(Deal):
         dates, pays = self.legs[floating]
         field_index['FloatCashflows'] = utils.TensorCashFlows.generate_float(
             base_date, time_grid, dates, -sign * self.field['Principal'], self.field['Amortisation'],
-            self.field['Known_Rates'], self.field['Index_Tenor'], self.field['Index_Tenor'],
+            self.fixed(all_factors, base_date), self.field['Index_Tenor'], self.field['Index_Tenor'],
             utils.DayCount.code(self.field[floating + 'Day_Count']), self.field['Floating_Margin'] / 10000.0,
-            self.field.get('Reference'), pays, self.float_index(calendars, self.field[floating + 'Frequency']))
+            pays, self.float_index(calendars, self.field[floating + 'Frequency']))
 
         field_index['Discounted'] = self.field[floating + 'Timing'] == 'Discounted'
         field_index['Compounding'] = self.field['Fixed_Compounding'] == 'Yes'
@@ -4236,9 +4211,21 @@ class CFFloatingInterestListDeal(Deal):
                                 "`Margin`, or a caplet's or floorlet's payoff, is paid on "
                                 '`Notional`'),
                   F('Resets', 'Table',
+                    parts=[
+                        F('Reset_Date', 'Date',
+                          description="The day the rate fixes, on or before the base date at the "
+                                      "`Forecast_Rate` index's `Fixings` print in percent for that "
+                                      'day'),
+                        F('Rate_Start_Date', 'Date',
+                          description='The first day of the window the rate is the forward over'),
+                        F('Rate_End_Date', 'Date',
+                          description="The last day of the rate's window, after its start"),
+                        F('Rate_Year_Fraction', 'Float',
+                          description="The rate window's year fraction, the forward a simple rate "
+                                      'over it')],
                     description="The cashflow's rate fixings, each its fixing day, rate start and "
-                                'end days, year fraction, whether a base-date fixing is known, and '
-                                'its rate in percent'),
+                                'end days and year fraction, averaged or compounded into the '
+                                "cashflow's rate as `Compounding_Method` says"),
                   F('Margin', 'Basis',
                     description='The spread over the floating rate in basis points, paid on '
                                 '`Notional` over `Accrual_Year_Fraction`; a list priced as caplets '
@@ -4343,7 +4330,7 @@ class CFFloatingInterestListDeal(Deal):
 
         float_cashflows = utils.TensorCashFlows.float(
             base_date, time_grid, 1 if self.field['Buy_Sell'] == 'Buy' else -1,
-            self.field['Cashflows'], self.field.get('Reference'))
+            self.field['Cashflows'], self.field.get('Reference'), self.fixed(all_factors, base_date))
 
         field_index['CompoundingMethod'] = self.field['Cashflows']['Compounding_Method']
         field_index['AveragingMethod'] = self.field['Cashflows']['Averaging_Method']
@@ -4630,7 +4617,6 @@ class CapDeal(Deal):
         field_index = {}
         Principal = self.field['Principal']
         Amortisation = self.field.get('Amortisation')
-        Known_Rates = self.field.get('Known_Rates')
 
         self.isQuanto = get_interest_rate_currency(field['Forecast_Rate'], all_factors) != field['Currency']
         if self.isQuanto:
@@ -4651,9 +4637,9 @@ class CapDeal(Deal):
                 field_index['Cashflows'] = utils.TensorCashFlows.generate_float(
                     base_date, time_grid, self.resetdates,
                     (1.0 if self.field['Buy_Sell'] == 'Buy' else -1.0) * Principal,
-                    Amortisation, Known_Rates, self.field['Index_Tenor'], self.field['Reset_Frequency'],
-                    utils.DayCount.code(self.field['Accrual_Day_Count']), self.field[strike] / 100.0,
-                    self.field.get('Reference'), self.pays, self.float_index(calendars, self.field['Payment_Interval']))
+                    Amortisation, self.fixed(all_factors, base_date), self.field['Index_Tenor'],
+                    self.field['Reset_Frequency'], utils.DayCount.code(self.field['Accrual_Day_Count']),
+                    self.field[strike] / 100.0, self.pays, self.float_index(calendars, self.field['Payment_Interval']))
             field_index.update(
                 SettleCurrency=self.field['Currency'], CompoundingMethod='None',
                 AveragingMethod=self.field['Averaging_Method'], Model=pricer,
@@ -4996,8 +4982,7 @@ class SwaptionDeal(Deal):
             return utils.TensorCashFlows.generate_float(
                 base_date, time_grid, dates, -sign * self.field['Principal'],
                 self.field[floating + 'Amortisation'], None, self.field['Index_Tenor'],
-                self.field['Index_Tenor'], day_count, self.field['Floating_Margin'] / 10000.0,
-                self.field.get('Reference'), pays, index)
+                self.field['Index_Tenor'], day_count, self.field['Floating_Margin'] / 10000.0, pays, index)
 
         def tenor(start, end):
             return utils.DayCount.accrual(base_date, (end - start).days, day_count)
@@ -6234,6 +6219,7 @@ class QEDI_CustomAutoCallSwap_V2(QEDI_CustomAutoCallSwap):
         # need to add the previous date to calculate the reset
         prev_floating_date = min(floating_pay_dates) - self.field['Reset_Frequency']
         floating_pay_dates = [prev_floating_date] + floating_pay_dates
+        periods = list(zip(floating_pay_dates[:-1], floating_pay_dates[1:], self.field['Autocall_Floating']))
 
         cashflows = {'Items':
                          [{'Accrual_Start_Date': start,
@@ -6241,20 +6227,17 @@ class QEDI_CustomAutoCallSwap_V2(QEDI_CustomAutoCallSwap):
                            'Payment_Date': end,
                            'Accrual_Year_Fraction': daycount((end - start).days),
                            'Notional': 1.0,
-                           'Resets': [[
-                               start, start, end, daycount((end - start).days),
-                               self.field['Reset_Frequency'], 'ACT_365', None, 0.0, 'No',
-                               utils.Percent(
-                                   100.0 * (reset_val / daycount((end - start).days) -
-                                            self.field['Floating_Margin'].amount) if start < base_date else 0.0)
-                           ]],
+                           'Resets': [[start, start, end, daycount((end - start).days)]],
                            'Margin': self.field['Floating_Margin']}
-                          for start, end, (_, reset_val) in zip(
-                             floating_pay_dates[:-1], floating_pay_dates[1:], self.field['Autocall_Floating'])]
+                          for start, end, _ in periods]
                      }
+        # a period begun before the base date pays the amount its own table states, no index print
+        paid = {start: utils.Percent(100.0 * (amount / daycount((end - start).days) -
+                                              self.field['Floating_Margin'].amount)).amount
+                for start, end, (_, amount) in periods if start < base_date}
 
         field_index['Cashflows'] = utils.TensorCashFlows.float(
-            base_date, time_grid, 1.0, cashflows, self.field.get('Reference'))
+            base_date, time_grid, 1.0, cashflows, self.field.get('Reference'), paid.get)
 
         return field_index
 
@@ -9134,10 +9117,6 @@ class FRADeal(Deal):
     exposure = Exposure('Principal', 'Currency', start='Effective_Date', long=('Borrower_Lender', 'Borrower'),
                         runs=('Payment_Timing', 'End'))
     fields = [ADMIN, PRICING, own('FRADeal', [
-        F('Use_Known_Rate', 'Text', default='No', values=['Yes', 'No'],
-          description='Yes where the reset has fixed at Known_Rate, which a reset behind the base date must'),
-        F('Known_Rate', 'Percent', default=0.0,
-          description='The rate in percent the reset fixed at, read where `Use_Known_Rate` is Yes'),
         F('Payment_Timing', 'Text', default='End', values=['End', 'Begin', 'Discounted'],
           description=TIMING),
         F('Principal', 'Float', shown=0.0, sized=True,
@@ -9149,7 +9128,9 @@ class FRADeal(Deal):
         F('Calendars', 'Text', default='',
           description="A calendar for the agreement's dates, accepted and not read: the dates fall "
                       'as stated'),
-        F('Reset_Date', 'Date', description='The day the floating rate fixes'),
+        F('Reset_Date', 'Date',
+          description="The day the floating rate fixes, on or before the base date at the "
+                      "`Interest_Rate` index's `Fixings` print in percent for that day"),
         F('Effective_Date', 'Date', shown='',
           description='The start of the period the rate covers, and the payment day under Begin or '
                       'Discounted timing'),
@@ -9170,8 +9151,9 @@ class FRADeal(Deal):
                       '$$V(t)=\\pm P\\,\\big(L(t)-K\\big)\\,\\alpha\\,D(t,T)$$',
                       '',
                       'with $\\pm$ $+$ for a **Borrower** and $-$ for a **Lender**, $P$ **Principal**, $K$ **FRA_Rate**,',
-                      '$\\alpha$ the accrual fraction in **Day_Count**, $L$ the forward on **Interest_Rate** (or',
-                      '**Known_Rate** where **Use_Known_Rate** is `Yes`) reset on **Reset_Date**, paid on $T$ as',
+                      '$\\alpha$ the accrual fraction in **Day_Count**, $L$ the forward on **Interest_Rate** reset',
+                      'on **Reset_Date** (its `Fixings` print for that day once it is on or before the base',
+                      'date and the print is filed), paid on $T$ as',
                       '**Payment_Timing** pays a [coupon schedule](#coupon-schedules)\'s',
                       'period: $T$ the maturity, or the effective date under `Begin` and `Discounted`, which divides',
                       'the amount by $1+L\\alpha$.'
@@ -9212,11 +9194,9 @@ class FRADeal(Deal):
                 'Accrual_Year_Fraction': Accrual_fraction,
                 'Notional': self.field['Principal'],
                 'Margin': utils.Basis(-100.0 * self.field['FRA_Rate']),
-                # the reset fixed at Known_Rate where Use_Known_Rate says so, and states no rate where not
                 'Resets': [
                     [self.field['Reset_Date'], self.field['Effective_Date'],
-                     self.field['Maturity_Date'], Accrual_fraction, self.field['Use_Known_Rate'],
-                     self.field['Known_Rate'] if self.field['Use_Known_Rate'] == 'Yes' else None]
+                     self.field['Maturity_Date'], Accrual_fraction]
                 ]
             }]
         }
@@ -9225,7 +9205,7 @@ class FRADeal(Deal):
         field_index['Discounted'] = self.field['Payment_Timing'] == 'Discounted'
         field_index['Cashflows'] = utils.TensorCashFlows.float(
             base_date, time_grid, 1 if self.field['Borrower_Lender'] == 'Borrower' else -1,
-            cashflows, self.field.get('Reference'))
+            cashflows, self.field.get('Reference'), self.fixed(all_factors, base_date))
 
         return field_index
 

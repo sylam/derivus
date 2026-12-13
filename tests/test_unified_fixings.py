@@ -9,10 +9,10 @@ daily `official_close_declared` blobs) as a content-addressed table and Excel-in
 In valuation and diary compilation, `spine.compiled_job` emits prints as static `Fixings.<index>`
 price factors (`bind='value'`), leaving booked deal tables untouched so daily prints move
 `values_hash` alone and leave `plan_hash` constant. An option reads its expiry's print, a
-discrete barrier its monitoring days', an Asian its samples' and a strip and an autocall their
-fixings' through `Deal.prints`, `Deal.with_fixings` feeds the other observed deal types (including
-floating-rate `Known_Rates`, equity swaps, inflation, and energy deals), and
-`Diary._payment_rows` determines plain floating coupons once all their resets fix.
+discrete barrier its monitoring days', an Asian its samples', a strip and an autocall their
+fixings' and a rate reset its fixing day's through `Deal.prints`, `Deal.with_fixings` feeds the
+other observed deal types (equity swaps, inflation, and energy deals), and `Diary._payment_rows`
+determines plain floating coupons once all their resets fix.
 """
 
 import copy
@@ -176,12 +176,12 @@ def test_archive_materialises_prints_and_official_closes_into_calibration_frame(
 def test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_identical(home):
     """Static `Fixings.<index>` factors leave booked deals untouched, keep `plan_hash` constant
     across daily prints (moving `values_hash` alone), share one print across two deals on the same
-    index, price a double Asian's sample at its print to the mark banked for it, and match
-    hand-typed known rates BIT-FOR-BIT on a floating-rate swap.
+    index, price a double Asian's sample and a floating-rate swap's reset at their prints to the
+    marks banked for them, and determine the swap's coupon once its reset is printed.
 
     Killing mutations: `Fixings.Values` missing `bind='value'` (moves `plan_hash`), or an Asian
-    reading no print for its samples (`Deal.sampled`), or the swap ignoring `Fixings.<index>` in
-    `Deal.with_fixings`.
+    reading no print for its samples (`Deal.sampled`), or the swap reading no print for its reset
+    (`Deal.fixed`).
     """
     # 1. Constant plan_hash across Day 0 -> Day 1 -> Day 2 on a pair of deals sharing FxRate.EUR
     _policy(home, {'FxRate.EUR': ['ECB'], 'InterestRate.USD-PROJ': ['SOFR'], 'EquityPrice.EQ': ['EXCHANGE']})
@@ -221,8 +221,8 @@ def test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_ide
     assert _mtm(compiled_2, d_block['Reference']).hex() == '0x1.9072994a67facp+5'
     assert _mtm(compiled_2, 'FXDASN_2') == _mtm(compiled_2, d_block['Reference'])
 
-    # 2. Floating-rate SwapInterestDeal: Fixings.InterestRate.USD fills Known_Rates AND determines
-    #    the fixed coupon in the Diary!
+    # 2. A floating-rate SwapInterestDeal reads its Fixings.InterestRate.USD-PROJ print for its
+    #    reset AND the diary determines the coupon it fixes
     rates_job = scaling.document(scaling.FAMILIES['rates'])
     swap_node = copy.deepcopy(next(
         n for _, n in derivus.schema.walk_job_deals(derivus.schema.job_children(rates_job))
@@ -232,7 +232,6 @@ def test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_ide
     # Season the swap by 1 month so its first reset fixed before BASE
     eff = pd.Timestamp(book.WORLD_BASE) - pd.DateOffset(months=1)
     s_deal['Effective_Date'] = {'.Timestamp': eff.strftime('%Y-%m-%d')}
-    s_deal['Known_Rates'] = None
     swap_job = copy.deepcopy(rates_job)
     swap_job['Calc']['Deals']['Deals']['Children'] = [swap_node]
 
@@ -247,11 +246,8 @@ def test_fixings_factor_keeps_plan_hash_constant_and_prices_all_families_bit_ide
                                             'source': 'SOFR', 'value': 6.25})
     swap_compiled = spine.compiled_job(swap_job)
 
-    # Bit-identical MTM against hand-authored Known_Rates
-    swap_hand = copy.deepcopy(swap_job)
-    swap_hand['Calc']['Deals']['Deals']['Children'][0]['Instrument']['.Deal']['Known_Rates'] = {
-        '.DateList': [[{'.Timestamp': first_reset}, 6.25]]}
-    assert _mtm(swap_compiled, s_ref) == _mtm(swap_hand, s_ref)
+    # the reset at its 6.25% print, the mark of the reset typed at it, banked
+    assert _mtm(swap_compiled, s_ref).hex() == '-0x1.6cb53d1c6ae20p+11'
 
     # First floating coupon is now DETERMINED with exact non-zero amount; later coupons stay undetermined
     c_after = derivus.Context().load_json((json.dumps(swap_compiled), 'sa'))
@@ -366,8 +362,9 @@ def test_a_print_is_the_level_a_deal_reads(fed):
     energy leg's and an energy option's realised average. And the print is read: the deal fed none
     marks off the market, or refuses by name where it must read a print.
 
-    Killing mutation: `Deal.with_fixings` dropping that type's branch, or `expiry_fixing` reading
-    no `Deal.prints`, so the printed document reads as the unfed one: another mark, or the refusal.
+    Killing mutation: `Deal.with_fixings` dropping that type's branch, a rate reset reading no print
+    (`Deal.fixed`), or `expiry_fixing` reading no `Deal.prints`, so the printed document reads as the
+    unfed one: another mark, or the refusal.
     """
     family, reference, base, index, day, level, cells, refused, banked = fed
     trial = scaling.FAMILIES[family]

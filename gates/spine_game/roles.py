@@ -468,7 +468,7 @@ def print_the_fixing(table):
     """Product control: the swap's first reset, printed by the source the policy names - the one
     act no binding verb takes, so it goes through the hub's writer."""
     landed = table.file(PRODUCT_CONTROL, 'fixing_observed', {
-        'index': 'InterestRate.ZAR', 'date': D1, 'source': 'SARB', 'value': 0.02})
+        'index': 'InterestRate.ZAR', 'date': D1, 'source': 'SARB', 'value': 2.0})
     table.did(PRODUCT_CONTROL, 'fixing_observed InterestRate.ZAR (no binding verb)',
               recorded=landed['lsn'])
 

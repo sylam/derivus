@@ -725,7 +725,7 @@ DECLARED = {
     'Fixed_Compounding': 'No', 'Floating_Margin': 0.0, 'FX_Reset_Offset': 0,
     'Index_Calendars': None, 'Index_Offset': 0,
     'Index_Publication_Calendars': None, 'Index_Tenor': {'.DateOffset': '3M'},
-    'Interest_Rate_Volatility': '', 'Known_FX_Rates': None, 'Known_Rate': 0.0, 'Known_Rates': None,
+    'Interest_Rate_Volatility': '', 'Known_FX_Rates': None,
     'Pay_Accrual_Calendars': None, 'Pay_Day_Count': 'ACT_365', 'Pay_First_Coupon_Date': None,
     'Pay_Frequency': {'.DateOffset': '3M'}, 'Pay_Payment_Calendars': None, 'Pay_Payment_Offset': 0,
     'Pay_Penultimate_Coupon_Date': None, 'Pay_Timing': 'End', 'Payment_Calendars': None,
@@ -735,7 +735,7 @@ DECLARED = {
     'Receive_First_Coupon_Date': None, 'Receive_Frequency': {'.DateOffset': '3M'},
     'Receive_Payment_Calendars': None, 'Receive_Payment_Offset': 0,
     'Receive_Penultimate_Coupon_Date': None, 'Receive_Timing': 'End',
-    'Reset_Type': 'Standard', 'Use_Known_Rate': 'No',
+    'Reset_Type': 'Standard',
 }
 
 
@@ -790,7 +790,7 @@ def _fra(reference, currency, curve, effective, maturity, conventions):
         'Effective_Date': wire_timestamp(effective), 'Maturity_Date': wire_timestamp(maturity),
         'Reset_Date': wire_timestamp(effective), 'Day_Count': conventions.float_day_count,
         'Principal': conventions.notional, 'FRA_Rate': 0.0, 'Borrower_Lender': 'Borrower',
-        'Use_Known_Rate': 'No', 'Known_Rate': 0.0, 'Payment_Timing': 'End',
+        'Payment_Timing': 'End',
         'Calendars': conventions.calendar or None}
 
 
@@ -829,7 +829,7 @@ def _swap(reference, currency, curve, effective, maturity, conventions):
         'Reset_Type': 'Standard', 'Rate_Multiplier': 1.0, 'Rate_Constant': wire_percent(0.0),
         'Floating_Margin': 0.0, 'Fixed_Compounding': 'No',
         'Compounding_Method': conventions.compounding,
-        'Known_Rates': None, 'Amortisation': None, 'Swap_Rate': 0.0,
+        'Amortisation': None, 'Swap_Rate': 0.0,
         'Principal': conventions.notional,
         'Interest_Rate_Volatility': '', 'Discount_Rate_Volatility': ''}
 

@@ -36,7 +36,7 @@ import torch
 import test_declared_defaults as book
 import trial_rates
 import derivus
-from derivus import bootstrappers, schema, utils
+from derivus import bootstrappers, schema, spine, utils
 from derivus.bootstrappers import author_quote
 from derivus.instruments import deal_node
 from derivus.schema import completed
@@ -1003,8 +1003,7 @@ def test_a_coupon_on_several_resets_averages_them_unless_its_leg_compounds_them(
             'Payment_Date': end, 'Notional': 1e6, 'Accrual_Start_Date': begin,
             'Accrual_End_Date': end, 'Accrual_Day_Count': 'ACT_360',
             'Accrual_Year_Fraction': (end - begin).days / 360.0, 'Resets': [
-                [s, s, e, (e - s).days / 360.0, pd.DateOffset(days=1), 'ACT_360', '0D', 0.0, 'No',
-                 utils.Percent(0.0)] for s, e in ((begin, mid), (mid, end))],
+                [s, s, e, (e - s).days / 360.0] for s, e in ((begin, mid), (mid, end))],
             'Margin': utils.Basis(0.0), 'Fixed_Amount': 0.0, 'FX_Reset_Date': None,
             'Known_FX_Rate': 0.0})
     seasoned = BASE - pd.DateOffset(months=3)
@@ -1012,8 +1011,8 @@ def test_a_coupon_on_several_resets_averages_them_unless_its_leg_compounds_them(
         swap, dict(swap, Reference='OIS', Compounding_Method='OIS'),
         trial_rates.float_list('LIST', 'Buy', items),
         dict(swap, Reference='SEASONED', Effective_Date=seasoned,
-             Maturity_Date=seasoned + pd.DateOffset(years=2),
-             Known_Rates=utils.DateList({seasoned: 4.0}))])
+             Maturity_Date=seasoned + pd.DateOffset(years=2))],
+        factors=book.printed('InterestRate.USD-PROJ', (seasoned, 4.0)))
 
     averaged, compounded, fixed = legs(BASE)
     assert float.fromhex(marks['SWAP']) == pytest.approx(value(averaged + fixed), rel=1e-12)
@@ -1143,8 +1142,7 @@ def test_a_resetting_cross_currency_swap_exchanges_principal_as_its_setting_says
                 'Children': [
                     trial_rates.float_list(side + setting + '_M', sell, [dict(
                         row, Margin=utils.Basis(0.0), FX_Reset_Date=row['Accrual_Start_Date'], Resets=[[
-                            row['Accrual_Start_Date'], row['Accrual_Start_Date'], row['Payment_Date'], a,
-                            pd.DateOffset(days=1), 'ACT_365', '0D', 0.0, 'No', utils.Percent(0.0)]])
+                            row['Accrual_Start_Date'], row['Accrual_Start_Date'], row['Payment_Date'], a]])
                         for row in rows], currency=resetting, forecast=resetting),
                     trial_rates.fixed_list(side + setting + '_F', buy, [dict(
                         row, Rate=utils.Percent(4.0), Discounted='No', FX_Reset_Date=None) for row in rows],
@@ -1193,78 +1191,85 @@ def test_a_resetting_cross_currency_swap_exchanges_principal_as_its_setting_says
     assert not {'Deals Skipped', 'Structs Skipped'} & set(stats), stats
 
 
-def test_a_reset_fixed_by_the_base_date_reads_the_rate_its_document_states(caplog):
-    """A reset behind the base date reads the rate its document states and is fixed at 0% with a
-    warning naming the deal where it states none; one ON the base date reads the stated rate where
-    there is one and the curve where not. By hand, each stated fixing at its rate and the rest
-    at the simple ACT/360 forward off USD-PROJ, a coupon's fixings averaged, discounted on USD:
+def test_a_reset_fixed_by_the_base_date_reads_its_index_print(caplog):
+    """A reset behind the base date reads its index's `Fixings` print for its fixing day, in percent,
+    and is fixed at 0% with a warning naming the deal, the day and the factor where none is filed;
+    one ON the base date reads its print where one is filed and the curve where not. By hand, each
+    printed fixing at its rate and the rest at the simple ACT/360 forward off USD-PROJ, a coupon's
+    fixings averaged, discounted on USD, the index printing 4% three months ago, 6% a month ago and
+    6% today:
 
-        a one-year 4.5% swap on quarterly coupons seasoned a month, its 6% stated   4,204.67
-        the same swap effective today, its 6% stated today                          4,190.41
+        a one-year 4.5% swap on quarterly coupons seasoned a month                  4,204.67
+        the same swap effective today                                               4,190.41
+        and the same with nothing printed today, its fixing off the curve            303.50
         six-month coupons on a 3M index seasoned three months, 4% then 6% today     2,797.59
-        a 4.3% FRA reset a month ago, Use_Known_Rate Yes at 6%: (6% - 4.3%) a D(T)  4,315.50
+        a 4.3% FRA reset a month ago: (6% - 4.3%) a D(T)                            4,315.50
         and one resetting today                                                     4,300.86
 
-    The seasoned swap stating no row marks as one stating 0%, and so does the FRA saying
-    Use_Known_Rate No, which states no rate whatever its Known_Rate, each warning by name. Under a
-    credit Monte Carlo with no volatility the swap effective today reads its flows still to pay, its
-    6% fixing among them, on every date.
+    The seasoned swap and the FRA with no print, or with a print the day before their fixing alone,
+    mark as with a print of 0%, the first two warning by name once and the print of 0% not at all.
+    Under a credit Monte Carlo with no volatility the swap effective today reads its flows still to
+    pay, its 6% fixing among them, on every date.
 
-    Killing mutations: the refusal restored, or the warning dropped;
-    a row stated today unread, 303.50 off the curve; the FRA's Known_Rate read whatever its flag;
-    a cashflow list's Use_Known_Rate unread today, the FRA at 413.95; a known reset counted by its
-    day in the block split, 303.50, or in the coupon fold, 17,977.10; its row read by day, three
-    deals skipped.
+    Killing mutations: the refusal restored, or the warning dropped; a print filed today unread,
+    303.50 off the curve; a known reset counted by its day in the block split, 303.50, or in the
+    coupon fold, 17,977.10; a reset reading the print nearest its fixing day, the print the day
+    before read at 6%.
     """
     start, earlier = BASE - pd.DateOffset(months=1), BASE - pd.DateOffset(months=3)
+    prints = {earlier: 4.0, start: 6.0, BASE: 6.0}
 
-    def swap(reference, effective, months, rows, index=0):
+    def swap(reference, effective, months, read, index=0):
         """A one-year 4.5% swap from `effective` paying `months`-month coupons on an `index`-month
-        index, its known rates `rows`, and its flows by hand."""
+        index, and its flows by hand, a fixing on one of the days `read` names at its print."""
         deal = dict(par_swap(reference, 'USD', 'USD-PROJ', 'USD', 1, 4.5, float_frequency=months),
                     Effective_Date=effective, Maturity_Date=effective + pd.DateOffset(years=1),
-                    Index_Tenor=pd.DateOffset(months=index), Known_Rates=utils.DateList(rows))
+                    Index_Tenor=pd.DateOffset(months=index))
         flows = [(effective + pd.DateOffset(years=1), -1e6 * 0.045 * (
             effective + pd.DateOffset(years=1) - effective).days / 360.0)]
         for k in range(12 // months):
             begin, end = (effective + pd.DateOffset(months=months * k),
                           effective + pd.DateOffset(months=months * (k + 1)))
             fixings = [begin + pd.DateOffset(months=index * j) for j in range(months // (index or months))]
-            rates = [rows[day] / 100.0 if day in rows else forward(day, min(day + pd.DateOffset(
+            rates = [prints[day] / 100.0 if day in read else forward(day, min(day + pd.DateOffset(
                 months=index or months), end)) for day in fixings]
             flows.append((end, 1e6 * sum(rates) / len(rates) * (end - begin).days / 360.0))
         return deal, value(flows), flows
 
     def agreement(reference, months_ago):
-        """A three-month 4.3% FRA reset `months_ago` months ago, fixed at 6%, and its mark by hand."""
-        deal = dict(fra(reference, 'USD', 'USD-PROJ', 'USD', -months_ago, 3 - months_ago, 4.3),
-                    Use_Known_Rate='Yes', Known_Rate=utils.Percent(6.0))
+        """A three-month 4.3% FRA reset `months_ago` months ago, its print 6%, and its mark by hand."""
+        deal = fra(reference, 'USD', 'USD-PROJ', 'USD', -months_ago, 3 - months_ago, 4.3)
         effective, maturity = deal['Effective_Date'], deal['Maturity_Date']
         return deal, 1e6 * (0.06 - 0.043) * (maturity - effective).days / 360.0 * discount(maturity)
 
     documents = {
-        'SEASONED': swap('SEASONED', start, 3, {start: 6.0}),
-        'TODAY': swap('TODAY', BASE, 3, {BASE: 6.0}),
-        'AVERAGED': swap('AVERAGED', earlier, 6, {earlier: 4.0, BASE: 6.0}, index=3),
+        'SEASONED': swap('SEASONED', start, 3, {start}),
+        'TODAY': swap('TODAY', BASE, 3, {BASE}),
+        'AVERAGED': swap('AVERAGED', earlier, 6, {earlier, BASE}, index=3),
         'FRA': agreement('FRA', 1),
         'FRA_TODAY': agreement('FRA_TODAY', 0)}
-    marks, stats = book.marks([document[0] for document in documents.values()])
+    printed = book.printed('InterestRate.USD-PROJ', *prints.items())
+    marks, stats = book.marks([document[0] for document in documents.values()], factors=printed)
     assert 'Deals Skipped' not in stats, stats
     for reference, (_, hand, *_) in documents.items():
         assert float.fromhex(marks[reference]) == pytest.approx(hand, rel=1e-12), (reference, hand)
+    deal, hand, _ = swap('FORECAST', BASE, 3, set())
+    assert float.fromhex(book.marks([deal])[0]['FORECAST']) == pytest.approx(hand, rel=1e-12), hand
 
-    for unstated, zero in (
-            (dict(documents['SEASONED'][0], Reference='UNSTATED', Known_Rates=None),
-             dict(documents['SEASONED'][0], Reference='UNSTATED', Known_Rates=utils.DateList({start: 0.0}))),
-            (dict(documents['FRA'][0], Reference='FRA_UNSTATED', Use_Known_Rate='No'),
-             dict(documents['FRA'][0], Reference='FRA_UNSTATED', Known_Rate=utils.Percent(0.0)))):
-        caplog.clear()
-        with caplog.at_level(logging.WARNING):
-            assert book.marks([unstated])[0] == book.marks([zero])[0]
-        assert caplog.text.count('{}: the reset fixing 2026-07-03'.format(unstated['Reference'])) == 1
+    unprinted = {}
+    said = 'has fixed by the base date with no print filed for it in Fixings.InterestRate.USD-PROJ'
+    day_before, zero = (book.printed('InterestRate.USD-PROJ', row) for row in (
+        (start - pd.DateOffset(days=1), 6.0), (start, 0.0)))
+    for reference, deal in (('UNSTATED', documents['SEASONED'][0]), ('FRA_UNSTATED', documents['FRA'][0])):
+        for factors, warned in ((None, 1), (day_before, 1), (zero, 0)):
+            caplog.clear()
+            with caplog.at_level(logging.WARNING):
+                marked = book.marks([dict(deal, Reference=reference)], factors=factors)[0]
+            assert unprinted.setdefault(reference, marked) == marked, (reference, factors)
+            assert caplog.text.count('{}: 2026-07-03 {}'.format(reference, said)) == warned, caplog.text
 
     deal, _, flows = documents['TODAY']
-    calc, _ = book.simulated([deal], ('USD', 'USD-PROJ'), sigma=0.0, prec=torch.float64,
+    calc, _ = book.simulated([deal], ('USD', 'USD-PROJ'), factors=printed, sigma=0.0, prec=torch.float64,
                              Generate_Cashflows='No')
     profile = next(deal.Calc_res['Value'][0] for deal in calc.netting_sets.deals()
                    if deal.Instrument.field['Reference'] == 'TODAY')
@@ -1272,6 +1277,39 @@ def test_a_reset_fixed_by_the_base_date_reads_the_rate_its_document_states(caplo
     assert {BASE + pd.DateOffset(months=3 * k) for k in range(5)} <= set(read)
     for at, paths in zip(read, profile):
         assert paths.mean() == pytest.approx(value(flows, at), rel=1e-9, abs=1e-6), at
+
+
+def test_a_print_of_zero_is_a_known_rate_of_zero_and_determines_its_coupon(caplog):
+    """A swap seasoned a month, 25bp over the index, whose first reset's index printed 0.0 for its
+    fixing day: that reset is known at 0%, nothing warns, and the diary determines the coupon it
+    fixes at the margin alone, a million times 0.25% over its 92 days ACT/360, 638.89. Unprinted, the
+    reset is fixed at 0% too, warning by name, and the coupon is not determined.
+
+    Killing mutation: an answer of 0.0 read as none (`make_reset` testing the rate's truth) - the
+    printed swap warns and its coupon is undetermined.
+    """
+    start = BASE - pd.DateOffset(months=1)
+    deal = dict(par_swap('ZERO', 'USD', 'USD-PROJ', 'USD', 1, 4.5), Effective_Date=start,
+                Maturity_Date=start + pd.DateOffset(years=1), Floating_Margin=25.0)
+
+    def first_coupon(factors):
+        """The floating leg's first payment in the diary of the swap beside `factors`, and the
+        warnings its compile logged."""
+        job = book.book([deal])
+        job['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(factors)
+        context = derivus.Context().load_json((json.dumps(job, cls=CustomJsonEncoder), 'zero'))
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            rows = spine.diary(context)
+        return next(row for row in rows if row['kind'] == 'payment' and row['leg'] == 'FloatCashflows'), caplog.text
+
+    coupon, said = first_coupon(book.printed('InterestRate.USD-PROJ', (start, 0.0)))
+    assert 'fixed at 0%' not in said, said
+    assert coupon['determined'] is True and coupon['amount'] == pytest.approx(
+        1e6 * 0.0025 * (start + pd.DateOffset(months=3) - start).days / 360.0, rel=1e-12), coupon
+    coupon, said = first_coupon({})
+    assert said.count('ZERO: {:%Y-%m-%d} has fixed by the base date'.format(start)) == 1, said
+    assert coupon['determined'] is False and coupon['amount'] is None, coupon
 
 
 #: The rate-leg conventions' world: USD-PROJ's zero rates rising from 2% to 6% over five years and
@@ -1296,17 +1334,16 @@ def periods(dates, pay=lambda s, e: e, fixing=lambda s, e: s, window=lambda s, e
     return [(s, e, pay(s, e), fixing(s, e)) + window(s, e) for s, e in zip(dates[:-1], dates[1:])]
 
 
-def listed(reference, rows, known=None):
+def listed(reference, rows):
     """A swap paying 4% ACT/360 on a million as the two cashflow lists its `rows` spell, the
-    fixings behind the base date reading `known`."""
+    fixings behind the base date reading their prints."""
     fixed = [{'Payment_Date': pay, 'Notional': 1e6, 'Rate': utils.Percent(4.0),
               'Accrual_Start_Date': s, 'Accrual_End_Date': e, 'Accrual_Day_Count': 'ACT_360',
               'Accrual_Year_Fraction': year(s, e), 'Fixed_Amount': 0.0, 'Discounted': 'No',
               'FX_Reset_Date': None, 'Known_FX_Rate': 0.0} for s, e, pay, *_ in rows]
     floating = [{'Payment_Date': pay, 'Notional': 1e6, 'Accrual_Start_Date': s, 'Accrual_End_Date': e,
                  'Accrual_Day_Count': 'ACT_360', 'Accrual_Year_Fraction': year(s, e), 'Resets': [
-                     [fixing, w0, w1, year(w0, w1), pd.DateOffset(days=1), 'ACT_360', '0D', 0.0,
-                      'No', utils.Percent((known or {}).get(fixing, 0.0))]],
+                     [fixing, w0, w1, year(w0, w1)]],
                  'Margin': utils.Basis(0.0), 'Fixed_Amount': 0.0, 'FX_Reset_Date': None,
                  'Known_FX_Rate': 0.0} for s, e, pay, fixing, w0, w1 in rows]
     return [trial_rates.fixed_list(reference + '_FIXED', 'Sell', fixed),
@@ -1324,13 +1361,13 @@ def test_a_swap_leg_is_the_schedule_its_conventions_spell():
     a short last period, and a `Penultimate_Coupon_Date` of 16 November 2028 rolls it back from that
     day; `Arrears` fixes each coupon on its period's end over the window of its length from there;
     and a swap seasoned from 17 June 2026 fixing one Johannesburg business day before each start
-    reads the 6% stated for 15 June, the 16th being a holiday.
+    reads the 6% printed for 15 June, the 16th being a holiday.
 
     KILLING MUTATIONS, each the convention unread again, by the mark it reads against the hand's:
     the payment offset, +2.87; the timing, -67.66; the accrual calendar (the dates rolled on the
     payment one alone), -129.47; the offset counted in weekdays, +1.37; the first coupon date, -77.06
     (and +22.97 short); the penultimate, +22.90; arrears, -7,742.34; the fixing offset or its
-    calendar, or the known rate looked up by the window's start, each reading the 5% stated for the
+    calendar, or the known rate looked up by the window's start, each reading the 5% printed for the
     16th, -2,549.74.
     """
     dates = [END - QUARTER * k for k in range(9)][::-1]
@@ -1365,13 +1402,12 @@ def test_a_swap_leg_is_the_schedule_its_conventions_spell():
     documents += [dict(par_swap('SEASONED', 'USD', 'USD-PROJ', 'USD', 2, 4.0, fixed_frequency=3,
                                 float_frequency=3), Effective_Date=seasoned,
                        Maturity_Date=seasoned + pd.DateOffset(years=2), Index_Offset=1,
-                       Index_Calendars=book.CALENDAR, Known_Rates=utils.DateList(fixed))]
+                       Index_Calendars=book.CALENDAR)]
     # a fixing still to come forecasts its window whatever day it fixes on
     documents += listed('HAND_SEASONED', periods(
         [seasoned + QUARTER * k for k in range(9)],
-        fixing=lambda s, e: pd.Timestamp('2026-06-15') if s == seasoned else s - pd.offsets.BDay(1)),
-        known=fixed)
-    marks, stats = book.marks(documents, factors=SLOPED)
+        fixing=lambda s, e: pd.Timestamp('2026-06-15') if s == seasoned else s - pd.offsets.BDay(1)))
+    marks, stats = book.marks(documents, factors=dict(SLOPED, **book.printed('InterestRate.USD-PROJ', *fixed.items())))
     assert 'Deals Skipped' not in stats, stats
     for reference in list(cases) + ['SEASONED']:
         hand = float.fromhex(marks['HAND_{}_FIXED'.format(reference)]) + float.fromhex(
@@ -1469,8 +1505,7 @@ def test_a_caplet_expires_on_the_day_its_rate_fixes():
         return trial_rates.float_list(reference, 'Buy', [{
             'Payment_Date': pay, 'Notional': 1e6, 'Accrual_Start_Date': s, 'Accrual_End_Date': w1,
             'Accrual_Day_Count': 'ACT_365', 'Accrual_Year_Fraction': a, 'Resets': [
-                [fixing, w0, w1, year(w0, w1, 'ACT_365'), pd.DateOffset(days=1), 'ACT_365', '0D', 0.0,
-                 'No', utils.Percent(0.0)]], 'Margin': utils.Basis(0.0), 'Fixed_Amount': 0.0,
+                [fixing, w0, w1, year(w0, w1, 'ACT_365')]], 'Margin': utils.Basis(0.0), 'Fixed_Amount': 0.0,
             'FX_Reset_Date': None, 'Known_FX_Rate': 0.0} for s, pay, fixing, w0, w1, a in rows],
             optionlet=optionlet)
 

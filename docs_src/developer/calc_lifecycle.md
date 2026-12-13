@@ -537,10 +537,11 @@ booked over `Children` whose `post_process` prices them (a swap, cap, floor or s
 legs) compiles no legs off its own terms, which nothing would read (`Deal.has_children`, stamped by
 `set_deal_structures`), so a reset they leave unstated warns nobody; a swaption reads off them only
 its vol's geometry, the periods its tenor and its rate's level are measured on, which fix nothing,
-and, starting after its expiry, the gap's legs, which reset after the base date. A leaf's
-unstated reset is fixed at 0% with
-a warning naming it (`utils.unstated_reset`). A swap, cap or floor on its legs revalues on their
-days (`Deal.children_dates`) and is their sum, each priced on the parent's grid
+and, starting after its expiry, the gap's legs, which reset after the base date. A leaf's reset
+fixing by the base date reads its index's `Fixings` print for its fixing day (`Deal.fixed`, asked by
+`utils.TensorCashFlows.make_reset`); one behind it with none is fixed at 0% with a warning naming
+the deal, the day and the factor, and a swaption's own legs ask for none. A swap, cap or floor on
+its legs revalues on their days (`Deal.children_dates`) and is their sum, each priced on the parent's grid
 (`Deal.sum_children`). A deal settling in its children's place (`Deal.settles_children`, a price
 swap) has everything beneath it, at any depth, resolved with the cash it pays held apart
 (`pricing.captured_cash` in `DealStructure.resolve_structure`), its own deals priced there too; its
@@ -553,6 +554,7 @@ settlement days are not the run's.
 `::test_a_swaption_on_its_legs_compiles_no_swap_of_its_own`,
 `::test_a_swap_on_its_legs_is_their_sum_and_compiles_no_legs_of_its_own`,
 `::test_a_swap_on_its_legs_revalues_on_their_days`,
+`tests/test_interest_rate_prices.py::test_a_reset_fixed_by_the_base_date_reads_its_index_print`,
 `tests/test_price_swap_json.py::test_under_simulation_a_price_swap_is_its_children_less_the_strike_and_settles_once`,
 `::test_a_swap_framed_by_no_netting_set_takes_no_later_payment_of_a_child_as_paid_on_its_maturity`,
 `::test_a_structure_beneath_a_swap_settles_nothing_and_the_swap_settles_once`,

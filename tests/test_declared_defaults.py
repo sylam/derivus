@@ -49,7 +49,7 @@ import pytest
 
 import derivus
 import rates_world
-from derivus import instruments, schema, utils
+from derivus import instruments, schema, spine, utils
 from derivus.config import Config, CustomJsonEncoder
 from derivus.instruments import construct_instrument
 
@@ -197,8 +197,7 @@ def float_items(months=3, notional=1e6):
             'Payment_Date': end, 'Notional': notional, 'Accrual_Start_Date': start,
             'Accrual_End_Date': end, 'Accrual_Day_Count': 'ACT_365',
             'Accrual_Year_Fraction': accrual,
-            'Resets': [[start, start, end, accrual, pd.DateOffset(days=1), 'ACT_365', '0D', 0.0,
-                        'No', utils.Percent(0.0)]],
+            'Resets': [[start, start, end, accrual]],
             'Margin': utils.Basis(0.0), 'Fixed_Amount': 0.0, 'FX_Reset_Date': None,
             'Known_FX_Rate': 0.0})
     return rows
@@ -1201,7 +1200,7 @@ def test_a_document_stating_only_its_terms_prices_the_full_one_to_the_bit():
 
     lean, full = [stripped(deal) for deal in BOOK], [furnished(deal) for deal in BOOK]
     # the admin group's Product_Class convention among them, one on each of the fourteen deals
-    assert sum(dropped(deal) for deal in BOOK) == 177
+    assert sum(dropped(deal) for deal in BOOK) == 174
 
     lean_marks, lean_stats = marks(lean)
     full_marks, full_stats = marks(full)
@@ -1242,7 +1241,7 @@ def test_a_deal_stating_a_convention_blank_prices_as_one_omitting_it_to_the_bit(
     def added(deal, thin):
         return len(set(deal) - set(thin)) + sum(
             added(*legs) for legs in zip(deal.get('Children', ()), thin.get('Children', ())))
-    assert sum(added(deal, thin) for deal, thin in zip(blank, lean)) == 79
+    assert sum(added(deal, thin) for deal, thin in zip(blank, lean)) == 77
 
     lean_marks, lean_stats = marks(lean)
     blank_marks, blank_stats = marks(blank)
@@ -1580,22 +1579,23 @@ def test_a_cap_on_its_optionlet_list_states_no_principal_or_known_rates(kind, ca
     assert context.validate()['deals'] == {}
     with caplog.at_level(logging.WARNING):
         _, answer = context.run_job()
-    fixed = 'ALONE: the reset fixing {:%Y-%m-%d}'.format(WORLD_BASE - pd.DateOffset(months=3))
-    assert 'BARE: the reset fixing' not in caplog.text
-    assert caplog.text.count('ALONE: the reset fixing') == caplog.text.count(fixed) == 1
+    fixed = 'ALONE: {:%Y-%m-%d} has fixed by the base date'.format(WORLD_BASE - pd.DateOffset(months=3))
+    assert caplog.text.count('the reset is fixed at 0%') == caplog.text.count(fixed) == 1
     frame = answer['Results']['mtm']
     valued = dict(zip(frame['Reference'], frame['Value']))
     assert valued['BARE'] == valued['BARE_LETS'] == valued['HELD'] != 0.0
 
 
-def test_a_swaption_on_its_legs_compiles_no_swap_of_its_own(caplog):
+def test_a_swaption_on_its_legs_compiles_no_swap_of_its_own():
     """A swaption prices its legs, its `Children`, and reads off its own terms only the option's
     market and the underlying's tenor. Written on a swap already running, its terms' floating leg
-    reset before the base date at a rate its compile reads from no field; on its legs it compiles
-    no such leg, so warns of none, and marks as the book's swaption, whose legs it holds and whose
-    underlying runs as many days. The same terms booked alone compile that leg and warn by name.
+    reset before the base date; on its legs it compiles no such leg, so its diary announces no
+    fixing or payment of a leg of its own, and marks as the book's swaption, whose legs it holds
+    and whose underlying runs as many days. The same terms booked alone compile that leg, its
+    fixing on the running swap's effective date announced.
 
-    Killing mutation: the swaption on its legs compiling its own swap again - it warns."""
+    Killing mutation: the swaption on its legs compiling its own swap again - its diary announces
+    that leg."""
     swaption = next(deal for deal in BOOK if deal['Reference'] == 'SWPT')
     early = pd.Timedelta(days=400)
     running = dict(swaption, Reference='RUNNING',
@@ -1605,13 +1605,16 @@ def test_a_swaption_on_its_legs_compiles_no_swap_of_its_own(caplog):
                              for leg in swaption['Children']])
     alone = dict({key: value for key, value in running.items() if key != 'Children'},
                  Reference='ALONE')
-    with caplog.at_level(logging.WARNING):
-        valued, stats = marks([swaption, running])
-        marks([alone])
+    valued, stats = marks([swaption, running])
     assert 'Deals Skipped' not in stats and valued['RUNNING'] == valued['SWPT'] != float(0).hex()
-    assert 'RUNNING: the reset fixing' not in caplog.text
-    assert caplog.text.count('ALONE: the reset fixing {:%Y-%m-%d}'.format(
-        running['Swap_Effective_Date'])) == 1
+
+    def own_legs(deals):
+        context = derivus.Context().load_json((json.dumps(book(deals), cls=CustomJsonEncoder), 'swaption'))
+        return {(row['reference'], row['leg'], row['due_date']) for row in spine.diary(context)
+                if row['leg'] in ('FixedCashflows', 'FloatCashflows', 'FloatCashflows.Resets')}
+    assert own_legs([swaption, running]) == set()
+    assert ('ALONE', 'FloatCashflows.Resets', '{:%Y-%m-%d}'.format(running['Swap_Effective_Date'])) in own_legs(
+        [alone])
 
 
 def test_a_swap_on_its_legs_is_their_sum_and_compiles_no_legs_of_its_own(caplog):
@@ -1641,8 +1644,8 @@ def test_a_swap_on_its_legs_is_their_sum_and_compiles_no_legs_of_its_own(caplog)
     for name, legs in pairs.items():
         assert float.fromhex(valued[name]) == sum(
             float.fromhex(alone[leg['Reference']]) for leg in legs) != 0.0
-        assert '{}: the reset fixing'.format(name) not in caplog.text
-    assert caplog.text.count('ALONE: the reset fixing') == 1
+    assert [record.getMessage().split(':')[0] for record in caplog.records
+            if record.getMessage().endswith('the reset is fixed at 0%')] == ['ALONE']
 
 
 def test_a_swap_on_its_legs_revalues_on_their_days():

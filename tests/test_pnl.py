@@ -22,6 +22,7 @@ from derivus_spine import SpineLog, oracle, policy, verbs
 from derivus_spine.capability import CAPABILITIES_POLICY, canonical_document
 
 import rates_world
+from test_declared_defaults import printed
 from test_spine_engine import (
     ACTOR, CLIENT, CLIENT_SET, EQUITY, FACTORS, INDEX, JSON, WORKER_SECONDS, agreed, drained, dump,
     head, holding, job, netting_set, observe, surviving)
@@ -64,10 +65,12 @@ def document(base=START, spot=18.5, deals=()):
     return body
 
 
-def unit(deal, base, spot):
-    """ONE UNIT of `deal` valued alone on the book's market at `base` and `spot` - the oracle a
-    mark is held to."""
-    _, out = service.load(document(base, spot, (deal,))).run_job()
+def unit(deal, base, spot, prints=None):
+    """ONE UNIT of `deal` valued alone on the book's market at `base` and `spot`, the record's
+    `prints` filed in it - the oracle a mark is held to."""
+    body = document(base, spot, (deal,))
+    body['Calc']['MergeMarketData']['ExplicitMarketData']['Price Factors'].update(prints or {})
+    _, out = service.load(body).run_job()
     table = as_json(out['Results']['mtm'])['.DataFrame']
     column = {name: position for position, name in enumerate(table['columns'])}
     return next(float(row[column['Value']]) for row in table['data']
@@ -620,17 +623,19 @@ STRIP_COUPONS = {'Object': 'CFFixedListDeal', 'Reference': 'CFL', 'Currency': 'Z
                      {'Payment_Date': FIFTH, 'Fixed_Amount': 100_000.0},
                      {'Payment_Date': pd.Timestamp('2025-06-30'), 'Fixed_Amount': 100_000.0}]}}
 
-#: The index a rand swap's floating coupons fix on - printed, since a close waits on its resets.
+#: The index a rand swap's floating coupons fix on - printed, since a close waits on its resets -
+#: and the 2% the record prints on each day the swaps below fix by the days they are marked, which
+#: an oracle valuing one of them alone files beside it.
 RAND = 'InterestRate.ZAR'
+RATED = printed(RAND, *[(pd.Timestamp(day), 2.0) for day in ('2024-04-01', '2024-04-04', '2024-07-01')])
 
 
 def seasoned(reference, struck=pd.Timestamp('2024-01-01')):
     """A two-year rand swap struck in January, receiving a quarterly floating coupon whose amount is
-    the floating pricer's and nobody else's - one of them due on the second marked day - its fixings
-    stated at the 2% the record prints, which the compile does not fill from it."""
-    return dict(rates_world.par_swap(reference, 'ZAR', 'ZAR', 'ZAR', 2, 7.5),
-                Effective_Date=struck, Maturity_Date=struck + pd.DateOffset(years=2),
-                Known_Rates=utils.DateList({struck + pd.DateOffset(months=3 * k): 2.0 for k in range(8)}))
+    the floating pricer's and nobody else's, its fixing compounded (`OIS`), which the diary leaves
+    undetermined - one of them due on the second marked day - its fixings the 2% the record prints."""
+    return dict(rates_world.par_swap(reference, 'ZAR', 'ZAR', 'ZAR', 2, 7.5, compounding='OIS'),
+                Effective_Date=struck, Maturity_Date=struck + pd.DateOffset(years=2))
 
 
 def test_a_payment_on_a_marked_day_is_that_day_s_cash_and_out_of_its_marks(recorded, desk):
@@ -657,7 +662,7 @@ def test_a_payment_on_a_marked_day_is_that_day_s_cash_and_out_of_its_marks(recor
     """
     designated(recorded, indices=(RAND,))
     for day in ('2024-04-01', '2024-04-04', '2024-07-01'):
-        observe(recorded, 0.02, index=RAND, date=pd.Timestamp(day))
+        observe(recorded, 2.0, index=RAND, date=pd.Timestamp(day))
     booked(STRIP_COUPONS, 1.0, 'EXEC-L', BOOK + '/Rates', 3_600_000.0)
     for number in range(1, 5):
         booked(seasoned('SW-{}'.format(number)), 1.0, 'EXEC-S{}'.format(number), BOOK + '/Rates',
@@ -705,7 +710,7 @@ def test_a_payment_on_a_marked_day_is_that_day_s_cash_and_out_of_its_marks(recor
         'bought on its coupon day, its price carrying the coupon'
     assert keyed(first)[bought]['value_end'] == pytest.approx(strip['value_end'], rel=1e-12)
     on_time = keyed(first)[where['SW-1']]
-    assert on_time['unit_end'] == pytest.approx(unit(seasoned('SW-1'), END, 18.0), rel=1e-12)
+    assert on_time['unit_end'] == pytest.approx(unit(seasoned('SW-1'), END, 18.0, RATED), rel=1e-12)
     assert on_time['paid_end'] == on_time['payments'] == pytest.approx(received[1] * 18.0)
     for number in (2, 3, 4):
         row = keyed(first)[where['SW-{}'.format(number)]]
@@ -742,7 +747,7 @@ def test_a_payment_on_a_marked_day_is_that_day_s_cash_and_out_of_its_marks(recor
         100_000.0 * 17.5), 'the day being lived rated as the book as it stands prices it'
     today = now[(instrument_of('SW-5'), BOOK + '/Rates')]
     assert today['value_end'] == pytest.approx(
-        unit(seasoned('SW-5', pd.Timestamp('2024-01-04')), FIFTH, 17.5), rel=1e-12), \
+        unit(seasoned('SW-5', pd.Timestamp('2024-01-04')), FIFTH, 17.5, RATED), rel=1e-12), \
         'due on the day being lived and settled by nothing, it is still in the value'
     assert keyed(between('2024-07-01'))[where['SW-2']]['payments'] == pytest.approx(
         received[2] * 18.0), 'a marked day inside a window ending now is rated at its own close'
@@ -781,14 +786,14 @@ def test_the_holder_at_the_end_of_the_due_day_is_paid(recorded, desk):
     """
     designated(recorded, indices=(RAND,))
     for day in ('2024-04-01', '2024-07-01'):
-        observe(recorded, 0.02, index=RAND, date=pd.Timestamp(day))
+        observe(recorded, 2.0, index=RAND, date=pd.Timestamp(day))
     for deal in (MOVED, SOLD, ADDED, seasoned('SW-T')):
         booked(deal, 1.0, 'EXEC-' + deal['Reference'], BOOK + '/Rates', 0.0)
     closed_and_marked()
 
     rolled(desk, END, 18.0)
     coupon, principal = 100_000.0 * 18.0, 1_000_000.0 * 18.0
-    swap = unit(seasoned('SW-T'), END, 18.0)
+    swap = unit(seasoned('SW-T'), END, 18.0, RATED)
     booked(PLACED, 1.0, 'EXEC-DEP', BOOK + '/Rates', 0.0)
     for deal, quantity, part, price in (
             (MOVED, -1.0, '/Rates', coupon), (MOVED, 1.0, '/FX', coupon),
@@ -1041,7 +1046,7 @@ def test_a_leg_settled_late_is_its_structure_s_and_money_nobody_held_is_named(re
     """
     designated(recorded, indices=(RAND,))
     for day in ('2024-04-01', '2024-07-01'):
-        observe(recorded, 0.02, index=RAND, date=pd.Timestamp(day))
+        observe(recorded, 2.0, index=RAND, date=pd.Timestamp(day))
     booked(FLOATING, 2.0, 'EXEC-ST2', BOOK + '/FX', 0.0)
     closed_and_marked()
 
